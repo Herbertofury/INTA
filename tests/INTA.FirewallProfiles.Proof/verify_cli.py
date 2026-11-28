@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Read-only CLI boundary; live Windows verification is hosted-runner only."""
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 import copy
 import hashlib
@@ -24,6 +25,26 @@ class Failure(Exception):
 def require(ok, reason):
     if not ok:
         raise Failure(reason)
+
+
+@contextmanager
+def stage(code):
+    try:
+        yield
+    except Failure as err:
+        raise Failure(f"[{code}] {err}") from None
+    except subprocess.TimeoutExpired:
+        raise Failure(f"[{code}] Timed out.") from None
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError, AttributeError, KeyError):
+        # Never include exception strings, commands, provider streams or OS paths.
+        raise Failure(f"[{code}] Could not read a bounded, valid observation.") from None
+
+
+def windows_paths(env):
+    # os.environ canonicalizes Windows keys. Its copy is a plain dict.
+    system_root, local_app_data = Path(env["SYSTEMROOT"]), Path(env["LOCALAPPDATA"])
+    require(system_root.is_absolute() and local_app_data.is_absolute(), "Runner paths must be absolute.")
+    return (system_root / "System32/WindowsPowerShell/v1.0/powershell.exe", local_app_data / "INTA/agent")
 
 
 def report(text):
@@ -102,11 +123,12 @@ def run_proof(dll):
             path.mkdir()
         env.update(HOME=str(home), XDG_DATA_HOME=str(data))
         if windows:
-            require(env.get("GITHUB_ACTIONS") == "true" and env.get("RUNNER_ENVIRONMENT") == "github-hosted",
-                    "Windows live verification is restricted to a disposable GitHub-hosted runner.")
-            ps = str(Path(env["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe")
-            official = [ps, "-NoLogo", "-NoProfile", "-NonInteractive", "-File", str(HERE / "firewall-reference.ps1")]
-            store = Path(env["LOCALAPPDATA"]) / "INTA/agent"
+            with stage("WIN-ENV"):
+                require(env.get("GITHUB_ACTIONS") == "true" and env.get("RUNNER_ENVIRONMENT") == "github-hosted",
+                        "Windows live verification requires a disposable GitHub-hosted runner.")
+                ps, store = windows_paths(env)
+                official = [str(ps), "-NoLogo", "-NoProfile", "-NonInteractive", "-File",
+                            str(HERE / "firewall-reference.ps1")]
 
             def reference():
                 read = invoke(official, env, work)
@@ -114,7 +136,10 @@ def run_proof(dll):
                         "Windows independent firewall reference unavailable.")
                 return json.loads(read.stdout)
 
-            before, before_store = reference(), store_snapshot(store)
+            with stage("WIN-REFERENCE-BEFORE"):
+                before = reference()
+            with stage("WIN-STORE-BEFORE"):
+                before_store = store_snapshot(store)
         else:
             guard = root / "no-firewall-sockets.so"
             built = subprocess.run(["cc", "-shared", "-fPIC", "-o", str(guard),
@@ -123,18 +148,25 @@ def run_proof(dll):
             require(built.returncode == 0, "Could not build Linux socket guard.")
             env["LD_PRELOAD"] = str(guard)
 
-        valid = invoke(["dotnet", str(dll), FLAG], env, work)
-        require(valid.returncode == 0 and not valid.stderr and len(valid.stdout) < 1024,
-                "The local diagnostic failed or emitted unexpected data.")
-        rows = report(valid.stdout)
-        wrong = invoke(["dotnet", str(dll), FLAG, "fixture-invalid-option"], env, work)
-        require(wrong.returncode == 2 and wrong.stdout == b""
-                and wrong.stderr.strip() == b"Usage: inta-agent --firewall-active-profiles",
-                "Extra arguments must be rejected without launching the agent.")
-        require(all(not any(p.iterdir()) for p in (home, work, data)), "Diagnostic created local data.")
+        with stage("CLI-READ"):
+            valid = invoke(["dotnet", str(dll), FLAG], env, work)
+            require(valid.returncode == 0 and not valid.stderr and len(valid.stdout) < 1024,
+                    "The local diagnostic failed or emitted unexpected data.")
+            rows = report(valid.stdout)
+        with stage("CLI-ARGUMENT"):
+            wrong = invoke(["dotnet", str(dll), FLAG, "fixture-invalid-option"], env, work)
+            require(wrong.returncode == 2 and wrong.stdout == b""
+                    and wrong.stderr.strip() == b"Usage: inta-agent --firewall-active-profiles",
+                    "Extra arguments must be rejected without launching the agent.")
+        with stage("CLI-DATA"):
+            require(all(not any(p.iterdir()) for p in (home, work, data)), "Diagnostic created local data.")
         if windows:
-            effective, comparable = compare(rows, before, reference())
-            require(before_store == store_snapshot(store), "Local Agent state changed during the diagnostic.")
+            with stage("WIN-REFERENCE-AFTER"):
+                after = reference()
+            with stage("WIN-COMPARE"):
+                effective, comparable = compare(rows, before, after)
+            with stage("WIN-STORE-AFTER"):
+                require(before_store == store_snapshot(store), "Local Agent state changed during the diagnostic.")
             print(f"PASS: {effective}/3 effective booleans and {comparable}/3 qualified COM comparisons; "
                   "profile states and Local Agent data unchanged.")
         else:
@@ -147,6 +179,24 @@ class ContractTests(unittest.TestCase):
     def setUp(self):
         self.ref = [dict(profile=n, active=b, local=b, com=b) for n, b in zip(NAMES, (True, True, False))]
         self.rows = [dict(profile=r["profile"], enabled=r["active"], evidence="observed") for r in self.ref]
+
+    def test_windows_environment_copy_uses_uppercase_keys(self):
+        root = Path(HERE.anchor)
+        env = {"SYSTEMROOT": str(root / "synthetic-os"), "LOCALAPPDATA": str(root / "synthetic-appdata")}
+        self.assertNotIn("SystemRoot", env)
+        shell, store = windows_paths(env)
+        self.assertEqual(shell, root / "synthetic-os/System32/WindowsPowerShell/v1.0/powershell.exe")
+        self.assertEqual(store, root / "synthetic-appdata/INTA/agent")
+
+    def test_stage_does_not_disclose_raw_errors_or_arguments(self):
+        for error, message in (
+            (OSError("synthetic-private-path"), "Could not read a bounded, valid observation."),
+            (subprocess.TimeoutExpired("synthetic-private-command", 20), "Timed out."),
+        ):
+            with self.assertRaises(Failure) as result:
+                with stage("WIN-REFERENCE-BEFORE"):
+                    raise error
+            self.assertEqual(str(result.exception), "[WIN-REFERENCE-BEFORE] " + message)
 
     def test_three_independent_comparisons(self):
         self.assertEqual(compare(self.rows, self.ref, self.ref), (3, 3))
