@@ -456,10 +456,15 @@ public final class OfflineJobAcceptance extends Instrumentation {
             edit(draft, 1, name + " review");
             press(draft, "Add to draft");
             if (second) {
+                // Add saves off the UI thread and rebuilds the rows on completion.
+                find(draft, "2. Apply a repair · " + name + " review", false);
+                find(draft, "Add to draft", true);
+                var clicked = new AtomicReference<>(false);
                 runOnMainSync(() -> {
                     View move = byDescription(draft.getWindow().getDecorView(), "Move step 2 up");
-                    require(move != null && move.isEnabled() && move.performClick(), "cannot reorder upgrade draft");
+                    clicked.set(move != null && move.isEnabled() && move.performClick());
                 });
+                require(clicked.get(), "cannot reorder the saved upgrade draft");
             }
         }
         find(draft, (second ? "2." : "1.") + " Run a malware scan · " + name + " scan", false);
