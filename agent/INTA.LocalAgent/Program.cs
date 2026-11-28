@@ -15,6 +15,12 @@ if (args.Length > 0 && args[0] == "--storage-preview")
     return;
 }
 
+if (args.Length > 0 && args[0] == "--firewall-review")
+{
+    Environment.ExitCode = await FirewallReview.RunAsync(args[1..], Console.Out, Console.Error);
+    return;
+}
+
 if (args.Length > 0 && args[0] == "--firewall-active-profiles")
 {
     Environment.ExitCode = await FirewallProfiles.RunAsync(args.Length - 1, Console.Out, Console.Error);

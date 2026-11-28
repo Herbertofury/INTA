@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../agent/INTA.LocalAgent/FirewallProfiles.cs" />
+    <Compile Include="../../agent/INTA.LocalAgent/FirewallReview.cs" />
   </ItemGroup>
 </Project>

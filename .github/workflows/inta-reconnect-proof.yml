@@ -9,6 +9,7 @@ on:
       - tests/INTA.SecurityCheckup.Proof/**
       - tests/INTA.SecurityCheckup.Presentation.Proof/**
       - agent/INTA.LocalAgent/FirewallProfiles.cs
+      - agent/INTA.LocalAgent/FirewallReview.cs
       - agent/INTA.LocalAgent/Program.cs
       - tests/INTA.FirewallProfiles.Proof/**
 permissions:
