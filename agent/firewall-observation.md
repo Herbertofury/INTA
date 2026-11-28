@@ -89,3 +89,10 @@ The current signed Desktop distribution contains the WPF app and its bundled
 Rust CLI, not the separately packaged Local Agent. The Workbench does not
 search for or launch an external agent. Live collection from this view needs a
 separately reviewed, signed acquisition path before it can be offered.
+
+Copy only the complete JSON object from the Local Agent's standard output,
+not the command or any shell prompt. If the capture time is missing, stale
+or ahead of your clock, take a fresh local reading before comparing it
+with your expected settings. Clear the clipboard separately if your case
+handling rules require it; clearing the INTA field does not clear Windows
+clipboard history.
