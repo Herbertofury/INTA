@@ -218,19 +218,21 @@ Scan documents to PDF or images, rearrange pages, and create searchable PDFs wit
 | **Access / pricing** | Free and open source for individuals and businesses |
 | **Selection role** | Core |
 
-> **Before using it:** Select the driver and connection supported by the device. Confirm a flatbed/ADF sample and required duplex options; OCR can require additional language data. The current [Windows](https://www.microsoft.com/windows) release supports [Windows 10](https://www.microsoft.com/windows/end-of-support) and 11.
+> **Before using it:** Select the driver and connection supported by the device. Test a flatbed or feeder sample and any required duplex options. Download the OCR language before going offline, enable searchable PDF output, then save a separate synthetic sample and search for a known phrase on the expected page. The current [Windows](https://www.microsoft.com/windows) release supports [Windows 10](https://www.microsoft.com/windows/end-of-support) and 11.
 
 <details>
 <summary>Source, review date, and selection history</summary>
 
 - **Primary source:** <a href="https://www.naps2.com/download" title="Open NAPS2 official download or service page" aria-label="Open NAPS2 official download or service page" data-inta-brand="naps2"><img src="https://raw.githubusercontent.com/Herbertofury/INTA/main/assets/brand-icons/58ec8751083a7bd4bf68.png" alt="NAPS2 official page" width="18" height="18" valign="middle" /></a> [Open the source](https://www.naps2.com/)
 - **Editorial review:** 2026-11-26
-- **Evidence status:** Stable official release and documentation reviewed; scanner hardware and OCR output have not been tested by <a href="https://herbertofury.github.io/INTA/" title="Open INTA official download or service page" aria-label="Open INTA official download or service page" data-inta-brand="app-inta"><img src="https://raw.githubusercontent.com/Herbertofury/INTA/main/assets/brand-icons/70ad9f0981b05341142b.png" alt="INTA official page" width="18" height="18" valign="middle" /></a> [INTA](https://herbertofury.github.io/INTA/).
+- **Evidence status:** Verified with <a href="https://www.naps2.com/download" title="Open NAPS2 official download or service page" aria-label="Open NAPS2 official download or service page" data-inta-brand="naps2"><img src="https://raw.githubusercontent.com/Herbertofury/INTA/main/assets/brand-icons/58ec8751083a7bd4bf68.png" alt="NAPS2 official page" width="18" height="18" valign="middle" /></a> [NAPS2](https://www.naps2.com/) 8.6.1 <a href="https://www.kernel.org/" title="Open Linux official download or service page" aria-label="Open Linux official download or service page" data-inta-brand="app-linux"><img src="https://raw.githubusercontent.com/Herbertofury/INTA/main/assets/brand-icons/c274b9b1ea45948db04e.png" alt="Linux official page" width="18" height="18" valign="middle" /></a> [Linux](https://www.kernel.org/) x64 CLI and staged English data: offline OCR made two synthetic image-only pages searchable in the original order. The source PDF was unchanged, and the OCR-disabled control had no text. No scanner hardware, graphical interface, [Windows](https://www.microsoft.com/windows) or <a href="https://support.apple.com/macos" title="Open macOS official download or service page" aria-label="Open macOS official download or service page" data-inta-brand="app-macos"><img src="https://raw.githubusercontent.com/Herbertofury/INTA/main/assets/brand-icons/c5a768356b120989e4c1.png" alt="macOS official page" width="18" height="18" valign="middle" /></a> [macOS](https://support.apple.com/macos) test.
 - **Selection provenance:**
   - Official <a href="https://www.naps2.com/download" title="Open NAPS2 official download or service page" aria-label="Open NAPS2 official download or service page" data-inta-brand="naps2"><img src="https://raw.githubusercontent.com/Herbertofury/INTA/main/assets/brand-icons/58ec8751083a7bd4bf68.png" alt="NAPS2 official page" width="18" height="18" valign="middle" /></a> [NAPS2](https://www.naps2.com/) product, business-use and download documentation
   - https://www.naps2.com/
   - https://www.naps2.com/download
   - https://www.naps2.com/windows-scanning
+  - https://www.naps2.com/doc/ocr
+  - https://www.naps2.com/doc/command-line
 
 </details>
 

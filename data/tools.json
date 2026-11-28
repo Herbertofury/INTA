@@ -3477,14 +3477,16 @@
       "duplex",
       "portable"
     ],
-    "cautions": "Select the driver and connection supported by the device. Confirm a flatbed/ADF sample and required duplex options; OCR can require additional language data. The current Windows release supports Windows 10 and 11.",
+    "cautions": "Select the driver and connection supported by the device. Test a flatbed or feeder sample and any required duplex options. Download the OCR language before going offline, enable searchable PDF output, then save a separate synthetic sample and search for a known phrase on the expected page. The current Windows release supports Windows 10 and 11.",
     "provenance": [
       "Official NAPS2 product, business-use and download documentation",
       "https://www.naps2.com/",
       "https://www.naps2.com/download",
-      "https://www.naps2.com/windows-scanning"
+      "https://www.naps2.com/windows-scanning",
+      "https://www.naps2.com/doc/ocr",
+      "https://www.naps2.com/doc/command-line"
     ],
-    "evidenceStatus": "Stable official release and documentation reviewed; scanner hardware and OCR output have not been tested by INTA."
+    "evidenceStatus": "Verified with NAPS2 8.6.1 Linux x64 CLI and staged English data: offline OCR made two synthetic image-only pages searchable in the original order. The source PDF was unchanged, and the OCR-disabled control had no text. No scanner hardware, graphical interface, Windows or macOS test."
   },
   {
     "id": "advanced-ip-scanner",
