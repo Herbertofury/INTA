@@ -46,7 +46,10 @@ with tempfile.TemporaryDirectory(prefix="inta-allocation-fixture-") as work:
     ordinary = selected / "regular private name.bin"
     sparse = selected / "sparse private name.bin"
     outside = root / "outside private alias.bin"
-    ordinary.write_bytes(os.urandom(8192))
+    with ordinary.open("wb") as fh:
+        fh.write(os.urandom(8192))
+        fh.flush()
+        os.fsync(fh.fileno())
     os.link(ordinary, outside)
     with sparse.open("w+b") as fh:
         returned = wintypes.DWORD()
@@ -55,12 +58,33 @@ with tempfile.TemporaryDirectory(prefix="inta-allocation-fixture-") as work:
         fh.seek(4 * 1024 * 1024)
         fh.write(b"fixture" * 512)
         fh.truncate(8 * 1024 * 1024)
+        fh.flush()
+        os.fsync(fh.fileno())
 
     def state(paths):
         return {p: (hashlib.sha256(p.read_bytes()).hexdigest(), p.stat().st_mtime_ns) for p in paths}
 
-    expected = observed_size(ordinary) + observed_size(sparse)
-    assert observed_size(sparse) < sparse.stat().st_size, "Test fixture must really be sparse"
+    regular_bytes, sparse_bytes = observed_size(ordinary), observed_size(sparse)
+    expected = regular_bytes + sparse_bytes
+    assert 0 < sparse_bytes < sparse.stat().st_size, "Test fixture must really be sparse"
+
+    def assert_allocation(detail, pass_name):
+        # Do not log file names or other report data: the independent oracle
+        # and the aggregate counters distinguish sizing from partial reads.
+        current = observed_size(ordinary), observed_size(sparse)
+        assert current == (regular_bytes, sparse_bytes), (
+            f"{pass_name}: fixture allocation changed: "
+            f"ordinary/sparse bytes {(regular_bytes, sparse_bytes)} -> {current}"
+        )
+        assert detail["identifiedFiles"] == 2 and not detail["partial"], (
+            f"{pass_name}: expected two complete identities; "
+            f"identified={detail['identifiedFiles']}, unavailable={detail['unavailablePathnames']}, "
+            f"conflicting={detail['conflictingIdentities']}, partial={detail['partial']}"
+        )
+        assert detail["observedAllocationBytes"] == expected, (
+            f"{pass_name}: physical bytes {detail['observedAllocationBytes']} != {expected} "
+            f"(ordinary={regular_bytes}, sparse={sparse_bytes})"
+        )
     files = (ordinary, sparse, outside)
     before = state(files)
 
@@ -71,9 +95,9 @@ with tempfile.TemporaryDirectory(prefix="inta-allocation-fixture-") as work:
     plain = json.loads(report.stdout)
     detail = plain["allocation"]
     assert plain["logicalBytes"] == ordinary.stat().st_size + sparse.stat().st_size
-    assert detail["observedAllocationBytes"] == expected and detail["identifiedFiles"] == 2 and not detail["partial"]
+    assert_allocation(detail, "initial read")
     assert detail["repeatedPathnames"] == 0 and detail["filesWithUnseenAliases"] == 1
-    assert detail["allocationWithUnseenAliases"] == observed_size(ordinary) and detail["reclaimableSpaceInferred"] is False
+    assert detail["allocationWithUnseenAliases"] == regular_bytes and detail["reclaimableSpaceInferred"] is False
     assert state(files) == before
 
     second = selected / "second private alias.bin"
@@ -81,7 +105,7 @@ with tempfile.TemporaryDirectory(prefix="inta-allocation-fixture-") as work:
     complete = json.loads(invoke(selected).stdout)
     full = complete["allocation"]
     assert complete["logicalBytes"] == plain["logicalBytes"] + ordinary.stat().st_size
-    assert full["identifiedFiles"] == 2 and full["observedAllocationBytes"] == expected
+    assert_allocation(full, "second alias read")
     assert full["repeatedPathnames"] == 1 and full["filesWithUnseenAliases"] == 1
     assert json.loads(invoke(selected, limit=1).stdout)["allocation"]["partial"] is True
     assert state(files) == before and os.path.samefile(second, outside)

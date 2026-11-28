@@ -63,6 +63,14 @@ internal static class WindowsAllocation
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    private struct CompressionInfo
+    {
+        public long CompressedFileSize;
+        public ushort CompressionFormat;
+        public byte CompressionUnitShift, ChunkShift, ClusterShift, Reserved0, Reserved1, Reserved2;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     private struct FileId
     {
         public ulong Volume;
@@ -90,6 +98,10 @@ internal static class WindowsAllocation
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool ReadIdentity(SafeFileHandle handle, int kind, out FileId value, uint size);
 
+    [DllImport("kernel32.dll", EntryPoint = "GetFileInformationByHandleEx", ExactSpelling = true, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ReadCompression(SafeFileHandle handle, int kind, out CompressionInfo value, uint size);
+
     internal static void Measure(FileInfo file, long observedLogicalBytes, AllocationSummary summary)
     {
         // FILE_READ_ATTRIBUTES, all sharing, OPEN_EXISTING, OPEN_REPARSE_POINT.
@@ -104,6 +116,19 @@ internal static class WindowsAllocation
             summary.Unavailable();
             return;
         }
-        summary.Record(id.Volume, id.Identifier, size.AllocationSize, size.NumberOfLinks);
+        long allocated = size.AllocationSize;
+        if (((FileAttributes)tag.Attributes & (FileAttributes.SparseFile | FileAttributes.Compressed)) != 0)
+        {
+            // FileStandardInfo reports the stream reservation. FileCompressionInfo
+            // reports bytes actually allocated beneath sparse/compressed data.
+            // Keep the same checked no-reparse handle; don't re-open by pathname.
+            if (!ReadCompression(opened, 8, out var physical, (uint)Marshal.SizeOf<CompressionInfo>()))
+            {
+                summary.Unavailable();
+                return;
+            }
+            allocated = physical.CompressedFileSize;
+        }
+        summary.Record(id.Volume, id.Identifier, allocated, size.NumberOfLinks);
     }
 }
