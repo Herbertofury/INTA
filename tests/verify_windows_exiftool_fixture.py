@@ -142,12 +142,17 @@ def stage_vendor(archive, output):
             files = saved.infolist()
             need(len(files) <= 4096 and sum(row.file_size for row in files) <= 96 * 1024 * 1024,
                  "Unexpected vendor ZIP expansion")
+            windows_paths = set()
             for row in files:
                 name = row.filename
                 path = PurePosixPath(name)
                 need(path.parts and path.parts[0] == ROOT and not path.is_absolute()
                      and not any(p in (".", "..") or ":" in p or "\\" in p for p in name.split("/"))
                      and not stat.S_ISLNK(row.external_attr >> 16), "Unexpected vendor ZIP path")
+                folded = tuple(part.rstrip(" .").casefold() for part in path.parts)
+                need(all(folded) and folded not in windows_paths,
+                     "Vendor ZIP contains destinations that alias on Windows")
+                windows_paths.add(folded)
             saved.extractall(output)
     folder = output / ROOT
     launcher = folder / "exiftool(-k).exe"
