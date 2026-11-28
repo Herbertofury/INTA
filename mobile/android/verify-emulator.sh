@@ -66,8 +66,12 @@ run_stage() {
   local step=$1
   "$adb" -s "$serial" shell am force-stop com.inta.mobile
   if [[ "$step" == resume ]]; then sleep 2; fi
-  timeout 80 "$adb" -s "$serial" shell am instrument -w -e stage "$step" "$test_id" | tee "$out/$step.log"
-  grep -Fxq "INTA_ANDROID_ACCEPTANCE_OK $step" "$out/$step.log"
+  if ! timeout 80 "$adb" -s "$serial" shell am instrument -w -e stage "$step" "$test_id" | tee "$out/$step.log" ||
+     ! grep -Fxq "INTA_ANDROID_ACCEPTANCE_OK $step" "$out/$step.log"; then
+    printf 'Native acceptance failed in stage %s. Crash buffer from the dedicated synthetic test guest:\n' "$step" >&2
+    timeout 12 "$adb" -s "$serial" logcat -d -b crash -t 120 >&2 || true
+    return 1
+  fi
 }
 if [[ -n "${INTA_OWNER_SIGNED_APK:-}" ]]; then
   [[ "$avd" == inta-test-owner ]]
