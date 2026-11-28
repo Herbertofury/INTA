@@ -5,6 +5,7 @@ param(
     [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$ExpectedSha256,
     [ValidatePattern('^[a-fA-F0-9]{40}$')][string]$Revision,
     [string]$ApkSignerClasspath,
+    [string]$AndroidBuildTools,
     [string]$OutputDirectory
 )
 $ErrorActionPreference = 'Stop'
@@ -90,13 +91,19 @@ if ($Action -ne 'Sign') {
     [pscustomobject]@{Alias='inta-mobile'; CertificateSha256=$certHash; Directory=$vault}
     return
 }
-if (!$ExpectedSha256 -or !$Revision -or !$UnsignedApk -or !$ApkSignerClasspath -or !$OutputDirectory) {
-    throw 'Signing requires the accepted unsigned APK, its SHA-256 and Git revision, the apksigner classpath and a new output directory.'
+if (!$ExpectedSha256 -or !$Revision -or !$UnsignedApk -or !$ApkSignerClasspath -or !$AndroidBuildTools -or !$OutputDirectory) {
+    throw 'Signing requires the accepted unsigned APK, its SHA-256 and Git revision, the apksigner classpath, official Android Build Tools and a new output directory.'
 }
 $apk = (Resolve-Path -LiteralPath $UnsignedApk).ProviderPath
 $out = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $out) { throw 'Select an unused output directory.' }
 if ((Digest $apk) -ne $ExpectedSha256) { throw 'The Android input differs from its accepted emulator artifact.' }
+$buildTools = (Resolve-Path -LiteralPath $AndroidBuildTools).ProviderPath
+$python = (Get-Command python.exe -CommandType Application).Source
+$preflightTool = Join-Path $PSScriptRoot 'verify-release.py'
+$preflight = & $python $preflightTool unsigned $buildTools $apk --digest ($ExpectedSha256.ToLowerInvariant()) --signer $certHash
+if ($LASTEXITCODE) { throw 'The Android candidate did not clear the public upgrade baseline.' }
+
 $stage = [IO.Directory]::CreateDirectory((Join-Path (Split-Path $out) ('.android-package-' + [Guid]::NewGuid().ToString('N')))).FullName
 $signed = Join-Path $stage 'INTA-Mobile-Android.apk'
 $tool = @('-cp', $ApkSignerClasspath, 'com.android.apksigner.ApkSignerTool')
@@ -116,8 +123,11 @@ if ($LASTEXITCODE -or 'Number of signers: 1' -notin $proof -or
     'Verified using v3 scheme (APK Signature Scheme v3): true' -notin $proof) {
     throw 'The release signature differs from the expected Android identity or scheme.'
 }
+$qualified = & $python $preflightTool signed $buildTools $signed --digest (Digest $signed) --signer $certHash
+if ($LASTEXITCODE) { throw 'Signed Android APK metadata did not clear the public upgrade baseline.' }
 $receipt = Join-Path $stage 'verification.txt'
-[IO.File]::WriteAllLines($receipt, [string[]](@("Source revision: $Revision","Verified input SHA-256: $ExpectedSha256") + $proof), $utf8)
+[IO.File]::WriteAllLines($receipt, [string[]](@("Source revision: $Revision","Verified input SHA-256: $ExpectedSha256",
+    "Release preflight: $preflight","Signed APK qualification: $qualified") + $proof), $utf8)
 [IO.File]::WriteAllLines((Join-Path $stage 'SHA256SUMS'), [string[]]@("$(Digest $signed)  INTA-Mobile-Android.apk","$(Digest $receipt)  verification.txt"), $utf8)
 [IO.Directory]::Move($stage, $out)
 Get-Content -LiteralPath (Join-Path $out 'SHA256SUMS')

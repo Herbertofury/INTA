@@ -42,6 +42,53 @@ fi
   -no-snapshot -no-boot-anim -camera-back none -camera-front none -gpu swiftshader_indirect \
   >"$out/emulator.log" 2>&1 &
 owned_pid=$!
+await_boot() {
+  deadline=$((SECONDS + boot_seconds))
+  while (( SECONDS < deadline )); do
+    kill -0 "$owned_pid" || { tail -30 "$out/emulator.log"; exit 2; }
+    booted=$(timeout 5 "$adb" -s "$serial" shell getprop sys.boot_completed 2>/dev/null || true)
+    [[ "$booted" == 1 ]] && break
+    sleep 2
+  done
+  if [[ "${booted:-}" != 1 ]]; then
+    printf 'Android boot did not complete within %s seconds (acceleration %s).\n' "$boot_seconds" "$mode" >&2
+    "$adb" devices -l
+    tail -50 "$out/emulator.log"
+    exit 2
+  fi
+}
+require_fresh_package() {
+  local installed
+  installed=$("$adb" -s "$serial" shell pm list packages com.inta.mobile)
+  [[ ! "$installed" =~ (^|[[:space:]])package:com[.]inta[.]mobile([[:space:]]|$) ]] || { echo 'Upgrade proof requires an unpopulated test emulator.' >&2; exit 2; }
+}
+run_stage() {
+  local step=$1
+  "$adb" -s "$serial" shell am force-stop com.inta.mobile
+  if [[ "$step" == resume ]]; then sleep 2; fi
+  timeout 80 "$adb" -s "$serial" shell am instrument -w -e stage "$step" "$test_id" | tee "$out/$step.log"
+  grep -Fxq "INTA_ANDROID_ACCEPTANCE_OK $step" "$out/$step.log"
+}
+if [[ -n "${INTA_OWNER_SIGNED_APK:-}" ]]; then
+  [[ "$avd" == inta-test-owner ]]
+  : "${INTA_PRIOR_SIGNED_APK:?Provide exact public preview.3 APK}"
+  : "${INTA_OWNER_APK_SHA256:?Provide the exact expected candidate SHA-256}"
+  public_signer=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["signerSha256"])' "$root/upgrade-baseline.json")
+  proof="$out/owner-install.txt"
+  python3 "$root/verify-release.py" baseline "$tools" "$INTA_PRIOR_SIGNED_APK" > "$proof"
+  python3 "$root/verify-release.py" signed "$tools" "$INTA_OWNER_SIGNED_APK" \
+    --signer "$public_signer" --digest "$INTA_OWNER_APK_SHA256" >> "$proof"
+  "$tools/zipalign" -c -P 16 4 "$INTA_OWNER_SIGNED_APK"
+  await_boot
+  require_fresh_package
+  "$adb" -s "$serial" install "$INTA_PRIOR_SIGNED_APK"
+  python3 "$root/verify-owner-upgrade.py" "$adb" "$serial" record
+  "$adb" -s "$serial" install -r "$INTA_OWNER_SIGNED_APK"
+  python3 "$root/verify-owner-upgrade.py" "$adb" "$serial" check
+  printf '%s\n' 'Exact owner-signed preview.3 upgraded in place and preserved its checklist on the dedicated test emulator.' >> "$proof"
+  exit 0
+fi
+[[ "$avd" != inta-test-owner ]]
 bash "$root/build-preview.sh" "$jar" "$tools" "$scratch/app" > "$out/build.log"
 mkdir "$scratch"/{classes,dex}
 javac --release 11 -Xlint:all -Werror -cp "$jar" -d "$scratch/classes" \
@@ -58,6 +105,26 @@ expected=$(sha256sum < "$unsigned")
 keytool -exportcert -alias ci -keystore "$scratch/ci-only.p12" -storepass local-ci-key -file "$scratch/ci-cert.der"
 signer=$(sha256sum < "$scratch/ci-cert.der")
 revision=$(git -C "$root" rev-parse HEAD)
+prior_revision=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["sourceRevision"])' "$root/upgrade-baseline.json")
+[[ $(git -C "$root" rev-parse "$prior_revision^{commit}") == "$prior_revision" ]]
+mkdir "$scratch/prior-source"
+git -C "$(git -C "$root" rev-parse --show-toplevel)" archive "$prior_revision" | tar -x -C "$scratch/prior-source"
+bash "$scratch/prior-source/mobile/android/build-preview.sh" "$jar" "$tools" "$scratch/prior-build" > "$out/prior-source-build.log"
+prior="$scratch/prior-build/inta-mobile-unsigned.apk"
+"$tools/apksigner" sign --v1-signing-enabled false --v2-signing-enabled true \
+  --v3-signing-enabled true --v4-signing-enabled false --ks "$scratch/ci-only.p12" \
+  --ks-pass pass:local-ci-key --out "$scratch/prior.apk" "$prior"
+prior_digest=$(sha256sum < "$scratch/prior.apk")
+python3 "$root/verify-release.py" baseline "$tools" "$scratch/prior.apk" --disposable-proof \
+  --digest "${prior_digest%% *}" --signer "${signer%% *}" > "$out/disposable-prior-metadata.json"
+prior_unsigned_digest=$(sha256sum < "$prior")
+if INTA_ANDROID_STORE_PASS=local-ci-key INTA_ANDROID_KEY_PASS=local-ci-key \
+  bash "$root/package-release.sh" "$tools" "$prior" "${prior_unsigned_digest%% *}" "${signer%% *}" \
+    "$scratch/ci-only.p12" ci "$prior_revision" "$scratch/invalid-downgrade" --disposable-proof; then
+  echo 'Android packager accepted the exact preview.3 downgrade.' >&2
+  exit 2
+fi
+[[ ! -e "$scratch/invalid-downgrade" ]]
 bad_digest=$(printf '%064d' 0)
 for check in input signer; do
   apk_pin=${expected%% *}
@@ -65,7 +132,7 @@ for check in input signer; do
   if [[ "$check" == input ]]; then apk_pin=$bad_digest; else signer_pin=$bad_digest; fi
   if INTA_ANDROID_STORE_PASS=local-ci-key INTA_ANDROID_KEY_PASS=local-ci-key \
     bash "$root/package-release.sh" "$tools" "$unsigned" "$apk_pin" "$signer_pin" \
-      "$scratch/ci-only.p12" ci "$revision" "$scratch/invalid-$check"; then
+      "$scratch/ci-only.p12" ci "$revision" "$scratch/invalid-$check" --disposable-proof; then
     echo "Android packager accepted the wrong $check digest" >&2
     exit 2
   fi
@@ -73,31 +140,26 @@ for check in input signer; do
 done
 INTA_ANDROID_STORE_PASS=local-ci-key INTA_ANDROID_KEY_PASS=local-ci-key \
   bash "$root/package-release.sh" "$tools" "$unsigned" "${expected%% *}" "${signer%% *}" \
-    "$scratch/ci-only.p12" ci "$revision" "$scratch/signed"
+    "$scratch/ci-only.p12" ci "$revision" "$scratch/signed" --disposable-proof
 "$tools/apksigner" sign --v4-signing-enabled false --ks "$scratch/ci-only.p12" --ks-pass pass:local-ci-key \
   --out "$scratch/test.apk" "$scratch/test-aligned.apk"
 "$tools/apksigner" verify "$scratch/test.apk"
-deadline=$((SECONDS + boot_seconds))
-while (( SECONDS < deadline )); do
-  kill -0 "$owned_pid" || { tail -30 "$out/emulator.log"; exit 2; }
-  booted=$(timeout 5 "$adb" -s "$serial" shell getprop sys.boot_completed 2>/dev/null || true)
-  [[ "$booted" == 1 ]] && break
-  sleep 2
-done
-if [[ "${booted:-}" != 1 ]]; then
-  printf 'Android boot did not complete within %s seconds (acceleration %s).\n' "$boot_seconds" "$mode" >&2
-  "$adb" devices -l
-  tail -50 "$out/emulator.log"
-  exit 2
-fi
-"$adb" -s "$serial" install "$scratch/signed/INTA-Mobile-Android.apk"
+await_boot
+require_fresh_package
+"$adb" -s "$serial" install "$scratch/prior.apk"
 "$adb" -s "$serial" install "$scratch/test.apk"
 test_id=com.inta.mobile.test/.OfflineJobAcceptance
+for stage in upgrade-create-a upgrade-seed-a upgrade-create-b upgrade-seed-b; do
+  run_stage "$stage"
+done
+# No uninstall or data clear between the two exact-source builds.
+"$adb" -s "$serial" install -r "$scratch/signed/INTA-Mobile-Android.apk"
+for stage in upgrade-check-b upgrade-select-a upgrade-check-a upgrade-return; do
+  run_stage "$stage"
+done
+printf '%s\n' "Disposable-signing in-place proof: exact preview.3 source $prior_revision -> $revision. Two named jobs, timers, checklists, invoice drafts and independent repair-draft ordering survived." > "$out/disposable-upgrade-proof.txt"
 for stage in optics timeline-record timeline-reopen start resume verify-completed draft draft-verify invoice invoice-verify handoff diagnostic-import jobs-create jobs-switch jobs-return; do
-  "$adb" -s "$serial" shell am force-stop com.inta.mobile
-  if [[ "$stage" == resume ]]; then sleep 2; fi
-  timeout 80 "$adb" -s "$serial" shell am instrument -w -e stage "$stage" "$test_id" | tee "$out/$stage.log"
-  grep -Fxq "INTA_ANDROID_ACCEPTANCE_OK $stage" "$out/$stage.log"
+  run_stage "$stage"
 done
 "$adb" -s "$serial" shell am start -W -n com.inta.mobile/.JobActivity
 sleep 1
@@ -105,33 +167,3 @@ sleep 1
 cp "$scratch/app/inta-mobile-unsigned.apk" "$out/"
 cp "$scratch/signed/verification.txt" "$out/disposable-signing-proof.txt"
 (cd "$out"; sha256sum inta-mobile-unsigned.apk > SHA256SUMS)
-if [[ -n "${INTA_OWNER_SIGNED_APK:-}" ]]; then
-  signed=$INTA_OWNER_SIGNED_APK
-  proof="$out/owner-install.txt"
-  "$tools/apksigner" verify --verbose --print-certs "$signed" > "$proof"
-  grep -Fxq 'Signer #1 certificate SHA-256 digest: eb1e89cf61e1c5e3c1ec8f2d8e46b91a6a5a66feaf3283189ddec5a224d02c0d' "$proof"
-  "$tools/zipalign" -c -P 16 4 "$signed"
-  "$tools/aapt2" dump badging "$signed" >> "$proof"
-  grep -Eq "^package: name='com[.]inta[.]mobile' versionCode='[0-9]+'" "$proof"
-  grep -Eq "^(minSdkVersion|sdkVersion):'26'$" "$proof"
-  grep -Fxq "targetSdkVersion:'36'" "$proof"
-  "$adb" -s "$serial" uninstall com.inta.mobile.test
-  "$adb" -s "$serial" uninstall com.inta.mobile
-  if [[ -n "${INTA_PRIOR_SIGNED_APK:-}" ]]; then
-    "$adb" -s "$serial" install "$INTA_PRIOR_SIGNED_APK"
-    python3 "$root/verify-owner-upgrade.py" "$adb" "$serial" record
-    "$adb" -s "$serial" install -r "$signed"
-    python3 "$root/verify-owner-upgrade.py" "$adb" "$serial" check
-    printf '%s\n' 'Updated over the signed 0.2-preview.1 release and preserved its original checklist.' >> "$proof"
-  else
-    "$adb" -s "$serial" install "$signed"
-  fi
-  "$adb" -s "$serial" shell am force-stop com.inta.mobile
-  "$adb" -s "$serial" shell am start -W -n com.inta.mobile/.JobActivity >> "$proof"
-  "$adb" -s "$serial" shell uiautomator dump /sdcard/inta-acceptance.xml
-  "$adb" -s "$serial" exec-out cat /sdcard/inta-acceptance.xml > "$scratch/owner-ui.xml"
-  grep -Fq 'text="Repair job"' "$scratch/owner-ui.xml"
-  "$adb" -s "$serial" install -r "$signed"
-  sha256sum "$signed" >> "$proof"
-  printf '%s\n' 'Owner-signed APK installed, opened Repair job, and reinstalled with the persistent identity.' >> "$proof"
-fi

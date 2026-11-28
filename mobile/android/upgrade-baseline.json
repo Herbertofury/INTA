@@ -1,0 +1,11 @@
+{
+  "tag": "mobile-0.2-preview.3",
+  "sourceRevision": "4a7bf0eeeea1e9a1a517704aafdd2892a45a6f4f",
+  "apkSha256": "2409c776a5ff33f79c7a4a6564a17cb6f0dd8d3e7b1b3a3a89d5b14e9df8c767",
+  "signerSha256": "eb1e89cf61e1c5e3c1ec8f2d8e46b91a6a5a66feaf3283189ddec5a224d02c0d",
+  "package": "com.inta.mobile",
+  "versionCode": 4,
+  "versionName": "0.2-preview.3",
+  "minSdk": 26,
+  "targetSdk": 36
+}
