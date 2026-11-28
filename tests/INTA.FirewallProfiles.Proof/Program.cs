@@ -56,3 +56,50 @@ if (!OperatingSystem.IsWindows())
         && p.GetProperty("evidence").GetString() == "unsupported"), "Unsupported platform cannot assert disabled");
 }
 Console.WriteLine("PASS: read-only firewall evidence shape and bounds, exact known profile names, and fail-closed eligibility separation; no Windows firewall queried by these tests.");
+
+Check(FirewallReview.TryExpectations([], out var noPolicy), "Deliberate observation-only mode");
+var factual = FirewallReview.Evaluate(valid, noPolicy, sampled);
+Check(factual is { ReadOnly: true, PolicySource: "none", RemediationAvailable: false }
+    && factual.Profiles.SequenceEqual(new FirewallReviewRow[]
+    {
+        new("Domain", true, null, "observed", "observed"),
+        new("Private", null, null, "needs-review", "not-configured"),
+        new("Public", false, null, "observed", "observed")
+    }), "Observed enabled/disabled are factual only without an explicit expectation");
+
+Check(FirewallReview.TryExpectations(["Public=enabled", "Private=disabled"], out var partial), "Partial expectations");
+var compared = FirewallReview.Evaluate(valid, partial, sampled.AddSeconds(59));
+Check(compared is { PolicySource: "local-invocation", RemediationAvailable: false }
+    && compared.Profiles.SequenceEqual(new FirewallReviewRow[]
+    {
+        new("Domain", true, null, "observed", "observed"),
+        new("Private", null, false, "needs-review", "not-configured"),
+        new("Public", false, true, "differs-from-expectation", "observed")
+    }), "A mismatch requires fresh concrete evidence and a profile-specific explicit expectation");
+Check(FirewallReview.TryExpectations(["Domain=enabled", "Public=disabled"], out var same), "Both deliberate boolean inputs");
+Check(FirewallReview.Evaluate(valid, same, sampled).Profiles.Select(p => p.Verdict)
+    .SequenceEqual(new[] { "matches-expectation", "needs-review", "matches-expectation" }), "Matches don't imply repaired or healthy");
+
+foreach (var (bad, now, evidence) in new[]
+{
+    (valid, sampled.AddMinutes(1), "stale"),
+    (valid, sampled.AddTicks(-1), "stale"),
+    (valid with { SampledAtUtc = null }, sampled, "invalid"),
+    (valid with { Profiles = [valid.Profiles[0], valid.Profiles[0], valid.Profiles[2]] }, sampled, "invalid"),
+    (valid with { Profiles = [valid.Profiles[0], valid.Profiles[2]] }, sampled, "invalid"),
+    (valid with { Profiles = [valid.Profiles[0] with { Evidence = FirewallRead.Denied }, .. valid.Profiles.Skip(1)] }, sampled, "invalid"),
+    (FirewallProfiles.Unknown(FirewallRead.Unsupported), sampled, "unsupported"),
+    (FirewallProfiles.Unknown(FirewallRead.Denied), sampled, "denied"),
+    (FirewallProfiles.Unknown(FirewallRead.TimedOut), sampled, "timed-out")
+})
+{
+    var draft = FirewallReview.Evaluate(bad, partial, now);
+    Check(draft.SampledAtUtc is null && !draft.RemediationAvailable && draft.Profiles.All(row =>
+        row.ObservedEnabled is null && row.Verdict == "needs-review" && row.Evidence == evidence),
+        "Unknown, stale or invalid evidence never makes a policy verdict");
+}
+
+foreach (var invalid in new string[][] { ["Domain=enabled", "Domain=enabled"], ["Domain=enabled", "Domain=disabled"],
+    ["Domain=True"], ["DomaIN=enabled"], ["Guest=enabled"], ["Public=enabled=disabled"], ["--policy-file"], ["Private= disabled"] })
+    Check(!FirewallReview.TryExpectations(invalid, out _), "Ambiguous or arbitrary policy argument must be refused");
+Console.WriteLine("PASS: local firewall review uses explicit per-profile expectations, preserves evidence uncertainty and has no repair authority.");

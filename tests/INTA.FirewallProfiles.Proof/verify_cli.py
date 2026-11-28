@@ -14,6 +14,7 @@ import unittest
 
 NAMES = ("Domain", "Private", "Public")
 FLAG = "--firewall-active-profiles"
+REVIEW = "--firewall-review"
 HERE = Path(__file__).resolve().parent
 EVIDENCE = {"observed", "not-configured", "unsupported", "unavailable", "denied", "timed-out", "invalid", "stale"}
 
@@ -72,6 +73,27 @@ def report(text):
         require(not any(row["evidence"] in {"observed", "not-configured"} for row in rows),
                 "Profile observations must carry a timestamp.")
     return rows
+
+
+def review_report(text, expected):
+    doc = json.loads(text)
+    require(set(doc) == {"schema", "readOnly", "source", "policySource", "sampledAtUtc",
+                         "remediationAvailable", "profiles"}
+            and doc["policySource"] == ("local-invocation" if expected else "none")
+            and doc["remediationAvailable"] is False, "Unexpected firewall review contract.")
+    rows = []
+    for row in doc["profiles"]:
+        require(set(row) == {"profile", "observedEnabled", "expectedEnabled", "verdict", "evidence"},
+                "Unexpected review fields.")
+        desired = expected.get(row["profile"])
+        observed = row["observedEnabled"]
+        verdict = ("needs-review" if observed is None else "observed" if desired is None
+                   else "matches-expectation" if observed is desired else "differs-from-expectation")
+        require(row["expectedEnabled"] is desired and row["verdict"] == verdict,
+                "Firewall review did not keep explicit expectations and evidence separate.")
+        rows.append(dict(profile=row["profile"], enabled=observed, evidence=row["evidence"]))
+    raw = {k: doc[k] for k in ("schema", "readOnly", "source", "sampledAtUtc")}
+    return report(json.dumps(dict(raw, profiles=rows)))
 
 
 def compare(rows, before, after):
@@ -158,6 +180,17 @@ def run_proof(dll):
             require(wrong.returncode == 2 and wrong.stdout == b""
                     and wrong.stderr.strip() == b"Usage: inta-agent --firewall-active-profiles",
                     "Extra arguments must be rejected without launching the agent.")
+        with stage("CLI-REVIEW"):
+            reviews = []
+            for args, expected in (([], {}), (["Private=disabled", "Public=enabled"], {"Private": False, "Public": True})):
+                result = invoke(["dotnet", str(dll), REVIEW, *args], env, work)
+                require(result.returncode == 0 and not result.stderr and len(result.stdout) < 2048,
+                        "The local review failed or emitted unexpected data.")
+                reviews.append(review_report(result.stdout, expected))
+            refused = invoke(["dotnet", str(dll), REVIEW, "Domain=enabled", "Domain=disabled"], env, work)
+            require(refused.returncode == 2 and not refused.stdout
+                    and refused.stderr.startswith(b"Usage: inta-agent --firewall-review"),
+                    "Ambiguous local policy must be rejected.")
         with stage("CLI-DATA"):
             require(all(not any(p.iterdir()) for p in (home, work, data)), "Diagnostic created local data.")
         if windows:
@@ -165,14 +198,17 @@ def run_proof(dll):
                 after = reference()
             with stage("WIN-COMPARE"):
                 effective, comparable = compare(rows, before, after)
+                for review in reviews:
+                    require(compare(review, before, after) == (effective, comparable),
+                            "Review and raw observation disagree with the independent reference.")
             with stage("WIN-STORE-AFTER"):
                 require(before_store == store_snapshot(store), "Local Agent state changed during the diagnostic.")
             print(f"PASS: {effective}/3 effective booleans and {comparable}/3 qualified COM comparisons; "
-                  "profile states and Local Agent data unchanged.")
+                  "raw and review CLI agree; profile states and Local Agent data unchanged.")
         else:
-            require(all(row["enabled"] is None and row["evidence"] == "unsupported" for row in rows),
+            require(all(row["enabled"] is None and row["evidence"] == "unsupported" for batch in (rows, *reviews) for row in batch),
                     "Linux must not claim a native profile observation.")
-            print("PASS: Linux unsupported and invalid CLI; no socket/listener or agent data.")
+            print("PASS: Linux raw/review CLI unsupported, ambiguous arguments refused; no socket/listener or agent data.")
 
 
 class ContractTests(unittest.TestCase):
