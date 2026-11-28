@@ -21,7 +21,11 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       - name: Verify committed Hub and Wiki checkpoint
-        run: python3 -B scripts/build-hub.py --check
+        run: |
+          if ! python3 -B scripts/build-hub.py --check; then
+            echo "Run python3 scripts/build-hub.py locally, review the generated diff, and commit the expected outputs before retrying." >&2
+            exit 1
+          fi
       - name: Require verified control before adding a new catalog tool
         if: github.event_name == 'pull_request'
         env:
