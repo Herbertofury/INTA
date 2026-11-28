@@ -7,6 +7,7 @@ on:
       - 'assets/inta-brand/**'
       - 'desktop/**'
       - 'tests/INTA.WorkbenchMaintenance.Proof/**'
+      - 'tests/INTA.WorkbenchFirewallReview.Proof/**'
       - 'agent/**'
       - 'data/tools.json'
       - '.github/workflows/inta-desktop-release.yml'
@@ -29,6 +30,8 @@ jobs:
           python-version: '3.12'
       - name: Verify the shared Workbench maintenance model
         run: dotnet run --project tests/INTA.WorkbenchMaintenance.Proof/INTA.WorkbenchMaintenance.Proof.csproj
+      - name: Verify the bounded Workbench firewall review model
+        run: dotnet run --project tests/INTA.WorkbenchFirewallReview.Proof
       - name: Build a signed fixture and exercise the entire package
         shell: powershell
         run: |
