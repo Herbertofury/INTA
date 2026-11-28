@@ -74,3 +74,18 @@ A mismatch is a finding for manual review, not proof of compromise, a trusted
 organizational policy verdict, or permission to repair. The report has no
 repair plan or dispatch route. A valid review returns exit 0 even when it
 reports differences or unknowns.
+
+### Manual review in signed INTA Desktop
+
+In the Workbench, choose **Privacy Cleanup → Manual firewall report review**.
+Run the separately distributed Local Agent's `--firewall-review` command
+yourself and paste the JSON output. The Workbench checks the bounded report
+structure, shows the claimed observations and expectations, and labels all
+pasted data **unverified**. A stale capture needs review regardless of its
+claimed result. Pasted text clears immediately on submission; the screen
+does not save report contents, contact a host or offer a repair action.
+
+The current signed Desktop distribution contains the WPF app and its bundled
+Rust CLI, not the separately packaged Local Agent. The Workbench does not
+search for or launch an external agent. Live collection from this view needs a
+separately reviewed, signed acquisition path before it can be offered.
