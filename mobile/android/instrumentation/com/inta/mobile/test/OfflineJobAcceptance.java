@@ -48,6 +48,28 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 == PackageManager.PERMISSION_DENIED, "unexpected network access");
             if ("diagnostic-import".equals(stage)) {
                 verifyDiagnosticImport(activity);
+            } else if ("timeline-record".equals(stage)) {
+                find(activity, "Offline · No live connection to the PC", false);
+                find(activity, "No PC status recorded for this job.", false);
+                press(activity, "Record PC status");
+                tapOption("Waiting for the PC");
+                find(activity, "Last recorded on this phone: Waiting for the PC", false);
+                press(activity, "Record PC status");
+                tapOption("Reboot expected · not confirmed");
+                find(activity, "Last recorded on this phone: Reboot expected · not confirmed", false);
+                press(activity, "Record PC status");
+                tapOption("Progress unknown · no percentage available");
+                find(activity, "Last recorded on this phone: Progress unknown · no percentage available", false);
+                find(activity, "0 of 6 complete", false);
+                find(activity, "Paused on this phone.", false);
+            } else if ("timeline-reopen".equals(stage)) {
+                find(activity, "Offline · No live connection to the PC", false);
+                find(activity, "Last recorded on this phone: Progress unknown · no percentage available", false);
+                press(activity, "View PC status history");
+                verifyTimelineDialog();
+                clickDialog("Done", "android:id/button1");
+                find(activity, "0 of 6 complete", false);
+                find(activity, "Paused on this phone.", false);
             } else if (stage.startsWith("jobs-")) {
                 verifyJobSwitch(activity);
             } else if ("optics".equals(stage)) {
@@ -234,6 +256,27 @@ public final class OfflineJobAcceptance extends Instrumentation {
         throw new AssertionError("appearance did not settle at " + expected + ", stored " + prefs.getInt("profile", -1));
     }
 
+    private void verifyTimelineDialog() {
+        String prefix = "Technician observations from this phone, newest entry first. No live PC data.";
+        long deadline = SystemClock.uptimeMillis() + 6000;
+        do {
+            AccessibilityNodeInfo root = getUiAutomation().getRootInActiveWindow();
+            if (root != null) for (AccessibilityNodeInfo item : root.findAccessibilityNodeInfosByText(prefix)) {
+                if (item.getText() == null) continue;
+                String history = item.getText().toString();
+                if (!history.startsWith(prefix)) continue;
+                int unknown = history.indexOf("Progress unknown");
+                int reboot = history.indexOf("Reboot expected");
+                int waiting = history.indexOf("Waiting for the PC");
+                require(unknown > 0 && reboot > unknown && waiting > reboot && history.contains("Phone time:")
+                        && history.contains(" UTC"), "The restored timeline lacks ordered, timestamped manual notes");
+                return;
+            }
+            SystemClock.sleep(75);
+        } while (SystemClock.uptimeMillis() < deadline);
+        throw new AssertionError("PC status history did not show the three saved observations");
+    }
+
     private void tapOption(String name) {
         long deadline = SystemClock.uptimeMillis() + 8000;
         do {
@@ -357,6 +400,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
         if ("jobs-return".equals(stage)) {
             find(activity, "6 of 6 complete", false);
             find(activity, "Saved on this phone · Draft subtotal US$7.92 · 5 billable min", false);
+            find(activity, "Last recorded on this phone: Progress unknown · no percentage available", false);
             return;
         }
         boolean create = "jobs-create".equals(stage);
@@ -365,6 +409,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
         } else {
             require("jobs-switch".equals(stage), "unknown work order test");
             find(activity, "Laptop 812", false);
+            find(activity, "No PC status recorded for this job.", false);
             find(activity, "0 of 6 complete", false);
             press(activity, "Confirm scope and back up");
             find(activity, "1 of 6 complete", false);

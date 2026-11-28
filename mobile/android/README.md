@@ -48,6 +48,21 @@ interval: even identical phone boot counters leave it paused at its last
 measured checkpoint. This was verified with an independent-store fixture,
 not a device-transfer service.
 
+## Record PC status without a connection
+
+On the repair job screen, use **Record PC status** to note that you are waiting
+for the PC, expect an unconfirmed reboot, do not know the operation’s progress,
+or have checked availability in person. The summary always says there is no
+live PC connection. The timestamp is the phone’s recording time (UTC), not
+an observed PC or server contact time. It does not start or pause the timer,
+run anything, imply a confirmed reboot, or invent a progress percentage.
+
+**View PC status history** shows the latest 16 observations for this job in
+the order recorded, newest first, across app restarts. This history stays on
+the phone. It does not change the checklist, invoice, or service export.
+Imported encrypted PC diagnostics are a separate captured snapshot and do
+not update the repair job’s timeline.
+
 ## Draft a reconnect plan offline
 
 Use **Draft a repair plan** to add typed steps, change their order or remove
