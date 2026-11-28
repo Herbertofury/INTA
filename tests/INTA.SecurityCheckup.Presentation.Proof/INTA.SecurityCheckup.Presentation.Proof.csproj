@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(FixtureUi)' == 'true'">
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(FixtureUi)' == 'true' and '$(FixtureSmoke)' == 'true'">
+    <OutputType>Exe</OutputType>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <DefineConstants>$(DefineConstants);FIXTURE_SMOKE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../agent/INTA.RepairQueue/RepairQueue.cs" />
+    <Compile Include="../../agent/INTA.RepairQueue/SecurityCheckupPlanner.cs" />
+    <Compile Include="../../agent/INTA.RepairQueue/SignedPlanApproval.cs" />
+    <Compile Remove="FixtureWindow.cs" Condition="'$(FixtureUi)' != 'true'" />
+    <Compile Remove="FixtureSmoke.cs" Condition="'$(FixtureUi)' != 'true' or '$(FixtureSmoke)' != 'true'" />
+    <Compile Remove="Proof.cs" Condition="'$(FixtureUi)' == 'true'" />
+  </ItemGroup>
+</Project>
