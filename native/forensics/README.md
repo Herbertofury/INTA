@@ -62,3 +62,8 @@ the verified backend to write known owner/location/duplicate orientation tags
 before testing that the read operation leaves the source unchanged and its
 report excludes those sensitive fields. Separate synthetic child tests check
 timeout and oversize refusal, not ExifTool provenance.
+
+Before working with real evidence, keep an unchanged original separately and
+verify the fixture workflow on the actual Linux host first. Use the report as
+a narrowly redacted derivative, not as evidence that the source lacked private
+metadata. Opening the original still exposes all of its stored metadata.
