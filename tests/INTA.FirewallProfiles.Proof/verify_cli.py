@@ -236,6 +236,26 @@ class ContractTests(unittest.TestCase):
         with self.assertRaises(Failure):
             report(json.dumps(doc))
 
+    def test_report_rejects_ambiguous_profile_states(self):
+        doc = dict(schema=1, readOnly=True, source="windows-firewall-active-store",
+                   sampledAtUtc=(datetime.now(timezone.utc) - timedelta(seconds=2)).isoformat(),
+                   profiles=self.rows)
+        for case in ("wrong order", "duplicate profile", "numeric boolean", "unknown enabled", "undated observed"):
+            with self.subTest(case=case):
+                item = copy.deepcopy(doc)
+                if case == "wrong order":
+                    item["profiles"].reverse()
+                elif case == "duplicate profile":
+                    item["profiles"][1]["profile"] = NAMES[0]
+                elif case == "numeric boolean":
+                    item["profiles"][0]["enabled"] = 1
+                elif case == "unknown enabled":
+                    item["profiles"][0]["evidence"] = "not-configured"
+                else:
+                    item["sampledAtUtc"] = None
+                with self.assertRaises(Failure):
+                    report(json.dumps(item))
+
     def test_no_concrete_effective_state_cannot_qualify(self):
         for ref, row in zip(self.ref, self.rows):
             ref["active"], row["enabled"] = None, None
