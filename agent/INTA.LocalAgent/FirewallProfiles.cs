@@ -25,7 +25,8 @@ internal sealed record FirewallProfileObservation(DateTimeOffset? SampledAtUtc, 
 internal static class FirewallProfiles
 {
     private const int MaxChars = 256;
-    private static readonly string[] Names = ["Domain", "Private", "Public"];
+    internal static IReadOnlyList<string> Names { get; } = Array.AsReadOnly(new[] { "Domain", "Private", "Public" });
+    internal const string Source = "windows-firewall-active-store";
     // System Windows PowerShell only; the script, module and query are fixed
     // and no caller strings reach the subprocess. No profiles or remoting.
     internal const string Query = """
@@ -64,22 +65,31 @@ internal static class FirewallProfiles
             return 2;
         }
 
-        var snapshot = OperatingSystem.IsWindows() ? await ReadWindowsAsync() : Unknown(FirewallRead.Unsupported);
-        snapshot = snapshot.AtReviewTime(DateTimeOffset.UtcNow);
+        var snapshot = (await CaptureAsync()).AtReviewTime(DateTimeOffset.UtcNow);
         await output.WriteLineAsync(JsonSerializer.Serialize(new
         {
-            schema = 1, readOnly = true, source = "windows-firewall-active-store",
+            schema = 1, readOnly = true, source = Source,
             sampledAtUtc = snapshot.SampledAtUtc,
             profiles = snapshot.Profiles.Select(row => new
             {
                 profile = row.Profile,
-                enabled = row.Enabled switch { FirewallEnabled.Enabled => (bool?)true, FirewallEnabled.Disabled => false, _ => null },
-                evidence = row.Evidence switch { FirewallRead.NotConfigured => "not-configured", FirewallRead.TimedOut => "timed-out",
-                    _ => row.Evidence.ToString().ToLowerInvariant() }
+                enabled = EnabledValue(row.Enabled), evidence = EvidenceId(row.Evidence)
             })
         }));
         return 0; // A valid diagnostic report may contain unknown values.
     }
+
+    internal static Task<FirewallProfileObservation> CaptureAsync() =>
+        OperatingSystem.IsWindows() ? ReadWindowsAsync() : Task.FromResult(Unknown(FirewallRead.Unsupported));
+
+    internal static bool? EnabledValue(FirewallEnabled enabled) =>
+        enabled switch { FirewallEnabled.Enabled => true, FirewallEnabled.Disabled => false, _ => null };
+
+    internal static string EvidenceId(FirewallRead evidence) => evidence switch
+    {
+        FirewallRead.NotConfigured => "not-configured", FirewallRead.TimedOut => "timed-out",
+        _ => evidence.ToString().ToLowerInvariant()
+    };
 
     internal static FirewallProfileObservation Unknown(FirewallRead reason) =>
         new(null, Array.AsReadOnly(Names.Select(name => new FirewallProfileState(name, FirewallEnabled.Unknown, reason)).ToArray()));
@@ -107,7 +117,7 @@ internal static class FirewallProfiles
                 return Unknown(FirewallRead.Invalid);
         }
 
-        if (rows.Count != Names.Length || rows.Values.Any(x => x.Evidence == FirewallRead.Invalid))
+        if (rows.Count != Names.Count || rows.Values.Any(x => x.Evidence == FirewallRead.Invalid))
             return Unknown(FirewallRead.Invalid);
         return new(sampledAtUtc, Array.AsReadOnly(Names.Select(name => new FirewallProfileState(name,
             rows[name].Enabled, rows[name].Evidence)).ToArray()));
