@@ -70,6 +70,8 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 clickDialog("Done", "android:id/button1");
                 find(activity, "0 of 6 complete", false);
                 find(activity, "Paused on this phone.", false);
+            } else if (stage.startsWith("upgrade-")) {
+                verifyUpgrade(activity);
             } else if (stage.startsWith("jobs-")) {
                 verifyJobSwitch(activity);
             } else if ("optics".equals(stage)) {
@@ -394,6 +396,102 @@ public final class OfflineJobAcceptance extends Instrumentation {
             }
         }
         return null;
+    }
+
+    private void verifyUpgrade(Activity job) {
+        String a = "Upgrade fixture A", b = "Upgrade fixture B";
+        switch (stage) {
+            case "upgrade-create-a": selectUpgradeJob(job, a, true); return;
+            case "upgrade-create-b": selectUpgradeJob(job, b, true); return;
+            case "upgrade-select-a": selectUpgradeJob(job, a, false); return;
+            case "upgrade-return": selectUpgradeJob(job, "Repair job", false); return;
+            default: break;
+        }
+        boolean second = stage.endsWith("-b");
+        boolean seed = stage.startsWith("upgrade-seed-");
+        require(seed || stage.startsWith("upgrade-check-"), "unexpected upgrade stage");
+        String name = second ? b : a;
+        String price = second ? "60.00" : "30.00", minutes = second ? "5" : "4";
+        String subtotal = second ? "5.00" : "2.00";
+        find(job, name, false);
+        if (seed) {
+            find(job, "0 of 6 complete", false);
+            press(job, "Start timer");
+            find(job, "Pause timer", true);
+            SystemClock.sleep(1250);
+            press(job, "Pause timer");
+            for (String step : new String[]{"Confirm scope and back up", "Scan and remove threats",
+                    "Diagnose and repair the reported issue", "Apply verified updates and drivers",
+                    "Retest, reboot if needed, and clean up", "Review billable time and prepare invoice"}) {
+                press(job, step);
+            }
+            press(job, "Mark job complete");
+            find(job, "Save invoice draft", true);
+            runOnMainSync(() -> {
+                View root = job.getWindow().getDecorView();
+                ((EditText) byDescription(root, "Hourly rate (USD)")).setText(price);
+                ((EditText) byDescription(root, "Billable minutes (optional)")).setText(minutes);
+            });
+            if (second) press(job, "Business billing (unchecked: residential)");
+            press(job, "Save invoice draft");
+        }
+        find(job, "6 of 6 complete", false);
+        require(checked(job) && seconds(job) > 0, "upgrade fixture lost checklist or timer");
+        find(job, "Completed. Review recorded time before billing.", false);
+        find(job, "Saved on this phone · Draft subtotal US$" + subtotal + " · " + minutes + " billable min", false);
+        runOnMainSync(() -> {
+            View root = job.getWindow().getDecorView();
+            require(price.contentEquals(((EditText) byDescription(root, "Hourly rate (USD)")).getText()),
+                "named-job rate did not survive");
+            require(minutes.contentEquals(((EditText) byDescription(root, "Billable minutes (optional)")).getText()),
+                "named-job billed minutes did not survive");
+            require(((CheckBox) search(root, "Business billing (unchecked: residential)", false)).isChecked() == second,
+                "named-job billing preset did not survive");
+        });
+
+        Activity draft = openFrom(job, "Draft a repair plan", "com.inta.mobile.RepairDraftActivity");
+        if (seed) {
+            edit(draft, 3, name + " scan");
+            press(draft, "Add to draft");
+            edit(draft, 1, name + " review");
+            press(draft, "Add to draft");
+            if (second) {
+                // Add saves off the UI thread and rebuilds the rows on completion.
+                find(draft, "2. Apply a repair · " + name + " review", false);
+                find(draft, "Add to draft", true);
+                var clicked = new AtomicReference<>(false);
+                runOnMainSync(() -> {
+                    View move = byDescription(draft.getWindow().getDecorView(), "Move step 2 up");
+                    clicked.set(move != null && move.isEnabled() && move.performClick());
+                });
+                require(clicked.get(), "cannot reorder the saved upgrade draft");
+            }
+        }
+        find(draft, (second ? "2." : "1.") + " Run a malware scan · " + name + " scan", false);
+        find(draft, (second ? "1." : "2.") + " Apply a repair · " + name + " review", false);
+    }
+
+    private Activity openFrom(Activity source, String button, String target) {
+        ActivityMonitor monitor = addMonitor(target, null, false);
+        try {
+            press(source, button);
+            Activity activity = waitForMonitorWithTimeout(monitor, 10000);
+            require(activity != null, "upgrade screen did not open");
+            return activity;
+        } finally { removeMonitor(monitor); }
+    }
+
+    private void selectUpgradeJob(Activity job, String name, boolean create) {
+        Activity list = openFrom(job, "Switch or create job", "com.inta.mobile.JobsActivity");
+        if (create) {
+            runOnMainSync(() -> ((EditText) byDescription(list.getWindow().getDecorView(), "New job name")).setText(name));
+            press(list, "Create job");
+        } else {
+            press(list, name);
+        }
+        long deadline = SystemClock.elapsedRealtime() + 5000;
+        while (!list.isFinishing() && !list.isDestroyed() && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(50);
+        require(list.isFinishing() || list.isDestroyed(), "upgrade job selection did not finish");
     }
 
     private void verifyJobSwitch(Activity activity) {

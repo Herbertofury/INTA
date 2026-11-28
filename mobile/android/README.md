@@ -7,11 +7,11 @@ phone boot retains the running interval. If the phone itself restarts, the
 app pauses and retains only the last saved duration rather than guessing time.
 A restart of the serviced PC does not modify this independent phone timer.
 
-Install the [signed Android APK](https://github.com/Herbertofury/INTA/releases/tag/mobile-0.2-preview.2)
+Install the [signed Android APK](https://github.com/Herbertofury/INTA/releases/tag/mobile-0.2-preview.3)
 on Android 8.0 or later. **Switch or create job** opens named local work orders. Each
 keeps its own stopwatch, checklist, invoice and repair draft. An existing
 installation's original record stays accessible under **Repair job**. Use **Review
-handoff export** to save a completed job before uninstalling. **Receive PC
+handoff export** saves a report of completed work; it is not a backup or restore tool. **Receive PC
 diagnostics** opens an encrypted Desktop handoff through the system file picker.
 Create the one-time pairing code on the phone, enter it on Desktop, then open the
 transferred file on the phone to review its observations.
@@ -88,6 +88,29 @@ invoice draft when one exists. Unsaved billing edits and the separate repair
 plan stay out of the file. The selected document provider controls where the
 export is stored. Select an on-device location for a local handoff.
 
+## Update without removing the existing app
+
+**Do not uninstall to get around a version or signing error.** Android keeps
+private job data across a valid in-place update; uninstalling can remove it.
+Public preview.3 is package `com.inta.mobile`, version code 4. The next source
+preview is `0.2-preview.4`, version code 5, not a published download. The
+checked-in `upgrade-baseline.json` pins the published APK, signer, package,
+source revision and version. The shared preflight independently reads the
+APK with Android Build Tools, checks exact hashes/manifest fields, requires a
+strictly increasing Android version code/preview label, and refuses another
+signing identity. It never signs, installs or fetches anything on its own.
+
+The hosted default proof builds exact preview.3 source and current source,
+uses the same disposable identity for both, and exercises `adb install -r`
+without uninstalling or clearing data between them. It checks two named
+work orders, timers, completed checklists, invoices and distinct saved draft
+order through the app. Disposable proof does not establish an owner-signed
+upgrade. To qualify an already published, owner-signed candidate separately,
+the optional workflow inputs are its exact release tag and APK SHA-256. That
+lane validates the public preview.3 baseline and candidate signatures/metadata,
+then uses a separate fresh test emulator for the in-place checklist check. A
+digest, signature or test failure stops that lane.
+
 ## Package an accepted Android build
 
 The native emulator workflow records the exact unsigned APK checksum. A
@@ -104,17 +127,18 @@ bash mobile/android/package-release.sh \
 ```
 
 The output contains the signed APK, its SHA-256 and the signature verification
-receipt. The emulator uses a disposable key to exercise packaging and install.
+receipt. Linux preflight requires Python 3.11 or newer and Java. The emulator
+uses an explicitly marked disposable key to exercise packaging and install.
 Public updates require the approved persistent app signing key.
 
-On the Windows release host, `owner-sign.ps1 -Action Initialize` creates or
+On the Windows release host with Python 3.11 or newer, `owner-sign.ps1 -Action Initialize` creates or
 checks the dedicated release identity. Its encrypted keystore and Windows
 CurrentUser DPAPI-protected password live together under the owner's local
 application data. Keep an owner-controlled recoverable backup of the Windows
 identity and signing material for future updates. `-Action Identity` prints
 the public SHA-256 certificate fingerprint. `-Action Sign` takes the tested
-unsigned APK, expected SHA-256, source revision, apksigner Java classpath and
-a new output directory. The public release includes its signature receipt.
+unsigned APK, expected SHA-256, source revision, apksigner Java classpath, `-AndroidBuildTools` (official
+Build Tools directory) and a new output directory. The public release includes its signature receipt.
 
 
 ### Review and export an ordered repair draft
@@ -126,3 +150,13 @@ approved. It contains no runnable action, device token or approval; it cannot
 dispatch work or grant access. The app writes to the destination you select,
 which may be outside the phone if you choose a synced provider. Canceling
 before choosing a destination leaves the local draft and files unchanged.
+
+To inspect the exact published baseline independently, without installing it:
+
+```sh
+python3 mobile/android/verify-release.py baseline "$ANDROID_HOME/build-tools/36.0.0" path-to-preview.3.apk
+```
+
+Keep the pinned baseline aligned with the latest published APK when promoting
+a future preview. Advance it only after independently verifying the published
+APK and signer; keep earlier release tags and their receipts intact.
