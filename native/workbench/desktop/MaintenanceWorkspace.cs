@@ -143,6 +143,10 @@ namespace Inta.Desktop
                     maintenanceRows = new List<Entry> { MaintenanceAction("space", "Analyze a local folder",
                         "Scoped on-demand scan · logical usage; not a reclaimable-space estimate", true), MaintainDiagnostic("storage", true) };
                     break;
+                case MaintenanceView.PrivacyCleanup:
+                    maintenanceRows = new List<Entry> { MaintenanceAction("firewall-report", "Manual firewall report review",
+                        "Paste a Local Agent report for manual review · not verified, no collection or repair", false) };
+                    break;
                 case MaintenanceView.AppUninstaller:
                     maintenanceRows = new List<Entry> { MaintainDiagnostic("applications", true) };
                     break;
@@ -232,7 +236,7 @@ namespace Inta.Desktop
             {
                 Cancel(ref detailRequest);
                 if (identity.Id == MaintenanceView.PrivacyCleanup && terms.Length == 0 && !recommended)
-                    Message("Privacy Cleanup isn't available yet",
+                    Message("Browser privacy cleanup isn't available",
                         "No browser profiles or privacy data are read or cleared here. Future reviews should separate history, cookies, signed-in sessions and passwords.");
                 else Message(listing.Count == 0 ? "No tools match" : "Select a matching tool",
                     listing.Count == 0 ? "Clear the filters to see this category's available paths." : "Your previous selection is hidden by the current filter.");
@@ -283,6 +287,7 @@ namespace Inta.Desktop
                 case "favorite-tweaks":
                     Note("Favorite Tweaks stays within System Optimization. INTA bookmarks do not change Windows.");
                     Action(detailActions, "Open Favorite Tweaks", ShowFavoriteTweakList); break;
+                case "firewall-report": ShowFirewallReportReview(); break;
                 case "space": ShowSpaceAnalysis(); break;
                 case "largest-evidence": ShowStorageEvidence(MaintenanceEvidence.LargestKey, "Largest files", false); break;
                 case "duplicate-evidence": ShowStorageEvidence(MaintenanceEvidence.DuplicatesKey, "Equal-content candidates", true); break;
