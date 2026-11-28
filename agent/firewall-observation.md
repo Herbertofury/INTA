@@ -49,3 +49,28 @@ where the two stores agree on a concrete value; Microsoft defines that COM
 property as local policy, which may differ from effective policy. Unresolved
 values are not coerced to false. The proof checks that profile values and
 Local Agent data did not change, and prints verdicts and counts only.
+
+## Review against an explicit expectation
+
+Use `inta-agent --firewall-review` to see the factual settings without a
+policy judgment. Compare only selected profiles by passing one expectation
+per profile in the same local invocation, for example:
+
+```
+inta-agent --firewall-review Private=enabled Public=enabled
+```
+
+Accepted names are exactly `Domain`, `Private`, and `Public`, with values
+`enabled` or `disabled`. Omitted profiles have no expected value. Duplicate
+or malformed arguments are rejected with exit 2 before collecting evidence.
+No policy is read from a file, inherited as a default, saved, or transmitted.
+
+Each JSON row separates `observedEnabled`, `expectedEnabled`, `verdict`,
+and `evidence`. A fresh concrete observation is `observed` if the expectation was omitted. If the supplied expectation
+equals that fresh value, the verdict is `matches-expectation`; if it is
+different, it is `differs-from-expectation`. Missing, stale, ambiguous, or
+unavailable evidence is always `needs-review`, never a match or mismatch.
+A mismatch is a finding for manual review, not proof of compromise, a trusted
+organizational policy verdict, or permission to repair. The report has no
+repair plan or dispatch route. A valid review returns exit 0 even when it
+reports differences or unknowns.
