@@ -65,6 +65,10 @@ public final class JobActivity extends Activity {
     private InvoiceDraft savedInvoice;
     private String pendingHandoff;
     private boolean writingHandoff;
+    private TextView timelineSummary, timelineTime;
+    private Button timelineRecord, timelineHistory;
+    private JobTimeline timeline;
+    private boolean timelineSaving, timelineFailed;
     private JobStore store;
     private JobTimer state;
     private int boot;
@@ -119,6 +123,13 @@ public final class JobActivity extends Activity {
             long now = SystemClock.elapsedRealtime();
             save(state.phase == JobTimer.Phase.RUNNING ? state.pause(now, boot) : state.start(now, boot));
         });
+        LinearLayout timelineCard = card(body);
+        label(timelineCard, "PC status", 21, WHITE, true);
+        label(timelineCard, JobTimeline.CONNECTION, 14, ACCENT, true);
+        timelineSummary = label(timelineCard, "Opening local timeline…", 15, WHITE, false);
+        timelineTime = label(timelineCard, "", 13, MUTED, false);
+        timelineRecord = button(timelineCard, "Record PC status", this::chooseTimelineStatus);
+        timelineHistory = button(timelineCard, "View PC status history", this::showTimeline);
         LinearLayout checklist = card(body);
         label(checklist, "Technician checklist", 21, WHITE, true);
         progress = label(checklist, "0 of 6 complete", 14, MUTED, false);
@@ -185,6 +196,12 @@ public final class JobActivity extends Activity {
                 ui.post(() -> { if (!isDestroyed()) { failed = true; render(); } });
                 return;
             }
+            JobTimeline recorded = null;
+            boolean timelineUnreadable = false;
+            try { recorded = JobTimeline.read(opened.directory().resolve(JobTimeline.FILE)); }
+            catch (IOException damaged) { timelineUnreadable = true; }
+            final JobTimeline loadedTimeline = recorded;
+            final boolean damagedTimeline = timelineUnreadable;
             int currentBoot = phoneBoot;
             JobTimer before = loaded;
             JobTimer reconciled = loaded.reconcile(SystemClock.elapsedRealtime(), phoneBoot);
@@ -197,14 +214,69 @@ public final class JobActivity extends Activity {
                 boot = currentBoot;
                 state = ok ? reconciled : null;
                 failed = !ok;
+                timeline = loadedTimeline;
+                timelineFailed = damagedTimeline;
                 render();
             });
         });
     }
 
+    private void renderTimeline() {
+        timelineRecord.setEnabled(timeline != null && !timelineSaving && !timelineFailed);
+        timelineHistory.setEnabled(timeline != null && !timeline.newestFirst.isEmpty());
+        timelineSummary.setText(timelineFailed ? "This job’s saved timeline could not be read. It was not changed."
+                : timelineSaving ? "Saving status on this phone…" : timeline != null ? timeline.summary()
+                : failed ? "Local timeline unavailable." : "Opening local timeline…");
+        timelineTime.setText(timeline == null || timeline.newestFirst.isEmpty() ? ""
+                : "Phone time: " + timeline.newestFirst.get(0).time());
+        timelineTime.setVisibility(timelineTime.length() == 0 ? View.GONE : View.VISIBLE);
+    }
+
+    private void chooseTimelineStatus() {
+        if (timeline == null || timelineSaving || timelineFailed) return;
+        JobTimeline.Status[] options = JobTimeline.Status.values();
+        String[] labels = new String[options.length];
+        for (int i = 0; i < options.length; i++) labels[i] = options[i].label;
+        new AlertDialog.Builder(this).setTitle("Record a technician observation")
+                .setItems(labels, (dialog, selected) -> recordTimelineStatus(options[selected]))
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void recordTimelineStatus(JobTimeline.Status status) {
+        if (timeline == null || timelineSaving || timelineFailed) return;
+        final var path = book.directory().resolve(JobTimeline.FILE);
+        final long recordedAt = System.currentTimeMillis();
+        timelineSaving = true;
+        renderTimeline();
+        updateHandoff();
+        DISK.execute(() -> {
+            JobTimeline updated = null;
+            try { updated = JobTimeline.append(path, status, recordedAt); }
+            catch (IOException ignored) { /* Leave the last confirmed record intact. */ }
+            final JobTimeline committed = updated;
+            ui.post(() -> {
+                if (isDestroyed()) return;
+                timelineSaving = false;
+                if (committed != null) timeline = committed;
+                renderTimeline();
+                updateHandoff();
+                if (committed == null) timelineSummary.setText("Could not save a new status. " + timeline.summary());
+            });
+        });
+    }
+
+    private void showTimeline() {
+        if (timeline == null || timeline.newestFirst.isEmpty()) return;
+        StringBuilder rows = new StringBuilder("Technician observations from this phone, newest entry first. No live PC data.");
+        for (JobTimeline.Entry row : timeline.newestFirst)
+            rows.append("\n\n").append(row.status.label).append("\nPhone time: ").append(row.time());
+        new AlertDialog.Builder(this).setTitle("PC status history").setMessage(rows)
+                .setPositiveButton("Done", null).show();
+    }
+
     @SuppressWarnings("deprecation")
     private void openJobs() {
-        if ((book == null && !failed) || pending || billingPending || writingHandoff || pendingHandoff != null) return;
+        if ((book == null && !failed) || pending || billingPending || writingHandoff || pendingHandoff != null || timelineSaving) return;
         Runnable open = () -> startActivityForResult(new Intent(this, JobsActivity.class), SELECT_JOB);
         if (invoiceEdited) {
             new AlertDialog.Builder(this).setTitle("Switch with unsaved invoice edits?")
@@ -281,7 +353,7 @@ public final class JobActivity extends Activity {
     }
 
     private void updateHandoff() {
-        selectJob.setEnabled((book != null || failed) && !pending && !billingPending && !writingHandoff && pendingHandoff == null);
+        selectJob.setEnabled((book != null || failed) && !pending && !billingPending && !writingHandoff && pendingHandoff == null && !timelineSaving);
         handoff.setEnabled(state != null && state.phase == JobTimer.Phase.COMPLETE && billingLoaded
                 && !billingPending && !writingHandoff && pendingHandoff == null);
     }
@@ -357,6 +429,7 @@ public final class JobActivity extends Activity {
             if (finished && !billingLoaded && !billingPending) loadBilling(state);
         }
         updateHandoff();
+        renderTimeline();
         ui.removeCallbacks(tick);
         if (visible && running) ui.postDelayed(tick, 1000);
     }
