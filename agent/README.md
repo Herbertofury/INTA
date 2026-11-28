@@ -107,3 +107,7 @@ Schema 2 includes the Windows Startup Apps Settings link for explicit use by a
 later Desktop interface or by the technician. The command does not open
 Settings or change enabled state. See Microsoft's [special-folder resolution](https://learn.microsoft.com/en-us/dotnet/api/system.environment.getfolderpath?view=net-10.0)
 and [Startup Apps Settings URL](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings).
+
+Run `inta-agent --firewall-active-profiles` for a local, read-only Windows
+Firewall ActiveStore snapshot. It accepts no arguments and does not start the
+listener. See [field meanings and limits](firewall-observation.md).
