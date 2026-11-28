@@ -94,7 +94,7 @@ try {
     $routes = [ordered]@{
         'Deep Cleanup'='Review cache files'; 'Large File Cleanup'='Largest files from folder analysis'
         'Duplicate Cleanup'='Equal-content candidates from folder analysis'; 'Disk Space Analysis'='Analyze a local folder'
-        'Privacy Cleanup'='Privacy Cleanup isn''t available yet'; 'App Uninstaller'='Installed applications'
+        'Privacy Cleanup'='Unverified pasted report. No live collection or repair.'; 'App Uninstaller'='Installed applications'
         'Startup Items'='Startup inventory'; 'System Optimization'='INTA Recommended'; 'System Maintenance'='Windows servicing'
     }
     foreach ($route in $routes.Keys) {
@@ -104,6 +104,36 @@ try {
         } else {
             $null = Wait-Until { Find-Name 'Review rebuildable cache files' } 'Deep Cleanup did not show its cache review.'
         }
+    }
+
+    Open-Route 'Privacy Cleanup'
+    $reportBox = Wait-Until { Find-Name 'Paste Local Agent firewall report' } 'Missing manual firewall review entry.'
+    $submit = Wait-Until { Find-Name 'Review pasted report' } 'Missing bounded parsing action.'
+    $valuePattern = [Windows.Automation.ValuePattern]::Pattern
+    $invokePattern = [Windows.Automation.InvokePattern]::Pattern
+    $stamp = [DateTimeOffset]::UtcNow.ToString('o')
+    $report = '{"schema":1,"readOnly":true,"source":"windows-firewall-active-store","policySource":"local-invocation",' +
+        '"sampledAtUtc":"' + $stamp + '","remediationAvailable":false,"profiles":[' +
+        '{"profile":"Domain","observedEnabled":true,"expectedEnabled":null,"verdict":"observed","evidence":"observed"},' +
+        '{"profile":"Private","observedEnabled":null,"expectedEnabled":false,"verdict":"needs-review","evidence":"not-configured"},' +
+        '{"profile":"Public","observedEnabled":false,"expectedEnabled":true,"verdict":"differs-from-expectation","evidence":"observed"}]}'
+    $reportBox.GetCurrentPattern($valuePattern).SetValue($report)
+    $submit.GetCurrentPattern($invokePattern).Invoke()
+    $dot = [char]0xb7
+    $mismatch = 'Public: Reported disabled {0} Expected enabled {0} Reported value differs from stated expectation (value present in report)' -f $dot
+    $null = Wait-Until { Find-Name $mismatch } 'The unverified pasted report did not render the supported comparison.'
+    if ($reportBox.GetCurrentPattern($valuePattern).Current.Value -ne '') { throw 'Manual report input was retained.' }
+    $reportBox.GetCurrentPattern($valuePattern).SetValue($report.Replace('"readOnly":true','"readOnly":false,"readOnly":true'))
+    $submit.GetCurrentPattern($invokePattern).Invoke()
+    $null = Wait-Until { Find-Name 'Needs review: no valid report. Paste fresh, complete Local Agent JSON.' } 'Duplicate JSON members were not refused.'
+    if ((Find-Name $mismatch) -or $reportBox.GetCurrentPattern($valuePattern).Current.Value -ne '') {
+        throw 'Manual report data survived refusal.'
+    }
+    Open-Route 'Directory'
+    Open-Route 'Privacy Cleanup'
+    $reportBox = Wait-Until { Find-Name 'Paste Local Agent firewall report' } 'Manual review did not reopen.'
+    if ($reportBox.GetCurrentPattern($valuePattern).Current.Value -ne '' -or (Find-Name $mismatch)) {
+        throw 'Manual report data survived navigation.'
     }
 
     Open-Route 'Startup Items'
@@ -157,7 +187,7 @@ try {
     Select-TaskbarBookmark
     $null = Wait-Until { Find-Name 'Pin to favorites' } 'The saved unpinned bookmark was not restored after reopening.'
     $entryPoint = if ($throughLauncher) { 'official verified launcher' } else { 'direct WPF build (no signed launch verification)' }
-    "WPF routes, scoped filter, Technician Desk, and isolated route and bookmark reopening passed through the $entryPoint. No maintenance action ran."
+    "WPF routes, manual firewall reviewing, scoped filter, Technician Desk, and isolated route and bookmark reopening passed through the $entryPoint. No maintenance action ran."
 }
 finally {
     if ($null -ne $app) {
