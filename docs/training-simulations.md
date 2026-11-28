@@ -4,8 +4,9 @@ The [Technician checklist](https://herbertofury.github.io/INTA/#checklist) is fo
 
 | Mode | Learn by playing |
 | --- | --- |
+| [Cyber Survivors](https://herbertofury.github.io/INTA/#cyber-survivors) | Real-time automatic defenses, movement, threat waves, bosses, upgrades and field reports. Browser reference slice; native Rust/WASM parity remains open. |
 | [Defense Circuit](https://herbertofury.github.io/INTA/#defense-circuit) | Choose a loadout, make turn-by-turn tradeoffs, and learn how to defend against named threats as you clear bosses. Boss reports distinguish real impact and official remediation from the fictional combat. |
-| [Packet Duel](https://herbertofury.github.io/INTA/#packet-duel) | Play a turn-based card match against the computer as the Repair Guild or the fictional Phantom Circuit. Build tempo with energy, guards and tactical actions. Inspect the cards for real tool sources and threat lore. |
+| [Packet Duel](https://herbertofury.github.io/INTA/#packet-duel) | Play a turn-based card match against the computer as Security Operations or Threat Simulation. Build tempo with energy, guards and tactical actions. Inspect the cards for real tool sources and threat lore. |
 
 ## Source and gameplay boundaries
 
@@ -20,3 +21,7 @@ The [Technician checklist](https://herbertofury.github.io/INTA/#checklist) is fo
 Type a term in **Find a checklist step** to match the step title, its instructions or a tool shortcut. Combine it with All, Remaining or Verified. Search changes what you see, not what counts as verified or what prints or exports.
 
 **Sound feedback** is optional and off by default. Expand its control to opt in, adjust volume, or preview. One short original cue plays for a verified check or milestone, an accepted card, or a game outcome. It does not play upon loading a page or restoring a save, and it stops as you leave the page or turn sound off. Audio starts only after an explicit interaction and works without downloads. Visual and text feedback remain the same when muted or unsupported.
+
+## Cyber Survivors / Packet Duel content contract
+
+Both modes share `portal/threat-catalog.js`: use documented real threat names, techniques and primary sources. Internal legacy aliases are not player-facing. Match counters are deliberately abstract (65% bonus in Cyber Survivors); never equate damage, health or card energy with CVSS or actual control effectiveness. In Packet Duel, Excessive Agency removes Shields and deals 2 abstract damage to opposing units to evoke the consequences of overprivileged automation. Defensive tools are references, not invoked executables. Preserve Defense Circuit as turn-based training. Rust-first shared Athena engine, native clients, synced progression, richer weapon evolutions and validated browser/mobile acceptance remain follow-up gates; do not represent the browser reference as a native release.

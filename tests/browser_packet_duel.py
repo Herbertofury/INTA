@@ -25,7 +25,7 @@ def check(browser, html, width):
     duel.get_by_text("Real-world case files").click()
     assert duel.get_by_role("heading", name="WannaCry").is_visible()
     assert duel.get_by_role("heading", name="Log4Shell").is_visible()
-    duel.get_by_role("button", name="Phantom Circuit", exact=False).click()
+    duel.get_by_role("button", name="Threat Simulation", exact=False).click()
     duel.get_by_role("button", name="Scout", exact=False).click()
     duel.get_by_role("button", name="Open the duel", exact=False).press("Enter")
     assert duel.get_by_role("heading", name="Keep them or take a chance.").evaluate("el => el===document.activeElement")

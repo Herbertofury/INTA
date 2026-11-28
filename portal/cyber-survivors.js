@@ -1,0 +1,176 @@
+/* Cyber Survivors browser reference implementation; simulation-only. */
+(function(root){const threats=typeof module==='object'&&module.exports?require('./threat-catalog.js'):root.INTAThreats;const api=(function survivors(root, threats) {
+  "use strict";
+  const W=960,H=540, LIMIT=220, SAVE="inta.cyber-survivors.run.v1", RECORD="inta.cyber-survivors.record.v1";
+  const weapons={
+    yara:{name:"YARA-X",counter:"Patch management",damage:19,interval:.48,radius:260,targets:1,info:"Pattern-matching pulse; precise damage to nearby threats."},
+    suricata:{name:"Suricata",counter:"Network segmentation",damage:14,interval:.66,radius:205,targets:3,info:"Intercept several nearby network threats."},
+    filter:{name:"Email filtering",counter:"Email filtering",damage:13,interval:.53,radius:180,targets:3,info:"Blocks clusters of deceptive traffic."},
+    input:{name:"Input validation",counter:"Input validation",damage:15,interval:.58,radius:230,targets:2,info:"Strong against AI manipulation and poisoned context."},
+    access:{name:"Least privilege",counter:"Least privilege",damage:12,interval:.72,radius:210,targets:4,info:"Limits simulated identity and tool misuse."},
+    rate:{name:"Rate limiting",counter:"Rate limiting",damage:11,interval:.42,radius:160,targets:3,info:"Rapid area interception against traffic floods."},
+    patch:{name:"Patch management",counter:"Patch management",damage:23,interval:.9,radius:250,targets:2,info:"Contain vulnerability-themed enemies; extra damage on matching threats."},
+    backup:{name:"Immutable backups",counter:"Immutable backups",damage:17,interval:.8,radius:170,targets:3,info:"Recovery pulse; especially effective against destructive threats."}
+  };
+  const roles={analyst:{name:"SOC Analyst",starter:"yara",hp:100},engineer:{name:"Security Engineer",starter:"suricata",hp:110},responder:{name:"Incident Responder",starter:"backup",hp:120},ai:{name:"AI Security Engineer",starter:"input",hp:95}};
+  const stages={
+    endpoint:{name:"Endpoint",ids:["lint-sprite","flicker-wisp","echo-moth","phase-loom","prism-jolt","shadow-burst","eclipse-behemoth","violet-comet"],bosses:["prism-jolt","eclipse-behemoth","violet-comet","phase-loom"]},
+    network:{name:"Enterprise network",ids:["pixel-mite","neon-mimic","spectral-decoy","velvet-sentinel","lint-sprite","shadow-burst"],bosses:["neon-mimic","pixel-mite","velvet-sentinel"]},
+    ai:{name:"AI infrastructure",ids:["glass-gremlin","moonglass-golem","chrome-phantom","mirage-vessel","opal-chimera","dream-cache","echo-rewind","gravity-wave"],bosses:["chrome-phantom","mirage-vessel","gravity-wave","opal-chimera"]}
+  };
+  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+  const own=(o,k)=>Object.hasOwn(o,k), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  function random(s){let n=s.rng||0xabc123;n^=n<<13;n^=n>>>17;n^=n<<5;s.rng=n>>>0;return s.rng/4294967296;}
+  function newRun(seed,role="analyst",stage="endpoint",duration=300){
+    if(!own(roles,role)||!own(stages,stage)||![120,300,900,1800,0].includes(duration))throw Error("Invalid run");
+    const r=roles[role];return {version:1,rng:seed>>>0,role,stage,duration,t:0,hp:r.hp,max:r.hp,x:W/2,y:H/2,level:1,xp:0,kills:0,bossKills:0,nextBoss:45,nextSpawn:0,hitCd:0,build:{[r.starter]:1},cool:{},enemies:[],drops:[],archive:[],phase:"running",choices:[],notice:"",serial:0};
+  }
+  function spawn(s,id,boss=false){
+    if(!own(threats,id)||s.enemies.length>=LIMIT)return false;
+    const d=threats[id],a=random(s)*Math.PI*2,scale=1+s.t/105;
+    const hp=Math.round((boss?185:d.style==="shield"?37:21)*scale);
+    s.enemies.push({uid:++s.serial,id,x:clamp(s.x+Math.cos(a)*520,8,W-8),y:clamp(s.y+Math.sin(a)*340,8,H-8),hp,max:hp,boss,shield:d.style==="shield"?1:0,attack:0,pulse:0});return true;
+  }
+  function hit(s,e,damage,counter){
+    const matched=threats[e.id].counter===counter;
+    if(e.shield){e.shield=0;if(!matched)return 0;}
+    const amount=Math.round(damage*(matched?1.65:1));e.hp-=amount;return amount;
+  }
+  function offer(s){
+    const ids=Object.keys(weapons).filter(id=>(s.build[id]||0)<5);
+    const result=[];while(ids.length&&result.length<3){result.push(ids.splice(Math.floor(random(s)*ids.length),1)[0]);}
+    if(result.length<3)result.push("repair");s.choices=result;s.phase="upgrade";
+  }
+  const need=s=>6+(s.level-1)*4;
+  function upgrade(s,id){
+    if(s.phase!=="upgrade"||!s.choices.includes(id))return false;
+    if(id==="repair")s.hp=Math.min(s.max,s.hp+30);else s.build[id]=(s.build[id]||0)+1;
+    s.choices=[];s.phase="running";return true;
+  }
+  function step(s,dt,dx=0,dy=0){
+    if(s.phase!=="running"||!Number.isFinite(dt)||dt<=0||dt>.1)return;
+    s.t+=dt;s.hitCd=Math.max(0,s.hitCd-dt);const d=Math.hypot(dx,dy)||1;
+    s.x=clamp(s.x+dx/d*185*dt,12,W-12);s.y=clamp(s.y+dy/d*185*dt,12,H-12);
+    const stage=stages[s.stage];
+    if(s.t>=s.nextBoss){
+      const id=stage.bosses[Math.floor(s.nextBoss/45-1)%stage.bosses.length];
+      if(spawn(s,id,true)){s.notice="Boss: "+threats[id].name;s.nextBoss+=45;}
+    }
+    if(s.t>=s.nextSpawn){spawn(s,stage.ids[Math.floor(random(s)*stage.ids.length)]);s.nextSpawn=s.t+Math.max(.13,.8-s.t*.003);}
+    for(const e of s.enemies){
+      const type=threats[e.id].style, v=(e.boss?39:type==="rush"?119:type==="swarm"?83:59)*(1+Math.min(s.t/300,1)*.35);
+      const xx=s.x-e.x,yy=s.y-e.y,dd=Math.hypot(xx,yy)||1;
+      e.x+=xx/dd*v*dt;e.y+=yy/dd*v*dt;e.attack=Math.max(0,e.attack-dt);e.pulse=Math.max(0,e.pulse-dt);
+      if(e.boss&&e.pulse===0){e.pulse=3.6;e.attack=.85;}
+      // Ring warning before a boss pulse, distinct from ordinary contact damage.
+      if(e.boss&&e.attack>0&&e.attack<=dt&&dd<105&&s.hitCd===0){s.hp-=14;s.hitCd=.65;}
+      if(dd<(e.boss?25:17)&&s.hitCd===0){
+        s.hp-=e.boss?12:type==="burst"?10:type==="drain"?8:6;s.hitCd=.55;
+        if(type==="drain")s.xp=Math.max(0,s.xp-1);
+      }
+    }
+    for(const [id,lv] of Object.entries(s.build)){
+      const w=weapons[id];s.cool[id]=(s.cool[id]||0)-dt;if(s.cool[id]>0)continue;
+      const targets=s.enemies.filter(e=>e.hp>0&&dist(e,s)<=w.radius+lv*9).sort((a,b)=>dist(a,s)-dist(b,s)).slice(0,w.targets+Math.floor((lv-1)/2));
+      if(!targets.length)continue;
+      s.cool[id]=w.interval/ (1+(lv-1)*.15);
+      for(const e of targets)hit(s,e,w.damage+7*(lv-1),w.counter);
+      if(id==="backup"&&targets.some(e=>e.hp<=0))s.hp=Math.min(s.max,s.hp+2);
+    }
+    s.enemies=s.enemies.filter(e=>{
+      if(e.hp>0)return true;s.kills++;if(e.boss){s.bossKills++;s.notice="Contained: "+threats[e.id].name;}
+      if(!s.archive.includes(e.id))s.archive.push(e.id);
+      if(s.drops.length<300)s.drops.push({x:e.x,y:e.y,value:e.boss?12:1});return false;
+    });
+    s.drops=s.drops.filter(g=>{const dd=dist(s,g);if(dd<85&&dd>14){g.x+=(s.x-g.x)/dd*230*dt;g.y+=(s.y-g.y)/dd*230*dt;}if(dist(s,g)<17){s.xp+=g.value;return false;}return true;});
+    if(s.hp<=0){s.hp=0;s.phase="defeat";return;}
+    if(s.duration&&s.t>=s.duration){s.phase="victory";return;}
+    if(s.xp>=need(s)){s.xp-=need(s);s.level++;offer(s);}
+  }
+  // Session state is local and separate from technician work. Do not restore untrusted arbitrary shapes.
+  function restore(raw){
+    try {
+      const s=typeof raw==="string"?JSON.parse(raw):raw;
+      if(!s||s.version!==1||!own(roles,s.role)||!own(stages,s.stage)||![0,120,300,900,1800].includes(s.duration))return null;
+      if(!["running","upgrade","victory","defeat"].includes(s.phase)||!Number.isFinite(s.t)||s.t<0||s.t>86400||!Number.isFinite(s.hp)||s.hp<0||s.hp>roles[s.role].hp||s.max!==roles[s.role].hp)return null;
+      if(!Number.isFinite(s.x)||!Number.isFinite(s.y)||s.x<0||s.x>W||s.y<0||s.y>H)return null;
+      if(!s.build||!Object.keys(s.build).length||Object.entries(s.build).some(([k,v])=>!own(weapons,k)||!Number.isInteger(v)||v<1||v>5))return null;
+      if(!s.cool||Object.entries(s.cool).some(([k,v])=>!own(weapons,k)||!Number.isFinite(v)))return null;
+      if(!Array.isArray(s.enemies)||s.enemies.length>LIMIT||s.enemies.some(e=>!own(threats,e.id)||!["x","y","hp","max","attack","pulse","shield"].every(k=>Number.isFinite(e[k]))))return null;
+      if(!Array.isArray(s.drops)||s.drops.length>300||s.drops.some(g=>!["x","y","value"].every(k=>Number.isFinite(g[k]))))return null;
+      if(!Array.isArray(s.archive)||s.archive.some(k=>!own(threats,k))||!Array.isArray(s.choices)||s.choices.some(k=>k!=="repair"&&!own(weapons,k)))return null;
+      if(!["rng","level","xp","kills","bossKills","nextBoss","nextSpawn","hitCd","serial"].every(k=>Number.isFinite(s[k])&&s[k]>=0))return null;
+      return s;
+    }catch{return null;}
+  }
+  const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+  const read=(k,f)=>{try{return JSON.parse(root.localStorage.getItem(k))??f}catch{return f}};
+  const write=(k,v)=>{try{root.localStorage.setItem(k,JSON.stringify(v))}catch{}};
+  let cleanup=null;
+  function unmount(){if(cleanup)cleanup();cleanup=null;}
+  function mount(host){
+    unmount();
+    let state=restore(read(SAVE,null)),paused=true,frame=0,last=0,acc=0,lastSave=0,keys=new Set(),pointer=null,record=read(RECORD,{wins:0,best:0,archive:[]}),status="";
+    if(!record||typeof record!=="object")record={wins:0,best:0,archive:[]};
+    if(!Array.isArray(record.archive))record.archive=[];
+    record.archive=record.archive.filter(id=>own(threats,id));
+    record.wins=Number.isSafeInteger(record.wins)?Math.max(0,record.wins):0;record.best=Number.isSafeInteger(record.best)?Math.max(0,record.best):0;
+    host.innerHTML='<section class="cs"><header><div><p>INTA FIELD ARCADE / REAL-TIME SURVIVAL</p><h1>Cyber Survivors</h1><p>Move to survive. Defenses attack automatically. Every threat is documented.</p></div><a href="#packet-duel">Packet Duel ↗</a></header><div class="cs-controls"><label>Role <select data-role></select></label><label>Environment <select data-stage></select></label><label>Duration <select data-duration><option value="120">2 min</option><option value="300" selected>5 min</option><option value="900">15 min</option><option value="1800">30 min</option><option value="0">Endless</option></select></label><button data-start>New run</button><button data-pause>Resume</button></div><div class="cs-hud" aria-live="off"></div><div class="cs-arena"><canvas width="960" height="540" tabindex="0" aria-label="Cyber Survivors arena. Move with WASD or arrow keys, or drag on the arena."></canvas><div class="cs-overlay" hidden></div></div><p class="cs-help">WASD / arrow keys · touch and drag · Space pauses · no real system changes. All damage, health and timing are game balance.</p><div class="cs-build"></div><details><summary>Threat archive &amp; field reports</summary><div class="cs-archive"></div></details></section>';
+    const find=q=>host.querySelector(q), canvas=find("canvas"),ctx=canvas.getContext("2d"),overlay=find(".cs-overlay"),hud=find(".cs-hud"),pause=find("[data-pause]");
+    const options=(o)=>Object.entries(o).map(([id,v])=>'<option value="'+id+'">'+esc(v.name)+'</option>').join("");
+    find("[data-role]").innerHTML=options(roles);find("[data-stage]").innerHTML=options(stages);
+    function save(){if(state)write(SAVE,state);write(RECORD,record);}
+    function archive(){find(".cs-archive").innerHTML=record.archive.length?record.archive.map(id=>{const t=threats[id];return '<article><h3>'+esc(t.name)+'</h3><small>'+esc(t.type)+'</small><p>'+esc(t.impact)+'</p><p><b>Defensive response:</b> '+esc(t.defense)+'</p><a href="'+esc(t.url)+'" target="_blank" rel="noopener noreferrer">'+esc(t.source)+' ↗</a></article>';}).join(""):"Contain threats to unlock factual field reports.";}
+    function ui(){
+      pause.disabled=!state||state.phase!=="running";pause.textContent=paused?"Resume":"Pause";
+      hud.textContent=state?"Integrity "+Math.ceil(state.hp)+"/"+state.max+" · "+Math.floor(state.t)+"s · Level "+state.level+" · XP "+state.xp+"/"+need(state)+" · Contained "+state.kills+" · Bosses "+state.bossKills:"Select a role and environment to begin.";
+      find(".cs-build").textContent=state?Object.entries(state.build).map(([id,lv])=>weapons[id].name+" Lv."+lv).join(" · ")+" | "+state.notice:"Best containment: "+record.best+" · Victories: "+record.wins;
+      overlay.hidden=!!state&&!paused&&state.phase==="running";
+      if(!state)overlay.innerHTML="<h2>Ready for deployment?</h2><p>Real threats. Automatic defensive fire. Choose your first upgrade as you collect telemetry.</p>";
+      else if(state.phase==="upgrade")overlay.innerHTML="<h2>Upgrade your security stack</h2>"+state.choices.map(id=>'<button data-up="'+id+'"><b>'+esc(id==="repair"?"Restore backup":weapons[id].name)+'</b><small>'+esc(id==="repair"?"Restore 30 integrity":weapons[id].info+" · Level "+((state.build[id]||0)+1))+'</small></button>').join("");
+      else if(state.phase==="victory"||state.phase==="defeat")overlay.innerHTML="<h2>"+(state.phase==="victory"?"Infrastructure secured":"Incident response ended")+"</h2><p>"+state.kills+" threats contained · "+state.bossKills+" bosses · field reports saved.</p>";
+      else overlay.innerHTML="<h2>Paused</h2><p>Return to work whenever needed. Resume this run later.</p><button data-resume>Resume run</button>";
+      archive();
+    }
+    const color={rush:"#fb923c",swarm:"#facc15",shield:"#a78bfa",burst:"#fb7185",drain:"#38bdf8"};
+    function paint(){
+      if(!ctx)return;ctx.fillStyle="#090e18";ctx.fillRect(0,0,W,H);ctx.strokeStyle="#182435";ctx.lineWidth=1;
+      for(let x=0;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+      for(let y=0;y<H;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+      if(!state)return;
+      for(const g of state.drops){ctx.fillStyle="#5eead4";ctx.fillRect(g.x-3,g.y-3,6,6);}
+      for(const e of state.enemies){
+        const t=threats[e.id];ctx.fillStyle=color[t.style];ctx.beginPath();ctx.arc(e.x,e.y,e.boss?20:9,0,Math.PI*2);ctx.fill();
+        if(e.shield){ctx.strokeStyle="#e0e7ff";ctx.stroke();}
+        if(e.boss){ctx.fillStyle="#e2e8f0";ctx.font="12px system-ui";ctx.textAlign="center";ctx.fillText(t.name,e.x,e.y-25);ctx.fillStyle="#334155";ctx.fillRect(e.x-30,e.y+24,60,4);ctx.fillStyle="#f43f5e";ctx.fillRect(e.x-30,e.y+24,60*Math.max(0,e.hp/e.max),4);if(e.attack>0){ctx.strokeStyle="#fb7185";ctx.lineWidth=2;ctx.beginPath();ctx.arc(e.x,e.y,105,0,Math.PI*2);ctx.stroke();}}
+      }
+      ctx.fillStyle=state.hitCd?"#fff":"#60a5fa";ctx.beginPath();ctx.arc(state.x,state.y,12,0,Math.PI*2);ctx.fill();ctx.strokeStyle="#93c5fd";ctx.lineWidth=2;ctx.stroke();
+      ctx.fillStyle="#e2e8f0";ctx.font="12px system-ui";ctx.textAlign="center";ctx.fillText(roles[state.role].name,state.x,state.y-17);
+    }
+    function setPause(v){paused=v;keys.clear();pointer=null;acc=0;last=0;save();ui();if(!paused)canvas.focus({preventScroll:true});}
+    function loop(now){
+      if(!host.isConnected){unmount();return;}
+      if(state&&!paused&&state.phase==="running"){
+        acc+=Math.min(.1,last?(now-last)/1000:0);const old=state.phase;
+        let dx=Number(keys.has("arrowright")||keys.has("d"))-Number(keys.has("arrowleft")||keys.has("a")),dy=Number(keys.has("arrowdown")||keys.has("s"))-Number(keys.has("arrowup")||keys.has("w"));
+        if(pointer&&!dx&&!dy){dx=pointer.x-state.x;dy=pointer.y-state.y;if(Math.hypot(dx,dy)<9)dx=dy=0;}
+        while(acc>=1/60&&state.phase==="running"){step(state,1/60,dx,dy);acc-=1/60;}
+        const newIds=state.archive.filter(id=>!record.archive.includes(id));if(newIds.length){record.archive.push(...newIds);archive();}
+        if(old!==state.phase){paused=true;record.best=Math.max(record.best,state.kills);if(state.phase==="victory")record.wins++;save();ui();}else if(now-lastSave>1000){hud.textContent="Integrity "+Math.ceil(state.hp)+"/"+state.max+" · "+Math.floor(state.t)+"s · Level "+state.level+" · XP "+state.xp+"/"+need(state)+" · Contained "+state.kills+" · Bosses "+state.bossKills;find(".cs-build").textContent=Object.entries(state.build).map(([id,lv])=>weapons[id].name+" Lv."+lv).join(" · ")+" | "+state.notice;save();lastSave=now;}
+      }
+      last=now;paint();frame=root.requestAnimationFrame(loop);
+    }
+    function key(e){if(e.target!==canvas)return;const k=e.key.toLowerCase();if(["arrowright","arrowleft","arrowup","arrowdown","w","a","s","d"," "].includes(k)){e.preventDefault();if(k===" "&&!e.repeat&&state?.phase==="running")setPause(!paused);else keys.add(k);}}
+    function up(e){keys.delete(e.key.toLowerCase());}
+    function point(e){const r=canvas.getBoundingClientRect();pointer={x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height};}
+    function down(e){if(!state||paused)return;canvas.setPointerCapture?.(e.pointerId);point(e);canvas.focus({preventScroll:true});}
+    function move(e){if(pointer)point(e);}
+    function release(){pointer=null;}
+    function visibility(){if(root.document.hidden&&state?.phase==="running")setPause(true);}
+    function click(e){const b=e.target.closest("button");if(!b)return;if(b.hasAttribute("data-start")){if(state&&["running","upgrade"].includes(state.phase)&&!root.confirm("Replace the saved run?"))return;state=newRun(Date.now()>>>0,find("[data-role]").value,find("[data-stage]").value,Number(find("[data-duration]").value));setPause(false);}else if(b.hasAttribute("data-pause")||b.hasAttribute("data-resume")){if(state?.phase==="running")setPause(!paused);}else if(b.dataset.up&&state&&upgrade(state,b.dataset.up))setPause(false);}
+    host.addEventListener("click",click);canvas.addEventListener("keydown",key);root.addEventListener("keyup",up);canvas.addEventListener("pointerdown",down);canvas.addEventListener("pointermove",move);canvas.addEventListener("pointerup",release);canvas.addEventListener("pointercancel",release);root.document.addEventListener("visibilitychange",visibility);root.addEventListener("blur",visibility);
+    cleanup=()=>{save();root.cancelAnimationFrame(frame);host.removeEventListener("click",click);canvas.removeEventListener("keydown",key);root.removeEventListener("keyup",up);canvas.removeEventListener("pointerdown",down);canvas.removeEventListener("pointermove",move);canvas.removeEventListener("pointerup",release);canvas.removeEventListener("pointercancel",release);root.document.removeEventListener("visibilitychange",visibility);root.removeEventListener("blur",visibility);};
+    ui();paint();frame=root.requestAnimationFrame(loop);
+  }
+  return {newRun,step,spawn,hit,upgrade,restore,mount,unmount,weapons,roles,stages,need};
+})(root,threats);if(typeof module==='object'&&module.exports)module.exports=api;else root.INTASurvivors=api;})(typeof globalThis!=='undefined'?globalThis:this);

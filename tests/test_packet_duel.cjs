@@ -20,7 +20,7 @@ test("catalog maps all 20 original tool IDs, each with publisher art; only obser
   const fake=structuredClone(source);
   fake.tools.find(t=>t.id==="crystaldiskinfo").reputation.sourceforge.status="unverified";
   assert.equal(duel.prepare(fake)["g:crystaldiskinfo"].health,2);
-  assert.equal(Object.values(cards).filter(c=>c.lore).length,6);
+  assert.equal(Object.values(cards).filter(c=>c.lore).length,20);
 });
 test("mulligan is deterministic, preserves the source state and conserves all cards", () => {
   const m=duel.createMatch(cards,"defender","adept",242);
@@ -71,3 +71,5 @@ test("empty decks terminate deterministically and each faction/difficulty reache
     assert.equal(duel.transition(m,cards,{type:"pass"}),null);
   }
 });
+
+test("real attack names and Excessive Agency disruption share the factual catalog",()=>{const threats=require("../portal/threat-catalog.js");for(const t of Object.values(threats))assert.equal(cards["p:"+t.id].name,t.name);const m=begin("phantom");const [you,other]=m.sides;you.energy=4;you.hand=["p:gravity-wave"];other.board=[{id:"g:system-informer",uid:"s1",ready:"",health:3,shield:true}];const next=duel.transition(m,cards,{type:"play",i:0});assert.equal(next.sides[1].board[0].health,1);assert.equal(next.sides[1].board[0].shield,false);});

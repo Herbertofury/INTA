@@ -6,11 +6,12 @@
 (function (root) {
   "use strict";
 
+  const THREATS = typeof module === "object" && module.exports ? require("./threat-catalog.js") : root.INTAThreats;
   const LIFE = 24, CAP = 9, BOARD = 5, HAND = 8;
   const RECORD = "inta.packet-duel.record.v1";
   const FACTIONS = {
-    defender: { title: "Repair Guild", label: "Defend the signal", power: "Field repair", help: "Restore 3 integrity to your core.", cue: "◈" },
-    phantom: { title: "Phantom Circuit", label: "Haunt the simulation", power: "Static pulse", help: "Deal 1 damage to the opposing core.", cue: "◆" },
+    defender: { title: "Security Operations", label: "Defend the infrastructure", power: "Recovery", help: "Restore 3 integrity to your core.", cue: "◈" },
+    phantom: { title: "Threat Simulation", label: "Study adversarial behavior", power: "Service disruption", help: "Deal 1 damage to the opposing core.", cue: "◆" },
   };
   const DIFFICULTIES = {
     scout: { title: "Scout", summary: "Forgiving AI. Enemy core starts at 20.", health: 20 },
@@ -45,38 +46,30 @@
     ["winmerge", 2, 0, 0, "", "repair", 5],
     ["winscp", 4, 0, 0, "", "hit", 5],
   ];
-  // The Phantom Circuit is deliberately fictional: no exploit, code or real-world action.
+  // Real-world names, original game balance. The IDs are internal save compatibility aliases.
   const PHANTOMS = [
-    ["lint-sprite", "Lint Sprite", "⟡", 1, 1, 2, "", "draw", 1],
-    ["pixel-mite", "Pixel Mite", "✶", 1, 2, 1, "rush"],
-    ["spectral-decoy", "Spectral Decoy", "◬", 1, 1, 2, "guard"],
-    ["neon-mimic", "Neon Mimic", "◇", 2, 2, 3],
-    ["velvet-sentinel", "Velvet Sentinel", "♢", 2, 1, 4, "guard"],
-    ["flicker-wisp", "Flicker Wisp", "✧", 2, 3, 2, "rush"],
-    ["echo-moth", "Echo Moth", "≋", 2, 1, 3, "", "repair", 2],
-    ["glass-gremlin", "Glass Gremlin", "◈", 2, 2, 2, "shield"],
-    ["phase-loom", "Phase Loom", "⎔", 3, 3, 3, "", "sweep", 1],
-    ["moonglass-golem", "Moonglass Golem", "⬡", 3, 2, 4, "guard"],
-    ["chrome-phantom", "Chrome Phantom", "⬢", 3, 4, 2, "shield"],
-    ["mirage-vessel", "Mirage Vessel", "∿", 4, 3, 4, "", "repair", 4],
-    ["opal-chimera", "Opal Chimera", "◈", 4, 3, 5, "shield"],
-    ["eclipse-behemoth", "Eclipse Behemoth", "▰", 5, 4, 5, "guard"],
-    ["violet-comet", "Violet Comet", "⋇", 5, 5, 4, "rush"],
-    ["prism-jolt", "Prism Jolt", "ϟ", 2, 0, 0, "", "hit", 3],
-    ["shadow-burst", "Shadow Burst", "✸", 4, 0, 0, "", "sweep", 3],
-    ["dream-cache", "Dream Cache", "◇", 3, 0, 0, "", "draw", 2],
-    ["echo-rewind", "Echo Rewind", "↺", 2, 0, 0, "", "repair", 5],
-    ["gravity-wave", "Gravity Wave", "≈", 4, 0, 0, "", "hit", 5],
+    ["lint-sprite", THREATS["lint-sprite"].name, "⟡", 1, 1, 2, "", "draw", 1],
+    ["pixel-mite", THREATS["pixel-mite"].name, "✶", 1, 2, 1, "rush"],
+    ["spectral-decoy", THREATS["spectral-decoy"].name, "◬", 1, 1, 2, "guard"],
+    ["neon-mimic", THREATS["neon-mimic"].name, "◇", 2, 2, 3],
+    ["velvet-sentinel", THREATS["velvet-sentinel"].name, "♢", 2, 1, 4, "guard"],
+    ["flicker-wisp", THREATS["flicker-wisp"].name, "✧", 2, 3, 2, "rush"],
+    ["echo-moth", THREATS["echo-moth"].name, "≋", 2, 1, 3, "", "repair", 2],
+    ["glass-gremlin", THREATS["glass-gremlin"].name, "◈", 2, 2, 2, "shield"],
+    ["phase-loom", THREATS["phase-loom"].name, "⎔", 3, 3, 3, "", "sweep", 1],
+    ["moonglass-golem", THREATS["moonglass-golem"].name, "⬡", 3, 2, 4, "guard"],
+    ["chrome-phantom", THREATS["chrome-phantom"].name, "⬢", 3, 4, 2, "shield"],
+    ["mirage-vessel", THREATS["mirage-vessel"].name, "∿", 4, 3, 4, "", "repair", 4],
+    ["opal-chimera", THREATS["opal-chimera"].name, "◈", 4, 3, 5, "shield"],
+    ["eclipse-behemoth", THREATS["eclipse-behemoth"].name, "▰", 5, 4, 5, "guard"],
+    ["violet-comet", THREATS["violet-comet"].name, "⋇", 5, 5, 4, "rush"],
+    ["prism-jolt", THREATS["prism-jolt"].name, "ϟ", 2, 0, 0, "", "hit", 3],
+    ["shadow-burst", THREATS["shadow-burst"].name, "✸", 4, 0, 0, "", "sweep", 3],
+    ["dream-cache", THREATS["dream-cache"].name, "◇", 3, 0, 0, "", "draw", 2],
+    ["echo-rewind", THREATS["echo-rewind"].name, "↺", 2, 0, 0, "", "repair", 5],
+    ["gravity-wave", THREATS["gravity-wave"].name, "≈", 4, 0, 0, "", "disrupt", 2],
   ];
-  // Factual case notes never change the rules of a fictional move.
-  const CASES = {
-    "prism-jolt": { name: "WannaCry", type: "Ransomware worm", impact: "Affected Windows fleets in 2017. It spread between susceptible computers and encrypted files, disrupting access to systems and files.", defense: "Install vendor security updates or retire unsupported systems. Isolate affected devices, notify incident response, and restore from verified clean backups.", source: "CISA WannaCry fact sheet", url: "https://www.cisa.gov/sites/default/files/FactSheets/NCCIC%20ICS_FactSheet_WannaCry_Ransomware_S508C.pdf" },
-    "echo-moth": { name: "Emotet", type: "Malware campaign", impact: "Malicious email often appeared to come from familiar senders. An infection could introduce additional malware and lead to broader compromise.", defense: "Verify unexpected email through a separate channel, use protected document settings and email filtering, and isolate suspected endpoints for investigation.", source: "Canadian Centre for Cyber Security", url: "https://www.cyber.gc.ca/en/alerts-advisories/active-spam-campaigns-leveraging-emotet-malware" },
-    "phase-loom": { name: "Log4Shell", type: "Apache Log4j vulnerability", impact: "An application may contain an affected logging component even if it is not listed as a standalone product. The flaw could allow compromise of an affected service.", defense: "Inventory affected dependencies, apply the vendor-supported update, verify the fix, and investigate signs of compromise separately.", source: "Joint CISA Log4j guidance", url: "https://www.cisa.gov/sites/default/files/publications/AA21-356A_Joint_CSA_Mitigating_Log4Shell_and_Other_Log4j-Related_Vulnerabilities.pdf" },
-    "violet-comet": { name: "LockBit", type: "Ransomware operation", impact: "Intrusions could include both data theft and encryption, interrupting services and increasing pressure on affected organizations.", defense: "Require multifactor authentication for remote access, maintain isolated backups, and use the organization’s incident response and reporting process.", source: "Joint CISA LockBit advisory", url: "https://www.cisa.gov/sites/default/files/2023-06/aa23-165a_understanding_TA_LockBit.pdf" },
-    "eclipse-behemoth": { name: "NotPetya", type: "Destructive malware", impact: "The 2017 incident appeared to be ransomware but caused severe disruption and lasting data loss. Organizations faced disruption across multiple systems.", defense: "Keep systems supported and patched, segment networks, and practice recovery from isolated known-good backups. Treat outbreak signs as an incident, not a payment decision.", source: "Microsoft security response", url: "https://www.microsoft.com/en-us/msrc/blog/2017/06/update-on-petya-malware-attacks/" },
-    "neon-mimic": { name: "Mirai", type: "IoT botnet malware", impact: "Compromised connected devices joined botnets that could disrupt online services. The first visible sign for a device owner might be unusual traffic or poor performance.", defense: "Update device firmware, use unique credentials, remove unnecessary remote administration, and isolate suspected devices.", source: "Nigeria NCC-CSIRT security advisory", url: "https://csirt.ncc.gov.ng/index.php/resources/security-advisories/297-mirai-malware-threat-active-in-nigeria-cyberspace" },
-  };
+  const CASES = THREATS;
   const TARGET_PROMPT = "Choose a highlighted target.";
   const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[ch]);
   const list = value => Array.isArray(value) ? value : [];
@@ -121,7 +114,7 @@
         category: tool.category };
     }
     for (const [id, name, glyph, cost, attack, health, keyword, effect, value] of PHANTOMS) {
-      cards[`p:${id}`] = { id: `p:${id}`, faction: "phantom", name, glyph, cost, attack, health, keyword, effect, value, lore: CASES[id]?.name };
+      cards[`p:${id}`] = { id: `p:${id}`, faction: "phantom", name, glyph, cost, attack, health, keyword, effect, value, lore: CASES[id]?.type };
     }
     return cards;
   }
@@ -254,6 +247,8 @@
       if (gain) note(match, `Core restored +${gain}.`);
     } else if (card.effect === "sweep") {
       for (const unit of match.sides[enemy].board) hurt(unit, card.value);
+    } else if (card.effect === "disrupt") {
+      for (const unit of match.sides[enemy].board) { unit.shield = false; hurt(unit, card.value); }
     } else if (card.effect === "draw") {
       for (let i = 0; i < card.value; i++) if (s.health > 0) drawCard(match, who);
     } else if (card.effect === "hit") {
@@ -315,6 +310,7 @@
           score += unit ? unit.shield ? 1 : card.value >= unit.health ? 3 + cards[unit.id].attack * .8 : 1
             : card.value + (card.value >= you.health ? 100 : you.health < 9 ? 4 : 0);
         } else if (card.effect === "sweep") score += you.board.reduce((a, unit) => a + (unit.shield ? .3 : card.value >= unit.health ? 2.7 : .8), 0);
+        else if (card.effect === "disrupt") score += you.board.reduce((a, unit) => a + (unit.shield ? 1.4 : 0) + (card.value >= unit.health ? 2.7 : .8), 0);
         else if (card.effect === "repair") score += Math.min(rival.maxHealth - rival.health, card.value) * (rival.health < 9 ? 1 : .6);
         else if (card.effect === "draw") score += rival.deck.length >= card.value && rival.hand.length <= HAND - card.value ? card.value * 1.2 : -2;
         const noise = soft ? drawRandom(match) * 3 : .12 * drawRandom(match);
@@ -369,7 +365,7 @@
 
   const effectText = card => ({
     repair: `Restore ${card.value} core integrity.`, hit: `Deal ${card.value} damage to a target.`,
-    sweep: `Deal ${card.value} damage to every opposing unit.`, draw: `Draw ${card.value}.`,
+    sweep: `Deal ${card.value} damage to every opposing unit.`, disrupt: `Remove opposing Shields, then deal ${card.value} to every opposing unit.`, draw: `Draw ${card.value}.`,
   })[card.effect] || "";
   const tags = card => card.keyword ? KEYWORDS[card.keyword][0] : "";
   const typeName = card => card.health ? "Unit" : "Action";
@@ -442,7 +438,7 @@
       <summary>${lobby ? "How to play & card collection" : "Rules & your deck"} <span>${deck.length} cards</span></summary>
       <div><p>Start with three cards. Choose any to swap. Your energy refills and grows each round. A unit is usually ready the turn after deployment. Select a ready unit, then choose its target. Reduce the opposing core to zero to win. Taking an extra draw from an empty deck costs increasing integrity.</p>
       <ul>${Object.values(KEYWORDS).map(([name, description]) => `<li><strong>${name}</strong> — ${description}</li>`).join("")}<li><strong>Direct actions</strong> — Ignore Guard when targeting.</li></ul>
-      <p>Deck tools and publisher marks come from INTA’s catalog. Only a catalog-observed SourceForge rating of at least 90% adds +1 base unit health. Unrated cards use neutral balance; stars and downloads are not user ratings. Stats are for the game, not product recommendations.</p>
+      <p>Threat cards use the same case catalog as Cyber Survivors. Guard represents persistence or protected access; Rush represents rapid impact; Shield represents evasion; Sweep represents broad disruption. These are analogies, not literal tool behavior.</p><p>Deck tools and publisher marks come from INTA’s catalog. Only a catalog-observed SourceForge rating of at least 90% adds +1 base unit health. Unrated cards use neutral balance; stars and downloads are not user ratings. Stats are for the game, not product recommendations.</p>
       <ul class="${cls("collection")}">${deck.map(card => `<li>${cardArt(card)}<div><strong>${card.tool ? `<a href="#tool/${esc(card.tool)}" data-brand-decorated="true">${esc(card.name)}</a>` : esc(card.name)}</strong>
       <small>${card.cost} energy · ${card.health ? `${card.attack}/${card.health} · ` : ""}${esc(effectDescription(card) || typeName(card))}</small>
       ${card.rating ? `<small>${card.rating.url ? `<a href="${esc(card.rating.url)}" target="_blank" rel="noopener noreferrer" data-brand-decorated="true">${esc(card.rating.info)} ↗</a>` : esc(card.rating.info)}</small>` : ""}</div></li>`).join("")}</ul></div>
@@ -451,10 +447,10 @@
   function caseFiles() {
     return `<details class="${cls("rules")} ${cls("casebook")}">
       <summary>Real-world case files <span>${Object.keys(CASES).length} cases</span></summary>
-      <div><p>These are factual defensive notes. Fictional moves and health numbers do not describe real techniques, reproduce incidents, or score security severity.</p>
+      <div><p>Real threat names and defensive notes; combat mechanics and damage are game abstractions, not exploit procedures or severity scores.</p>
       <div class="${cls("cases")}">${Object.entries(CASES).map(([id, fact]) => `<article>
         <p class="${cls("eyebrow")}">${esc(fact.type)}</p><h3>${esc(fact.name)}</h3>
-        <small>Paired fictional card: ${esc(PHANTOMS.find(card => card[0] === id)[1])}</small>
+        <small>Countermeasure: ${esc(fact.counter)}</small>
         <p>${esc(fact.impact)}</p><p><strong>Defender’s response:</strong> ${esc(fact.defense)}</p>
         <a href="${esc(fact.url)}" target="_blank" rel="noopener noreferrer" data-brand-decorated="true">${esc(fact.source)} ↗</a>
       </article>`).join("")}</div></div>
@@ -465,7 +461,7 @@
       <section aria-labelledby="inta-duel-side"><div class="${cls("eyebrow")}">01 / Choose allegiance</div><h2 id="inta-duel-side">Which signal is yours?</h2>
       <div class="${cls("choose-side")}">${Object.entries(FACTIONS).map(([key, faction]) =>
         `<button type="button" class="${cls("faction")}" data-move="faction" data-key="${key}" data-focus="${key}" data-faction="${key}" aria-pressed="${current.faction === key}"><span aria-hidden="true">${faction.cue}</span><strong>${faction.title}</strong><small>${faction.label} · ${faction.power}</small></button>`).join("")}</div>
-      <p class="${cls("fiction")}">The Phantom Circuit makes only fictional moves. The case files teach real impacts and defenses. Tool cards are references, not executable actions.</p>
+      <p class="${cls("fiction")}">Both decks use real cybersecurity names. All card actions are abstract simulations; consult the case files for the real impact and defensive response.</p>
       </section><section aria-labelledby="inta-duel-difficulty"><div class="${cls("eyebrow")}">02 / Pick a rival</div><h2 id="inta-duel-difficulty">Set the difficulty</h2>
       <div class="${cls("difficulty")}">${Object.entries(DIFFICULTIES).map(([key, d]) => `<button type="button" data-move="difficulty" data-key="${key}" data-focus="${key}" aria-pressed="${current.difficulty === key}"><strong>${d.title}</strong><small>${d.summary}</small></button>`).join("")}</div>
       <button type="button" class="${cls("primary")}" data-move="start" data-focus="start"${Object.keys(cards).length < PHANTOMS.length + 8 ? " disabled" : ""}>Open the duel <span aria-hidden="true">↗</span></button>

@@ -42,8 +42,10 @@ jobs:
           node --check portal/app.js
           node --check portal/rogue-game.js
           node --check portal/card-game.js
+          node --check portal/threat-catalog.js
+          node --check portal/cyber-survivors.js
           node --check portal/training-audio.js
-          node --test tests/rogue_game.test.cjs tests/test_packet_duel.cjs
+          node --test tests/rogue_game.test.cjs tests/test_packet_duel.cjs tests/cyber_survivors.test.cjs
           python3 scripts/build-hub.py
           python3 scripts/check-wiki.py
           python3 scripts/check-knowledge.py --output reports/knowledge-health.json

@@ -1014,7 +1014,7 @@
           <p class="progress-note" id="progress-note">${storageAvailable?'Progress stays on this browser. Export to retain a copy.':'Browser storage is unavailable. Export to retain a copy.'}</p>
           <div class="mission-meter-actions"><button class="button primary" data-mission-next>Next unchecked ${icon('arrow')}</button><button class="checklist-reset" data-reset-checklist="${job.id}">Start a fresh checklist</button></div>
           <div class="mission-finish" data-mission-finish hidden>${icon('checkCircle')}<div><strong>Handoff ready</strong><p>Keep the verified record and note anything deferred in your private ticket.</p></div></div>
-          </section><section class="mission-training"><p class="mission-kicker">OFF THE CLOCK / TRAINING</p><h2>Practice the playbooks</h2><p>Separate simulations. They never change your service checklist.</p><a href="#defense-circuit">${icon('shield')} Defense Circuit ${icon('arrow')}</a><a href="#packet-duel">${icon('layers')} Packet Duel ${icon('arrow')}</a></section></aside>
+          </section><section class="mission-training"><p class="mission-kicker">OFF THE CLOCK / TRAINING</p><h2>Practice the playbooks</h2><p>Separate simulations. They never change your service checklist.</p><a href="#cyber-survivors">${icon('shield')} Cyber Survivors ${icon('arrow')}</a><a href="#defense-circuit">${icon('shield')} Defense Circuit ${icon('arrow')}</a><a href="#packet-duel">${icon('layers')} Packet Duel ${icon('arrow')}</a></section></aside>
         <div class="mission-procedure"><aside class="mission-caution">${icon('warning')}<div><strong>Protect data before routine maintenance</strong><p>Recover a suspected failing drive before maintenance. Isolate suspected active compromise before patching or optimization.</p></div></aside>
         <p class="mission-empty" data-mission-empty hidden>No steps match this view.</p>${stages.map(section).join('')}</div>
       </div><span class="sr-only" role="status" data-mission-announcer></span></div>`;
@@ -1633,7 +1633,8 @@
   function render() {
     const route = parseRoute();
     if (route.raw !== lastRoute) window.INTATrainingAudio?.stop();
-    const names = { home: 'Technician home', online: 'Online tools', checklist: 'Technician checklist', 'defense-circuit': 'Defense Circuit', 'packet-duel': 'Packet Duel', news: 'Technician News', 'command-center': 'Command Center', updates: 'Updates & Maintenance', services: 'Service map', tools: 'Tool library', playbooks: 'Job playbooks', saved: 'Saved tools', resources: 'Resources & wiki', knowledge: 'Knowledge desk', job: 'Job playbooks', tool: 'Tool library' };
+    window.INTASurvivors?.unmount();
+    const names = { home: 'Technician home', online: 'Online tools', checklist: 'Technician checklist', 'cyber-survivors': 'Cyber Survivors', 'defense-circuit': 'Defense Circuit', 'packet-duel': 'Packet Duel', news: 'Technician News', 'command-center': 'Command Center', updates: 'Updates & Maintenance', services: 'Service map', tools: 'Tool library', playbooks: 'Job playbooks', saved: 'Saved tools', resources: 'Resources & wiki', knowledge: 'Knowledge desk', job: 'Job playbooks', tool: 'Tool library' };
     const active = route.name === 'job' ? 'playbooks' : route.name === 'tool' ? 'tools' : route.name;
     $$('#primary-nav [data-nav]').forEach(link => { link.classList.toggle('active', link.dataset.nav === active); if (link.dataset.nav === active) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current'); });
     $('#breadcrumb').innerHTML = `Workspace <span>/</span> <strong>${esc(names[route.name] || 'Technician home')}</strong>`;
@@ -1647,10 +1648,10 @@
     }
     else if (route.name === 'online') app.innerHTML = online(route.params);
     else if (route.name === 'checklist') { app.innerHTML = checklistPage(); refreshMission(app.firstElementChild); window.INTATrainingAudio?.mount(app.firstElementChild.querySelector('.mission-rail')); }
-    else if (route.name === 'defense-circuit' || route.name === 'packet-duel') {
+    else if (route.name === 'cyber-survivors' || route.name === 'defense-circuit' || route.name === 'packet-duel') {
       const stage = document.createElement('div');
       app.replaceChildren(stage);
-      const game = route.name === 'defense-circuit' ? window.INTARogue : window.INTACardGame;
+      const game = route.name === 'cyber-survivors' ? window.INTASurvivors : route.name === 'defense-circuit' ? window.INTARogue : window.INTACardGame;
       game?.mount(stage, data);
       window.INTATrainingAudio?.mount(stage);
     }
@@ -1669,7 +1670,7 @@
     const title = route.name === 'job' ? jobMap.get(route.id)?.title : route.name === 'tool' ? toolMap.get(route.id)?.name : names[route.name];
     document.title = `${title || 'Technician workspace'} | INTA Computer Services`;
     filterTools(false); filterJobs(false); filterSources(false); filterOnline(false); filterCommandCenter(); filterUpdatesCenter(); bindNews();
-    if (!["defense-circuit","packet-duel"].includes(route.name)) linkifyProse(app);
+    if (!["cyber-survivors","defense-circuit","packet-duel"].includes(route.name)) linkifyProse(app);
     updateCounts();
     closeNavigation(); closeSearch();
     const homeAnchor = route.anchor && document.getElementById(route.anchor);
