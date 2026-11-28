@@ -4,7 +4,7 @@ on:
     branches: [main]
     # Publication must match the current main commit, including source-only changes.
   pull_request:
-    paths: ['data/**', 'assets/**', 'portal/**', 'site/**', 'wiki/**', 'docs/**', 'scripts/build-hub.py', 'scripts/refresh-news.py', 'scripts/brand*', 'scripts/online_tools.py', 'scripts/refresh-brand-icons.py', 'scripts/refresh-inta-brand.py', 'scripts/wiki*', 'scripts/check-wiki.py', 'scripts/check-online-runtime.py', 'scripts/check-tool-cli.py', 'scripts/*knowledge*', 'tests/**', 'AGENTS.md', 'CONTRIBUTING.md', '.github/workflows/hub.yml', '.github/workflows/knowledge-health.yml']
+    paths: ['data/**', 'assets/**', 'portal/**', 'site/**', 'wiki/**', 'docs/**', 'scripts/build-hub.py', 'scripts/refresh-news.py', 'scripts/brand*', 'scripts/online_tools.py', 'scripts/refresh-brand-icons.py', 'scripts/refresh-inta-brand.py', 'scripts/wiki*', 'scripts/check-wiki.py', 'scripts/check-online-runtime.py', 'scripts/check-tool-cli.py', 'scripts/*knowledge*', 'tests/**', 'AGENTS.md', 'CONTRIBUTING.md', 'README.md', 'native/workbench/desktop/inta.ico', '.github/workflows/hub.yml', '.github/workflows/knowledge-health.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,6 +20,12 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
+      - name: Verify committed Hub and Wiki checkpoint
+        run: |
+          if ! python3 -B scripts/build-hub.py --check; then
+            echo "Run python3 scripts/build-hub.py locally, review the generated diff, and commit the expected outputs before retrying." >&2
+            exit 1
+          fi
       - name: Require verified control before adding a new catalog tool
         if: github.event_name == 'pull_request'
         env:
@@ -46,7 +52,6 @@ jobs:
           node --check portal/cyber-survivors.js
           node --check portal/training-audio.js
           node --test tests/rogue_game.test.cjs tests/test_packet_duel.cjs tests/cyber_survivors.test.cjs
-          python3 scripts/build-hub.py
           python3 scripts/check-wiki.py
           python3 scripts/check-knowledge.py --output reports/knowledge-health.json
       - name: Verify desktop, mobile and offline online-tool workflows
