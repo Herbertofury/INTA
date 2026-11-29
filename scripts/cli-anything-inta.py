@@ -358,7 +358,8 @@ def image_report(stdout, expected_type):
     report = json.loads(stdout, object_pairs_hook=unique)
     if (type(report) is not dict or set(report) != {"schema", "scope", "imageType", "tags"}
             or type(report["schema"]) is not int or report["schema"] != 1
-            or report["scope"] != "shareable-image-structure" or report["imageType"] != expected_type
+            or report["scope"] != "shareable-image-structure" or report["imageType"] not in ("JPEG", "PNG")
+            or (expected_type is not None and report["imageType"] != expected_type)
             or type(report["tags"]) is not list or not 2 <= len(report["tags"]) <= 64):
         raise ValueError("unexpected report envelope")
     dims, seen = set(), set()
@@ -418,6 +419,44 @@ def redact_image_structure(adapter, adapter_pin, vendor, vendor_pin, image, work
     if run.stderr:
         raise ValueError("backend did not complete cleanly")
     return image_report(run.stdout, expected_type)
+
+
+def redact_linux_image_structure(adapter, adapter_pin, vendor, vendor_pin, case, image, library):
+    if (not re.fullmatch(r"[a-f0-9]{64}", vendor_pin)
+            or not re.fullmatch(r"[a-f0-9]{64}", adapter_pin)
+            or not adapter.is_absolute() or adapter.name != "inta-forensics"
+            or not case.is_absolute() or image.is_absolute() or not image.parts or ".." in image.parts):
+        raise ValueError("choose a trusted backend and a case-relative image")
+    # The operator owns the trusted installation. Execute the exact descriptor
+    # that was hashed rather than resolving the selected executable again.
+    handle = os.open(adapter, os.O_NOFOLLOW | os.O_RDONLY | os.O_NONBLOCK)
+    with os.fdopen(handle, "rb") as guard:
+        opened = os.fstat(handle)
+        if (not stat.S_ISREG(opened.st_mode) or not opened.st_mode & stat.S_IXUSR
+                or not 1 <= opened.st_size <= MAX_BACKEND):
+            raise ValueError("unexpected executable")
+        checksum = hashlib.sha256()
+        remaining = opened.st_size
+        while remaining:
+            block = guard.read(min(remaining, 1024 * 1024))
+            if not block:
+                raise ValueError("executable changed")
+            checksum.update(block)
+            remaining -= len(block)
+        if guard.read(1) or checksum.hexdigest() != adapter_pin:
+            raise ValueError("executable changed")
+        final = os.fstat(handle)
+        if (final.st_size, final.st_mtime_ns, final.st_ctime_ns) != (opened.st_size, opened.st_mtime_ns, opened.st_ctime_ns):
+            raise ValueError("executable changed")
+        command = [str(adapter), "read-image", str(case), str(image), str(vendor), vendor_pin]
+        if library is not None:
+            command.append(str(library))
+        run = subprocess.run(command, executable=f"/proc/self/fd/{handle}", pass_fds=(handle,),
+                             stdin=subprocess.DEVNULL, env={}, capture_output=True, shell=False,
+                             check=True, timeout=25, cwd="/")
+    if run.stderr:
+        raise ValueError("backend did not complete cleanly")
+    return image_report(run.stdout, None)
 
 
 def windows_system_directory():
@@ -500,18 +539,28 @@ def main(argv=None):
     robocopy.add_argument("--destination", type=pathlib.Path, required=True)
     robocopy.add_argument("--robocopy-sha256", required=True)
     forensics = sub.add_parser("forensics-image-structure",
-                               help="read only: emit a redacted JPEG/PNG structure report on Windows x64")
+                               help="read only: emit a redacted JPEG/PNG structure report on Windows x64 or Linux")
     forensics.add_argument("--adapter-binary", type=pathlib.Path, required=True)
     forensics.add_argument("--adapter-sha256", required=True)
     forensics.add_argument("--exiftool-binary", type=pathlib.Path, required=True)
     forensics.add_argument("--exiftool-sha256", required=True)
     forensics.add_argument("--file", type=pathlib.Path, required=True)
-    forensics.add_argument("--work-dir", type=pathlib.Path, required=True)
+    forensics.add_argument("--work-dir", type=pathlib.Path, help="Windows: trusted empty local work directory")
+    forensics.add_argument("--case-dir", type=pathlib.Path, help="Linux: absolute trusted case directory; --file is relative")
+    forensics.add_argument("--perl-library", type=pathlib.Path, help="Linux: independently reviewed package library")
     args = parser.parse_args(argv)
     try:
         if args.operation == "forensics-image-structure":
-            result = redact_image_structure(args.adapter_binary, args.adapter_sha256, args.exiftool_binary,
-                                            args.exiftool_sha256, args.file, args.work_dir)
+            if sys.platform.startswith("linux"):
+                if args.case_dir is None or args.work_dir is not None:
+                    raise ValueError("select a Linux case directory")
+                result = redact_linux_image_structure(args.adapter_binary, args.adapter_sha256, args.exiftool_binary,
+                    args.exiftool_sha256, args.case_dir, args.file, args.perl_library)
+            else:
+                if args.work_dir is None or args.case_dir is not None or args.perl_library is not None:
+                    raise ValueError("select a Windows work directory")
+                result = redact_image_structure(args.adapter_binary, args.adapter_sha256, args.exiftool_binary,
+                                                args.exiftool_sha256, args.file, args.work_dir)
         elif args.operation == "robocopy-preview":
             result = robocopy_metadata_preview(args.source, args.destination, args.robocopy_sha256)
         elif args.operation == "rclone-sha256":
