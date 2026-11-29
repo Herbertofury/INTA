@@ -1,0 +1,60 @@
+name: Verify booted Rescue image reports
+on:
+  pull_request:
+    paths:
+      - 'scripts/build-iso'
+      - 'scripts/smoke-rescue-image.py'
+      - 'scripts/rescue-image-guest.py'
+      - 'scripts/cli-anything-inta.py'
+      - 'native/forensics/**'
+      - '.github/workflows/rescue-image-report-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  candidate:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Compile exact reviewed Linux adapter
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal
+          cargo +1.99.1 build --locked --release --manifest-path native/forensics/Cargo.toml
+          install -m 755 native/forensics/target/release/inta-forensics "$RUNNER_TEMP/inta-forensics"
+          sha256sum "$RUNNER_TEMP/inta-forensics"
+      - name: Build only the separately named Rescue candidate
+        run: |
+          docker run --rm --privileged -v "${GITHUB_WORKSPACE}:/src:ro" -v "${RUNNER_TEMP}:/out" debian:13-slim bash -euc '
+            apt-get update
+            apt-get install -y --no-install-recommends live-build debootstrap debian-archive-keyring ca-certificates rustc gcc libc6-dev python3
+            adapter=/out/inta-forensics
+            pin="$(sha256sum "$adapter" | cut -d " " -f 1)"
+            /src/scripts/build-iso /out/inta-image-report --image-report-candidate "$adapter" "$pin"
+          '
+          sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/inta-image-report"
+      - name: Exercise exact image in BIOS, UEFI and offline feature tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xorriso qemu-system-x86 ovmf
+          d="$RUNNER_TEMP/inta-image-report"
+          iso="$d/inta-rescue-image-report-candidate-amd64.iso"
+          test ! -e "$d/inta-rescue-amd64.iso"
+          (cd "$d" && sha256sum --check --strict SHA256SUMS-image-report-candidate)
+          pin="$(sha256sum "$iso" | cut -d " " -f 1)"
+          scripts/smoke-iso "$iso" bios "$d/firmware"
+          scripts/smoke-iso "$iso" uefi "$d/firmware"
+          python3 -B scripts/smoke-rescue-image.py "$iso" "$pin" "$d/image-report"
+      - name: Keep proof without publishing the image
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: inta-rescue-image-report-proof
+          path: |
+            ${{ runner.temp }}/inta-image-report/SHA256SUMS-image-report-candidate
+            ${{ runner.temp }}/inta-image-report/firmware/
+            ${{ runner.temp }}/inta-image-report/image-report/
+          if-no-files-found: error
+          retention-days: 7
