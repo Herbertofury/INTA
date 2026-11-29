@@ -125,6 +125,33 @@ class QualifiedBackend(unittest.TestCase):
         self.ensure_refused(local.name, "0" * 64)
         self.assertTrue(stat.S_ISFIFO((self.root / "fifo").stat().st_mode))
 
+    def test_linux_cli_anything_accepts_only_the_native_projection(self):
+        wrapper = Path(__file__).resolve().parents[3] / "scripts/cli-anything-inta.py"
+        image = self.root / "-private µ name"
+        image.write_bytes(png())
+        before = image.stat()
+        command = [sys.executable, "-B", wrapper, "forensics-image-structure",
+                   "--adapter-binary", BINARY, "--adapter-sha256", digest(BINARY),
+                   "--exiftool-binary", EXIFTOOL, "--exiftool-sha256", PIN,
+                   "--case-dir", self.root, "--file=./" + image.name]
+        if LIBRARY:
+            command += ["--perl-library", *LIBRARY]
+        output = subprocess.run(command, capture_output=True, timeout=30, check=True)
+        native = json.loads(self.action(image.name, check=True).stdout)
+        self.assertEqual(json.loads(output.stdout), dict(operation="forensics-image-structure",
+                         status="ready", readOnly=True, **native))
+        self.assertEqual(output.stderr, b"")
+        self.assertNotIn(b"private", output.stdout)
+        stat_key = lambda s: (s.st_atime_ns, s.st_mtime_ns, s.st_ctime_ns, s.st_mode)
+        self.assertEqual(stat_key(image.stat()), stat_key(before))
+        self.assertEqual(image.read_bytes(), png())
+        (self.root / "linked").symlink_to(image)
+        for suffix in (["--adapter-sha256", "0" * 64], ["--file=../outside"], ["--file=linked"],
+                       ["--file=" + str(image)], ["--work-dir", self.root]):
+            refused = subprocess.run(command + suffix, capture_output=True, timeout=30)
+            self.assertEqual((refused.returncode, refused.stderr), (2, b""))
+            self.assertEqual(json.loads(refused.stdout), dict(operation="forensics-image-structure", status="refused"))
+
     def test_synthetic_child_overflow_and_timeout_emit_no_partial_report(self):
         image = self.root / "sample.png"
         image.write_bytes(png())

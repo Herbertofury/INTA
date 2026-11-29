@@ -47,6 +47,26 @@ documents the argument and duplicate tag behavior. The separate Windows CI
 fixture pins the official x64 archive and exercises the native adapter. Neither
 fixture establishes INTA Rescue support.
 
+## Linux CLI Anything entry point
+
+On a supported Linux host, CLI Anything can emit the same report shape as the
+Windows command. Provide a trusted adapter path and its reviewed binary digest,
+the verified ExifTool, and one relative path inside a local case:
+
+```sh
+python3 scripts/cli-anything-inta.py forensics-image-structure \
+  --adapter-binary /verified/inta-forensics --adapter-sha256 ADAPTER_SHA256 \
+  --exiftool-binary /verified/usr/bin/exiftool --exiftool-sha256 EXIFTOOL_SHA256 \
+  --perl-library /verified/usr/share/perl5 --case-dir /absolute/case --file intake/photo.jpg
+```
+
+The wrapper invokes the hashed Linux executable by its open descriptor. The
+native adapter, not the wrapper, opens the case file using its Linux case
+confinement checks. Keep both reviewed programs in trusted directories and
+pass `--perl-library` only when needed by the verified backend. The CLI emits
+one redacted report on success. A denied or unsupported operation is not a
+report. This host entry point is not included in the shipped Rescue image.
+
 ## Windows x64 byte-stream entry point
 
 The Windows entry point accepts bounded image bytes from the caller's standard
