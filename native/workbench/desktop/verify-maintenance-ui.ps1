@@ -136,6 +136,38 @@ try {
         throw 'Manual report data survived navigation.'
     }
 
+    $reportList = Wait-Until { Find-Name 'Workspace results' } 'The Privacy Cleanup result list was not available.'
+    $imageRowCondition = [Windows.Automation.AndCondition]::new(
+        [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, 'Manual image structure review'),
+        [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::ListItem))
+    $imageChoice = Wait-Until {
+        $reportList.FindFirst([Windows.Automation.TreeScope]::Descendants, $imageRowCondition)
+    } 'Missing manual image structure reviewer.'
+    $imageChoice.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    $imageBox = Wait-Until { Find-Name 'Paste CLI Anything image structure report' } 'Missing CLI Anything image report input.'
+    $imageReview = Wait-Until { Find-Name 'Review image structure' } 'Missing image report review action.'
+    $png = '{"operation":"forensics-image-structure","status":"ready","readOnly":true,"schema":1,' +
+        '"scope":"shareable-image-structure","imageType":"PNG","tags":[' +
+        '{"group":"PNG","copy":null,"tag":"ImageWidth","value":120},' +
+        '{"group":"PNG","copy":null,"tag":"ImageHeight","value":80}]}'
+    $width = 'PNG {0} ImageWidth: 120' -f [char]0xb7
+    $imageBox.GetCurrentPattern($valuePattern).SetValue($png)
+    $imageReview.GetCurrentPattern($invokePattern).Invoke()
+    $null = Wait-Until { Find-Name 'Reported image type: PNG' } 'A supported pasted CLI report did not render.'
+    $null = Wait-Until { Find-Name $width } 'The sanitized width did not render.'
+    if ($imageBox.GetCurrentPattern($valuePattern).Current.Value -ne '') { throw 'Image report input was retained.' }
+    $refused = 'Needs review: paste a complete, supported CLI Anything image report.'
+    foreach ($invalid in @($png.Replace('"schema":1','"schema":1,"schema":1'),
+        $png.Replace('"value":120','"value":true'), $png.Replace('"value":120','"value":120,"GPS":"private"'),
+        ($png + '{}'), $png.Replace('"tag":"ImageHeight"','"tag":"ImageWidth"'))) {
+        $imageBox.GetCurrentPattern($valuePattern).SetValue($invalid)
+        $imageReview.GetCurrentPattern($invokePattern).Invoke()
+        $null = Wait-Until { Find-Name $refused } 'Malformed or private report fields were not refused.'
+        if ((Find-Name $width) -or $imageBox.GetCurrentPattern($valuePattern).Current.Value -ne '') {
+            throw 'Previous image report or raw input survived refusal.'
+        }
+    }
+
     Open-Route 'Startup Items'
     $filter = Wait-Until { Find-Name 'INTA Recommended' } 'Missing local recommendation filter.'
     $filter.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle()
