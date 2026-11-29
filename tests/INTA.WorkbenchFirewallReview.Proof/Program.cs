@@ -63,3 +63,27 @@ if (args.SequenceEqual(["--stdin"]))
     Console.WriteLine("PASS: actual Local Agent CLI handoff to production Workbench review parser.");
 }
 Console.WriteLine("PASS: Workbench accepts only bounded, consistent review reports; no imported evidence gains authority.");
+
+const string Image = """
+{"schema":1,"scope":"shareable-image-structure","imageType":"JPEG","tags":[{"group":"File","copy":null,"tag":"ImageWidth","value":120},{"group":"File","copy":null,"tag":"ImageHeight","value":80},{"group":"IFD0","copy":null,"tag":"Orientation","value":1},{"group":"IFD0","copy":2,"tag":"Orientation","value":8}],"operation":"forensics-image-structure","status":"ready","readOnly":true}
+""";
+var image = ImageStructureReportPresentation.TryRead(Image);
+Check(image != null && image.ImageType == "JPEG" && image.Rows.Count == 4 &&
+    image.Rows[3] == "IFD0 · Orientation (copy 2): 8", "Render exact numeric image facts and retain distinct copies.");
+foreach (var (invalid, index) in new[] {
+    Image.Replace("\"readOnly\":true", "\"readOnly\":false"),
+    Image.Replace("\"status\":\"ready\"", "\"status\":\"unsupported\""),
+    Image.Replace("\"schema\":1", "\"schema\":1,\"schema\":1"),
+    Image.Replace("\"value\":120", "\"value\":true"),
+    Image.Replace("\"value\":120", "\"value\":120.0"),
+    Image.Replace("\"value\":120", "\"value\":120,\"GPSLatitude\":1"),
+    Image.Replace("\"value\":120", "\"value\":1000001"),
+    Image.Replace("\"copy\":2", "\"copy\":null"),
+    Image.Replace("ImageHeight", "GPSLatitude"),
+    Image.Replace("ImageHeight", "ImageWidth"),
+    Image + "{}", Image + new string(' ', ImageStructureReportPresentation.MaxLength),
+    Image.Replace("\"readOnly\":true}", "\"readOnly\":true,}"),
+    Image.Replace("\"imageType\":\"JPEG\"", "\"imageType\":\"GIF\""),
+}.Select((value, index) => (value, index)))
+    Check(ImageStructureReportPresentation.TryRead(invalid) == null, $"Image fixture {index} must be refused.");
+Console.WriteLine("PASS: Workbench image review renders only supported numeric CLI facts.");
