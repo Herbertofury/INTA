@@ -16,6 +16,24 @@ Documentation reviewed **November 26, 2026**. The checklists below are <a href="
 | [Malware cleanup](https://github.com/Herbertofury/INTA/wiki/Job-malware-removal) | Findings **and** coverage, persistence/account review, and a cleanup, incident or rebuild decision. |
 | [Failing-drive recovery](https://github.com/Herbertofury/INTA/wiki/Job-failing-drive) | Acquisition coverage, a preserved image/mapfile checkpoint and separate file-usability evidence. |
 
+## Choose a local evidence lane
+
+Keep original evidence unchanged in the approved case location. Use a technician-owned working copy for inspection. Keep full logs, raw metadata, and customer identifiers in the private case.
+
+| Question | Use | Completion check |
+| --- | --- | --- |
+| What type, dimensions, or numeric structure does this JPEG or PNG report? | Use the [case-local image report](#review-an-image-structure-report). | The restricted report contains the expected fields and the copy is unchanged. |
+| What happened on the affected system at a particular time? | Inspect an exported event-log copy on an approved [Windows](https://www.microsoft.com/windows) host with <a href="https://github.com/PowerShell/PowerShell/releases/latest" title="Open PowerShell official download or service page" aria-label="Open PowerShell official download or service page" data-inta-brand="powershell"><img src="https://raw.githubusercontent.com/Herbertofury/INTA/main/assets/brand-icons/4538691198fe0ea7526e.png" alt="PowerShell official page" width="18" height="18" valign="middle" /></a> [Get-WinEvent -Path](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.diagnostics/get-winevent#example-12-get-events-from-an-archived-event-log). | Record channel, time range, time zone, matches, and gaps; an absent event is not proof the activity never occurred. |
+| Which disk ranges were readable or which recovered files work? | Use [failing-drive acquisition acceptance](#failing-drive-acquisition-acceptance). | Reconcile the acquisition checkpoint and test file usability separately. |
+
+### Review an image structure report
+
+1. On an approved local host, use a reviewed adapter and ExifTool and follow the [image-report command guide](https://github.com/Herbertofury/INTA/blob/main/native/forensics/README.md). Choose one local JPEG or PNG working copy. If the operation refuses the file, keep the refusal as the result; do not upload the file or substitute raw metadata.
+2. On a [Windows](https://www.microsoft.com/windows) Desktop build that has the viewer, open **Privacy Cleanup**, paste only the local JSON report, and choose **Review image structure**. Treat the pasted output as unverified. Compare the listed type and dimensions with the case notes. The viewer clears its input, not the system clipboard.
+3. Before relying on the path, use a synthetic file with known dimensions. Check that private fields are absent and that the copy's bytes and modification time stay unchanged. Share only the necessary result. A valid report does not authenticate the source, sanitize the original, or prove chain of custody.
+
+**Tested scope:** [Windows Desktop viewer candidate](https://github.com/Herbertofury/INTA/actions/runs/46216945150/job/141203086088), <a href="https://www.kernel.org/" title="Open Linux official download or service page" aria-label="Open Linux official download or service page" data-inta-brand="app-linux"><img src="https://raw.githubusercontent.com/Herbertofury/INTA/main/assets/brand-icons/c274b9b1ea45948db04e.png" alt="Linux official page" width="18" height="18" valign="middle" /></a> [Linux host](https://github.com/Herbertofury/INTA/actions/runs/46219961151/job/141212215273), [Windows host](https://github.com/Herbertofury/INTA/actions/runs/46219961042/job/141212215212), and a [separate Rescue QEMU candidate](https://github.com/Herbertofury/INTA/actions/runs/46223626030/job/141223635005) using synthetic inputs. This does not verify a public Rescue ISO, Mobile support, or the public Desktop installer.
+
 ## Remote session acceptance
 
 Use [remote capability preflight](https://github.com/Herbertofury/INTA/wiki/Job-remote-support) at the start and [temporary access revocation](https://github.com/Herbertofury/INTA/wiki/Job-remote-support) at closure.
