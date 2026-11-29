@@ -41,7 +41,9 @@ SEEDS = {
 START = """#!/bin/bash
 set -euo pipefail
 exec >/dev/ttyS0 2>&1
+echo INTA_IMAGE_FIXTURE_START
 systemctl start live-config.service
+echo INTA_IMAGE_FIXTURE_LIVE_CONFIG_READY
 runuser -u inta -- /usr/bin/python3 -B /run/inta-image-fixture/test.py
 """
 
@@ -116,7 +118,15 @@ def host(image, expected, out):
             raise ValueError("Guest fixture or candidate image changed")
         if not serial.is_file() or serial.stat().st_size > 2 * 1024 * 1024:
             raise ValueError("Missing or excessive guest serial log")
-        evidence = receipt(serial.read_text(errors="replace"))
+        console = serial.read_text(errors="replace")
+        try:
+            evidence = receipt(console)
+        except (ValueError, TypeError):
+            # Only a disposable test guest and synthetic files are attached.
+            # Escape terminal control bytes while retaining the exact failure.
+            tail = "\n".join(console.splitlines()[-60:])
+            print("Synthetic guest serial tail: " + json.dumps(tail[-8192:], ensure_ascii=True), flush=True)
+            raise
         evidence.update(isoSha256=expected, fixtureIsoSha256=control_sha, fixtureFiles=PINS,
                         scope="direct-kernel-feature-only", networkDevices=0, writableGuestDisks=0)
         (out / "evidence.json").write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
