@@ -6,6 +6,12 @@ on:
       - 'tests/verify_windows_exiftool_fixture.py'
       - 'native/forensics/**'
       - '.github/workflows/inta-windows-exiftool-fixture.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'tests/verify_windows_exiftool_fixture.py'
+      - 'native/forensics/**'
+      - '.github/workflows/inta-windows-exiftool-fixture.yml'
   workflow_dispatch:
 
 permissions:
@@ -14,7 +20,7 @@ permissions:
 jobs:
   windows-vendor-fixture:
     runs-on: windows-2025
-    timeout-minutes: 9
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -22,7 +28,7 @@ jobs:
       - name: Build and check the native Windows adapter
         shell: pwsh
         run: |
-          rustup toolchain install 1.99.1 --profile minimal
+          rustup toolchain install 1.99.1 --profile minimal --component rust-docs
           if ($LASTEXITCODE -ne 0) { throw 'Rust toolchain unavailable.' }
           cargo +1.99.1 test --locked --manifest-path native/forensics/Cargo.toml
           if ($LASTEXITCODE -ne 0) { throw 'Windows native adapter tests failed.' }
@@ -39,8 +45,15 @@ jobs:
             $zip = Join-Path $work 'exiftool-13.64_64.zip'
             curl.exe --disable --fail --silent --show-error --location --max-redirs 3 --proto '=https' --proto-redir '=https' --connect-timeout 12 --max-time 75 --max-filesize 16777216 --output $zip $url
             if ($LASTEXITCODE -ne 0) { throw 'Pinned vendor download unavailable; Win32 qualification did not run.' }
-            python -B tests/verify_windows_exiftool_fixture.py $zip native/forensics/target/release/inta-forensics.exe
+            python -B native/forensics/package_preview.py native/forensics/target/release/inta-forensics.exe $zip (Join-Path $env:RUNNER_TEMP 'inta-forensics-unsigned-preview')
             if ($LASTEXITCODE -ne 0) { throw 'Win32 qualification failed.' }
           } finally {
             Remove-Item -LiteralPath $work -Recurse -Force
           }
+      - name: Retain the tested unsigned CLI preview
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: inta-forensics-windows-x64-unsigned
+          path: ${{ runner.temp }}/inta-forensics-unsigned-preview/
+          if-no-files-found: error
+          retention-days: 7
