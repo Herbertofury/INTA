@@ -273,7 +273,7 @@ def open_windows_readonly(path):
     return fd
 
 
-def regular_snapshot(path):
+def regular_snapshot(path, max_bytes=MAX_LOCAL_HASH):
     if not path.is_absolute() or path.parent == path or ".." in path.parts:
         raise ValueError("choose an absolute file path on a local volume")
     if os.name == "nt":
@@ -291,8 +291,8 @@ def regular_snapshot(path):
     item = path.lstat()
     if not stat.S_ISREG(item.st_mode) or getattr(item, "st_file_attributes", 0) & 0x400:
         raise ValueError("choose a regular file, not a symlink or reparse point")
-    if item.st_size > MAX_LOCAL_HASH:
-        raise ValueError("file exceeds the local hash preview budget")
+    if item.st_size > max_bytes:
+        raise ValueError("file exceeds the local preview budget")
     # O_NONBLOCK keeps a racing FIFO from blocking a POSIX opener; the opened
     # handle must still be a regular file and match the original identity.
     flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
@@ -307,7 +307,7 @@ def regular_snapshot(path):
                         if os.name == "nt" else snapshot_key(opened) == snapshot_key(item))
         if not stat.S_ISREG(opened.st_mode) or not path_matches:
             raise ValueError("file changed before it was opened")
-        data = stream.read(MAX_LOCAL_HASH + 1)
+        data = stream.read(max_bytes + 1)
         if (len(data) != item.st_size or snapshot_key(os.fstat(stream.fileno())) != snapshot_key(opened)
                 or (os.name == "nt" and snapshot_key(path.lstat()) != snapshot_key(item))):
             raise ValueError("file changed while it was read")
@@ -332,6 +332,90 @@ def rclone_local_sha256(binary_path, expected_pin, file_path, expected_digest=No
     return {"status": "ready" if expected_digest in {None,digest} else "mismatch",
             "scope": "rclone-local-stdin", "sha256": digest, "bytes": len(data), "readOnly": True,
             "matchesExpected": None if expected_digest is None else expected_digest == digest}
+
+
+MAX_IMAGE = 16 * 1024 * 1024
+IMAGE_TAGS = {
+    ("File", "ImageWidth"): (1, 1_000_000),
+    ("File", "ImageHeight"): (1, 1_000_000),
+    ("PNG", "ImageWidth"): (1, 1_000_000),
+    ("PNG", "ImageHeight"): (1, 1_000_000),
+    ("File", "BitsPerSample"): (1, 64),
+    ("File", "ColorComponents"): (1, 64),
+    ("PNG", "BitDepth"): (1, 64),
+    ("PNG", "ColorType"): (0, 6),
+    ("IFD0", "Orientation"): (1, 8),
+    ("IFD1", "Orientation"): (1, 8),
+    ("XMP-tiff", "Orientation"): (1, 8),
+}
+
+
+def image_report(stdout, expected_type):
+    if not stdout or len(stdout) > 16 * 1024:
+        raise ValueError("unexpected report size")
+    report = json.loads(stdout, object_pairs_hook=unique)
+    if (type(report) is not dict or set(report) != {"schema", "scope", "imageType", "tags"}
+            or type(report["schema"]) is not int or report["schema"] != 1
+            or report["scope"] != "shareable-image-structure" or report["imageType"] != expected_type
+            or type(report["tags"]) is not list or not 2 <= len(report["tags"]) <= 64):
+        raise ValueError("unexpected report envelope")
+    dims, seen = set(), set()
+    for tag in report["tags"]:
+        if type(tag) is not dict or set(tag) != {"group", "copy", "tag", "value"}:
+            raise ValueError("unexpected image fact")
+        group, name, occurrence, value = (tag[k] for k in ("group", "tag", "copy", "value"))
+        if type(group) is not str or type(name) is not str:
+            raise ValueError("unexpected group or tag")
+        key = (group, name)
+        if (key not in IMAGE_TAGS or (occurrence is not None
+                and (type(occurrence) is not int or not 1 <= occurrence <= 64))
+                or type(value) is not int or not IMAGE_TAGS[key][0] <= value <= IMAGE_TAGS[key][1]
+                or (group, name, occurrence) in seen):
+            raise ValueError("unexpected image value")
+        seen.add((group, name, occurrence))
+        if name in {"ImageWidth", "ImageHeight"}:
+            dims.add(name)
+    if dims != {"ImageWidth", "ImageHeight"}:
+        raise ValueError("image dimensions are missing")
+    return {"status": "ready", "readOnly": True, **report}
+
+
+def redact_image_structure(adapter, adapter_pin, vendor, vendor_pin, image, work):
+    if os.name != "nt":
+        return {"status": "unsupported", "readOnly": True}
+    if (not re.fullmatch(r"[a-f0-9]{64}", vendor_pin)
+            or not re.fullmatch(r"[a-f0-9]{64}", adapter_pin)
+            or not adapter.is_absolute() or re.fullmatch(r"[A-Za-z]:", adapter.drive) is None
+            or adapter.name != "inta-forensics.exe" or ".." in adapter.parts
+            or any(":" in part for part in adapter.parts[1:])):
+        raise ValueError("invalid local backend selection")
+    import ctypes
+    drive_type = ctypes.windll.kernel32.GetDriveTypeW
+    drive_type.argtypes, drive_type.restype = [ctypes.c_wchar_p], ctypes.c_uint
+    if drive_type(adapter.anchor) not in {2, 3}:
+        raise ValueError("backend must be on a local fixed or removable drive")
+    program = adapter
+    data = regular_snapshot(image, MAX_IMAGE)
+    if data.startswith(b"\xff\xd8\xff"):
+        expected_type = "JPEG"
+    elif data.startswith(b"\x89PNG\r\n\x1a\n"):
+        expected_type = "PNG"
+    else:
+        raise ValueError("expected JPEG or PNG")
+    env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR") if k in os.environ}
+    # Pin again through an opened no-follow handle that denies write/delete
+    # sharing while the reviewed executable is running.
+    with os.fdopen(open_windows_readonly(program), "rb") as guard:
+        if not 1 <= os.fstat(guard.fileno()).st_size <= MAX_BACKEND:
+            raise ValueError("unexpected executable size")
+        if hashlib.file_digest(guard, "sha256").hexdigest() != adapter_pin:
+            raise ValueError("executable changed")
+        run = subprocess.run([str(program), "read-image-stdin", str(vendor), vendor_pin, str(work)],
+                             cwd=program.parent, env=env, input=data, capture_output=True,
+                             check=True, shell=False, timeout=25)
+    if run.stderr:
+        raise ValueError("backend did not complete cleanly")
+    return image_report(run.stdout, expected_type)
 
 
 def windows_system_directory():
@@ -413,9 +497,20 @@ def main(argv=None):
     robocopy.add_argument("--source", type=pathlib.Path, required=True)
     robocopy.add_argument("--destination", type=pathlib.Path, required=True)
     robocopy.add_argument("--robocopy-sha256", required=True)
+    forensics = sub.add_parser("forensics-image-structure",
+                               help="read only: emit a redacted JPEG/PNG structure report on Windows x64")
+    forensics.add_argument("--adapter-binary", type=pathlib.Path, required=True)
+    forensics.add_argument("--adapter-sha256", required=True)
+    forensics.add_argument("--exiftool-binary", type=pathlib.Path, required=True)
+    forensics.add_argument("--exiftool-sha256", required=True)
+    forensics.add_argument("--file", type=pathlib.Path, required=True)
+    forensics.add_argument("--work-dir", type=pathlib.Path, required=True)
     args = parser.parse_args(argv)
     try:
-        if args.operation == "robocopy-preview":
+        if args.operation == "forensics-image-structure":
+            result = redact_image_structure(args.adapter_binary, args.adapter_sha256, args.exiftool_binary,
+                                            args.exiftool_sha256, args.file, args.work_dir)
+        elif args.operation == "robocopy-preview":
             result = robocopy_metadata_preview(args.source, args.destination, args.robocopy_sha256)
         elif args.operation == "rclone-sha256":
             result = rclone_local_sha256(args.rclone_binary, args.rclone_sha256, args.file, args.expect_sha256)
