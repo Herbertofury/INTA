@@ -66,6 +66,18 @@ archive checksum and controlled local ownership. The fixture qualifies the
 native process on synthetic bytes. This is not a sandbox for untrusted media or
 an assertion of booted Rescue, Desktop, Mobile, Site, or agent integration.
 
+The local CLI-Anything bridge also accepts a specifically selected file and
+sends its bytes to the Windows adapter. It pins both executables and admits
+only the same numeric tags. Use the documented package checksum and an
+operator-controlled, empty local work folder:
+
+```cmd
+python scripts\cli-anything-inta.py forensics-image-structure --adapter-binary "C:\INTA\inta-forensics.exe" --adapter-sha256 ADAPTER_SHA256 --exiftool-binary "C:\Verified\ExifTool\exiftool.exe" --exiftool-sha256 VENDOR_SHA256 --file "C:\Case\sample.jpg" --work-dir "C:\Private\EmptyWork"
+```
+
+This explicit local action runs without a shell or an account. It is not a
+background scanner, catalog auto-install, Desktop action, or remote dispatch.
+
 ## Verify
 
 ```sh

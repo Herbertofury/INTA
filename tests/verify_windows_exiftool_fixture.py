@@ -215,8 +215,33 @@ def check_adapter(adapter, tool, env, root):
          and OWNER.encode() not in png.stdout and b"Comment" not in png.stdout, "Native PNG scope mismatch")
     for rejected in [invoke("0" * 64, payload), invoke(pin, b"not an image")]:
         need(rejected.returncode == 2 and not rejected.stdout, "Rejected input returned native report bytes")
+    cli = Path(__file__).resolve().parents[1] / "scripts/cli-anything-inta.py"
+    adapter_pin = hashlib.sha256(adapter.read_bytes()).hexdigest()
+    source = root / "sample image - café.jpg"
+    source.write_bytes(payload)
+    original = source.stat()
+    wrapper_base = [
+        sys.executable, "-B", str(cli), "forensics-image-structure",
+        "--adapter-binary", str(adapter), "--exiftool-binary", str(tool),
+        "--exiftool-sha256", pin, "--work-dir", str(work), "--file", str(source),
+        "--adapter-sha256",
+    ]
+    wrapped = subprocess.run([*wrapper_base, adapter_pin], env=env, cwd=root,
+                             capture_output=True, timeout=35)
+    need(wrapped.returncode == 0 and not wrapped.stderr, "CLI bridge failed")
+    through_cli = json.loads(wrapped.stdout, object_pairs_hook=unique_keys)
+    need(through_cli == {**report, "operation": "forensics-image-structure", "status": "ready", "readOnly": True},
+         "CLI bridge changed native numeric report")
+    unloaded = subprocess.run([*wrapper_base, "0" * 64], env=env, cwd=root,
+                                capture_output=True, timeout=10)
+    need(unloaded.returncode == 2 and not unloaded.stderr
+         and json.loads(unloaded.stdout) == {"operation": "forensics-image-structure", "status": "refused"},
+         "CLI bridge accepted the wrong binary pin")
+    need(source.stat().st_size == original.st_size and source.stat().st_mtime_ns == original.st_mtime_ns
+         and source.read_bytes() == payload and str(source).encode() not in wrapped.stdout,
+         "CLI bridge modified the selected input or disclosed its path")
     return {"native_windows_x64_adapter_exercised": True, "exact_native_image_projection": True,
-            "native_windows_png_projection": True}
+            "native_windows_png_projection": True, "native_cli_anything_bridge_exercised": True}
 
 
 def qualify(archive, adapter=None):

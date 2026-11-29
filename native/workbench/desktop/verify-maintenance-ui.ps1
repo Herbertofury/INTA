@@ -190,14 +190,36 @@ try {
     "WPF routes, manual firewall reviewing, scoped filter, Technician Desk, and isolated route and bookmark reopening passed through the $entryPoint. No maintenance action ran."
 }
 finally {
-    if ($null -ne $app) {
-        $app.Refresh()
-        if (-not $app.HasExited) {
-            $null = $app.CloseMainWindow()
-            if (-not $app.WaitForExit(5000)) { Stop-Process -Id $app.Id }
+    try {
+        if ($null -ne $app) {
+            try {
+                $app.Refresh()
+                if (-not $app.HasExited) {
+                    $null = $app.CloseMainWindow()
+                    if (-not $app.WaitForExit(5000)) {
+                        $app.Kill()
+                        if (-not $app.WaitForExit(5000)) { throw 'The disposable fixture still owns its process.' }
+                    }
+                }
+            } finally {
+                $app.Dispose()
+            }
         }
-        $app.Dispose()
+    } finally {
+        $env:INTA_DATA_DIR = $previousState
     }
-    $env:INTA_DATA_DIR = $previousState
-    if (Test-Path -LiteralPath $state) { Remove-Item -LiteralPath $state -Recurse -Force }
+    # Even after process exit a Windows handle (for example, another short-lived
+    # reader) can briefly prevent unlink. Retry sharing violations only, on the
+    # exact disposable directory; persistent locks and all other errors fail CI.
+    $until = [DateTime]::UtcNow.AddSeconds(5)
+    while ([IO.Directory]::Exists($state)) {
+        try { [IO.Directory]::Delete($state, $true) }
+        catch {
+            $cause = $_.Exception.GetBaseException()
+            if ($cause -is [IO.DirectoryNotFoundException]) { break }
+            if ($cause -isnot [IO.IOException] -or ($cause.HResult -band 0xffff) -notin @(32, 33) -or
+                [DateTime]::UtcNow -ge $until) { throw }
+            Start-Sleep -Milliseconds 200
+        }
+    }
 }

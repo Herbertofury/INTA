@@ -4,12 +4,14 @@ on:
   pull_request:
     paths:
       - 'tests/verify_windows_exiftool_fixture.py'
+      - 'scripts/cli-anything-inta.py'
       - 'native/forensics/**'
       - '.github/workflows/inta-windows-exiftool-fixture.yml'
   push:
     branches: [main]
     paths:
       - 'tests/verify_windows_exiftool_fixture.py'
+      - 'scripts/cli-anything-inta.py'
       - 'native/forensics/**'
       - '.github/workflows/inta-windows-exiftool-fixture.yml'
   workflow_dispatch:
@@ -34,7 +36,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Windows native adapter tests failed.' }
           cargo +1.99.1 build --locked --release --manifest-path native/forensics/Cargo.toml
           if ($LASTEXITCODE -ne 0) { throw 'Windows native adapter build failed.' }
-      - name: Test the pinned Win32 vendor and native adapter on a synthetic JPEG
+      - name: Test the pinned Win32 vendor, extracted adapter and CLI bridge
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
