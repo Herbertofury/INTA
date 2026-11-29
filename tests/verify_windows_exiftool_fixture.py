@@ -169,7 +169,37 @@ def stage_vendor(archive, output):
     return tool
 
 
-def qualify(archive):
+def check_adapter(adapter, tool, env, root):
+    work = root / "adapter-work"
+    work.mkdir()
+    pin = hashlib.sha256(tool.read_bytes()).hexdigest()
+    payload = tagged_jpeg()
+
+    def invoke(digest, data):
+        return subprocess.run(
+            [str(adapter), "read-image-stdin", str(tool), digest, str(work)],
+            env=env, cwd=root, input=data, capture_output=True, timeout=24,
+        )
+
+    actual = invoke(pin, payload)
+    need(actual.returncode == 0 and not actual.stderr, "Native Windows adapter declined the reviewed fixture")
+    report = json.loads(actual.stdout, object_pairs_hook=unique_keys)
+    need(report.keys() == {"schema", "scope", "imageType", "tags"}
+         and report["schema"] == 1 and report["scope"] == "shareable-image-structure"
+         and report["imageType"] == "JPEG", "Unexpected native report envelope")
+    tags = {(row["group"], row["copy"], row["tag"]): row["value"] for row in report["tags"]}
+    need(tags[("File", None, "ImageWidth")] == tags[("File", None, "ImageHeight")] == 16
+         and tags[("IFD0", None, "Orientation")] == 1
+         and tags[("XMP-tiff", 1, "Orientation")] == 6,
+         "Native image facts or duplicate orientations were lost")
+    need(not any(value.encode() in actual.stdout for value in (OWNER, SERIAL, "GPS", "SourceFile", str(root))),
+         "Native projection disclosed a private value")
+    for rejected in [invoke("0" * 64, payload), invoke(pin, b"not an image")]:
+        need(rejected.returncode == 2 and not rejected.stdout, "Rejected input returned native report bytes")
+    return {"native_windows_x64_adapter_exercised": True, "exact_native_image_projection": True}
+
+
+def qualify(archive, adapter=None):
     need(sys.platform == "win32" and struct.calcsize("P") == 8, "An x64 Windows runner is required")
     with tempfile.TemporaryDirectory(prefix="inta-exiftool-win-fixture-") as temporary:
         directory = Path(temporary)
@@ -188,14 +218,16 @@ def qualify(archive):
             "expected_vendor_zip_sha256_verified": PACKAGE_SHA,
             "exiftool_version": VERSION,
             **check_fixture(tool, env, run_directory),
+            **(check_adapter(adapter.resolve(strict=True), tool, env, directory) if adapter else {}),
             "device_or_rescue_or_catalog_acceptance": False,
         }
 
 
 if __name__ == "__main__":
     try:
-        need(len(sys.argv) == 2, "Usage: verify_windows_exiftool_fixture.py VENDOR_ZIP")
-        print(json.dumps(qualify(Path(sys.argv[1])), sort_keys=True))
+        need(len(sys.argv) in (2, 3), "Usage: verify_windows_exiftool_fixture.py VENDOR_ZIP [INTA_EXE]")
+        adapter = Path(sys.argv[2]) if len(sys.argv) == 3 else None
+        print(json.dumps(qualify(Path(sys.argv[1]), adapter), sort_keys=True))
     except (ValueError, OSError, KeyError, subprocess.SubprocessError, zipfile.BadZipFile) as error:
         # Unknown platform/process errors may contain a local path; never echo them.
         print(str(error) if type(error) is ValueError else "Win32 fixture failed", file=sys.stderr)
