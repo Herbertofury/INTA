@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'tests/verify_windows_exiftool_fixture.py'
+      - 'native/forensics/**'
       - '.github/workflows/inta-windows-exiftool-fixture.yml'
   workflow_dispatch:
 
@@ -13,12 +14,21 @@ permissions:
 jobs:
   windows-vendor-fixture:
     runs-on: windows-2025
-    timeout-minutes: 6
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Test one checksum-pinned Win32 x64 package on a synthetic JPEG
+      - name: Build and check the native Windows adapter
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal
+          if ($LASTEXITCODE -ne 0) { throw 'Rust toolchain unavailable.' }
+          cargo +1.99.1 test --locked --manifest-path native/forensics/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw 'Windows native adapter tests failed.' }
+          cargo +1.99.1 build --locked --release --manifest-path native/forensics/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw 'Windows native adapter build failed.' }
+      - name: Test the pinned Win32 vendor and native adapter on a synthetic JPEG
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -29,7 +39,7 @@ jobs:
             $zip = Join-Path $work 'exiftool-13.64_64.zip'
             curl.exe --disable --fail --silent --show-error --location --max-redirs 3 --proto '=https' --proto-redir '=https' --connect-timeout 12 --max-time 75 --max-filesize 16777216 --output $zip $url
             if ($LASTEXITCODE -ne 0) { throw 'Pinned vendor download unavailable; Win32 qualification did not run.' }
-            python -B tests/verify_windows_exiftool_fixture.py $zip
+            python -B tests/verify_windows_exiftool_fixture.py $zip native/forensics/target/release/inta-forensics.exe
             if ($LASTEXITCODE -ne 0) { throw 'Win32 qualification failed.' }
           } finally {
             Remove-Item -LiteralPath $work -Recurse -Force
