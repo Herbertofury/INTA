@@ -47,8 +47,8 @@ jobs:
           scripts/smoke-iso "$iso" bios "$d/firmware"
           scripts/smoke-iso "$iso" uefi "$d/firmware"
           python3 -B scripts/smoke-rescue-image.py "$iso" "$pin" "$d/image-report"
-      - name: Keep proof without publishing the image
-        if: success()
+      - name: Keep proof or isolated failure diagnostics
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: inta-rescue-image-report-proof
@@ -56,5 +56,5 @@ jobs:
             ${{ runner.temp }}/inta-image-report/SHA256SUMS-image-report-candidate
             ${{ runner.temp }}/inta-image-report/firmware/
             ${{ runner.temp }}/inta-image-report/image-report/
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 7
