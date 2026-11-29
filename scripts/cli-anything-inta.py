@@ -273,7 +273,7 @@ def open_windows_readonly(path):
     return fd
 
 
-def regular_snapshot(path, max_bytes=MAX_LOCAL_HASH):
+def regular_snapshot(path, max_bytes):
     if not path.is_absolute() or path.parent == path or ".." in path.parts:
         raise ValueError("choose an absolute file path on a local volume")
     if os.name == "nt":
@@ -318,7 +318,7 @@ def rclone_local_sha256(binary_path, expected_pin, file_path, expected_digest=No
     if expected_digest is not None and not re.fullmatch(r"[a-f0-9]{64}", expected_digest):
         raise ValueError("invalid expected digest")
     binary = executable(binary_path, expected_pin, frozenset({"rclone", "rclone.exe"}))
-    data = regular_snapshot(file_path)
+    data = regular_snapshot(file_path, MAX_LOCAL_HASH)
     # No name/path/remote arguments and no inherited rclone/proxy settings.
     # stdin is the only backend; the OS null config avoids loading user accounts.
     env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR") if k in os.environ}
