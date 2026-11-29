@@ -1,4 +1,4 @@
-"""Test-only qualification of the pinned vendor ExifTool x64 ZIP, not an INTA adapter."""
+"""Qualify a pinned Windows vendor ZIP and optionally the extracted INTA adapter."""
 import base64
 import hashlib
 import json
@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+import zlib
 
 VERSION = "13.64"
 PACKAGE_SHA = "72c29c44d1e860eebcaefa71692d979af9858fe9a6d7d791a5e7f1dac77804af"
@@ -169,6 +170,17 @@ def stage_vendor(archive, output):
     return tool
 
 
+def synthetic_png():
+    def chunk(tag, data):
+        return (struct.pack(">I", len(data)) + tag + data
+                + struct.pack(">I", zlib.crc32(tag + data)))
+    return (b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", 3, 1, 8, 2, 0, 0, 0))
+            + chunk(b"tEXt", b"Comment\0" + OWNER.encode())
+            + chunk(b"IDAT", zlib.compress(b"\0" + b"\x01\x02\x03" * 3))
+            + chunk(b"IEND", b""))
+
+
 def check_adapter(adapter, tool, env, root):
     work = root / "adapter-work"
     work.mkdir()
@@ -194,9 +206,17 @@ def check_adapter(adapter, tool, env, root):
          "Native image facts or duplicate orientations were lost")
     need(not any(value.encode() in actual.stdout for value in (OWNER, SERIAL, "GPS", "SourceFile", str(root))),
          "Native projection disclosed a private value")
+    png = invoke(pin, synthetic_png())
+    need(png.returncode == 0 and not png.stderr, "Native Windows adapter declined a PNG fixture")
+    png_report = json.loads(png.stdout, object_pairs_hook=unique_keys)
+    png_tags = {(row["group"], row["copy"], row["tag"]): row["value"] for row in png_report["tags"]}
+    need(png_report["imageType"] == "PNG" and png_tags[("PNG", None, "ImageWidth")] == 3
+         and png_tags[("PNG", None, "ImageHeight")] == 1 and png_tags[("PNG", None, "BitDepth")] == 8
+         and OWNER.encode() not in png.stdout and b"Comment" not in png.stdout, "Native PNG scope mismatch")
     for rejected in [invoke("0" * 64, payload), invoke(pin, b"not an image")]:
         need(rejected.returncode == 2 and not rejected.stdout, "Rejected input returned native report bytes")
-    return {"native_windows_x64_adapter_exercised": True, "exact_native_image_projection": True}
+    return {"native_windows_x64_adapter_exercised": True, "exact_native_image_projection": True,
+            "native_windows_png_projection": True}
 
 
 def qualify(archive, adapter=None):
