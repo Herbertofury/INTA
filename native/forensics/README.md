@@ -1,6 +1,6 @@
 # INTA Forensics: shareable image structure
 
-**Local Linux host candidate, not a catalog recommendation or an INTA Rescue release.**
+**Read-only host CLI candidate, not a catalog recommendation or an INTA Rescue release.**
 One explicit operator action reads a case-local JPEG or PNG and emits an allowlisted
 JSON report: image type, dimensions and limited numeric image-structure tags.
 The same orientation found in different metadata groups is reported separately.
@@ -41,11 +41,30 @@ Use a patched, reviewed package and ordinary least-privilege access; this
 adapter is not a process sandbox for untrusted-code execution or a reason to
 open suspicious media on a production machine. Real qualification was against
 [Debian trixie ExifTool 13.25](https://packages.debian.org/trixie/libimage-exiftool-perl)
-on a Linux host, not a booted Rescue image or Windows. The upstream
+on a Linux host. The upstream
 [ExifTool 13.64 implementation and CLI reference](https://github.com/exiftool/exiftool/blob/13.64/exiftool)
-documents the argument and duplicate tag behavior; referring to that source does
-not verify its Windows archive. No Desktop, Mobile, Site or agent integration
-is offered by this candidate.
+documents the argument and duplicate tag behavior. The separate Windows CI
+fixture pins the official x64 archive and exercises the native adapter. Neither
+fixture establishes INTA Rescue support.
+
+## Windows x64 byte-stream entry point
+
+The Windows entry point accepts bounded image bytes from the caller's standard
+input and emits the same redacted report. The adapter does not receive the case
+path. The caller owns file selection and the input stream; use an unchanged
+technician-owned copy and close the stream to signal its end. In Command Prompt:
+
+```cmd
+inta-forensics.exe read-image-stdin "C:\Verified\ExifTool\exiftool.exe" APPROVED_EXE_SHA256 "C:\Private\EmptyWork" < "C:\Case\sample.jpg"
+```
+
+Keep the complete verified x64 ExifTool archive and adjacent runtime together
+in a trusted local directory. Supply a private, empty local working directory
+and a trusted Windows installation. The executable pin does not establish the
+trust of adjacent runtime files or the working directory; use the upstream
+archive checksum and controlled local ownership. The fixture qualifies the
+native process on synthetic bytes. This is not a sandbox for untrusted media or
+an assertion of booted Rescue, Desktop, Mobile, Site, or agent integration.
 
 ## Verify
 
