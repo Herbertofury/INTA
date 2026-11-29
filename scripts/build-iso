@@ -6,6 +6,17 @@ if [[ "$(id -u)" != 0 || "$(dpkg --print-architecture)" != amd64 ]]; then
 fi
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 output_dir=$(realpath -m -- "${1:-$root/dist}")
+edition=inta-rescue-amd64
+if [[ $# -gt 1 ]]; then
+    if [[ $# -ne 4 || "$2" != --image-report-candidate || ! -f "$3" || -L "$3" || ! "$4" =~ ^[0-9a-f]{64}$ ]]; then
+        echo 'Expected --image-report-candidate REVIEWED_ADAPTER SHA256.' >&2
+        exit 2
+    fi
+    adapter=$(realpath -- "$3")
+    adapter_sha="$4"
+    printf '%s  %s\n' "$adapter_sha" "$adapter" | sha256sum --check --strict --status
+    edition=inta-rescue-image-report-candidate-amd64
+fi
 mkdir -p -- "$output_dir"
 build_dir=$(mktemp -d)
 cleanup() {
@@ -28,6 +39,15 @@ lb config --mode debian --distribution trixie --architectures amd64 \
     --iso-application 'INTA Rescue' --iso-volume 'INTA_RESCUE' \
     --bootappend-live 'boot=live components username=inta hostname=inta quiet'
 cp -a "$root/live/." config/
+if [[ "$edition" = inta-rescue-image-report-candidate-amd64 ]]; then
+    install -d config/includes.chroot/usr/lib/inta config/includes.chroot/usr/share/inta
+    copied=config/includes.chroot/usr/lib/inta/inta-forensics
+    install -m 755 "$adapter" "$copied"
+    printf '%s  %s\n' "$adapter_sha" "$copied" | sha256sum --check --strict --status
+    install -m 644 "$root/scripts/cli-anything-inta.py" config/includes.chroot/usr/share/inta/cli-anything-inta.py
+    # Candidates use only Debian's configured signed package repositories.
+    printf '%s\n' libimage-exiftool-perl > config/package-lists/inta-image-report.list.chroot
+fi
 # Keep native UI assets on the same canonical registry as the portal.
 install -d config/includes.chroot/usr/share/inta/data config/includes.chroot/usr/share/inta/assets/brand-icons
 install -m 644 "$root/media/inta_brand_ui.py" config/includes.chroot/usr/share/inta/inta_brand_ui.py
@@ -47,10 +67,14 @@ lb build
 shopt -s nullglob
 images=( *.iso )
 [[ ${#images[@]} -eq 1 ]]
-cp -- "${images[0]}" "$output_dir/inta-rescue-amd64.iso"
+cp -- "${images[0]}" "$output_dir/$edition.iso"
 for manifest in *.packages; do
-    cp -- "$manifest" "$output_dir/inta-rescue-amd64.packages"
+    cp -- "$manifest" "$output_dir/$edition.packages"
     break
 done
 cd "$output_dir"
-sha256sum inta-rescue-amd64.iso > SHA256SUMS
+if [[ "$edition" = inta-rescue-amd64 ]]; then
+    sha256sum "$edition.iso" > SHA256SUMS
+else
+    sha256sum "$edition.iso" > SHA256SUMS-image-report-candidate
+fi
