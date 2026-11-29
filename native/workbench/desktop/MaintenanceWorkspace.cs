@@ -145,7 +145,9 @@ namespace Inta.Desktop
                     break;
                 case MaintenanceView.PrivacyCleanup:
                     maintenanceRows = new List<Entry> { MaintenanceAction("firewall-report", "Manual firewall report review",
-                        "Paste a Local Agent report for manual review · not verified, no collection or repair", false) };
+                        "Paste a Local Agent report for manual review · not verified, no collection or repair", false),
+                        MaintenanceAction("image-structure-report", "Manual image structure review",
+                            "Review a local CLI report · read-only, no image access or retention", false) };
                     break;
                 case MaintenanceView.AppUninstaller:
                     maintenanceRows = new List<Entry> { MaintainDiagnostic("applications", true) };
@@ -288,6 +290,7 @@ namespace Inta.Desktop
                     Note("Favorite Tweaks stays within System Optimization. INTA bookmarks do not change Windows.");
                     Action(detailActions, "Open Favorite Tweaks", ShowFavoriteTweakList); break;
                 case "firewall-report": ShowFirewallReportReview(); break;
+                case "image-structure-report": ShowImageStructureReportReview(); break;
                 case "space": ShowSpaceAnalysis(); break;
                 case "largest-evidence": ShowStorageEvidence(MaintenanceEvidence.LargestKey, "Largest files", false); break;
                 case "duplicate-evidence": ShowStorageEvidence(MaintenanceEvidence.DuplicatesKey, "Equal-content candidates", true); break;
