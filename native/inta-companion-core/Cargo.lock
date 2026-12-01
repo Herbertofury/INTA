@@ -1,0 +1,6 @@
+# Dependency-free lockfile; regenerate with cargo generate-lockfile.
+version = 4
+
+[[package]]
+name = "inta-companion-core"
+version = "1.0.0"

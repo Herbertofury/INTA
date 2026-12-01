@@ -4,7 +4,7 @@ on:
     branches: [main]
     # Publication must match the current main commit, including source-only changes.
   pull_request:
-    paths: ['data/**', 'assets/**', 'portal/**', 'site/**', 'wiki/**', 'docs/**', 'scripts/build-hub.py', 'scripts/refresh-news.py', 'scripts/brand*', 'scripts/online_tools.py', 'scripts/refresh-brand-icons.py', 'scripts/refresh-inta-brand.py', 'scripts/wiki*', 'scripts/check-wiki.py', 'scripts/check-online-runtime.py', 'scripts/check-tool-cli.py', 'scripts/*knowledge*', 'tests/**', 'AGENTS.md', 'CONTRIBUTING.md', 'README.md', 'native/workbench/desktop/inta.ico', '.github/workflows/hub.yml', '.github/workflows/knowledge-health.yml']
+    paths: ['data/**', 'assets/**', 'portal/**', 'site/**', 'customer/**', 'native/inta-companion-core/**', 'scripts/build-customer.mjs', 'scripts/customer-dev-server.mjs', 'drizzle/**', '.openai/hosting.json', 'package.json', '.github/workflows/customer-site.yml', 'wiki/**', 'docs/**', 'scripts/build-hub.py', 'scripts/refresh-news.py', 'scripts/brand*', 'scripts/online_tools.py', 'scripts/refresh-brand-icons.py', 'scripts/refresh-inta-brand.py', 'scripts/wiki*', 'scripts/check-wiki.py', 'scripts/check-online-runtime.py', 'scripts/check-tool-cli.py', 'scripts/*knowledge*', 'tests/**', 'AGENTS.md', 'CONTRIBUTING.md', 'README.md', 'native/workbench/desktop/inta.ico', '.github/workflows/hub.yml', '.github/workflows/knowledge-health.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,6 +20,10 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
+      - name: Use Node 24 for customer SQLite tests
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
       - name: Verify committed Hub and Wiki checkpoint
         run: |
           if ! python3 -B scripts/build-hub.py --check; then
@@ -71,6 +75,23 @@ jobs:
           name: online-runtime-evidence
           path: reports/online-runtime
           if-no-files-found: ignore
+      - name: Validate the customer experience before Pages publication
+        run: |
+          node --test customer/tests/*.test.mjs customer/server/*.test.mjs
+          node customer/assets/mascots/validate.mjs
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          const proof = JSON.parse(readFileSync('customer/assets/mascots/companion-core.build.json', 'utf8'));
+          const sha = path => createHash('sha256').update(readFileSync(path)).digest('hex');
+          assert.equal(sha('native/inta-companion-core/src/lib.rs'), proof.sourceSha256, 'Rebuild the companion after changing its Rust source.');
+          assert.equal(sha('customer/assets/mascots/companion-core.wasm'), proof.wasmSha256, 'Ship the verified companion WebAssembly bytes.');
+          assert.equal(proof.abi, 1);
+          NODE
+          rustc --edition=2021 --test native/inta-companion-core/src/lib.rs -o "$RUNNER_TEMP/inta-customer-core-tests"
+          "$RUNNER_TEMP/inta-customer-core-tests"
+          node scripts/build-customer.mjs --pages
       - uses: actions/upload-pages-artifact@v4
         with:
           path: site

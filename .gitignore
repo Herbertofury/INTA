@@ -6,3 +6,13 @@ target/
 obj/
 **/bin/Debug/
 **/bin/Release/
+
+/outputs/
+/.sites-runtime/
+/.wrangler/
+/.vinext/
+/node_modules/
+.env*
+.dev.vars*
+
+/site/customer/
