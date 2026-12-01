@@ -1,0 +1,12 @@
+{
+  "name": "inta-customer-experience",
+  "private": true,
+  "version": "1.0.0",
+  "description": "INTA customer website and portable browser adapters",
+  "scripts": {
+    "dev": "node scripts/customer-dev-server.mjs",
+    "build": "node scripts/build-customer.mjs",
+    "test:customer": "node --test customer/tests/*.test.mjs customer/server/*.test.mjs"
+  },
+  "engines": { "node": ">=24.0.0" }
+}

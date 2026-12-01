@@ -1,0 +1,178 @@
+{
+  "source": "https://github.com/clippyjs/clippy.js",
+  "commit": "8bfd1f92c725c6bc3a435d538a77c3302b327c08",
+  "characters": {
+    "Clippy": {
+      "agent.js": {
+        "sha256": "d583546a74d9c1d29d7b014e1537169ed9a3e6bd386f9b6220eda88d3a974dad",
+        "bytes": 68377,
+        "local": "clippy/agent.json"
+      },
+      "map.png": {
+        "sha256": "880b63ac4d3fa84c78eceb02674c9eaedae032b2d85887539a7f6d107e5801e9",
+        "bytes": 1333530,
+        "local": "clippy/map.png"
+      },
+      "sounds-mp3.js": {
+        "sha256": "a5f8a2e510cd71efe3ddb22a6fdce1951de849b1d82fc906adc2d59b46d3a36a",
+        "bytes": 25732,
+        "local": "clippy/sounds.json"
+      }
+    },
+    "Merlin": {
+      "agent.js": {
+        "sha256": "a5d1496ebfe46efb72e7db2dce1f8748886ddc536429235e25660c176f9b0fbd",
+        "bytes": 65562,
+        "local": "merlin/agent.json"
+      },
+      "map.png": {
+        "sha256": "075a09c616f8c327a03f19b932f7ffe27db1e4e94643844fe4cc8e5aff6e5894",
+        "bytes": 1037168,
+        "local": "merlin/map.png"
+      },
+      "sounds-mp3.js": {
+        "sha256": "a0d25d3e1b1d06024d71b3a473c09eb1ab5a22a9f9919414c9d44a97227e7b81",
+        "bytes": 90959,
+        "local": "merlin/sounds.json"
+      }
+    },
+    "Rover": {
+      "agent.js": {
+        "sha256": "89c7e644bda5bfc3e59f3f566506779a49b771a9a93407cd9870e20f6a8121ef",
+        "bytes": 58642,
+        "local": "rover/agent.json"
+      },
+      "map.png": {
+        "sha256": "dfa1d61a77f7237dc4cd439fc8b0d14e92608fe89d24cb332ad89f3194433cfa",
+        "bytes": 698394,
+        "local": "rover/map.png"
+      },
+      "sounds-mp3.js": {
+        "sha256": "a662385e39ce33bc54efd3ee7806131db3b2a4a3276a0165f49b1b289cf7ac07",
+        "bytes": 28888,
+        "local": "rover/sounds.json"
+      }
+    },
+    "Links": {
+      "agent.js": {
+        "sha256": "ceec156ee32a0c7d699fee78378546a6137ca7af872aa4745b0fac87d005db18",
+        "bytes": 64639,
+        "local": "links/agent.json"
+      },
+      "map.png": {
+        "sha256": "f5a8624241942db98b67a0329560d66f992e3b20fb7e1e52b6e1a12ca3a5952c",
+        "bytes": 819223,
+        "local": "links/map.png"
+      },
+      "sounds-mp3.js": {
+        "sha256": "37ee78cb41ae7380ff9aa7f5c7426594d3c97465a2b319a446cf704fe7e8dab8",
+        "bytes": 45653,
+        "local": "links/sounds.json"
+      }
+    },
+    "Peedy": {
+      "agent.js": {
+        "sha256": "4d8ec0fc3cce6acc8dbdba03c9f1a292ae0c211a044f640bfbc9aadbf546e858",
+        "bytes": 106615,
+        "local": "peedy/agent.json"
+      },
+      "map.png": {
+        "sha256": "d7d55a8637fea52eb0aeb7729427acc84e5e22661df863e2cecae51b5b395b53",
+        "bytes": 1893941,
+        "local": "peedy/map.png"
+      },
+      "sounds-mp3.js": {
+        "sha256": "55ba96ca5a45065a0cd2b023dfa0274010505da8619ab9424f243461e0bdd81a",
+        "bytes": 69200,
+        "local": "peedy/sounds.json"
+      }
+    },
+    "Rocky": {
+      "agent.js": {
+        "sha256": "00ee4d0be900ead5ba5637acea6a3d8875de4c1f3c196d4d9477921716e6dc5c",
+        "bytes": 127112,
+        "local": "rocky/agent.json"
+      },
+      "map.png": {
+        "sha256": "a11451edad2b5d9739af320068e89982aad9f3639378c23b5d28c9757835e1f5",
+        "bytes": 1239901,
+        "local": "rocky/map.png"
+      },
+      "sounds-mp3.js": {
+        "sha256": "b0c9643b24c68b4dfccffeada13db6e627f4940714e8e449b6bdda3560900897",
+        "bytes": 67064,
+        "local": "rocky/sounds.json"
+      }
+    },
+    "Genie": {
+      "agent.js": {
+        "sha256": "ff4492899da88339e14e93db33d911c8d884fa765164d223cc2f06f3f68b3482",
+        "bytes": 65378,
+        "local": "genie/agent.json"
+      },
+      "map.png": {
+        "sha256": "1c613b999b035eaed07db5f0f272e868df1935b03ec0e26d5af983c673d9348d",
+        "bytes": 985553,
+        "local": "genie/map.png"
+      },
+      "sounds-mp3.js": {
+        "sha256": "220b506f0925aafefcced16b5dc17db84cd041617983172d269e2cacf473e9c6",
+        "bytes": 31004,
+        "local": "genie/sounds.json"
+      }
+    },
+    "Genius": {
+      "agent.js": {
+        "sha256": "0a4a9d0efd7f90fab687df7b2527f6fac4bc245f0cc0223878b42f6c654799f0",
+        "bytes": 82821,
+        "local": "genius/agent.json"
+      },
+      "map.png": {
+        "sha256": "00d6061a71eaff511bec69376f93d57c1a3d7c9ca694bda0ebb4e289ae681820",
+        "bytes": 1175739,
+        "local": "genius/map.png"
+      },
+      "sounds-mp3.js": {
+        "sha256": "3a6c539f13170715a20d24b2a9ce3f0a2b4eba7e3561a3ae27609aca58a61ae4",
+        "bytes": 77816,
+        "local": "genius/sounds.json"
+      }
+    },
+    "F1": {
+      "agent.js": {
+        "sha256": "055d6866bbba1093230a126dd85d61a247a53ed378bdbee018f7c7f83b92c9b3",
+        "bytes": 88907,
+        "local": "f1/agent.json"
+      },
+      "map.png": {
+        "sha256": "bab75daa14177b3f5d8c29ca1b42f8b22642bf0992819860c7121cae4712595a",
+        "bytes": 1067669,
+        "local": "f1/map.png"
+      },
+      "sounds-mp3.js": {
+        "sha256": "9e10b233b7a717d15727b6e2fe8935ef90759e8dcc63c0bf08119bd3cd716134",
+        "bytes": 103408,
+        "local": "f1/sounds.json"
+      }
+    },
+    "Bonzi": {
+      "agent.js": {
+        "sha256": "16884adcac86536ae9f403cccc937f5e8d6bece145a4753c898e9e4c3ca66faa",
+        "bytes": 38553,
+        "local": "bonzi/agent.json"
+      },
+      "map.png": {
+        "sha256": "f91c4c2d8d6c9effce0245f46d20b49e5cf75b6677d0a06bc728bc02f7c7f9d5",
+        "bytes": 834208,
+        "local": "bonzi/map.png"
+      },
+      "sounds-mp3.js": {
+        "sha256": "62504992fb87eee51135250ab7e69359efb0b496d6ffd1f0c11d10eabda1f5da",
+        "bytes": 39993,
+        "local": "bonzi/sounds.json"
+      }
+    }
+  },
+  "transform": "JSON wrappers removed; original sprite sheets and MP3 data preserved.",
+  "notice": "JavaScript/CSS code license is MIT; Microsoft character art and names remain property of Microsoft and respective owners."
+}

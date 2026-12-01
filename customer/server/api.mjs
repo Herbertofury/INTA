@@ -1,0 +1,298 @@
+/**
+ * INTA customer request API for the Sites Worker dispatch boundary.
+ * The dispatch service owns authentication and strips/replaces its identity
+ * headers. Never expose this handler behind an untrusted header-pass-through
+ * proxy. This module does not implement or impersonate an identity provider.
+ */
+
+const API_VERSION = 1;
+const MAX_BODY_BYTES = 16384;
+const CSRF_COOKIE = '__Host-inta-csrf';
+const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
+const UUID_PATTERN = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+const SIGN_IN = '/signin-with-chatgpt?return_to=%2F%23account';
+const SIGN_OUT = '/signout-with-chatgpt?return_to=%2F%23account';
+const SERVICES = Object.freeze(['windows', 'malware', 'wifi', 'printer', 'email', 'data-recovery', 'hardware', 'business', 'other']);
+const TIMES = Object.freeze(['morning', 'afternoon', 'evening', 'anytime']);
+const REQUEST_FIELDS = new Set(['name', 'email', 'phone', 'service', 'mode', 'customerType', 'preferredDate', 'preferredTime', 'timezone', 'contactMethod', 'message', 'consent']);
+const RECEIPT_MESSAGE = 'Your request is saved. This is not a confirmed appointment. Call or email INTA if you need a prompt response.';
+
+class ApiError extends Error {
+  constructor(status, code, message, fields) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.fields = fields;
+  }
+}
+
+function json(value, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(value), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'private, no-store, max-age=0',
+      'Pragma': 'no-cache',
+      'Vary': 'Cookie, oai-authenticated-user-id',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'same-origin',
+      ...extraHeaders,
+    },
+  });
+}
+
+function cookieValue(request, name) {
+  const values = (request.headers.get('cookie') || '').split(';')
+    .map(part => part.trim()).filter(part => part.startsWith(`${name}=`));
+  // Duplicate names are ambiguous; rotate on read and reject on mutation.
+  return values.length === 1 ? values[0].slice(name.length + 1) : '';
+}
+
+function randomToken() {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function equalToken(left, right) {
+  if (!TOKEN_PATTERN.test(left) || !TOKEN_PATTERN.test(right)) return false;
+  let difference = 0;
+  for (let index = 0; index < left.length; index++) difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
+  return difference === 0;
+}
+
+export function getRequestIdentity(request) {
+  const id = request.headers.get('oai-authenticated-user-id');
+  const email = request.headers.get('oai-authenticated-user-email') || '';
+  if (!id || id.length > 256 || /[\u0000-\u001f\u007f]/u.test(id)) return null;
+  let name = request.headers.get('oai-authenticated-user-full-name') || '';
+  if (request.headers.get('oai-authenticated-user-full-name-encoding') === 'percent-encoded-utf-8') {
+    try { name = decodeURIComponent(name); } catch { name = ''; }
+  }
+  name = name.replace(/[\u0000-\u001f\u007f]/gu, '').slice(0, 160).trim();
+  return {id, email: email.slice(0, 254), name: name || email.slice(0, 160) || 'INTA visitor'};
+}
+
+function requireIdentity(request) {
+  const identity = getRequestIdentity(request);
+  if (!identity) throw new ApiError(401, 'sign_in_required', 'Sign in to save or view your service requests.');
+  return identity;
+}
+
+function requireMutationProtection(request) {
+  const origin = request.headers.get('origin');
+  if (origin !== new URL(request.url).origin) throw new ApiError(403, 'origin_rejected', 'Open the INTA site directly and try again.');
+  const fetchSite = request.headers.get('sec-fetch-site');
+  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') throw new ApiError(403, 'origin_rejected', 'The request must come from this INTA site.');
+  if ((request.headers.get('content-type') || '').split(';', 1)[0].trim().toLowerCase() !== 'application/json') {
+    throw new ApiError(415, 'json_required', 'Send the request as JSON.');
+  }
+  if (!equalToken(cookieValue(request, CSRF_COOKIE), request.headers.get('x-inta-csrf') || '')) {
+    throw new ApiError(403, 'csrf_rejected', 'Refresh your account session and try again. Your form has not been submitted.');
+  }
+}
+
+function requireDatabase(env) {
+  if (!env?.DB?.prepare || !env.DB.batch) throw new ApiError(503, 'storage_unavailable', 'Online requests are unavailable. Please call or email INTA.');
+  return env.DB;
+}
+
+async function readJsonBody(request) {
+  const advertised = Number(request.headers.get('content-length'));
+  if (Number.isFinite(advertised) && advertised > MAX_BODY_BYTES) throw new ApiError(413, 'body_too_large', 'The request is too large. Shorten your description and try again.');
+  if (!request.body) throw new ApiError(400, 'invalid_json', 'A request body is required.');
+  const reader = request.body.getReader();
+  const parts = [];
+  let length = 0;
+  try {
+    while (true) {
+      const {value, done} = await reader.read();
+      if (done) break;
+      length += value.byteLength;
+      if (length > MAX_BODY_BYTES) {
+        await reader.cancel();
+        throw new ApiError(413, 'body_too_large', 'The request is too large. Shorten your description and try again.');
+      }
+      parts.push(value);
+    }
+  } finally { reader.releaseLock(); }
+  const bytes = new Uint8Array(length);
+  let offset = 0;
+  for (const part of parts) { bytes.set(part, offset); offset += part.byteLength; }
+  try { return JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes)); }
+  catch { throw new ApiError(400, 'invalid_json', 'The request could not be read. Check the form and try again.'); }
+}
+
+function localDate(date, timeZone) {
+  const parts = new Intl.DateTimeFormat('en-US', {timeZone, year: 'numeric', month: '2-digit', day: '2-digit'}).formatToParts(date);
+  const part = type => parts.find(item => item.type === type).value;
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
+export function validateRequest(input, now = new Date()) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new ApiError(422, 'validation_failed', 'Check the request form.', {form: 'Expected an object.'});
+  const errors = Object.create(null);
+  for (const key of Object.keys(input)) if (!REQUEST_FIELDS.has(key)) errors[key] = 'Unsupported field.';
+  const text = (key, min, max, multiline = false) => {
+    if (typeof input[key] !== 'string') {
+      if (min) errors[key] = 'This field is required.';
+      else if (input[key] !== undefined && input[key] !== null) errors[key] = 'Use text for this field.';
+      return '';
+    }
+    const value = input[key].replace(/\r\n?/g, '\n').trim();
+    if (value.length < min || value.length > max || (multiline ? /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u : /[\u0000-\u001f\u007f]/u).test(value)) {
+      errors[key] = `Use ${min ? `${min} to ` : 'up to '}${max} characters${multiline ? '' : ' on one line'}.`;
+    }
+    return value;
+  };
+  const choice = (key, allowed, fallback) => {
+    const value = input[key] ?? fallback;
+    if (!allowed.includes(value)) errors[key] = 'Choose one of the listed options.';
+    return value;
+  };
+  const payload = {
+    name: text('name', 1, 100),
+    email: text('email', 3, 254),
+    phone: text('phone', 0, 40),
+    service: choice('service', SERVICES),
+    mode: choice('mode', ['remote', 'onsite']),
+    customerType: choice('customerType', ['household', 'business']),
+    preferredDate: text('preferredDate', 0, 10),
+    preferredTime: choice('preferredTime', TIMES, 'anytime'),
+    timezone: choice('timezone', ['America/Denver'], 'America/Denver'),
+    contactMethod: choice('contactMethod', ['email', 'phone'], 'email'),
+    message: text('message', 10, 4000, true),
+    consent: input.consent === true,
+  };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(payload.email)) errors.email = 'Enter a valid email address.';
+  if (payload.phone && (!/^[+\d() .\-xext]+$/iu.test(payload.phone) || payload.phone.replace(/\D/g, '').length < 7)) errors.phone = 'Enter a phone number with at least seven digits.';
+  if (payload.contactMethod === 'phone' && !payload.phone) errors.phone = 'Enter a number so INTA can call you.';
+  if (!payload.consent) errors.consent = 'Confirm that INTA may use these details to respond to your request.';
+  if (payload.preferredDate) {
+    const date = /^\d{4}-\d{2}-\d{2}$/u.test(payload.preferredDate) ? new Date(`${payload.preferredDate}T12:00:00Z`) : new Date(NaN);
+    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== payload.preferredDate) errors.preferredDate = 'Choose a valid date.';
+    else if (payload.preferredDate < localDate(now, 'America/Denver')) errors.preferredDate = 'Choose today or a future date.';
+    else if (date.getTime() > now.getTime() + 366 * 86400000) errors.preferredDate = 'Choose a date within the next year.';
+  }
+  if (Object.keys(errors).length) throw new ApiError(422, 'validation_failed', 'Check the highlighted request details.', errors);
+  return payload;
+}
+
+async function digest(value) {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function publicRequest(row) {
+  return {
+    id: row.id, reference: row.reference, status: row.status,
+    createdAt: row.created_at, updatedAt: row.updated_at,
+    ...JSON.parse(row.payload_json),
+  };
+}
+
+async function createRequest(request, env, identity) {
+  const database = requireDatabase(env);
+  const key = request.headers.get('idempotency-key') || '';
+  if (!UUID_PATTERN.test(key)) throw new ApiError(400, 'idempotency_key_required', 'Use one unique request key and keep it when retrying.');
+  const now = new Date();
+  const payload = validateRequest(await readJsonBody(request), now);
+  const serialized = JSON.stringify(payload);
+  const hash = await digest(serialized);
+  const id = crypto.randomUUID();
+  const reference = `INTA-${id.replaceAll('-', '').slice(0, 12).toUpperCase()}`;
+  const timestamp = now.toISOString();
+  const windowStart = new Date(now.getTime() - 60000).toISOString();
+  // INSERT and readback are one transaction. Quotas and owner/key uniqueness
+  // therefore hold under concurrent requests, including independent Workers.
+  const batch = await database.batch([
+    database.prepare(`INSERT INTO inta_service_requests
+      (id, owner_id, reference, status, payload_json, request_hash, idempotency_key, created_at, updated_at)
+      SELECT ?, ?, ?, 'received', ?, ?, ?, ?, ?
+      WHERE (SELECT COUNT(*) FROM inta_service_requests WHERE owner_id = ? AND status = 'received') < 50
+        AND (SELECT COUNT(*) FROM inta_service_requests WHERE owner_id = ? AND created_at >= ?) < 5
+      ON CONFLICT(owner_id, idempotency_key) DO NOTHING`).bind(id, identity.id, reference, serialized, hash, key.toLowerCase(), timestamp, timestamp, identity.id, identity.id, windowStart),
+    database.prepare('SELECT id, reference, status, payload_json, request_hash, created_at, updated_at FROM inta_service_requests WHERE owner_id = ? AND idempotency_key = ?').bind(identity.id, key.toLowerCase()),
+  ]);
+  if (batch.length !== 2 || batch.some(result => result?.success === false) || ![0, 1].includes(batch[0]?.meta?.changes)) {
+    throw new ApiError(503, 'storage_unavailable', 'Your request could not be verified. Keep your form and retry with the same request key.');
+  }
+  const row = batch[1]?.results?.[0];
+  if (!row) throw new ApiError(429, 'request_limit', 'Please wait a minute before trying again, or delete older requests if you have reached your request limit. You can also call or email INTA.');
+  if (row.status === 'deleted') throw new ApiError(410, 'request_deleted', 'This request was deleted. Start a new request if you still need help.');
+  if (row.request_hash !== hash) throw new ApiError(409, 'idempotency_conflict', 'This request key was already used for different details. Review the existing request or start a new one.');
+  const replayed = batch[0]?.meta?.changes === 0;
+  return json({request: publicRequest(row), replayed, message: RECEIPT_MESSAGE, notificationsSent: false}, replayed ? 200 : 201);
+}
+
+async function listRequests(env, identity) {
+  const database = requireDatabase(env);
+  const rows = await database.prepare('SELECT id, reference, status, payload_json, created_at, updated_at FROM inta_service_requests WHERE owner_id = ? AND status = ? ORDER BY created_at DESC, id DESC LIMIT 50').bind(identity.id, 'received').all();
+  return json({requests: rows.results.map(publicRequest), notificationsEnabled: false, confirmation: 'request-received'});
+}
+
+async function deleteRequest(request, env, identity, id) {
+  if (!UUID_PATTERN.test(id)) throw new ApiError(404, 'not_found', 'That request was not found.');
+  const database = requireDatabase(env);
+  // Clear personal form data; retain an opaque tombstone so a delayed retry
+  // cannot recreate the request after the customer deletes it.
+  const result = await database.prepare("UPDATE inta_service_requests SET status = 'deleted', payload_json = '{}', request_hash = '', updated_at = ? WHERE owner_id = ? AND id = ? AND status = 'received'").bind(new Date().toISOString(), identity.id, id).run();
+  if (result.meta.changes !== 1) throw new ApiError(404, 'not_found', 'That request was not found.');
+  return json({deleted: true, id, message: 'Your request and contact details have been removed from My requests.'});
+}
+
+async function storageAvailable(env) {
+  if (!env?.DB?.prepare || !env.DB.batch) return false;
+  try { await env.DB.prepare('SELECT id FROM inta_service_requests LIMIT 0').all(); return true; }
+  catch { return false; }
+}
+
+/** Return null for a non-API route so the owning Worker can serve assets. */
+export async function handleCustomerApi(request, env = {}) {
+  const url = new URL(request.url);
+  if (!url.pathname.startsWith('/api/')) return null;
+  try {
+    if (url.pathname === '/api/config' && request.method === 'GET') {
+      const identity = getRequestIdentity(request);
+      const ready = await storageAvailable(env);
+      return json({
+        apiVersion: API_VERSION,
+        development: env.INTA_DEVELOPMENT === true || env.INTA_DEVELOPMENT === 'true',
+        storage: ready ? 'd1' : 'unavailable',
+        account: {
+          provider: 'chatgpt', authenticated: Boolean(identity), signInUrl: SIGN_IN, signOutUrl: SIGN_OUT,
+          externalProviders: ['google', 'microsoft', 'github'].map(id => ({id, available: false, reason: 'A direct provider integration is not configured for this site.'})),
+        },
+        booking: {available: ready, requiresSignIn: true, confirmation: 'request-received', notifications: false, services: SERVICES, times: TIMES, timezone: 'America/Denver'},
+      });
+    }
+    if (url.pathname === '/api/session' && request.method === 'GET') {
+      const user = getRequestIdentity(request);
+      const old = cookieValue(request, CSRF_COOKIE);
+      const token = TOKEN_PATTERN.test(old) ? old : randomToken();
+      const headers = {'Set-Cookie': `${CSRF_COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=3600`};
+      return json({authenticated: Boolean(user), user, csrfToken: user ? token : null, signInUrl: SIGN_IN, signOutUrl: SIGN_OUT}, 200, headers);
+    }
+    if (url.pathname === '/api/requests') {
+      if (!['GET', 'POST'].includes(request.method)) return json({error: {code: 'method_not_allowed', message: 'Use GET or POST.'}}, 405, {'Allow': 'GET, POST'});
+      const identity = requireIdentity(request);
+      if (request.method === 'GET') return await listRequests(env, identity);
+      requireMutationProtection(request);
+      return await createRequest(request, env, identity);
+    }
+    const item = /^\/api\/requests\/([^/]+)$/u.exec(url.pathname);
+    if (item) {
+      if (request.method !== 'DELETE') return json({error: {code: 'method_not_allowed', message: 'Use DELETE.'}}, 405, {'Allow': 'DELETE'});
+      const identity = requireIdentity(request);
+      requireMutationProtection(request);
+      return await deleteRequest(request, env, identity, item[1]);
+    }
+    if (url.pathname === '/api/config' || url.pathname === '/api/session') return json({error: {code: 'method_not_allowed', message: 'Use GET.'}}, 405, {'Allow': 'GET'});
+    return json({error: {code: 'not_found', message: 'This API route does not exist.'}}, 404);
+  } catch (error) {
+    if (error instanceof ApiError) return json({error: {code: error.code, message: error.message, ...(error.fields ? {fields: error.fields} : {})}}, error.status, error.status === 429 ? {'Retry-After': '60'} : {});
+    // Database or platform details may contain personal data. Do not expose or
+    // log arbitrary exception text, SQL bindings, request bodies or headers.
+    return json({error: {code: 'service_unavailable', message: 'Your request could not be completed. Keep your form and try again, or call or email INTA.'}}, 503);
+  }
+}

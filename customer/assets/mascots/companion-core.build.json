@@ -1,0 +1,86 @@
+{
+  "compiler": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "sourceSha256": "1d5960cdd4d28c354822b8a082908f1d521f5fd100d1a66a280bdaaada27e966",
+  "wasmSha256": "9a691eab37e79e9a80a0005e1b27357fdc58b01679e44231424bb166b155c866",
+  "wasmBytes": 507,
+  "abi": 1,
+  "dependencies": [],
+  "nativeTestsPassed": [
+    "tests::context_and_actions_are_deterministic",
+    "tests::email_open_is_not_a_confirmation",
+    "tests::every_animation_gate_is_required",
+    "tests::request_retries_and_reset_preserve_truthful_state",
+    "tests::source_frames_are_bounded_without_changing_normal_durations",
+    "tests::stale_or_unbounded_animation_work_stops"
+  ],
+  "cliSha256": "b12d2898a9dc484cfa213bdf9ae2774b87eec622f4ce56fd1d70e95bd4e54165",
+  "cliBytes": 342464,
+  "cliChecks": [
+    {
+      "args": [
+        "abi"
+      ],
+      "result": {
+        "result": 1
+      }
+    },
+    {
+      "args": [
+        "animate",
+        "15"
+      ],
+      "result": {
+        "result": 1
+      }
+    },
+    {
+      "args": [
+        "animate",
+        "31"
+      ],
+      "result": {
+        "result": 0
+      }
+    },
+    {
+      "args": [
+        "context",
+        "2"
+      ],
+      "result": {
+        "result": 3
+      }
+    },
+    {
+      "args": [
+        "request",
+        "1",
+        "2"
+      ],
+      "result": {
+        "result": 2
+      }
+    },
+    {
+      "args": [
+        "request",
+        "2",
+        "3"
+      ],
+      "result": {
+        "result": 3
+      }
+    },
+    {
+      "args": [
+        "request",
+        "2",
+        "4"
+      ],
+      "result": {
+        "result": 2
+      }
+    }
+  ],
+  "build": "node native/inta-companion-core/build-core.mjs"
+}

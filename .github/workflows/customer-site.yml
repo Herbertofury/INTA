@@ -1,0 +1,81 @@
+name: Validate customer website
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'customer/**'
+      - 'native/inta-companion-core/**'
+      - 'scripts/build-customer.mjs'
+      - 'scripts/customer-dev-server.mjs'
+      - 'portal/card-game.js'
+      - 'portal/card-game.css'
+      - 'portal/cyber-survivors.js'
+      - 'portal/threat-catalog.js'
+      - 'data/tools.json'
+      - 'assets/inta-brand/**'
+      - 'drizzle/**'
+      - '.openai/hosting.json'
+      - 'package.json'
+      - '.github/workflows/customer-site.yml'
+  pull_request:
+    paths:
+      - 'customer/**'
+      - 'native/inta-companion-core/**'
+      - 'scripts/build-customer.mjs'
+      - 'scripts/customer-dev-server.mjs'
+      - 'portal/card-game.js'
+      - 'portal/card-game.css'
+      - 'portal/cyber-survivors.js'
+      - 'portal/threat-catalog.js'
+      - 'data/tools.json'
+      - 'assets/inta-brand/**'
+      - 'drizzle/**'
+      - '.openai/hosting.json'
+      - 'package.json'
+      - '.github/workflows/customer-site.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: inta-customer-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Use Node 24 for native SQLite tests
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Verify customer behavior and private request boundaries
+        run: node --test customer/tests/*.test.mjs customer/server/*.test.mjs
+      - name: Verify character assets and Rust WebAssembly decisions
+        run: |
+          node customer/assets/mascots/validate.mjs
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          const proof = JSON.parse(readFileSync('customer/assets/mascots/companion-core.build.json', 'utf8'));
+          const sha = path => createHash('sha256').update(readFileSync(path)).digest('hex');
+          assert.equal(sha('native/inta-companion-core/src/lib.rs'), proof.sourceSha256, 'Rebuild the companion after changing its Rust source.');
+          assert.equal(sha('customer/assets/mascots/companion-core.wasm'), proof.wasmSha256, 'Ship the verified companion WebAssembly bytes.');
+          assert.equal(proof.abi, 1);
+          NODE
+      - name: Exercise the dependency-free native companion core
+        run: |
+          rustc --edition=2021 --test native/inta-companion-core/src/lib.rs -o "$RUNNER_TEMP/inta-customer-core-tests"
+          "$RUNNER_TEMP/inta-customer-core-tests"
+      - name: Build the Worker and the public Pages customer directory
+        run: node scripts/build-customer.mjs --pages
+      - name: Preserve the tested customer web build
+        uses: actions/upload-artifact@v4
+        with:
+          name: inta-customer-website
+          path: site/customer
+          if-no-files-found: error
+          retention-days: 7
