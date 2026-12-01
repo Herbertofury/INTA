@@ -1,0 +1,139 @@
+import {readFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+// A data URL loads this portable browser module without changing the repository's
+// CommonJS game-engine semantics or requiring a browser global during import.
+const source=await readFile(new URL('../arcade.js',import.meta.url),'utf8');
+const {createPinballState,launchPinball,stepPinball,nudgePinball,createFrameLoop,cardDestination}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+
+test('pinball requires a deliberate launch and rejects duplicate launches',()=>{
+  const state=createPinballState();
+  stepPinball(state,1/120,{});
+  assert.equal(state.phase,'ready');assert.equal(state.ball.vy,0);
+  assert.equal(launchPinball(state),true);assert.equal(launchPinball(state),false);
+  assert.equal(state.phase,'playing');assert.ok(state.ball.vy<0);
+});
+
+test('physical launch exits shooter lane; two-minute fixed-step play is deterministic and finite',()=>{
+  const first=createPinballState(),second=createPinballState();
+  launchPinball(first);launchPinball(second);
+  let enteredTable=false;
+  for(let frame=0;frame<14400;frame++){
+    const controls={left:frame%130<35,right:frame%151<40};
+    for(const state of [first,second]){
+      stepPinball(state,1/120,controls);
+      assert.ok(Object.values(state.ball).every(Number.isFinite));
+      assert.ok(Math.hypot(state.ball.vx,state.ball.vy)<=1450.0001);
+      if(state.phase==='ready')launchPinball(state);
+      state.events.length=0;
+    }
+    if(first.ball.x<400)enteredTable=true;
+  }
+  assert.ok(enteredTable);assert.deepEqual(first,second);assert.ok(first.score>0);
+});
+
+test('three unsaved drains end a game without a fourth ball',()=>{
+  const state=createPinballState();
+  for(let ball=1;ball<=3;ball++){
+    state.phase='playing';state.saveUntil=0;
+    state.ball={x:240,y:710,vx:0,vy:50};stepPinball(state,1/120);
+    assert.equal(state.ballNumber,Math.min(3,ball+1));
+    assert.equal(state.phase,ball===3?'over':'ready');
+  }
+  const final=structuredClone(state);stepPinball(state,1/120);assert.deepEqual(state,final);
+});
+
+test('ball save grants one relaunch per ball instead of an infinite save loop',()=>{
+  const state=createPinballState();launchPinball(state);
+  state.ball={x:240,y:710,vx:0,vy:50};stepPinball(state,1/120);
+  assert.equal(state.ballNumber,1);assert.ok(state.events.some(e=>e.type==='save'));
+  launchPinball(state);state.ball={x:240,y:710,vx:0,vy:50};stepPinball(state,1/120);
+  assert.equal(state.ballNumber,2);assert.equal(state.ballSaveUsed,false);
+});
+
+test('three different rollover lanes earn one circuit multiplier and reset the lane lights',()=>{
+  const state=createPinballState();state.phase='playing';
+  for(const [x,y] of [[132,113],[231,102],[330,113]]){state.ball={x,y,vx:0,vy:0};stepPinball(state,1/120);}
+  assert.equal(state.multiplier,2);assert.deepEqual(state.lights,[false,false,false]);
+  assert.equal(state.score,1750);assert.ok(state.events.some(e=>e.type==='circuit'));
+});
+
+test('bumper collision produces points and a separating, finite impulse',()=>{
+  const state=createPinballState();state.phase='playing';state.ball={x:164,y:190,vx:0,vy:120};
+  stepPinball(state,1/120);assert.equal(state.score,100);assert.ok(state.ball.vy<0);
+  assert.ok(Math.hypot(state.ball.x-164,state.ball.y-225)>=36.9);
+});
+
+test('nudge has a tilt consequence and tilt releases held flippers',()=>{
+  const state=createPinballState();launchPinball(state);state.left=1;state.right=1;
+  assert.equal(nudgePinball(state),true);assert.equal(nudgePinball(state),true);assert.equal(nudgePinball(state),false);
+  assert.ok(state.tiltUntil>state.t);stepPinball(state,1/120,{left:true,right:true});
+  assert.ok(state.left<1&&state.right<1);assert.ok(state.events.some(e=>e.type==='tilt'));
+});
+
+test('invalid or suspension-sized time steps cannot corrupt the simulation',()=>{
+  const state=createPinballState(),before=structuredClone(state);
+  for(const dt of [NaN,Infinity,-1,0,10])stepPinball(state,dt,{left:true});
+  assert.deepEqual(state,before);
+});
+
+function frameHarness(){
+  let serial=0;const pending=new Map(),all=new Map();
+  return {pending,all,request(fn){const id=++serial;pending.set(id,fn);all.set(id,fn);return id;},cancel(id){pending.delete(id);},fire(now){const [id,fn]=pending.entries().next().value;pending.delete(id);fn(now);}};
+}
+
+test('animation lifecycle is dormant initially, single-scheduled while playing, and empty while paused',()=>{
+  const frames=frameHarness(),seen=[],clock=createFrameLoop(t=>seen.push(t),frames);
+  assert.equal(frames.pending.size,0);assert.equal(clock.running,false);
+  clock.start();clock.start();assert.equal(frames.pending.size,1);
+  frames.fire(16);assert.deepEqual(seen,[16]);assert.equal(frames.pending.size,1);
+  clock.stop();assert.equal(frames.pending.size,0);assert.equal(clock.running,false);
+  clock.start();assert.equal(frames.pending.size,1);frames.fire(32);assert.deepEqual(seen,[16,32]);
+  clock.destroy();clock.start();assert.equal(frames.pending.size,0);
+});
+
+test('a stale canceled frame cannot wake a resumed or destroyed game',()=>{
+  const frames=frameHarness(),seen=[],clock=createFrameLoop(t=>seen.push(t),frames);
+  clock.start();const stale=frames.pending.values().next().value;
+  clock.stop();clock.start();stale(10);assert.deepEqual(seen,[]);assert.equal(frames.pending.size,1);
+  frames.fire(20);assert.deepEqual(seen,[20]);clock.destroy();stale(30);assert.deepEqual(seen,[20]);assert.equal(frames.pending.size,0);
+});
+
+test('a game can pause itself during a frame without creating another frame',()=>{
+  const frames=frameHarness();let clock;
+  clock=createFrameLoop(()=>clock.stop(),frames);clock.start();frames.fire(16);
+  assert.equal(clock.running,false);assert.equal(frames.pending.size,0);
+});
+
+test('render failure shuts down the frame loop instead of silently consuming frames',()=>{
+  const frames=frameHarness(),clock=createFrameLoop(()=>{throw Error('renderer unavailable');},frames);
+  clock.start();assert.throws(()=>frames.fire(16),/renderer unavailable/);
+  assert.equal(clock.running,false);assert.equal(frames.pending.size,0);
+});
+
+test('shared Packet Duel can deal both complete factions from the canonical tool catalog',async()=>{
+  const require=createRequire(import.meta.url),engine=require('../../portal/card-game.js');
+  const tools=JSON.parse(await readFile(new URL('../../data/tools.json',import.meta.url),'utf8'));
+  const cards=engine.prepare({tools});
+  for(const faction of ['defender','phantom']){
+    const match=engine.createMatch(cards,faction,'adept',42);assert.ok(match);
+    assert.equal(match.sides[0].hand.length,3);assert.equal(match.sides[0].deck.length,17);
+    const begun=engine.transition(match,cards,{type:'opening',indices:[]});assert.equal(begun.phase,'playing');
+  }
+});
+
+test('every shared card reference resolves to a canonical HTTPS page, never a missing customer hash',async()=>{
+  const require=createRequire(import.meta.url),cards=require('../../portal/card-game.js'),threats=require('../../portal/threat-catalog.js');
+  const tools=JSON.parse(await readFile(new URL('../../data/tools.json',import.meta.url),'utf8'));
+  assert.equal(cardDestination('#checklist',tools),'https://herbertofury.github.io/INTA/#checklist');
+  for(const card of Object.values(cards.prepare({tools}))){
+    if(card.tool){const destination=cardDestination(`#tool/${card.tool}`,tools),canonical=tools.find(tool=>tool.id===card.tool);assert.equal(destination,new URL(canonical.homepage||canonical.sourceUrl).href);}
+    if(card.rating?.url)assert.equal(cardDestination(card.rating.url,tools),new URL(card.rating.url).href);
+  }
+  for(const threat of Object.values(threats))assert.equal(cardDestination(threat.url,tools),new URL(threat.url).href);
+  assert.equal(cardDestination('#tool/missing',tools),null);
+  assert.equal(cardDestination('javascript:alert(1)',tools),null);
+  assert.equal(cardDestination('https://name:secret@example.com/',tools),null);
+});
