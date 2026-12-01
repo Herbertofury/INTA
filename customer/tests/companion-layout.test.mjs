@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {companionViewport,companionPosition,companionBubble,companionDestination,companionCue} from '../companion-layout.mjs';
+import {companionViewport,companionPosition,companionBubble,companionDestination,companionCue,safeOverlayOffset} from '../companion-layout.mjs';
 test('page companion reaches both sides while remaining within the viewport',()=>{
   const viewport={width:1280,height:800},actor={width:124,height:108};
   assert.deepEqual(companionPosition(-500,-500,viewport,actor),{x:8,y:8});
@@ -65,4 +65,21 @@ test('the cue touches the actual edge facing the mascot for every placement',()=
   ];
   assert.deepEqual(result,[{direction:'Up',left:140,top:100},{direction:'Down',left:140,top:210},{direction:'Left',left:100,top:150},{direction:'Right',left:175,top:150}]);
   assert.equal(companionCue('fallback',actor,{}),null);
+});
+
+test('actionable clearances skip multiple overlapping obstacles and preserve both actor and More',()=>{
+  const viewport={left:0,top:0,right:320,bottom:430};
+  const inputs=[{left:214,top:270,right:320,bottom:400},{left:150,top:246,right:260,bottom:285}];
+  const zones=[{left:214,top:279,right:306,bottom:360},{left:233,top:362,right:288,bottom:393}];
+  const result=safeOverlayOffset(zones,inputs,viewport);
+  assert.ok(result);
+  for(const z of zones)for(const i of inputs)
+    assert.ok(z.left+result.x>=i.right+12||z.right+result.x<=i.left-12||z.top+result.y>=i.bottom+12||z.bottom+result.y<=i.top-12);
+});
+test('placement stays fixed if clear and explicitly yields when every slot is blocked',()=>{
+  const viewport={left:20,top:45,right:410,bottom:395};
+  const zone={left:220,top:180,right:340,bottom:280};
+  assert.deepEqual(safeOverlayOffset([zone],[],viewport),{x:0,y:0});
+  assert.equal(safeOverlayOffset([zone],[viewport],viewport),null);
+  assert.equal(safeOverlayOffset([{...zone,right:700}],[],viewport),null);
 });

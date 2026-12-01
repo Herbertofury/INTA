@@ -103,3 +103,9 @@
   .popup-companion .companion-bubble{padding:26px 11px 9px}
   .popup-companion .companion-message{font-size:.9rem}
 }
+
+/* If there is no clear placement, temporarily yield only the obstructing passive surface. */
+.page-companion[data-yield-actor] :is(.companion-actor,.companion-heading,.companion-heading *),
+.page-companion[data-yield-bubble] :is(.companion-bubble,.companion-bubble *,.companion-bubble-pointer){
+  visibility:hidden!important;pointer-events:none!important;
+}

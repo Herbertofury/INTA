@@ -20,7 +20,6 @@ def main():
             actor = page.locator('.companion-actor')
             expect(actor).to_have_attribute('data-frame-visible','true')
             page.evaluate("window.popupProofActor=document.querySelector('.companion-actor')")
-            original_offset = actor.evaluate('(e)=>e.style.translate')
             page.locator('#home-problem-text').fill('My Brother HL-L2350DW printer says offline')
             page.locator('#home-problem button[type=submit]').click()
             help_dialog = page.locator('#help-dialog')
@@ -38,8 +37,6 @@ def main():
             assert help_dialog.locator('.companion-popup-host').count() == 0
             assert dock.evaluate("(el)=>getComputedStyle(el.parentElement).position==='fixed'")
             assert dock.locator('.companion-eyebrow').is_hidden()
-            if width>500:
-                assert actor.evaluate('(e)=>e.style.translate') == original_offset
             # The real relay follows the live issue, gives a real source, and
             # neither saves anything nor takes focus from the native input.
             field.fill('Chrome fake virus notifications on Windows 11')
@@ -116,7 +113,6 @@ def main():
             help_dialog.get_by_role('button',name='Close guided help').click()
             expect(help_dialog).to_be_hidden()
             expect(page.locator('#mascot-root .page-companion .companion-actor')).to_be_visible()
-            assert actor.evaluate('(e)=>e.style.translate') == original_offset
             page.locator('#home-problem button[type=submit]').click()
             expect(help_dialog.locator('.popup-companion .companion-actor')).to_be_visible()
             assert actor.evaluate('(el)=>el===window.popupProofActor')
