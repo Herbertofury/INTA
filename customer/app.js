@@ -4,7 +4,7 @@ import {DEFAULT_SETTINGS,SERVICES,CHARACTERS,normalizeSettings,escapeHTML as esc
 const $=(s,p=document)=>p.querySelector(s), $$=(s,p=document)=>[...p.querySelectorAll(s)];
 const settingsKey='inta.customer.preferences.v1';
 let settings=readSettings(), savedSettings={...settings}, currentView='home',arcade=null,arcadePending=null,companion=null,apiConfig=null,session=null,apiAttempted=false,toastTimer=null,formStep=0,requestKey=null,submitting=false,lastReceipt=null;
-const reduced=matchMedia('(prefers-reduced-motion: reduce)'), systemLight=matchMedia('(prefers-color-scheme: light)');
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const form=$('#request-form'), requestDialog=$('#request-dialog'), settingsDialog=$('#settings-dialog'), infoDialog=$('#info-dialog');
 const requestFields=['service','mode','message','customerType','name','email','phone','contactMethod','preferredDate','preferredTime'];
 const hostedOrigin='https://inta-computer-services.workspace-902914.chatgpt.site';
@@ -14,7 +14,7 @@ function persistSettings(){try{localStorage.setItem(settingsKey,JSON.stringify(s
 function toast(message){clearTimeout(toastTimer);$('#toast').textContent=message;$('#toast').hidden=false;toastTimer=setTimeout(()=>$('#toast').hidden=true,4500);}
 function applySettings(){
   const motion=reduced.matches?'off':settings.motion;
-  document.documentElement.dataset.theme=settings.theme==='system'?(systemLight.matches?'light':'dark'):settings.theme;
+  document.documentElement.dataset.theme=settings.theme;
   document.documentElement.dataset.background=settings.background;
   document.documentElement.dataset.motion=motion;
   $$('.arcade-nav').forEach(el=>el.hidden=!settings.games);
@@ -26,7 +26,7 @@ function applySettings(){
   if(!settings.games&&currentView==='arcade')location.hash='home';
 }
 applySettings();
-reduced.addEventListener('change',applySettings);systemLight.addEventListener('change',applySettings);
+reduced.addEventListener('change',applySettings);
 window.addEventListener('storage',event=>{if(event.key===settingsKey){settings=readSettings();applySettings();syncSettingsForm();}});
 
 function showDialog(dialog){if(dialog.open)return;arcade?.pause?.();companion?.pause();dialog.showModal();}
