@@ -104,3 +104,57 @@ html[data-theme=home] .scene-hotspot:focus-visible{outline-color:#bd684c}
 #mascot-root .companion-custom-canvas{display:block;max-width:none;max-height:none;object-fit:contain;image-rendering:auto;pointer-events:none}
 
 .acs-file-actions{display:grid;gap:8px;justify-items:start}.acs-archive-link{font-size:11px;color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+
+/* INTA customer scene palette: remove the former olive-green desktop treatment. */
+:root{--accent:#a9caff;--accent-text:#091321}
+.primary:hover{background:#d1e2ff}
+.discovery{border-color:#34445d;background:#111b2a;box-shadow:0 18px 54px #0005}
+.discovery-top,.discovery-bottom{color:#d5e2f4}
+.discovery-top{border-color:#33445d}
+.discovery-top .text-button{color:#c9dcf8}
+.discovery-top .text-button span{border-color:#7188aa}
+.discovery-bottom{border-color:#33445d}
+.scene-led{background:#a9caff}
+.desktop-scene{background:radial-gradient(ellipse at 48% 45%,#789ac52b,transparent 67%),#172438}
+.scene-grid{background-image:linear-gradient(#b8d2f20a 1px,transparent 1px),linear-gradient(90deg,#b8d2f20a 1px,transparent 1px)}
+.scene-orbit{border-color:#a9caff1d}
+.desk-surface{background:linear-gradient(160deg,#526b88,#34475f)}
+.hotspot-label{background:#101a29;color:#edf4ff;border-color:#637d9f}
+.monitor-case{background:linear-gradient(140deg,#f0eee5,#c4cbd3);border-color:#faf9f3;box-shadow:9px 7px 0 #8795a6,12px 12px 0 #1b2b40,16px 20px 24px #0005}
+.monitor-screen{border-color:#394a60;background:#83b7d6}
+.screen-topbar{background:#e9eef3}
+.screen-topbar i{background:#8297ad}
+.screen-topbar b{color:#35465b}
+.screen-sky{background:linear-gradient(#79afd1,#d9e8ef)}
+.hill{background:#718c91}
+.front-hill{background:#536e7d;box-shadow:0 -5px 15px #a8c5d34a}
+.screen-message{color:#203a55}
+.screen-start{background:#385b78ee;color:#f4f7fb}
+.monitor-chin{color:#43566c}
+.monitor-chin i{background:#8bb8dc;box-shadow:0 0 4px #a9caff66}
+.monitor-neck{background:linear-gradient(90deg,#aeb9c5,#e0e4e8)}
+.monitor-foot{background:linear-gradient(#e0e4e8,#9ba8b7)}
+.desk-keyboard{background:#b7c4d0;box-shadow:3px 5px 0 #72849a,8px 9px 16px #0004}
+.desk-keyboard span{background:#e4e9ee;box-shadow:0 1px 0 #8d9cad}
+.lamp-shade{background:linear-gradient(120deg,#d6a66f,#a8754e);box-shadow:1px 2px 0 #4b5360}
+.lamp-arm{background:#b78a63;box-shadow:3px 0 #795d4c}
+.lamp-base{background:#c49a70;box-shadow:2px 4px 0 #596b7d,5px 5px 12px #0005}
+.lamp[aria-pressed=true] .lamp-shade{background:linear-gradient(110deg,#ffe8c2,#d6a66f);box-shadow:0 4px 22px #d6a66f55}
+.desktop-scene.lamp-lit{background:radial-gradient(ellipse at 25% 40%,#d6a66f30,transparent 75%),#1d2b40}
+.discovery #mascot-root{background:#111b2a;border-top-color:#33445d}
+.discovery #mascot-root .inta-companion{--companion-panel:#1b2a3e;--companion-ink:#f0f4fa;--companion-muted:#bdcbe0;--companion-line:#405775}
+input[type=checkbox],input[type=radio]{accent-color:var(--accent)}
+select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' stroke='%2396acc8' fill='none' stroke-width='1.5'/%3E%3C/svg%3E")}
+html[data-theme=home] .discovery{border-color:#d4b79d;background:#f0e3d4}
+html[data-theme=home] .discovery-top,html[data-theme=home] .discovery-bottom{color:#654b3c}
+html[data-theme=home] .discovery-top,html[data-theme=home] .discovery-bottom{border-color:#d7c0aa}
+html[data-theme=home] .discovery-top .text-button{color:#75513e}
+html[data-theme=home] .discovery-top .text-button span{border-color:#b88b70}
+html[data-theme=home] .desktop-scene{background:radial-gradient(ellipse at 48% 45%,#bd8a6840,transparent 67%),#e4d2be}
+html[data-theme=home] .scene-grid{background-image:linear-gradient(#8c60420a 1px,transparent 1px),linear-gradient(90deg,#8c60420a 1px,transparent 1px)}
+html[data-theme=home] .desk-surface{background:linear-gradient(160deg,#bd9477,#916d58)}
+html[data-theme=home] .scene-orbit{border-color:#9c6c4c22}
+html[data-theme=home] .discovery #mascot-root{background:#eee0d0;border-top-color:#d7c0aa}
+html[data-theme=home] .discovery #mascot-root .inta-companion{--companion-panel:#fff8ef;--companion-ink:#352d29;--companion-muted:#75665d;--companion-line:#dfd0c0}
+html[data-theme=home] input[type=checkbox],html[data-theme=home] input[type=radio]{accent-color:var(--accent)}
+@media(prefers-reduced-motion:reduce){.discovery *{scroll-behavior:auto!important}}
