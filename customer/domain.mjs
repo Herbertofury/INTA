@@ -13,7 +13,9 @@ export const SERVICES = Object.freeze([
 export const CHARACTERS = ['Clippy','Merlin','Rover','Links','Peedy','Bonzi','F1','Genie','Genius','Rocky'];
 export function normalizeSettings(value={}){
   const out={...DEFAULT_SETTINGS};
-  for(const [key,allowed] of Object.entries({theme:['dark','light','system'],background:['prism','hills','off'],motion:['off','calm','full'],character:CHARACTERS}))if(allowed.includes(value[key]))out[key]=value[key];
+  const requestedTheme=value.theme==='light'?'home':value.theme==='system'?'dark':value.theme;
+  if(['dark','home'].includes(requestedTheme))out.theme=requestedTheme;
+  for(const [key,allowed] of Object.entries({background:['prism','hills','off'],motion:['off','calm','full'],character:CHARACTERS}))if(allowed.includes(value[key]))out[key]=value[key];
   for(const key of ['companion','hints','sound','characterSounds','voice','games'])if(typeof value[key]==='boolean')out[key]=value[key];
   return out;
 }
