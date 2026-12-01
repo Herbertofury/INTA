@@ -61,3 +61,22 @@ html[data-theme=dark] .discovery{border-color:#29364a;background:#111a29}
 html[data-theme=dark] .discovery-top,html[data-theme=dark] .discovery-bottom{color:#c4d2e6;border-color:#29364a}
 html[data-theme=dark] .desktop-scene{background:radial-gradient(ellipse at 48% 45%,#48658a30,transparent 65%),#0d1420}
 html[data-theme=dark] .desk-surface{background:linear-gradient(160deg,#303e52,#1b2638)}
+
+/* Reassert the two approved visual identities over legacy decorative rules. */
+html[data-theme=dark] .discovery{border-color:#29364a;background:#111a29}
+html[data-theme=dark] .discovery-top,html[data-theme=dark] .discovery-bottom{color:#c4d2e6;border-color:#29364a}
+html[data-theme=dark] .desktop-scene{background:radial-gradient(ellipse at 48% 45%,#48658a30,transparent 65%),#0d1420}
+html[data-theme=dark] .scene-grid{background-image:linear-gradient(#a9caff0b 1px,transparent 1px),linear-gradient(90deg,#a9caff0b 1px,transparent 1px)}
+html[data-theme=dark] .desk-surface{background:linear-gradient(160deg,#303e52,#1b2638)}
+html[data-theme=dark] .scene-orbit{border-color:#a9caff18}
+html[data-theme=dark] .scene-sticker{color:#c4d2e6;border-color:#a9caff33;background:#172338}
+html[data-theme=home] .discovery{border-color:#d6bda6;background:#e9d8c4}
+html[data-theme=home] .discovery-top,html[data-theme=home] .discovery-bottom{color:#675348;border-color:#d0b69e}
+html[data-theme=home] .desktop-scene{background:radial-gradient(ellipse at 48% 45%,#c99b7650,transparent 65%),#ddc6aa}
+html[data-theme=home] .scene-grid{background-image:linear-gradient(#704d3409 1px,transparent 1px),linear-gradient(90deg,#704d3409 1px,transparent 1px)}
+html[data-theme=home] .desk-surface{background:linear-gradient(160deg,#b88d6b,#927052)}
+html[data-theme=home] .scene-orbit{border-color:#9c6c4c22}
+html[data-theme=home] .scene-sticker{color:#765541;border-color:#9c6c4c33;background:#e3c9ad}
+html[data-theme=home] .about-note{background:#ead8c3;color:#49372f}
+html[data-theme=home] .primary:hover{background:#a9553d}
+html[data-theme=home] .scene-hotspot:focus-visible{outline-color:#bd684c}
