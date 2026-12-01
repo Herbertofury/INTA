@@ -60,7 +60,7 @@ export function customerAsset(pathname) {
   if (!decoded.startsWith('/') || decoded.includes('\\') || decoded.includes('\0') || decoded.split('/').some(part => part === '..' || part.startsWith('.'))) return null;
   const route = decoded === '/' ? 'index.html' : decoded.slice(1);
   if (route === 'game-engines/card-tools.json') return {data: Buffer.from(`${JSON.stringify(cardToolCatalog())}\n`), extension: '.json'};
-  if (route.startsWith('acs/') && /^[a-z-]+\\.js$/u.test(route.slice(4))) { const source = join(SOURCE, 'acs-src', route.slice(4, -3) + '.ts'); return regularFile(source) ? {data: Buffer.from(stripTypeScriptTypes(readFileSync(source, 'utf8'), {mode: 'strip'})), extension: '.js'} : null; }
+  if (route.startsWith('acs/') && /^[a-z-]+\.js$/u.test(route.slice(4))) { const source = join(SOURCE, 'acs-src', route.slice(4, -3) + '.ts'); return regularFile(source) ? {data: Buffer.from(stripTypeScriptTypes(readFileSync(source, 'utf8'), {mode: 'strip'})), extension: '.js'} : null; }
   if (route.startsWith('game-engines/'))
     const name = route.slice('game-engines/'.length);
     return ENGINE_FILES.includes(name) ? {path: join(ROOT, 'portal', name), extension: extname(name)} : null;
