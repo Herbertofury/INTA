@@ -1,13 +1,8 @@
 import { parseAcs } from './acs/parse.js';
 
-const MAX_ACS_BYTES = 16 * 1024 * 1024;
 const MOUTHS = ['No overlay', 'Closed', 'Wide 1', 'Wide 2', 'Wide 3', 'Wide 4', 'Medium', 'Narrow'];
 
-export function validateAcsFile(file) {
-  if (!file || !/\.acs$/i.test(file.name || '')) throw new Error('Choose a Microsoft Agent .ACS character file.');
-  if (!Number.isSafeInteger(file.size) || file.size < 36 || file.size > MAX_ACS_BYTES) throw new Error('The .ACS file must be between 36 bytes and 16 MB.');
-  return true;
-}
+import { validateAcsFile } from './acs-file-policy.mjs';
 function weightedNext(frame, index) {
   const branches = (frame.branches || []).filter(b => Number.isInteger(b.frameIndex) && b.frameIndex >= 0);
   if (!branches.length) return index + 1;
