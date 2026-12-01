@@ -100,3 +100,5 @@ html[data-theme=home] .scene-hotspot:focus-visible{outline-color:#bd684c}
 .acs-buttons{display:flex;gap:8px;flex-wrap:wrap}
 .acs-buttons .button{min-height:38px;padding:8px 12px;font-size:11px;gap:8px}
 @media(max-width:620px){.acs-studio-workspace{grid-template-columns:1fr}.acs-studio{padding:13px}}
+
+#mascot-root .companion-custom-canvas{display:block;max-width:none;max-height:none;object-fit:contain;image-rendering:auto;pointer-events:none}
