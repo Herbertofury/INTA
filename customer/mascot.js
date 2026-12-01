@@ -95,7 +95,7 @@ async function loadBehaviorCore() {
 
 export function normalizeCompanionSettings(value = {}) {
   const settings = { ...DEFAULTS, ...value };
-  settings.character = CHARACTERS.some(c => c.id === String(settings.character).toLowerCase()) ? String(settings.character).toLowerCase() : 'clippy';
+  settings.character = String(settings.character).toLowerCase() === 'custom' ? 'custom' : CHARACTERS.some(c => c.id === String(settings.character).toLowerCase()) ? String(settings.character).toLowerCase() : 'clippy';
   for (const key of ['enabled', 'motion', 'voice', 'sounds', 'hints']) settings[key] = settings[key] !== false;
   settings.voice = value.voice === true;
   settings.sounds = value.sounds === true;
@@ -144,6 +144,7 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
   let core = COMPANION_COMPATIBILITY, runtime = 'javascript-compatibility', requestState = 0;
   let dead = false, paused = false, generation = 0, playbackEpoch = 0, animationTimer = null, audio = null, speech = null;
   let data = null, current = null, frameIndex = 0, frameSteps = 0, started = 0;
+  let customModel = null, customImageCanvases = [], customSoundUrls = [], customCanvas = null;
   let inView = true, userInteracted = false, lastHint = '', hintTimer = null;
   let currentContext = 'home', finishAnimation = null, actionMenuOpen = false;
   let soundData = null, soundPromise = null, offset = { x: 0, y: 0 }, drag = null, dragged = false;
@@ -229,6 +230,12 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
     root.dataset.animating = 'false';
   }
   function draw(frame) {
+    if (settings.character === 'custom' && customModel && customCanvas) {
+      const c=customCanvas.getContext('2d'); c.clearRect(0,0,customCanvas.width,customCanvas.height);
+      for(const layer of frame?.images||[]){const image=customImageCanvases[layer[0]];if(image)c.drawImage(image,layer[1],layer[2]);}
+      for(const overlay of frame?.mouth?.overlays||[]){const image=customImageCanvases[overlay.imageIndex];if(image&&overlay.type===0)c.drawImage(image,overlay.x,overlay.y);}
+      root.dataset.frame=String(frameIndex);return;
+    }
     const images = frame?.images || [];
     for (let i = 0; i < sprite.children.length; i++) {
       const layer = sprite.children[i], image = images[i];
@@ -245,6 +252,7 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
   }
   async function playSound(sound) {
     if (!settings.sounds || !userInteracted || !active() || !current || !sound) return;
+    if(settings.character==='custom'){const source=customSoundUrls[Number(sound)];if(source){if(audio)audio.pause();audio=new Audio(source);audio.volume=.22;audio.play().catch(()=>{});}return;}
     const token = generation, epoch = playbackEpoch;
     if (!soundData) {
       try {
@@ -318,16 +326,18 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
   }
   async function loadCharacter() {
     stop(); const token = ++generation; soundData = null; soundPromise = null;
-    const character = settings.character, name = CHARACTERS.find(c => c.id === character).name;
+    const character = settings.character, name = character === 'custom' ? (customModel?.info?.name || 'Your Agent') : CHARACTERS.find(c => c.id === character)?.name || 'Clippy';
+    if(character==='custom'&&!customModel){settings.character='clippy';return loadCharacter();}
     select.value = character; root.dataset.character = character; loading.hidden = false; loading.textContent = 'Waking up…';
     actor.setAttribute('aria-label', `Talk with ${name}`); sprite.replaceChildren(); data = null;
     if (!settings.enabled) return;
     loadBehaviorCore().then(result => { if (!dead) { core = result.core; runtime = result.runtime; root.dataset.runtime = runtime; } });
     try {
-      const result = await characterData(character);
+      let result,image;
+      if(character==='custom'){
+        result={framesize:[customModel.info.width,customModel.info.height],overlayCount:1,animations:Object.fromEntries(customModel.animations.map(animation=>[animation.name,{frames:animation.frames.map(frame=>({duration:Math.max(1,frame.durationMs/10),images:frame.images.map(layer=>[layer.imageIndex,layer.x,layer.y]),branching:{branches:frame.branches.map(branch=>({frameIndex:branch.frameIndex,weight:branch.probability}))},exitBranch:frame.exitFrame,sound:frame.soundIndex===undefined?null:String(frame.soundIndex),mouth:frame.mouth}))}]))}; image=null;
+      }else{result=await characterData(character);image=new Image();image.src=new URL(`./assets/mascots/${character}/map.png`,import.meta.url).href;await image.decode();}
       if (dead || token !== generation || !settings.enabled) return;
-      const image = new Image(); image.src = new URL(`./assets/mascots/${character}/map.png`, import.meta.url).href;
-      await image.decode();
       if (dead || token !== generation || !settings.enabled) return;
       data = result;
       const [width, height] = data.framesize;
@@ -336,10 +346,19 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
       actor.style.marginLeft = `${-width * scale / 2}px`;
       sprite.style.width = `${width}px`; sprite.style.height = `${height}px`;
       sprite.style.transform = `scale(${scale})`;
-      for (let i = 0; i < Math.max(1, data.overlayCount); i++) {
-        const layer = element('span', 'companion-sprite-layer');
-        layer.style.width = `${width}px`; layer.style.height = `${height}px`; layer.style.backgroundImage = `url("${image.src}")`;
-        sprite.append(layer);
+      if(character==='custom'){
+        customCanvas=element('canvas','companion-custom-canvas');customCanvas.width=width;customCanvas.height=height;
+        const customScale=Math.min(1.5,150/width,142/height);
+        customCanvas.style.width=`${width*customScale}px`;customCanvas.style.height=`${height*customScale}px`;
+        actor.style.width=`${width*customScale}px`;actor.style.height=`${height*customScale}px`;actor.style.marginLeft=`${-width*customScale/2}px`;
+        sprite.replaceChildren(customCanvas);
+      }else{
+        customCanvas=null;
+        for(let i=0;i<Math.max(1,data.overlayCount);i++){
+          const layer=element('span','companion-sprite-layer');
+          layer.style.width=`${width}px`;layer.style.height=`${height}px`;layer.style.backgroundImage=`url("${image.src}")`;
+          sprite.append(layer);
+        }
       }
       loading.hidden = true; restingFrame();
       root.dataset.loaded = 'true'; root.dataset.animations = String(Object.keys(data.animations).length);
@@ -458,6 +477,14 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
   const ready = settings.enabled ? Promise.all([loadCharacter(), loadBehaviorCore().then(result => { if (!dead) { core = result.core; runtime = result.runtime; root.dataset.runtime = runtime; } })]) : Promise.resolve();
   return Object.freeze({
     ready, element: root, setSettings, setContext, setRequestState, speak, play, moveTo, stop,
+    setCustomCharacter(model){
+      if(!model||!model.info||!Array.isArray(model.images)||!Array.isArray(model.animations))throw new TypeError('A parsed Microsoft Agent character is required.');
+      stop();for(const url of customSoundUrls)URL.revokeObjectURL(url);customSoundUrls=[];customModel=model;
+      customImageCanvases=model.images.map(image=>{const c=document.createElement('canvas');c.width=image.width;c.height=image.height;c.getContext('2d').putImageData(new ImageData(image.rgba,image.width,image.height),0,0);return c;});
+      customSoundUrls=model.sounds.map(sound=>URL.createObjectURL(new Blob([sound.wav],{type:'audio/wav'})));
+      if(![...select.options].some(option=>option.value==='custom')){const option=element('option','','Imported ACS character');option.value='custom';select.append(option);}
+      settings.character='custom';select.value='custom';loadCharacter();return true;
+    },
     pause() { paused = true; stop(); restingFrame(); },
     resume() { paused = false; restingFrame(); },
     animations() { return data ? Object.keys(data.animations) : []; },
