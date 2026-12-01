@@ -45,7 +45,7 @@ def check(page,url,width,touch):
     expect(choice).to_be_visible()
     choice.tap() if touch else choice.click()
     expect(guide.locator('[name=helpApp]')).to_have_value('INTA custom editor')
-    guide.get_by_role('button',name='Message INTA',exact=True).click()
+    guide.locator('#help-root').get_by_role('button',name='Message INTA',exact=True).click()
     request=page.locator('#request-dialog')
     expect(request).to_be_visible();expect(guide).to_be_hidden()
     requestText=request.locator('[name=message]')

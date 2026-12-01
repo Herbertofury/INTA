@@ -792,6 +792,9 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     popupDock.append(root);
     root.classList.replace('page-companion','popup-companion');
     root.dataset.surface='popup';
+    // The wizard's Message INTA action carries its troubleshooting draft.
+    // Our independent shortcut opens contact details, and says so here.
+    bubbleActions.querySelector('[data-action=contact]').textContent='Contact details';
     popupStage.hidden=false;popupStage.append(actor);clearOverlayGeometry();
     if(data)resizeCharacter();
     positionAt(12,2);
@@ -808,6 +811,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     scene.insertBefore(actor,bubblePointer);popupStage.hidden=true;
     root.classList.replace('popup-companion','page-companion');
     delete root.dataset.surface;
+    bubbleActions.querySelector('[data-action=contact]').textContent='Message INTA';
     clearOverlayGeometry();
     if(data)resizeCharacter();
     positionAt(restoreOffset.x,restoreOffset.y);
