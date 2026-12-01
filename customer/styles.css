@@ -158,3 +158,8 @@ html[data-theme=home] .discovery #mascot-root{background:#eee0d0;border-top-colo
 html[data-theme=home] .discovery #mascot-root .inta-companion{--companion-panel:#fff8ef;--companion-ink:#352d29;--companion-muted:#75665d;--companion-line:#dfd0c0}
 html[data-theme=home] input[type=checkbox],html[data-theme=home] input[type=radio]{accent-color:var(--accent)}
 @media(prefers-reduced-motion:reduce){.discovery *{scroll-behavior:auto!important}}
+
+
+/* Retire the last olive-only decorative sticker treatment. */
+.scene-sticker{color:#d5e2f4;border-color:#a9caff33;background:#1a2a40}
+html[data-theme=home] .scene-sticker{color:#765541;border-color:#9c6c4c33;background:#e3c9ad}
