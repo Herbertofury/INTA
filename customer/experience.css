@@ -18,8 +18,7 @@ html[data-theme="home"] {
 }
 html[data-theme="home"] body { background: var(--bg); }
 html[data-theme="home"][data-background="original"] .ambient { opacity: .035; filter: sepia(.15); }
-html[data-theme="black"] body { background: #000; }
-html[data-theme="black"] .ambient { opacity: .025; }
+
 body::before { height: 3px; background: var(--accent); opacity: .75; }
 .site-shell { max-width: 1400px; padding: 0 44px; }
 .site-header { min-height: 96px; gap: 24px; }
@@ -135,7 +134,7 @@ dialog .dialog-subtitle { font-size: 1rem; }
 .contact-option a small { font-size: .875rem; }
 .toast { font-size: .875rem; max-width: min(520px,calc(100vw - 32px)); }
 html[data-theme="home"] .page-companion { --companion-panel: #fffaf0; --companion-ink: #433525; --companion-muted: #7d684b; --companion-line: #ccb993; }
-html[data-theme="black"] .page-companion { --companion-panel: #111; --companion-ink: #eee; --companion-muted: #aaa; --companion-line: #444; }
+
 @media (min-width: 1550px) {
   .site-shell { max-width: 1480px; padding: 0 60px; }
   .home-view { min-height: 610px; gap: 84px; padding: 54px 0 45px; }
@@ -299,5 +298,5 @@ html[data-theme="black"] .page-companion { --companion-panel: #111; --companion-
 .monitor[data-environment-os="windows-xp"] .screen-topbar { background: #245fce; color: #fff; }
 .monitor[data-environment-os="windows-7"] .screen-topbar { background: #8dc2e2; color: #183f5b; }
 .monitor[data-environment-os="windows-11"] .screen-topbar { background: #e6edf3; color: #345; }
-html[data-theme="black"] .scene-invitation { color: #b0b0b0; }
+
 @media(max-width:480px) { .scene-invitation { font-size: .75rem; top: 11px; } }

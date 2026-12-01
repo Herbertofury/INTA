@@ -5,7 +5,7 @@ import {localEnvironment,resolveEnvironment} from './environment.mjs';
 const $=(s,p=document)=>p.querySelector(s), $$=(s,p=document)=>[...p.querySelectorAll(s)];
 const settingsKey='inta.customer.preferences.v1';
 let settings=readSettings(), savedSettings={...settings}, currentView='home',arcade=null,arcadePending=null,discovery=null,discoveryPending=null,companion=null,apiConfig=null,session=null,apiAttempted=false,toastTimer=null,workstation=null,workstationPending=null,helpGuide=null,helpPending=null,homeSaver=null,pendingPart=null,lastGuidedDraft='',earlierRequestDraft='',formStep=0,requestKey=null,submitting=false,lastReceipt=null;
-const reduced=matchMedia('(prefers-reduced-motion: reduce)'), systemLight=matchMedia('(prefers-color-scheme: light)');
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const form=$('#request-form'), requestDialog=$('#request-dialog'), settingsDialog=$('#settings-dialog'), infoDialog=$('#info-dialog'),helpDialog=$('#help-dialog');
 const requestFields=['service','mode','message','customerType','name','email','phone','contactMethod','preferredDate','preferredTime'];
 const hostedOrigin='https://inta-computer-services.workspace-902914.chatgpt.site';
@@ -22,28 +22,37 @@ readHomeEnvironment();
 document.addEventListener('inta:environment-change',event=>updateHomeEnvironment(event.detail.environment));
 window.addEventListener('storage',event=>{if(event.key==='inta.customer.environment.v1')readHomeEnvironment();});
 
-function readSettings(){try{return normalizeSettings(JSON.parse(localStorage.getItem(settingsKey)||'{}'));}catch{return {...DEFAULT_SETTINGS};}}
+function readSettings(){
+  try{
+    const raw=JSON.parse(localStorage.getItem(settingsKey)||'{}');
+    if(!raw||typeof raw!=='object'||Array.isArray(raw))return {...DEFAULT_SETTINGS};
+    // The original palette is now fixed in the document; retire only the old choice.
+    if(Object.hasOwn(raw,'theme')){
+      delete raw.theme;
+      try{localStorage.setItem(settingsKey,JSON.stringify(raw));}catch{/* Read-only storage must not block rendering. */}
+    }
+    return normalizeSettings(raw);
+  }catch{return {...DEFAULT_SETTINGS};}
+}
 function persistSettings(){try{localStorage.setItem(settingsKey,JSON.stringify(settings));return true;}catch{toast('Your preferences work for this visit. This browser could not save them.');return false;}}
 function toast(message){clearTimeout(toastTimer);$('#toast').textContent=message;$('#toast').hidden=false;toastTimer=setTimeout(()=>$('#toast').hidden=true,4500);}
 function applySettings({forceCharacter=false}={}){
   const motion=reduced.matches?'off':settings.motion;
-  document.documentElement.dataset.theme=settings.theme==='system'?(systemLight.matches?'light':'dark'):settings.theme;
   document.documentElement.dataset.background=settings.background;
   document.documentElement.dataset.motion=motion;
-  document.querySelector('meta[name="theme-color"]').content=getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
   $$('.arcade-nav').forEach(el=>el.hidden=!settings.games);
   $('#companion-return').hidden=settings.companion;
   const companionSettings={enabled:settings.companion,motion:settings.motion!=='off',hints:settings.hints,idleReactions:settings.idleReactions,roam:settings.roam,size:settings.size,voice:settings.voice,sounds:settings.characterSounds};
   if(forceCharacter||!companion?.getState().imported)companionSettings.character=settings.character;
   companion?.setSettings(companionSettings);
-  arcade?.setSettings({sound:settings.sound,motion:motion!=='off',games:settings.games,character:COMPANION_CATALOG.find(c=>c.name===settings.character)?.id||'clippy'});workstation?.setSettings({...settings,motion:motion!=='off'});homeSaver?.setSettings({...settings,motion:motion!=='off'});helpGuide?.setSettings({hints:settings.hints});discovery?.setSettings({motion:motion!=='off',theme:settings.theme,hints:settings.hints});
+  arcade?.setSettings({sound:settings.sound,motion:motion!=='off',games:settings.games,character:COMPANION_CATALOG.find(c=>c.name===settings.character)?.id||'clippy'});workstation?.setSettings({...settings,motion:motion!=='off'});homeSaver?.setSettings({...settings,motion:motion!=='off'});helpGuide?.setSettings({hints:settings.hints});discovery?.setSettings({motion:motion!=='off',hints:settings.hints});
   $('#companion-travel-dock').hidden=true;
   const disk=$('.disk');if(disk)disk.hidden=!settings.games;
   syncCompanionLifecycle();
   if(!settings.games&&currentView==='arcade')location.hash='home';
 }
 applySettings();
-reduced.addEventListener('change',applySettings);systemLight.addEventListener('change',applySettings);
+reduced.addEventListener('change',applySettings);
 window.addEventListener('storage',event=>{if(event.key===settingsKey){settings=readSettings();applySettings();syncSettingsForm();}});
 
 function showDialog(dialog){if(dialog.open)return;arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();companion?.pause();dialog.showModal();}
@@ -107,7 +116,7 @@ async function route(){
   if(view==='arcade'){
     if(!arcade&&!arcadePending){$('#arcade-root').innerHTML='<p role="status" class="eyebrow">Warming up the arcade…</p>';arcadePending=import('./arcade.js').then(({mountArcade})=>{arcade=mountArcade($('#arcade-root'),{onExit:()=>{location.hash='home';},settings:{sound:settings.sound,motion:!reduced.matches&&settings.motion!=='off',games:settings.games,character:COMPANION_CATALOG.find(c=>c.name===settings.character)?.id||'clippy'},onCompanionEvent:event=>{if(event.text&&settings.hints)companion?.speak(event.text,event.animation||'Pleased');}});if(currentView!=='arcade')arcade.pause?.();}).catch(()=>{$('#arcade-root').innerHTML='<h1>The arcade needs a moment.</h1><p>Try refreshing, or come back to it after we help with your computer.</p><button class="button primary" data-action="schedule">Get help</button>';}).finally(()=>arcadePending=null);}
   }
-  if(view==='discover'&&!discovery&&!discoveryPending){$('#discover-root').innerHTML='<p role="status">Opening the book of possibilities…</p>';discoveryPending=import('./discover.js').then(({mountDiscovery})=>{discovery=mountDiscovery($('#discover-root'),{onAction:action,onSpeak:text=>companion?.speak(text,'Explain'),settings:{motion:!reduced.matches&&settings.motion!=='off',theme:settings.theme,hints:settings.hints}});if(currentView!=='discover')discovery.pause?.();}).catch(()=>{$('#discover-root').innerHTML='<h1>A little curiosity goes a long way.</h1><p>The Discovery room couldn’t load. Refresh to try again, or ask us for a hand.</p><button class="button primary" data-action="schedule">Get help</button>';}).finally(()=>discoveryPending=null);}
+  if(view==='discover'&&!discovery&&!discoveryPending){$('#discover-root').innerHTML='<p role="status">Opening the book of possibilities…</p>';discoveryPending=import('./discover.js').then(({mountDiscovery})=>{discovery=mountDiscovery($('#discover-root'),{onAction:action,onSpeak:text=>companion?.speak(text,'Explain'),settings:{motion:!reduced.matches&&settings.motion!=='off',hints:settings.hints}});if(currentView!=='discover')discovery.pause?.();}).catch(()=>{$('#discover-root').innerHTML='<h1>A little curiosity goes a long way.</h1><p>The Discovery room couldn’t load. Refresh to try again, or ask us for a hand.</p><button class="button primary" data-action="schedule">Get help</button>';}).finally(()=>discoveryPending=null);}
   if(view==='workstation')await ensureWorkstation();
   if(currentView!==view)return;
   if(view==='home')ensureHomeSaver();

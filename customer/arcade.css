@@ -44,48 +44,15 @@
 
 /* The site resolves Follow my device to its effective light/dark root theme.
    Warm reading surfaces surround independent dark game cabinets. */
-html:is([data-theme=home],[data-theme=light]) .inta-arcade{--arc-bg:#fff9ef;--arc-panel:#f7edde;--arc-line:#ccb79d;--arc-ink:#3b3026;--arc-muted:#6b5848;--arc-blue:#884329;--arc-gold:#a4482b;--arc-control:#fff9ef;--arc-hover:#eedec7;--arc-hover-border:#a47552}
-html:is([data-theme=home],[data-theme=light]) .inta-arcade-header h2,html:is([data-theme=home],[data-theme=light]) .inta-arcade-intro h3,html:is([data-theme=home],[data-theme=light]) .inta-pinball-aside h4{font-family:var(--serif,Georgia,serif);font-weight:600;letter-spacing:-.025em}
-html:is([data-theme=home],[data-theme=light]) .inta-arcade-tabs button[aria-selected=true]{background:#eedbc1;border-color:#b48560;color:#803b24}
-html:is([data-theme=home],[data-theme=light]) .inta-arcade-tabs button[aria-selected=true] span{color:#74503a}
-html:is([data-theme=home],[data-theme=light]) .inta-arcade :is(.inta-arcade-casebook article,.inta-arcade-loading){background:var(--arc-panel)}
-html:is([data-theme=home],[data-theme=light]) .inta-survivors-setup select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%2374503a' stroke-width='1.5'/%3E%3C/svg%3E")}
-html:is([data-theme=home],[data-theme=light]) .inta-survivors-build>span{background:#eedfc9;border-color:#c0a17f;color:#62432d}
-html:is([data-theme=home],[data-theme=light]) .inta-survivors-build b{background:#95502f;color:#fff6e8}
-html:is([data-theme=home],[data-theme=light]) .inta-arcade :is(.inta-pinball-cabinet,.inta-survivors-screen,.inta-survivors-hud,.inta-game-overlay,.inta-duel){--arc-bg:#0e1219;--arc-panel:#141c28;--arc-line:#303b4d;--arc-ink:#eeece6;--arc-muted:#b1bdcc;--arc-blue:#a8c8ff;--arc-gold:#e8bc88;--arc-control:#18212f;--arc-hover:#26354b;--arc-hover-border:#8299bb;color:var(--arc-ink)}
-
-/* All-black chrome; drawn canvas gameplay keeps its meaningful color cues. */
-html[data-theme=black] .inta-arcade{--arc-bg:#000;--arc-panel:#0a0a0a;--arc-line:#555;--arc-ink:#eee;--arc-muted:#bbb;--arc-blue:#e3e3e3;--arc-gold:#eee;--arc-control:#0a0a0a;--arc-hover:#171717;--arc-hover-border:#aaa;background:#000}
-html[data-theme=black] .inta-arcade-tabs button[aria-selected=true]{background:#0a0a0a;border-color:#aaa;color:#fff}
-html[data-theme=black] .inta-arcade-tabs button[aria-selected=true] span{color:#ddd}
-html[data-theme=black] .inta-arcade button[data-held=true]{background:#202020;color:#fff;border-color:#fff}
-html[data-theme=black] .inta-pinball-cabinet{background:#000;border-color:#555;box-shadow:none}
-html[data-theme=black] :is(.inta-pinball-scoreboard,.inta-pinball-controls,.inta-survivors-hud){background:#0a0a0a;border-color:#555}
-html[data-theme=black] :is(.inta-pinball-scoreboard span,.inta-pinball-scoreboard small,.inta-survivors-hud span){color:#bbb}
-html[data-theme=black] :is(.inta-pinball-scoreboard strong,.inta-survivors-hud strong){color:#f4f4f4}
-html[data-theme=black] :is(.inta-pinball-screen,.inta-survivors-screen,.inta-survivors-screen canvas){background:#000}
-html[data-theme=black] .inta-pinball-controls button{background:#0a0a0a;color:#eee;border-color:#777}
-html[data-theme=black] .inta-pinball-controls button[data-launch]{background:#0a0a0a;color:#fff;border-color:#ddd}
-html[data-theme=black] .inta-pinball-controls button[data-launch]:hover:not(:disabled){background:#171717}
-html[data-theme=black] .inta-pinball-controls button[data-launch]:disabled{background:#000;color:#999;border-color:#444}
-html[data-theme=black] .inta-arcade :is(.inta-game-overlay,.inta-survivors-screen .inta-game-overlay){background:#000f;color:#eee}
-html[data-theme=black] .inta-game-overlay :is(p,small){color:#bbb}
-html[data-theme=black] .inta-arcade .inta-arcade-primary{background:#0a0a0a;color:#fff;border-color:#bbb}
-html[data-theme=black] .inta-arcade .inta-arcade-primary:hover:not(:disabled){background:#171717;border-color:#fff}
-html[data-theme=black] .inta-survivors-build>span{background:#0a0a0a;border-color:#666;color:#ddd}
-html[data-theme=black] .inta-survivors-build b{background:#171717;color:#fff}
-html[data-theme=black] .inta-upgrade-options button{background:#0a0a0a!important;border-color:#777}
-html[data-theme=black] .inta-upgrade-options :is(strong,span){color:#eee}
-html[data-theme=black] .inta-arcade :is(.inta-arcade-casebook article,.inta-arcade-loading){background:#0a0a0a}
-html[data-theme=black] .inta-arcade .inta-duel{--pd-paper:#000;--pd-panel:#0a0a0a;--pd-grid:#000;--pd-text:#eee;--pd-muted:#bbb;--pd-ink:#000;--pd-line:#555;--pd-cyan:#e3e3e3;--pd-spark:#fff;--pd-violet:#ccc}
-html[data-theme=black] .inta-arcade .inta-duel [data-faction=defender]{--pd-faction:#eee;--pd-faction-bg:#0a0a0a;--pd-faction-outline:#aaa}
-html[data-theme=black] .inta-arcade .inta-duel [data-faction=phantom]{--pd-faction:#ccc;--pd-faction-bg:#0a0a0a;--pd-faction-outline:#777}
-html[data-theme=black] .inta-arcade :is(.inta-duel-header,.inta-duel-arena,.inta-duel-card-art,.inta-duel-final,.inta-duel-final[data-win=true],.inta-duel-award){background:#000;border-color:#555}
-html[data-theme=black] .inta-arcade .inta-duel .inta-duel-faction{background:#0a0a0a!important}
-html[data-theme=black] .inta-arcade .inta-duel .inta-duel-card{background:#0a0a0a}
-html[data-theme=black] .inta-arcade .inta-duel .inta-duel-primary{background:#0a0a0a;color:#fff;border-color:#bbb}
-html[data-theme=black] .inta-arcade .inta-duel .inta-duel-primary:hover:not(:disabled){background:#171717;border-color:#fff}
-html[data-theme=black] .inta-duel-life meter::-webkit-meter-bar{background:#222}
+html[data-theme=home] .inta-arcade{--arc-bg:#fff9ef;--arc-panel:#f7edde;--arc-line:#ccb79d;--arc-ink:#3b3026;--arc-muted:#6b5848;--arc-blue:#884329;--arc-gold:#a4482b;--arc-control:#fff9ef;--arc-hover:#eedec7;--arc-hover-border:#a47552}
+html[data-theme=home] .inta-arcade-header h2,html[data-theme=home] .inta-arcade-intro h3,html[data-theme=home] .inta-pinball-aside h4{font-family:var(--serif,Georgia,serif);font-weight:600;letter-spacing:-.025em}
+html[data-theme=home] .inta-arcade-tabs button[aria-selected=true]{background:#eedbc1;border-color:#b48560;color:#803b24}
+html[data-theme=home] .inta-arcade-tabs button[aria-selected=true] span{color:#74503a}
+html[data-theme=home] .inta-arcade :is(.inta-arcade-casebook article,.inta-arcade-loading){background:var(--arc-panel)}
+html[data-theme=home] .inta-survivors-setup select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%2374503a' stroke-width='1.5'/%3E%3C/svg%3E")}
+html[data-theme=home] .inta-survivors-build>span{background:#eedfc9;border-color:#c0a17f;color:#62432d}
+html[data-theme=home] .inta-survivors-build b{background:#95502f;color:#fff6e8}
+html[data-theme=home] .inta-arcade :is(.inta-pinball-cabinet,.inta-survivors-screen,.inta-survivors-hud,.inta-game-overlay,.inta-duel){--arc-bg:#0e1219;--arc-panel:#141c28;--arc-line:#303b4d;--arc-ink:#eeece6;--arc-muted:#b1bdcc;--arc-blue:#a8c8ff;--arc-gold:#e8bc88;--arc-control:#18212f;--arc-hover:#26354b;--arc-hover-border:#8299bb;color:var(--arc-ink)}
 
 /* One familiar character across all three games. This portrait has no timer;
    action games draw original frames using their existing simulation clock. */

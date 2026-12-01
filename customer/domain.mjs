@@ -1,4 +1,4 @@
-export const DEFAULT_SETTINGS = Object.freeze({theme:'home',background:'original',motion:'calm',character:'Clippy',size:'normal',companion:true,hints:true,idleReactions:true,roam:true,screensavers:true,sound:false,characterSounds:false,voice:false,games:true});
+export const DEFAULT_SETTINGS = Object.freeze({background:'original',motion:'calm',character:'Clippy',size:'normal',companion:true,hints:true,idleReactions:true,roam:true,screensavers:true,sound:false,characterSounds:false,voice:false,games:true});
 export const SERVICES = Object.freeze([
   {id:'windows',name:'Computers & Windows',short:'A slow computer',symbol:'▤',description:'Slow starts, freezing, update trouble, new computers and everyday Windows help.',steps:['Write down what you were doing when the issue started.','Save your work before restarting.','Tell us any error message you see.']},
   {id:'wifi',name:'Wi-Fi & networks',short:'Wi-Fi woes',symbol:'⌁',description:'Dropped connections, dead spots, routers and small-business networking.',steps:['Check whether another device can get online.','Check the cables and the lights on your router.','Tell us whether the trouble affects one device or every device.']},
@@ -13,7 +13,7 @@ export const SERVICES = Object.freeze([
 export const CHARACTERS = ['Clippy','Merlin','Rover','Links','Peedy','Bonzi','F1','Genie','Genius','Rocky','Robby','Dot','Office Logo','Mother Nature','Earl','Courtney','Einstein','Kairu','Saeko','Monkey King'];
 export function normalizeSettings(value={}){
   const out={...DEFAULT_SETTINGS};
-  for(const [key,allowed] of Object.entries({theme:['home','black','dark','light','system'],background:['original','prism','hills','off'],motion:['off','calm','full'],character:CHARACTERS,size:['small','normal','large']}))if(allowed.includes(value[key]))out[key]=value[key];
+  for(const [key,allowed] of Object.entries({background:['original','prism','hills','off'],motion:['off','calm','full'],character:CHARACTERS,size:['small','normal','large']}))if(allowed.includes(value[key]))out[key]=value[key];
   for(const key of ['companion','hints','idleReactions','roam','screensavers','sound','characterSounds','voice','games'])if(typeof value[key]==='boolean')out[key]=value[key];
   return out;
 }
