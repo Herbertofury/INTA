@@ -1,3 +1,4 @@
+import {APP_CHOICES,BROWSER_MARKS,DEVICE_MARKS,enhanceChoice,markedOptions,mountInlineGuidance} from './dialog-tools.mjs';
 import {escapeHTML as esc} from './domain.mjs';
 import {HELP_REVIEWED,HELP_CATEGORIES,HELP_OS,HELP_BROWSERS,POPUP_TYPES,SOURCES,PRINTERS,safeHelpURL,createHelpState,updateHelpState,recordHelpOutcome,helpDraftRequest,normalizeHelpContext} from './help-data.mjs';
 
@@ -18,7 +19,7 @@ function boundedRequest(request){
 /** A local, source-backed guide. Host owns the enclosing dialog and contact flow. */
 export function mountHelp(container,{onRequest=()=>{},onSpeak=()=>{},onClose=()=>{},settings={}}={}){
   if(!container||typeof container.querySelector!=='function')throw new TypeError('A help container is required.');
-  let state=createHelpState(),started=false,destroyed=false,preferences={hints:true,...settings},notice='',lastSpoken='',draftIssue='',companionName='',companionSnapshot=null;
+  let state=createHelpState(),started=false,destroyed=false,preferences={hints:true,...settings},notice='',lastSpoken='',draftIssue='',companionName='',companionSnapshot=null,refreshTip=()=>{};
   const speak=text=>{if(preferences.hints!==false&&text!==lastSpoken){lastSpoken=text;onSpeak(text);}};
   const activeContext=()=>{
     const issue=q(container,'[name=helpIssue]')?.value??draftIssue;
@@ -62,20 +63,28 @@ export function mountHelp(container,{onRequest=()=>{},onSpeak=()=>{},onClose=()=
   function render({focus=null}={}){
     if(destroyed)return;
     const focused=container.contains(document.activeElement)?document.activeElement:null;
-    const savedFocus=focused?.getAttribute('name');
+    const savedFocus=focused?.dataset.choiceFor||focused?.getAttribute('name');
     const selection=focused?.selectionStart;
     container.innerHTML=`<section class="inta-help" aria-label="INTA guided troubleshooting">
       <header class="help-header"><div class="help-companion-face" aria-hidden="true" hidden></div><div class="help-heading-copy"><p class="help-kicker">YOUR FRIENDLY COMPUTER GUIDE</p><h2>Let’s work it out.</h2><p class="help-companion-name" hidden></p></div><button type="button" class="help-close" data-help-action="close" aria-label="Close guided help" title="Return to the site; this guide stays here until you start another problem">×</button></header>
       ${contact()}
-      <div class="help-body"><form class="help-issue-form"><label for="help-issue">What’s giving you trouble?</label><div class="help-issue-input"><textarea id="help-issue" name="helpIssue" rows="2" maxlength="1200" placeholder="My Brother HL-L2350DW says offline on Windows 11…">${esc(draftIssue)}</textarea><button type="submit" class="help-message" title="Match the details you typed to a reviewed troubleshooting guide">Find my next step</button></div><p>Describe the symptom in your own words. Leave out passwords and recovery codes.</p></form>
+      <div class="help-body"><form class="help-issue-form"><label for="help-issue">What’s giving you trouble?</label><div class="help-issue-input"><textarea id="help-issue" name="helpIssue" rows="2" maxlength="1200" placeholder="My Brother HL-L2350DW says offline on Windows 11…">${esc(draftIssue)}</textarea><button type="submit" class="help-message" title="Match the details you typed to a reviewed troubleshooting guide">Find my next step</button></div><p>Describe the symptom in your own words. Leave out passwords and recovery codes.</p><aside class="issue-tip help-issue-tip" aria-label="Suggested next step" role="status" hidden></aside></form>
       <div class="help-topics" aria-label="Choose a help topic">${HELP_CATEGORIES.map(category=>`<button type="button" data-help-category="${category.id}"${started&&category.id===state.context.category?' aria-pressed="true"':' aria-pressed="false"'}>${esc(category.label)}</button>`).join('')}</div>
       <p class="help-notice" role="status"${notice?'':' hidden'}>${esc(notice)}</p>
       ${started?guideHTML():`<div class="help-welcome"><div class="help-welcome-glyph" aria-hidden="true">?</div><div><h3>No technical vocabulary needed.</h3><p>Tell me what you see, or choose a topic. I’ll give you a manageable next step, the official links and a way to bring INTA in whenever you need.</p><p class="help-boundary">Your description stays in this tab until you choose to include it in a service request.</p></div></div>`}
       </div><footer class="help-footer"><a href="tel:+17206219202" title="Open your calling app for INTA Computer Services">Call 720-621-9202</a><span>Request a time; INTA confirms it personally.</span></footer></section>`;
+    enhanceChoice(q(container,'[name=helpOS]'),markedOptions(HELP_OS,DEVICE_MARKS),{label:'Device with the problem'});
+    enhanceChoice(q(container,'[name=helpBrowser]'),markedOptions(HELP_BROWSERS,BROWSER_MARKS),{label:'Browser'});
+    enhanceChoice(q(container,'[name=helpApp]'),APP_CHOICES,{label:'App name',placeholder:'Search apps or enter another name',allowCustom:true});
+    const showTip=mountInlineGuidance(q(container,'.help-issue-tip'),{read:()=>({
+      issue:q(container,'[name=helpIssue]')?.value??draftIssue,os:q(container,'[name=helpOS]')?.value,app:q(container,'[name=helpApp]')?.value,browser:q(container,'[name=helpBrowser]')?.value
+    })});
+    refreshTip=(active=!!container.closest('dialog')?.open)=>showTip(active);
+    refreshTip();
     renderCompanion();
     if(focus==='step')q(container,'.help-current')?.focus({preventScroll:true});
     else if(focus==='issue')q(container,'[name=helpIssue]')?.focus({preventScroll:true});
-    else if(savedFocus){const field=[...container.querySelectorAll('[name]')].find(el=>el.name===savedFocus);field?.focus({preventScroll:true});if(typeof selection==='number'&&typeof field?.setSelectionRange==='function'){try{field.setSelectionRange(selection,selection);}catch{}}}
+    else if(savedFocus){const field=[...container.querySelectorAll('[name],[data-choice-for]')].find(el=>!el.hidden&&(el.name===savedFocus||el.dataset.choiceFor===savedFocus));field?.focus({preventScroll:true});if(typeof selection==='number'&&typeof field?.setSelectionRange==='function'){try{field.setSelectionRange(selection,selection);}catch{}}}
   }
   function updateDetails(){
     const patch={};
@@ -112,7 +121,7 @@ export function mountHelp(container,{onRequest=()=>{},onSpeak=()=>{},onClose=()=
     else if(action==='reset'){state=createHelpState();draftIssue='';started=false;notice='';lastSpoken='';render({focus:'issue'});}
     else if(action==='not-resolved'){state.resolved=false;for(const outcome of Object.values(state.outcomes))if(outcome.outcome==='solved')outcome.outcome='still';notice='We’ll keep your earlier checks and record that the issue returned.';render({focus:'step'});}
   }
-  function onInput(event){if(event.target.name==='helpIssue')draftIssue=event.target.value.slice(0,1200);}
+  function onInput(event){if(event.target.name==='helpIssue')draftIssue=event.target.value.slice(0,1200);if(event.target.name==='helpIssue'||event.target.dataset.choiceFor==='helpApp')refreshTip();}
   container.addEventListener('submit',onSubmit);container.addEventListener('click',onClick);container.addEventListener('change',onChange);container.addEventListener('input',onInput);render();
   return {
     open(input){
@@ -136,6 +145,7 @@ export function mountHelp(container,{onRequest=()=>{},onSpeak=()=>{},onClose=()=
       }
       renderCompanion();
     },
+    refreshTip(active){refreshTip(active);},
     getContext(){return currentRequest('message');},
     destroy(){destroyed=true;companionSnapshot=null;container.removeEventListener('submit',onSubmit);container.removeEventListener('click',onClick);container.removeEventListener('change',onChange);container.removeEventListener('input',onInput);container.replaceChildren();},
   };

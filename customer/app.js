@@ -1,11 +1,13 @@
 import {mountMascot,CHARACTERS as COMPANION_CATALOG} from './mascot.js';
+import {enhanceChoice, markedOptions, mountInlineGuidance} from './dialog-tools.mjs';
 import {DEFAULT_SETTINGS,SERVICES,CHARACTERS,normalizeSettings,escapeHTML as esc,mountainDate,formatDate,requestText,emailRequestURL,receiptText} from './domain.mjs';
 import {localEnvironment,resolveEnvironment} from './environment.mjs';
 
 const $=(s,p=document)=>p.querySelector(s), $$=(s,p=document)=>[...p.querySelectorAll(s)];
 const settingsKey='inta.customer.preferences.v1';
 const previewEdits=new Set();
-let petz=null,petzPending=false;
+let petz=null,petzPending=false,requestTip=null;
+let modalOrder=[];
 let localSettings={};
 let settings=readSettings()||{...DEFAULT_SETTINGS}, savedSettings={...settings}, currentView='home',arcade=null,arcadePending=null,discovery=null,discoveryPending=null,companion=null,apiConfig=null,session=null,apiAttempted=false,toastTimer=null,workstation=null,workstationPending=null,helpGuide=null,helpPending=null,homeSaver=null,pendingPart=null,lastGuidedDraft='',earlierRequestDraft='',formStep=0,requestKey=null,submitting=false,lastReceipt=null;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -95,8 +97,18 @@ window.addEventListener('storage',event=>{
   settings=normalizeSettings({...savedSettings,...edited});applySettings();syncSettingsForm();
 });
 
-function showDialog(dialog){if(dialog.open)return;petz?.pause?.();arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();companion?.dismiss();companion?.pause();dialog.showModal();}
-function syncCompanionLifecycle(){const blocked=document.hidden||!!document.querySelector('dialog[open]');if(blocked){petz?.pause?.();companion?.pause();workstation?.pause?.();homeSaver?.pause?.();}else{petz?.resume?.();companion?.resume();if(currentView==='workstation')workstation?.resume?.();if(currentView==='home')homeSaver?.resume?.();}}
+function showDialog(dialog){if(dialog.open)return;petz?.pause?.();arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();companion?.dismiss();dialog.showModal();modalOrder.push(dialog);syncCompanionLifecycle();}
+function syncCompanionLifecycle(){
+  modalOrder=modalOrder.filter(dialog=>dialog.open);
+  const topDialog=modalOrder.at(-1)||document.querySelector('dialog[open]');
+  const blocked=document.hidden||!!topDialog;
+  if(topDialog&&!document.hidden)companion?.enterPopup?.(topDialog);else companion?.leavePopup?.();
+  if(document.hidden)companion?.pause();else companion?.resume();
+  if(blocked){petz?.pause?.();workstation?.pause?.();homeSaver?.pause?.();}
+  else{petz?.resume?.();if(currentView==='workstation')workstation?.resume?.();if(currentView==='home')homeSaver?.resume?.();}
+  renderRequestTip(topDialog===requestDialog&&formStep===0&&!form.hidden);
+  helpGuide?.refreshTip?.(!document.hidden&&topDialog===helpDialog);
+}
 function hideDialog(dialog){dialog.close();syncCompanionLifecycle();}
 $$('[data-close-dialog]').forEach(button=>button.addEventListener('click',()=>hideDialog(button.closest('dialog'))));
 $$('dialog').forEach(dialog=>{
@@ -125,6 +137,10 @@ petzLaunch.addEventListener('click',async()=>{
 });
 
 function action(name){
+  if(['discover','workstation','build-pc','computer-settings','games'].includes(name)&&(name!=='games'||settings.games)){
+    for(const dialog of [...modalOrder].reverse())if(dialog.open)dialog.close();
+    syncCompanionLifecycle();
+  }
   if(name==='schedule')openRequest();
   else if(name==='discover')location.hash='discover';
   else if(name==='workstation'||name==='build-pc'){pendingPart=name==='build-pc'?'cpu':null;location.hash='workstation';if(currentView==='workstation'&&pendingPart){workstation?.selectPart(pendingPart);pendingPart=null;}}
@@ -208,6 +224,9 @@ $('#home-problem').addEventListener('submit',event=>{event.preventDefault();open
 
 $('#service-directory').innerHTML=SERVICES.map(service=>`<article class="service-card"><span aria-hidden="true">${service.symbol}</span><div><h2>${service.name}</h2><p>${service.description}</p><button class="text-button" data-service="${service.id}">Get help with this</button></div></article>`).join('');
 $('#request-service').innerHTML=SERVICES.map(s=>`<option value="${s.id}">${s.name}</option>`).join('');
+const requestPicker=enhanceChoice($('#request-service'),markedOptions(SERVICES.map(s=>({...s,label:s.name,aliases:s.description}))),{label:'What can we help with?'});
+requestTip=mountInlineGuidance($('#request-issue-tip'),{read:()=>({issue:form.elements.message.value}),onOpen:context=>openGuide(context)});
+function renderRequestTip(active=requestDialog.open&&formStep===0&&!form.hidden){requestTip?.(active);}
 $('#year').textContent=new Date().getFullYear();$('#request-date').min=mountainDate();
 let localClockTimer=null;
 function updateLocalClock(){clearTimeout(localClockTimer);localClockTimer=null;if(document.hidden)return;const clock=$('#local-clock');if(clock)clock.textContent=new Intl.DateTimeFormat('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/Denver',timeZoneName:'short'}).format(new Date()).toUpperCase();localClockTimer=setTimeout(updateLocalClock,60000-Date.now()%60000+30);}
@@ -260,9 +279,10 @@ infoDialog.addEventListener('close',()=>{infoGeneration++;$('#desktop-scene').cl
 async function openGuide(context){
   if(context instanceof Event)context=undefined;if(typeof context==='string')context={issue:context};
   if(infoDialog.open)hideDialog(infoDialog);
+  if(requestDialog.open)hideDialog(requestDialog);
   showDialog(helpDialog);
   if(!helpGuide&&!helpPending){$('#help-root').innerHTML='<p role="status">Getting your helpful guide ready…</p>';helpPending=import('./help.js').then(({mountHelp})=>{helpGuide=mountHelp($('#help-root'),{onRequest:requestFromContext,onSpeak:text=>companion?.speak(text,'Explain'),onClose:()=>hideDialog(helpDialog),settings:{hints:settings.hints}});}).catch(()=>{$('#help-root').innerHTML='<h2>Let’s get you a hand.</h2><p>The guide couldn’t load. You can still reach INTA.</p><button class="button primary" data-action="schedule">Request help</button><a href="mailto:herb@intacomputerservices.com">Message INTA</a><button data-close-help>Close</button>';$('#help-root [data-close-help]').onclick=()=>hideDialog(helpDialog);}).finally(()=>helpPending=null);}
-  if(helpPending)await helpPending;helpGuide?.setSettings({hints:settings.hints});helpGuide?.open(context);helpGuide?.setCompanion?.({name:settings.character,element:companion?.element.querySelector('.companion-sprite')});
+  if(helpPending)await helpPending;if(!helpDialog.open)return;helpGuide?.setSettings({hints:settings.hints});helpGuide?.open(context);helpGuide?.setCompanion?.({name:settings.character});
 }
 function requestFromContext(context={}){
   if(helpDialog.open)hideDialog(helpDialog);
@@ -278,6 +298,7 @@ function requestFromContext(context={}){
     lastGuidedDraft=addition;requestKey=crypto.randomUUID();
   }
   if(context.intent==='message')form.elements.contactMethod.value='email';
+  renderRequestTip();
 }
 async function ensureWorkstation(){
   if(!workstation&&!workstationPending){$('#workstation-root').innerHTML='<p role="status">Setting up your desk…</p>';workstationPending=import('./workstation.js').then(({mountWorkstation})=>{workstation=mountWorkstation($('#workstation-root'),{onHelp:context=>openGuide({...context,issue:context.issue||context.message}),onRequest:requestFromContext,onAction:action,onSpeak:text=>companion?.speak(text,'Explain'),settings:{...settings,motion:!reduced.matches&&settings.motion!=='off'}});}).catch(()=>{$('#workstation-root').innerHTML='<p>The computer needs another moment. Refresh to try again, or ask us for help.</p><button class="button primary" data-action="guide">Get step-by-step help</button>';}).finally(()=>workstationPending=null);}
@@ -361,11 +382,13 @@ function openRequest(service){
   if(session?.authenticated){if(!form.elements.name.value)form.elements.name.value=session.user.name;if(!form.elements.email.value)form.elements.email.value=session.user.email;}
   if(!requestKey)requestKey=crypto.randomUUID();
   companion?.setContext('schedule');renderFormStep();showDialog(requestDialog);
+  requestPicker?.sync();renderRequestTip();
   if(!apiAttempted)refreshApi().then(()=>{if(requestDialog.open){if(session?.authenticated){if(!form.elements.name.value)form.elements.name.value=session.user.name;if(!form.elements.email.value)form.elements.email.value=session.user.email;}renderRouteNote();}});
 }
 function renderFormStep(){
   $$('.form-step').forEach(el=>el.hidden=Number(el.dataset.step)!==formStep);$$('.form-progress li').forEach((el,index)=>{el.classList.toggle('current',index===formStep);index===formStep?el.setAttribute('aria-current','step'):el.removeAttribute('aria-current');});
   $('#request-back').hidden=formStep===0;$('#request-next').hidden=formStep===2;$('#request-submit').hidden=formStep!==2;$('#request-step-label').textContent=`Step ${formStep+1} of 3`;$('#request-next').innerHTML=formStep===0?'A good time <span aria-hidden="true">+</span>':'Review request <span aria-hidden="true">+</span>';$('#form-error').hidden=true;
+  renderRequestTip();
   if(formStep===2){companion?.setRequestState?.('review');const d=formData();$('#request-review').innerHTML=`<dl><dt>Your issue</dt><dd>${esc(SERVICES.find(s=>s.id===d.service)?.name)}</dd><dt>Help</dt><dd>${d.mode==='onsite'?'On-site in Colorado':'Remote session'} · ${esc(d.customerType)}</dd><dt>Your name</dt><dd>${esc(d.name)}</dd><dt>Contact</dt><dd>${esc(d.contactMethod==='phone'?d.phone:d.email)}</dd><dt>Best time</dt><dd>${esc(formatDate(d.preferredDate))}, ${esc(d.preferredTime)} (Mountain Time)</dd><dt>Starting rate</dt><dd>${d.mode==='onsite'?'Quoted individually':`From $${d.customerType==='business'?30:20}/hour · agreed before work`}</dd></dl><p>${esc(d.message)}</p>`;renderRouteNote();}
 }
 function renderRouteNote(){const live=onlineAvailable();$('#request-submit').textContent=live?'Save request':'Prepare email request';$('#request-route-note').innerHTML=live?'This private preview saves your request to My space. It does not notify a technician. For service, call or email INTA.':`Next, open your email app with this request ready to review. <strong>You choose when to send.</strong> Preparing a draft does not book an appointment.${apiConfig&&!session?.authenticated?` You can also <a href="${esc(session.signInUrl)}" target="_top">sign in</a> to save it to My space.`:''}`;}
@@ -374,7 +397,7 @@ function validateStep(step){const visible=$(`.form-step[data-step="${step}"]`);f
 function formError(message){$('#form-error').textContent=message;$('#form-error').hidden=false;}
 $('#request-next').addEventListener('click',()=>{const error=validateStep(formStep);if(error){formError(error);return;}formStep++;renderFormStep();$('.form-step:not([hidden]) input,.form-step:not([hidden]) select,.form-step:not([hidden]) textarea')?.focus({preventScroll:true});});
 $('#request-back').addEventListener('click',()=>{if(formStep>0){companion?.setRequestState?.('edit');formStep--;renderFormStep();}});
-form.addEventListener('input',()=>{if(!submitting){companion?.setRequestState?.('edit');requestKey=crypto.randomUUID();$('#form-error').hidden=true;}});
+form.addEventListener('input',event=>{if(!submitting){companion?.setRequestState?.('edit');requestKey=crypto.randomUUID();$('#form-error').hidden=true;if(event.target.name==='message')renderRequestTip();}});
 form.addEventListener('submit',async event=>{
   event.preventDefault();if(submitting)return;
   if(formStep!==2){$('#request-next').click();return;}
