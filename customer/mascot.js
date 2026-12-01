@@ -144,7 +144,7 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
   let core = COMPANION_COMPATIBILITY, runtime = 'javascript-compatibility', requestState = 0;
   let dead = false, paused = false, generation = 0, playbackEpoch = 0, animationTimer = null, audio = null, speech = null;
   let data = null, current = null, frameIndex = 0, frameSteps = 0, started = 0;
-  let customModel = null, customImageCanvases = [], customSoundUrls = [], customCanvas = null;
+  let customModel = null, customImageCanvases = [], customSoundUrls = [], customCanvas = null, customMouthType = 0;
   let inView = true, userInteracted = false, lastHint = '', hintTimer = null;
   let currentContext = 'home', finishAnimation = null, actionMenuOpen = false;
   let soundData = null, soundPromise = null, offset = { x: 0, y: 0 }, drag = null, dragged = false;
@@ -233,7 +233,7 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
     if (settings.character === 'custom' && customModel && customCanvas) {
       const c=customCanvas.getContext('2d'); c.clearRect(0,0,customCanvas.width,customCanvas.height);
       for(const layer of frame?.images||[]){const image=customImageCanvases[layer[0]];if(image)c.drawImage(image,layer[1],layer[2]);}
-      for(const overlay of frame?.mouth?.overlays||[]){const image=customImageCanvases[overlay.imageIndex];if(image&&overlay.type===0)c.drawImage(image,overlay.x,overlay.y);}
+      for(const overlay of frame?.mouth?.overlays||[]){const image=customImageCanvases[overlay.imageIndex];if(image&&overlay.type===customMouthType)c.drawImage(image,overlay.x,overlay.y);}
       root.dataset.frame=String(frameIndex);return;
     }
     const images = frame?.images || [];
@@ -304,7 +304,15 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
       const localVoices = speechSynthesis.getVoices().filter(voice => voice.localService && /^en\b/.test(voice.lang));
       const preferredVoice = localVoices.find(voice => persona.voiceHints.some(hint => voice.name.toLowerCase().includes(hint)));
       const localVoice = preferredVoice || localVoices[0];
-      if (localVoice) { speech.voice = localVoice; speech.rate = persona.rate; speech.pitch = persona.pitch; speechSynthesis.speak(speech); }
+      if (localVoice) {
+        speech.voice = localVoice; speech.rate = persona.rate; speech.pitch = persona.pitch;
+        if(settings.character==='custom'){
+          speech.onstart=()=>{customMouthType=2;if(current)draw(current.frames[frameIndex]);};
+          speech.onboundary=event=>{customMouthType=(event.name==='word'&&customMouthType===2)?6:2;if(current)draw(current.frames[frameIndex]);};
+          speech.onend=speech.onerror=()=>{customMouthType=0;if(current)draw(current.frames[frameIndex]);};
+        }
+        speechSynthesis.speak(speech);
+      }
       else speech = null; // Avoid silently sending text to a remote voice service.
     }
   }
@@ -337,7 +345,6 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
       if(character==='custom'){
         result={framesize:[customModel.info.width,customModel.info.height],overlayCount:1,animations:Object.fromEntries(customModel.animations.map(animation=>[animation.name,{frames:animation.frames.map(frame=>({duration:Math.max(1,frame.durationMs/10),images:frame.images.map(layer=>[layer.imageIndex,layer.x,layer.y]),branching:{branches:frame.branches.map(branch=>({frameIndex:branch.frameIndex,weight:branch.probability}))},exitBranch:frame.exitFrame,sound:frame.soundIndex===undefined?null:String(frame.soundIndex),mouth:frame.mouth}))}]))}; image=null;
       }else{result=await characterData(character);image=new Image();image.src=new URL(`./assets/mascots/${character}/map.png`,import.meta.url).href;await image.decode();}
-      if (dead || token !== generation || !settings.enabled) return;
       if (dead || token !== generation || !settings.enabled) return;
       data = result;
       const [width, height] = data.framesize;
@@ -479,7 +486,7 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
     ready, element: root, setSettings, setContext, setRequestState, speak, play, moveTo, stop,
     setCustomCharacter(model){
       if(!model||!model.info||!Array.isArray(model.images)||!Array.isArray(model.animations))throw new TypeError('A parsed Microsoft Agent character is required.');
-      stop();for(const url of customSoundUrls)URL.revokeObjectURL(url);customSoundUrls=[];customModel=model;
+      stop();for(const url of customSoundUrls)URL.revokeObjectURL(url);customSoundUrls=[];customModel=model;customMouthType=0;
       customImageCanvases=model.images.map(image=>{const c=document.createElement('canvas');c.width=image.width;c.height=image.height;c.getContext('2d').putImageData(new ImageData(image.rgba,image.width,image.height),0,0);return c;});
       customSoundUrls=model.sounds.map(sound=>URL.createObjectURL(new Blob([sound.wav],{type:'audio/wav'})));
       if(![...select.options].some(option=>option.value==='custom')){const option=element('option','','Imported ACS character');option.value='custom';select.append(option);}
