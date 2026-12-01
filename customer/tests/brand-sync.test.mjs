@@ -29,3 +29,15 @@ test('customer website and GitHub Pages workspace load the same mascot runtime a
   assert.match(mascot, /characterPersona/);
   assert.match(mascot, /mountMascot/);
 });
+
+test('customer Lite keeps the cream palette and wraps contact links without scripts', () => {
+  const lite = read('../lite.html');
+  assert.doesNotMatch(lite, /<(?:script|form|iframe)\b/i);
+  assert.match(lite, /href="tel:\+\d+"/);
+  assert.match(lite, /href="mailto:[^"]+"/);
+  assert.match(lite, /body\{[^}]*background:#f5efe5;color:#352d29/);
+  assert.match(lite, /\.contact a,h1,h2\{word-wrap:break-word;overflow-wrap:anywhere\}/);
+  for (const retired of ['#243225', '#315a2b', '#e3e8d1', '#586b56']) {
+    assert.ok(!lite.toLowerCase().includes(retired), `retired Lite green token remains: ${retired}`);
+  }
+});
