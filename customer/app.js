@@ -90,6 +90,7 @@ async function route(){
 window.addEventListener('hashchange',()=>{route();$('#main').focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});});
 
 $('#service-directory').innerHTML=SERVICES.map(service=>`<article class="service-card"><span aria-hidden="true">${service.symbol}</span><div><h2>${service.name}</h2><p>${service.description}</p><button class="text-button" data-service="${service.id}">Get help with this</button>${service.id==='malware'?'<button class="text-button" data-guide-service="malware">Quick pop-up removal guide</button>':''}</div></article>`).join('');
+$('#service-directory').querySelector('[data-guide-service="malware"]')?.addEventListener('click',()=>showGuideResult('malware'));
 $('#request-service').innerHTML=SERVICES.map(s=>`<option value="${s.id}">${s.name}</option>`).join('');
 $('#year').textContent=new Date().getFullYear();$('#request-date').min=mountainDate();
 
