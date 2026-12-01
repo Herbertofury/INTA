@@ -349,8 +349,30 @@ form.addEventListener('submit',async event=>{
   catch(error){companion?.setRequestState?.('fail');formError(error.name==='TimeoutError'?'The connection timed out. Try again to check the same request; it will not be duplicated.':error.message);}
   finally{submitting=false;form.inert=false;form.removeAttribute('aria-busy');$('#request-submit').disabled=false;renderRouteNote();}
 });
+function focusHandoff(){const title=$('#request-success .success-title');title.tabIndex=-1;title.focus();}
 function showEmailHandoff(data){
-  form.hidden=true;$('.form-progress').hidden=true;$('#request-success').hidden=false;$('#request-success').innerHTML=`<div class="success-mark" aria-hidden="true">✉</div><h3 class="success-title">Ready for your email app.</h3><p class="receipt-note">Your request is ready to review. Open your email app and press Send there. Nothing has been sent or booked yet.</p><div class="success-actions"><a class="button primary" id="email-open" href="${esc(emailRequestURL(data))}">Open email app</a><button class="button secondary" id="copy-request">Copy request</button><button class="button secondary" id="edit-request">Edit</button></div><p class="field-note">No email app set up? Copy the request into an email to <a href="mailto:herb@intacomputerservices.com">herb@intacomputerservices.com</a>, or call 720-621-9202.</p>`;$('#email-open').addEventListener('click',()=>companion?.setRequestState?.('open'));$('#copy-request').addEventListener('click',()=>copyText(requestText(data)));$('#edit-request').addEventListener('click',()=>{companion?.setRequestState?.('edit');form.hidden=false;$('.form-progress').hidden=false;$('#request-success').hidden=true;renderFormStep();});
+  form.hidden=true;$('.form-progress').hidden=true;
+  const handoff=$('#request-success'), text=requestText(data);
+  handoff.hidden=false;
+  handoff.innerHTML=`<div class="success-mark" aria-hidden="true">✉</div><h3 class="success-title">Your request is ready to send.</h3><p class="receipt-note">Open your email app and press Send there, or call to arrange help. Nothing has been sent or booked yet.</p><div class="success-actions"><a class="button primary" id="email-open" href="${esc(emailRequestURL(data))}">Open email app</a><a class="button secondary" href="tel:+17206219202">Call INTA</a><button class="button secondary" id="copy-request">Copy request</button><button class="button secondary" id="edit-request">Edit</button></div><div id="request-copy-fallback" hidden><label for="request-copy-text">Select and copy your full request</label><textarea id="request-copy-text" readonly rows="6"></textarea><p class="field-note">Paste it into a message to <a href="mailto:herb@intacomputerservices.com">herb@intacomputerservices.com</a>.</p></div><p id="request-copy-status" class="field-note" role="status"></p>`;
+  focusHandoff();
+  $('#email-open').addEventListener('click',()=>companion?.setRequestState?.('open'));
+  $('#copy-request').addEventListener('click',async()=>{
+    const status=$('#request-copy-status'),fallback=$('#request-copy-fallback'),box=$('#request-copy-text');
+    try{
+      await navigator.clipboard.writeText(text);
+      if(status.isConnected&&!handoff.hidden)status.textContent='Copied.';
+    }catch{
+      if(!status.isConnected||handoff.hidden||!requestDialog.open)return;
+      fallback.hidden=false;box.value=text;box.focus();box.select();
+      status.textContent='Automatic copying is unavailable. The full request is selected for you to copy.';
+    }
+  });
+  $('#edit-request').addEventListener('click',()=>{
+    companion?.setRequestState?.('edit');form.hidden=false;$('.form-progress').hidden=false;
+    handoff.hidden=true;handoff.replaceChildren();renderFormStep();
+    $('#request-review').tabIndex=-1;$('#request-review').focus();
+  });
 }
 function showSavedReceipt(request){companion?.setRequestState?.('confirm');form.hidden=true;$('.form-progress').hidden=true;$('#request-success').hidden=false;$('#request-title').textContent='One less thing on your mind.';$('#request-success').innerHTML=`<div class="success-mark" aria-hidden="true">✓</div><h3 class="success-title">Your request is saved.</h3><p class="receipt-note">You can find it in My space. This is a request receipt, not a confirmed appointment. This private preview does not send a technician notification; please call or email INTA when you’re ready to arrange service.</p><div class="success-reference"><span>YOUR REFERENCE</span><b>${esc(request.reference)}</b></div><div class="success-actions"><button class="button primary" id="receipt-account">View my requests</button><button class="button secondary" id="receipt-download">Save a copy</button><a class="button secondary" href="${esc(emailRequestURL(request))}">Email INTA</a></div>`;$('#receipt-account').addEventListener('click',()=>{hideDialog(requestDialog);location.hash='account';if(currentView==='account')renderAccount();});$('#receipt-download').addEventListener('click',()=>downloadText(`INTA-${request.reference}.txt`,receiptText(request)));companion?.setContext('success');}
 function downloadText(filename,text){const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'})),link=document.createElement('a');link.href=url;link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
