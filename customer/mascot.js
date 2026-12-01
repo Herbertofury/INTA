@@ -28,7 +28,7 @@ export const CHARACTERS = Object.freeze([
   { id: 'monkey-king', name: 'Monkey King', description: 'The companion from Chinese Office' },
 ]);
 
-const DEFAULTS = Object.freeze({ enabled: true, character: 'clippy', motion: true, voice: false, sounds: false, hints: true, idleReactions: true, roam: true, size: 'normal' });
+const DEFAULTS = Object.freeze({ enabled: true, character: 'clippy', motion: true, voice: false, sounds: true, hints: true, idleReactions: true, roam: true, size: 'normal' });
 const SIZES = Object.freeze({ small: .78, normal: 1, large: 1.18 });
 const TIPS = Object.freeze([
   'A restart can clear temporary glitches. Save your open work first.',
@@ -104,7 +104,7 @@ export function normalizeCompanionSettings(value = {}) {
   settings.character = CHARACTERS.find(c => c.id === requested || c.name.toLowerCase() === requested)?.id || 'clippy';
   for (const key of ['enabled', 'motion', 'voice', 'sounds', 'hints', 'idleReactions', 'roam']) settings[key] = settings[key] !== false;
   settings.voice = value.voice === true;
-  settings.sounds = value.sounds === true;
+  settings.sounds = typeof value.sounds === 'boolean' ? value.sounds : DEFAULTS.sounds;
   settings.size = Object.hasOwn(SIZES, settings.size) ? settings.size : 'normal';
   return settings;
 }
