@@ -18,6 +18,7 @@
 | [Wiki layout](https://github.com/Herbertofury/INTA/blob/main/data/wiki-layout.json) | Structured wiki presentation and the decision diagrams for all 22 jobs |
 | [Hub metadata](https://github.com/Herbertofury/INTA/blob/main/data/meta.json) | Identity and editorial metadata |
 | [Portal source](https://github.com/Herbertofury/INTA/tree/main/portal) | Accessible interactive interface |
+| [Customer experience](customer-experience-sync.md) | Canonical customer website, shared mascot runtime, and publication contract for the customer site and official GitHub Pages |
 | [Authored documentation](https://github.com/Herbertofury/INTA/tree/main/docs) | Onboarding, contribution rules, rescue guidance and templates |
 | [Hub builder](https://github.com/Herbertofury/INTA/blob/main/scripts/build-hub.py) | Generated site, live-wiki source and rendered playbooks |
 | [Wiki checker](https://github.com/Herbertofury/INTA/blob/main/scripts/check-wiki.py) | Wiki integrity, routes and editorial validation |
@@ -25,6 +26,10 @@
 | [Wiki publisher](https://github.com/Herbertofury/INTA/blob/main/scripts/publish-wiki.py) | Synchronization with the actual live wiki repository |
 
 Generated `site/`, `wiki/` and `docs/runbooks/` are reproducible outputs. Preserve stable IDs and useful existing content. Add an explicit alias for a renamed product only when it cannot collide with ordinary language.
+
+## 🌐 Keep the public experiences in sync
+
+The customer website and technician workspace share one canonical INTA identity and mascot runtime. Follow the [customer experience and publishing contract](customer-experience-sync.md) when changing either surface. The customer source lives in `customer/`; GitHub Pages publishes the generated customer site at `/customer/` alongside the root technician workspace. ChatGPT Sites is separately hosted and must be published and verified through its own supported publishing surface.
 
 ## 📅 Before adopting an update
 
