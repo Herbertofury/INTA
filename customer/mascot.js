@@ -132,7 +132,7 @@ export function createCompanionQueue() {
 
 /** Resolve a real frame branch. The renderer additionally bounds looping animation data. */
 export function nextFrameIndex(frame, index, random = Math.random(), exiting = false) {
-  if (exiting && Number.isInteger(frame.exitBranch)) return frame.exitBranch;
+  if (exiting && Number.isInteger(frame.exitBranch) && frame.exitBranch!==-1) return frame.exitBranch;
   let weight = Math.max(0, Math.min(0.999999, random)) * 100;
   for (const branch of frame.branching?.branches || []) {
     if (weight < branch.weight) return branch.frameIndex;
@@ -153,10 +153,17 @@ export function shouldHoldSprite(frame,animation) {
 
 /** ACS transition types take precedence over name conventions in older sprite packs. */
 export function companionReturnName(name, animation, resolveKey) {
+  if (animation?.transitionType===1 || animation?.transitionType===2) return undefined;
   const explicit = typeof animation?.returnAnimation === 'string' ? resolveKey(animation.returnAnimation) : undefined;
   if (explicit) return explicit;
   if (animation?.transitionType !== undefined || /return$/i.test(name || '')) return undefined;
   return typeof name === 'string' && name ? resolveKey(`${name}Return`) : undefined;
+}
+
+export function companionExitMode(animation) {
+  if(animation?.transitionType===1)return true;
+  return animation?.transitionType===undefined &&
+    Boolean(animation?.frames?.some(frame=>Number.isInteger(frame.exitBranch)&&frame.exitBranch!==-1));
 }
 
 function element(tag, className, text) {
@@ -191,7 +198,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   let dead = false, paused = false, generation = 0, playbackEpoch = 0, animationTimer = null, audio = null, speech = null;
   let speechTimer=null,finishSpeech=null;
   let data = null, current = null, currentAtlas = null, frameIndex = 0, frameSteps = 0, started = 0;
-  let currentName = '', visitedClips = new Set(), clipTail = [], currentPlayback = null, returning = false, introPending = false, introTask = null, nextPlayback = 0;
+  let exitRequested = false, exitMode = false, currentName = '', visitedClips = new Set(), clipTail = [], currentPlayback = null, returning = false, introPending = false, introTask = null, nextPlayback = 0;
   let animationKeys=new Map(), stateKeys=new Map(), rest=null;
   let inView = true, userInteracted = false, lastHint = '', hintTimer = null;
   let currentContext = 'home', finishAnimation = null, actionMenuOpen = false;
@@ -336,7 +343,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     playbackEpoch++;
     clearTimers();
     if(preserveSpeech){if(audio){audio.pause();audio=null;}}else stopAudio();
-    current = null; clipTail = []; currentPlayback = null; returning = false;
+    current = null; clipTail = []; currentPlayback = null; returning = false; exitRequested=false; exitMode=false;
     if(cancelMove){moveAnimation?.cancel();moveAnimation=null;}
     if (finishAnimation) { const done = finishAnimation; finishAnimation = null; done(false); }
     root.dataset.animating = 'false';
@@ -344,7 +351,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   function stop(mode = 'explicit') {
     actionQueue.cancel(); nextPlayback++;
     if (mode === 'explicit') introPending = false;
-    if (mode !== 'context' || !(introTask || returning)) {
+    if (mode !== 'context' || !playableTransition()) {
       introTask = null; stopPlayback();
     } else stopSpeech();
     root.dataset.queued = '0';
@@ -371,6 +378,10 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   function restingFrame() {
     if (rest) draw(rest);
   }
+  function suspendAtVisiblePose() {
+    stop('suspend');
+    if(actor.dataset.frameVisible!=='true')restingFrame();
+  }
   async function playSound(sound) {
     if (!settings.sounds || !userInteracted || !active() || !current || !sound) return;
     const token = generation, epoch = playbackEpoch;
@@ -390,6 +401,8 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   function beginClip(name) {
     currentName=name; current=data.animations[name]; frameIndex=0; frameSteps=0;
     started=performance.now(); visitedClips.add(name);
+    exitRequested=false;exitMode=companionExitMode(current);
+    root.dataset.transition=returning?'return':'play';
     root.dataset.animation=name; root.dataset.animating='true';
   }
   function finish() {
@@ -406,19 +419,29 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     }
     playbackEpoch++;
     clearTimeout(animationTimer); animationTimer = null; current = null; currentPlayback = null; returning = false;
-    root.dataset.animating = 'false'; restingFrame();
+    root.dataset.animating = 'false'; root.dataset.transition='held';
+    // The last source image, not a manufactured RestPose, is the boundary
+    // between clips. Blank Hide/Disappear edges retain their authored result.
+    if(actor.dataset.frameVisible!=='true'&&!/^(hide|disappear)$/i.test(currentName))restingFrame();
     if (finishAnimation) { const done = finishAnimation; finishAnimation = null; done(true); }
     planIdle();
   }
   function step() {
-    if (!active() || !current) { stop('suspend'); restingFrame(); return; }
+    if (!active() || !current) { suspendAtVisiblePose(); return; }
     if (frameIndex < 0 || !core.inta_companion_continue_frame(frameIndex, current.frames.length, frameSteps, Math.floor(performance.now() - started))) { finish(); return; }
     const frame = current.frames[frameIndex];
     draw(frame); playSound(frame.sound); frameSteps++;
-    // Exit persistent poses on their authored exit branch; bound any source loops.
-    const exiting = frameSteps > current.frames.length * 2 || performance.now() - started > 6000;
-    const next = nextFrameIndex(frame, frameIndex, Math.random(), exiting);
-    animationTimer = setTimeout(() => { frameIndex = next; step(); }, core.inta_companion_frame_duration(Math.max(0, Math.floor(Number(frame.duration) || 0))));
+    const duration = Math.max(0, Math.floor(Number(frame.duration) || 0));
+    const invisibleEnd = duration===0 && !frame.images?.length && !frame.sound &&
+      frameIndex===current.frames.length-1 && !frame.branching?.branches?.length;
+    // Decide at the frame boundary, not when the frame is first painted.
+    // A replacement requested during this visible frame can take its exit.
+    animationTimer = setTimeout(() => {
+      const exiting = exitMode && (exitRequested || frameSteps > current.frames.length * 2 || performance.now() - started > 6000);
+      if(exiting)root.dataset.transition='exit';
+      frameIndex = nextFrameIndex(frame, frameIndex, Math.random(), exiting);
+      step();
+    }, invisibleEnd?0:core.inta_companion_frame_duration(duration));
   }
   function runClip(selected,tail = [], preserveSpeech = false) {
     stopPlayback(false,preserveSpeech);
@@ -441,13 +464,22 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     introTask=task;
     return task;
   }
+  function playableTransition() {
+    if(introTask)return introTask;
+    if(!current || !currentPlayback || !active())return null;
+    // An explicit return clip begins from the authored end pose: let the
+    // original reach that pose first. Exit-branch mode can depart early.
+    if(returning || companionReturnName(currentName,current,animationKey))return currentPlayback;
+    if(exitMode){exitRequested=true;return currentPlayback;}
+    return null;
+  }
   function play(name) {
     root.dataset.motion=String(settings.motion&&!reduced.matches);
     if (!data || !settings.enabled || dead) return Promise.resolve(false);
     const candidates = Array.isArray(name) ? name : [name];
     const selected = candidates.map(animationKey).find(Boolean);
-    if (!selected || !active()) { if(!current)restingFrame(); return Promise.resolve(false); }
-    const token = generation, ticket = ++nextPlayback, transition = ensureIntroduction() || (returning ? currentPlayback : null);
+    if (!selected || !active()) { if(!current&&actor.dataset.frameVisible!=='true')restingFrame(); return Promise.resolve(false); }
+    const token = generation, ticket = ++nextPlayback, transition = ensureIntroduction() || playableTransition();
     if(!transition)return runClip(selected);
     // Only the newest direct reaction follows an entrance/return already in
     // progress. The authored transition is not replaced by a hover or route cue.
@@ -534,7 +566,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     ]);
   }
   async function hideCompanion(emit = true) {
-    stop(); closeMenu(); closeStudio();
+    stop('context'); closeMenu(); closeStudio();
     const token = generation;
     const candidates=stateAnimations('Hiding',['Hide','GoodBye','Goodbye']);
     if (active()&&data&&candidates.some(animationKey)) {const completed=await play(candidates);if(!completed)return false;}
@@ -663,7 +695,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     if (before.sounds && !settings.sounds) playbackEpoch++;
     if (!settings.enabled) { generation++;clearTimeout(bubbleTimer);bubbleTimer=null;stop(); importCancel?.(); closeMenu(); closeStudio(); }
     else if (settings.character !== before.character || (imported && Object.hasOwn(update,'character')) || (!before.enabled && !imported)) loadCharacter();
-    else if (!active()) { stop('suspend'); restingFrame(); }
+    else if (!active()) suspendAtVisiblePose();
     else if (!before.enabled && imported) {introPending=true;ensureIntroduction();}
     else if (before.motion !== settings.motion) ensureIntroduction();
     if (!settings.sounds && audio) {audio.pause();audio=null;}
@@ -760,7 +792,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     const direction=Math.abs(dx)>Math.abs(dy)?(dx<0?'Left':'Right'):(dy<0?'Up':'Down');
     return play([...directionalGestures(direction),'Explain','Process']);
   }
-  function visibility() { if (!active()) { stop('suspend'); restingFrame(); } else ensureIntroduction(); }
+  function visibility() { if (!active()) suspendAtVisiblePose(); else ensureIntroduction(); }
 
   on(root, 'pointerdown', () => { userInteracted = true; });
   on(dismissBubble,'click',dismiss);
@@ -873,8 +905,8 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     ready, element: root, setSettings, setContext, setRequestState, speak, think, play, moveTo, gestureAt, visit, dismiss, stop,
     enqueue, sequence, show:showCompanion, hide:hideCompanion, importCharacter,
     openStudio,
-    pause() { if(paused)return; paused = true; clearTimeout(bubbleTimer);bubbleTimer=null;stop('suspend'); restingFrame(); },
-    resume() { if(!paused)return; paused = false; if(!ensureIntroduction())restingFrame(); planIdle();tuckBubbleSoon();if(roaming)layoutOverlays(); },
+    pause() { if(paused)return; paused = true; clearTimeout(bubbleTimer);bubbleTimer=null;suspendAtVisiblePose(); },
+    resume() { if(!paused)return; paused = false; ensureIntroduction(); planIdle();tuckBubbleSoon();if(roaming)layoutOverlays(); },
     animations() { return data ? Object.keys(data.animations) : []; },
     hasAnimation(name) { return Boolean(data&&animationKey(name)); },
     getSettings() { return { ...settings }; },

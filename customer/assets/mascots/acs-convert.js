@@ -45,7 +45,10 @@ export function convertAcs(input) {
   const painted = new Uint8Array(cells.length);
   cells.forEach((refs, index) => {
     const ox = (index % columns) * width, oy = Math.floor(index / columns) * height;
-    for (const ref of refs) {
+    // ACS stores frame layers front-to-back. Paint the background first.
+    // Drawing in file order puts the chair/body over the eyes and mouth.
+    for (let layer = refs.length - 1; layer >= 0; layer--) {
+      const ref = refs[layer];
       const image = model.images[ref.imageIndex];
       if (!image) throw new Error('Character frame references a missing image.');
       for (let y = Math.max(0,-ref.y); y < Math.min(image.height,height-ref.y); y++) for (let x = Math.max(0,-ref.x); x < Math.min(image.width,width-ref.x); x++) {

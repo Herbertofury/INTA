@@ -174,15 +174,15 @@
     },
     "Robby": {
       "source": "https://tmafe.com/char/Robby.acs",
-      "conversion": "convert-acs.mjs; vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original frames composited losslessly; MS ADPCM decoded to PCM",
+      "conversion": "convert-acs.mjs; Vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original layers composited last to first as specified for ACS; MS ADPCM decoded to PCM",
       "source.acs": {
         "sha256": "3506e26875f530c0eeaa0035a1ffa30d036da6143735793f8a9a7a0dd0c05858",
         "bytes": 2616477,
         "local": "robby/source.acs"
       },
       "map.png": {
-        "sha256": "f7efd4cbdb8bc47ec8066c7c0959264db58d9df7e0486cdd168baa6fea596eaf",
-        "bytes": 1977088,
+        "sha256": "a3d62302a03c0bebfdf6f783b3536dd27b8fb71bc61ba2e855ea2f3a6b80cc3a",
+        "bytes": 1978157,
         "local": "robby/map.png"
       },
       "agent.json": {
@@ -207,15 +207,15 @@
     },
     "Dot": {
       "source": "https://tmafe.com/char/DOT.acs",
-      "conversion": "convert-acs.mjs; vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original frames composited losslessly; MS ADPCM decoded to PCM",
+      "conversion": "convert-acs.mjs; Vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original layers composited last to first as specified for ACS; MS ADPCM decoded to PCM",
       "source.acs": {
         "sha256": "fdd9905699840b4a181741fa84a0359bf8ba2c5aaf3f5cb6321d5f70c1a0dec8",
         "bytes": 555509,
         "local": "dot/source.acs"
       },
       "map.png": {
-        "sha256": "6732c20dfc689c8e746a85fa55ed6793e2b6a0ff105d3875891df914a70c6ffd",
-        "bytes": 215011,
+        "sha256": "ad8fee99344d8fbf85b8cbbf1d982469dffd61a8b54fe3f689c0f7082dc98be9",
+        "bytes": 255654,
         "local": "dot/map.png"
       },
       "agent.json": {
@@ -240,7 +240,7 @@
     },
     "Office Logo": {
       "source": "https://tmafe.com/char/LOGO.ACS",
-      "conversion": "convert-acs.mjs; vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original frames composited losslessly; MS ADPCM decoded to PCM",
+      "conversion": "convert-acs.mjs; Vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original layers composited last to first as specified for ACS; MS ADPCM decoded to PCM",
       "source.acs": {
         "sha256": "db93db3d8c2354f36db42817528be6cf318a8165a3fa682cde908a36ecfdae53",
         "bytes": 1030770,
@@ -273,7 +273,7 @@
     },
     "Mother Nature": {
       "source": "https://tmafe.com/char/MNATURE.ACS",
-      "conversion": "convert-acs.mjs; vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original frames composited losslessly; MS ADPCM decoded to PCM",
+      "conversion": "convert-acs.mjs; Vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original layers composited last to first as specified for ACS; MS ADPCM decoded to PCM",
       "source.acs": {
         "sha256": "7f305422bc0721b275a2b88fb0679d8e363fe7b0c55ffde8bbe9aa439df44db8",
         "bytes": 1530968,
@@ -306,20 +306,20 @@
     },
     "Earl": {
       "source": "https://tmafe.com/char/earl.acs",
-      "conversion": "convert-acs.mjs; vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original frames composited losslessly; MS ADPCM decoded to PCM",
+      "conversion": "convert-acs.mjs; Vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original layers composited last to first as specified for ACS; MS ADPCM decoded to PCM",
       "source.acs": {
         "sha256": "7698d85971d3b19ed424b841624d87a740d2cd7062becf1e71d96c16c2999a90",
         "bytes": 1472718,
         "local": "earl/source.acs"
       },
       "map.png": {
-        "sha256": "7cf51935df82489d5665267506d20a49e802f71ed1ee542a63dffb43c7a245e3",
-        "bytes": 742621,
+        "sha256": "97b6beaf5cca7a0b8c77507431ee644bb2641b5cfb44bf90c6b7819536e693aa",
+        "bytes": 742771,
         "local": "earl/map.png"
       },
       "agent.json": {
-        "sha256": "44eb1c00766c5e9828c81521f7639c9b93a53c996778ea4de38fcf486d27b5ef",
-        "bytes": 47606,
+        "sha256": "60c4f6212f7de27d44c861ae3d2babc17ef5bac2d45bc054b5a5bd90e3a97b81",
+        "bytes": 47651,
         "local": "earl/agent.json"
       },
       "sounds.json": {
@@ -339,7 +339,7 @@
     },
     "Courtney": {
       "source": "https://tmafe.com/char/courtney.acs",
-      "conversion": "convert-acs.mjs; vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original frames composited losslessly; MS ADPCM decoded to PCM",
+      "conversion": "convert-acs.mjs; Vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original layers composited last to first as specified for ACS; MS ADPCM decoded to PCM",
       "source.acs": {
         "sha256": "daa0c43f23a91674f62600c64acfd4c29636c86db4248ab01644e3d04664d92d",
         "bytes": 816535,
@@ -351,8 +351,8 @@
         "local": "courtney/map.png"
       },
       "agent.json": {
-        "sha256": "41e487cd6cbc04789a79332acb6f8ddf2a0d0a1990fe80d6691c710460e2947b",
-        "bytes": 25536,
+        "sha256": "2ca39013b8594070b1ef6d5652e68a11785453034f849ad5248491c25194aeac",
+        "bytes": 25564,
         "local": "courtney/agent.json"
       },
       "sounds.json": {
@@ -372,15 +372,15 @@
     },
     "Saeko": {
       "source": "https://tmafe.com/char/SAEKO.ACS",
-      "conversion": "convert-acs.mjs; vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original frames composited losslessly; MS ADPCM decoded to PCM",
+      "conversion": "convert-acs.mjs; Vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original layers composited last to first as specified for ACS; MS ADPCM decoded to PCM",
       "source.acs": {
         "sha256": "9b22e494a592bcc87cf15ea7f6e7b1cce73c32d9763aa47c00f54ff376aad46a",
         "bytes": 3328897,
         "local": "saeko/source.acs"
       },
       "map.png": {
-        "sha256": "42bb1d1dec718b815ed2d0069a1a25da5e721b7dcd4c79b2c986498611cf2409",
-        "bytes": 1635514,
+        "sha256": "6075c06422787e385526de882964e5b5bfec4b0b5e643c8c9e48f6ce7c04c682",
+        "bytes": 1980645,
         "local": "saeko/map.png"
       },
       "agent.json": {
@@ -405,7 +405,7 @@
     },
     "Kairu": {
       "source": "https://tmafe.com/char/DOLPHIN.acs",
-      "conversion": "convert-acs.mjs; vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original frames composited losslessly; MS ADPCM decoded to PCM",
+      "conversion": "convert-acs.mjs; Vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original layers composited last to first as specified for ACS; MS ADPCM decoded to PCM",
       "source.acs": {
         "sha256": "f0d0764d301bf247adfaccc4bd6b7254d1f9cbabdd75462cef564ea3c6c3c2f4",
         "bytes": 3485350,
@@ -417,8 +417,8 @@
         "local": "kairu/map.png"
       },
       "agent.json": {
-        "sha256": "a046126df31bcdf479c8555ad68b1f8f5eb64ca18169100015cefb577abfcc3e",
-        "bytes": 123840,
+        "sha256": "f38e81166d83358826aca8a8fd768371428685f47bb620dfef59cfa6323c37cd",
+        "bytes": 123849,
         "local": "kairu/agent.json"
       },
       "sounds.json": {
@@ -438,7 +438,7 @@
     },
     "Monkey King": {
       "source": "https://tmafe.com/char/MonkeyKing.ACS",
-      "conversion": "convert-acs.mjs; vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original frames composited losslessly; MS ADPCM decoded to PCM",
+      "conversion": "convert-acs.mjs; Vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original layers composited last to first as specified for ACS; MS ADPCM decoded to PCM",
       "source.acs": {
         "sha256": "ff438daedab58f62adea34ff4721862cbab67a1158daf391dae4464250d32bfe",
         "bytes": 3553001,
@@ -450,8 +450,8 @@
         "local": "monkey-king/map.png"
       },
       "agent.json": {
-        "sha256": "90db89a7d7536951eda2506c995095c3fe0f4da95341520121ce9c631572a143",
-        "bytes": 99988,
+        "sha256": "8fe06d564f3eb530cc456b50977b6e660369307b3336dc6a4575813dbf22fb9e",
+        "bytes": 100007,
         "local": "monkey-king/agent.json"
       },
       "sounds.json": {
@@ -471,7 +471,7 @@
     },
     "Einstein": {
       "source": "https://tmafe.com/char/einstein.acs",
-      "conversion": "convert-acs.mjs; vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original frames composited losslessly; MS ADPCM decoded to PCM",
+      "conversion": "convert-acs.mjs; Vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original layers composited last to first as specified for ACS; MS ADPCM decoded to PCM",
       "source.acs": {
         "sha256": "98939041d021c5ee78f558eb5fe0df3cc50f1fb0ad123b46931323c22fbf9ca9",
         "bytes": 438662,
@@ -529,7 +529,7 @@
     "reviewed": "2026-12-01",
     "capabilities": "CAPABILITIES.md",
     "files": {
-      "acs-convert.js": "07d7634746c341de38989abf2fd9ff873df34b13dbf1b08f575cf13724ccc9cf",
+      "acs-convert.js": "2832327311bd36d01ed1340a493419a473c649a15f21e4dbedf3380a58307146",
       "acs-worker.js": "1c912fdfe099709ee14225218a497386262978a9fcc4f01d03ae5ad109be1a0a",
       "wav-pcm.js": "e048cd95613a79a92b2931d7d9ce11cc1ccff9941364954af6ed37c2161f8325",
       "convert-acs.mjs": "3249bda8f0566ccd556bc8e5b2c8cb5d87f4ccc370ca5964ab21de4404cb0616"

@@ -26,3 +26,16 @@ test('explicit ACS transitions win and legacy packs retain named returns', async
   assert.equal(companionReturnName('LookLeft',{},lookup),'LookLeftReturn');
   assert.equal(companionReturnName('ReadReturn',{},lookup),undefined);
 });
+
+test('ACS exit mode and absent exit index keep types and normal branch fallback distinct',async()=>{
+  const {companionExitMode,companionReturnName,nextFrameIndex}=await import('../mascot.js');
+  const frame={exitBranch:0,branching:{branches:[{frameIndex:7,weight:100}]}};
+  assert.equal(companionExitMode({transitionType:1,frames:[frame]}),true);
+  assert.equal(companionExitMode({transitionType:2,frames:[frame]}),false);
+  assert.equal(companionExitMode({frames:[frame]}),true);
+  assert.equal(companionExitMode({frames:[{exitBranch:-1}]}),false);
+  assert.equal(companionReturnName('Alert',{transitionType:1,returnAnimation:'Other'},name=>name),undefined);
+  assert.equal(nextFrameIndex(frame,2,0,true),0);
+  assert.equal(nextFrameIndex({...frame,exitBranch:-1},2,0,true),7);
+  assert.equal(nextFrameIndex({...frame,exitBranch:-2},2,0,true),-2);
+});

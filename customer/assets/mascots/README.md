@@ -44,7 +44,7 @@ adapter; it is not represented as a Rust parser or a port of private code.
 import { mountMascot } from './mascot.js';
 const companion = mountMascot({
   container: document.querySelector('#companion'),
-  settings: { enabled: true, character: 'clippy', motion: true, voice: false, sounds: false, hints: true, idleReactions: true, size: 'normal' },
+  settings: { enabled: true, character: 'clippy', motion: true, voice: false, sounds: true, hints: true, idleReactions: true, size: 'normal' },
   onAction(action) { navigate(action); }
 });
 await companion.ready;
@@ -70,7 +70,7 @@ specific accessible message. `setSettings` merges settings. `getSettings`,
 `moveTo(x,y,animate=true)`, `gestureAt(viewportX,viewportY)`, `think(text)`,
 `show(emitSettings=true)`, `hide(emitSettings=true)`, `enqueue(action)`,
 `sequence(actions)`, `openStudio()`, `importCharacter(File)`, and `destroy`
-complete the adapter API. `play` is immediate; `enqueue` and `sequence` preserve
+complete the adapter API. `play` respects active authored transitions; `enqueue` and `sequence` preserve
 request order, with a maximum of 24 queued requests. Stop, pause, disable, view
 changes and destruction cancel the queue. Movement is bounded inside the
 companion's scene. Size is `small`, `normal` or `large`. Reset is keyboard
@@ -84,7 +84,9 @@ seconds), then cease. They never run a polling loop or per-frame idle loop.
 Disabling idle reactions or motion, reduced-motion preference, a hidden tab, or
 pausing cancels them. Authored animation loops remain bounded to 400 steps and
 12 seconds. Show/hide use the character's authored entrance/exit when motion is
-allowed. Sound and browser voice are independent opt-ins.
+allowed. Original character sounds are enabled by default after interaction; saved mute is preserved. Browser voice remains opt-in.
+
+ACS frame layers are stored front-to-back and composited in reverse order, as specified by the [MSAgent file-format reference](https://uploads.s.zeid.me/ms-agent-format-spec.html). Named returns, exit branches, and no-return poses follow the [Microsoft Agent editor guidance](https://learn.microsoft.com/en-us/windows/win32/lwef/creating-animations#assigning-a-return-animation). The interruption boundary was compared with [Double Agent’s SequenceAnimationExit](https://sourceforge.net/p/doubleagent/code/HEAD/tree/source/trunk/Core/AgentStreamInfo.cpp).
 
 `pause()`/`resume()` apply a transient activity pause and never change the visitor's
 saved motion preference. `setRequestState('edit'|'review'|'open'|'confirm'|'fail'|'reset')`

@@ -52,9 +52,11 @@ def main():
             const frames=new Set();
             let queued = null;
             const obs=new MutationObserver(()=>{
-              if(api.element.dataset.animation!==returnName||api.element.dataset.animating!=='true')return;
-              frames.add(api.element.dataset.frame);
-              queued ||= api.play(next);
+              if(api.element.dataset.animating!=='true')return;
+              if(api.element.dataset.animation===returnName)frames.add(api.element.dataset.frame);
+              // The replacement arrives before the return starts, which used
+              // to tear down the active clip and skip its return entirely.
+              if(api.element.dataset.animation===action&&api.element.dataset.frame==='1')queued ||= api.play(next);
             });
             obs.observe(api.element,{attributes:true,attributeFilter:['data-frame','data-animation']});
             const played=await api.play(action);
@@ -66,8 +68,40 @@ def main():
         }""")
         assert result[0]['played'] and result[0]['nextPlayed'] and result[0]['frames']>=5,result
         assert result[1]['played'] and result[1]['nextPlayed'] and result[1]['frames']>=1,result
+        print(f'Authored, case-insensitive Earl return and legacy Bonzi return: {result}',flush=True)
+        exit_result=page.evaluate("""async () => {
+          const {mountMascot}=await import('./mascot.js');
+          const api=mountMascot({container:document.querySelector('#fixture'),roaming:true,
+            settings:{character:'Robby',idleReactions:false}});
+          await api.ready;api.stop();
+          const clips=[];
+          let requested;
+          const observer=new MutationObserver(()=>{
+            const data=api.element.dataset;
+            if(data.animating!=='true'||data.animation!=='Alert')return;
+            const frame=Number(data.frame);
+            if(clips.at(-1)!==frame)clips.push(frame);
+            if(frame===1)requested ||= api.play('LookLeft');
+          });
+          observer.observe(api.element,{attributes:true,
+            attributeFilter:['data-frame','data-animation','data-transition']});
+          const data=await (await fetch('assets/mascots/robby/agent.json')).json();
+          await api.play('Alert');
+          const played=await requested;
+          observer.disconnect();
+          const last=data.animations.LookLeft.frames.filter(frame=>frame.images?.length).at(-1);
+          const layer=api.element.querySelector('.companion-actor .companion-sprite-layer');
+          const actual=layer.style.backgroundPosition;
+          api.pause();api.resume();
+          const afterPause=layer.style.backgroundPosition;
+          const expected=last.images[0].map(n=>String(-n)+'px').join(' ');
+          api.destroy();
+          return {clips,played,actual,expected,afterPause};
+        }""")
+        assert exit_result['clips']==[0,1,0,3] and exit_result['played'],exit_result
+        assert exit_result['afterPause']==exit_result['actual']==exit_result['expected'],exit_result
+        print(f'Robby uses authored Alert exit from live frame, then holds authored type-2 pose: {exit_result}',flush=True)
         browser.close()
-        print(f'Authored, case-insensitive Earl return and legacy Bonzi return: {result}')
 
 
 if __name__=='__main__':
