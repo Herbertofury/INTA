@@ -12,7 +12,7 @@ function weightedNext(frame, index) {
   for (const branch of branches) { roll -= Math.max(0, Number(branch.probability) || 0); if (roll <= 0) return branch.frameIndex; }
   return index + 1;
 }
-export function mountAcsStudio(root) {
+export function mountAcsStudio(root, {onCharacter} = {}) {
   if (!root) return { destroy() {} };
   root.innerHTML = '<section class="acs-studio"><div class="acs-studio-heading"><div><span class="eyebrow">ORIGINAL CHARACTER FILES</span><h3>Bring your own Agent</h3><p>Open a .ACS file locally. Your character stays on this device.</p></div><label class="button secondary acs-file-label">Choose .ACS file<input class="acs-file" type="file" accept=".acs,application/octet-stream" hidden></label></div><div class="acs-studio-workspace"><div class="acs-stage"><canvas width="360" height="260" aria-label="Microsoft Agent character preview"></canvas><p class="acs-status" role="status">No character loaded yet.</p></div><div class="acs-controls"><label>Original animation<select class="acs-animation" disabled><option>Load a character first</option></select></label><label>Mouth overlay<select class="acs-mouth" disabled>'+MOUTHS.map((m,i)=>'<option value="'+i+'">'+m+'</option>').join('')+'</select></label><label class="acs-sound-toggle"><input type="checkbox" class="acs-sounds"> Play original frame sounds</label><div class="acs-buttons"><button type="button" class="button primary acs-play" disabled>Play animation</button><button type="button" class="button secondary acs-stop" disabled>Stop</button></div><p class="field-note">Original frame timing, layered images, weighted branches and embedded sounds are retained. Voice synthesis and full desktop-agent behavior are separate integrations.</p></div></div></section>';
   const $ = selector => root.querySelector(selector);
@@ -51,7 +51,7 @@ export function mountAcsStudio(root) {
       validateAcsFile(file);const parsed=parseAcs(await file.arrayBuffer());
       if(!parsed.animations?.length||!parsed.images?.length)throw new Error('This character has no usable animation or image data.');
       if(parsed.images.length>4096||parsed.animations.length>2048)throw new Error('This character exceeds the safe preview limits.');
-      model=parsed;
+      model=parsed; onCharacter?.(parsed);
       imageCanvases=parsed.images.map(image=>{
         if(image.width>2048||image.height>2048||image.rgba.byteLength>2048*2048*4)throw new Error('A character image exceeds the safe preview limits.');
         const c=document.createElement('canvas');c.width=image.width;c.height=image.height;c.getContext('2d').putImageData(new ImageData(image.rgba,image.width,image.height),0,0);return c;
