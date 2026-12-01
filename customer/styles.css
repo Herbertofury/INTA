@@ -80,3 +80,23 @@ html[data-theme=home] .scene-sticker{color:#765541;border-color:#9c6c4c33;backgr
 html[data-theme=home] .about-note{background:#ead8c3;color:#49372f}
 html[data-theme=home] .primary:hover{background:#a9553d}
 html[data-theme=home] .scene-hotspot:focus-visible{outline-color:#bd684c}
+
+/* Local Microsoft Agent character studio */
+.acs-studio{margin:22px 0;padding:18px;border:1px solid var(--line);border-radius:9px;background:var(--panel)}
+.acs-studio-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;flex-wrap:wrap}
+.acs-studio-heading .eyebrow{margin-bottom:5px}
+.acs-studio-heading h3{font:24px/1.2 var(--serif);margin:0 0 5px}
+.acs-studio-heading p{font-size:12px;color:var(--muted);margin:0}
+.acs-file-label{position:relative;overflow:hidden;cursor:pointer;min-height:38px;font-size:12px}
+.acs-studio-workspace{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(180px,.9fr);gap:18px;margin-top:16px}
+.acs-stage{min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:10px;text-align:center}
+.acs-stage canvas{display:block;width:100%;height:auto;max-height:280px;object-fit:contain;background:radial-gradient(ellipse,#7b8da01a,transparent 72%)}
+.acs-status{font-size:11px;color:var(--muted);margin:8px 0 0;overflow-wrap:anywhere}
+.acs-controls{display:grid;align-content:start;gap:11px}
+.acs-controls>label{font-size:12px;color:var(--muted)}
+.acs-controls select{margin-top:5px}
+.acs-sound-toggle{display:flex;align-items:center;gap:8px}
+.acs-sound-toggle input{width:16px;min-height:16px}
+.acs-buttons{display:flex;gap:8px;flex-wrap:wrap}
+.acs-buttons .button{min-height:38px;padding:8px 12px;font-size:11px;gap:8px}
+@media(max-width:620px){.acs-studio-workspace{grid-template-columns:1fr}.acs-studio{padding:13px}}
