@@ -10,7 +10,7 @@ function harness({fetchAsset,compile}={}){
   const original=new Map(),timers=new Map(),instances=[],requests=[];let timerId=0;
   const set=(key,value)=>{original.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{configurable:true,writable:true,value});};
   const node=()=>({events:new Map(),hidden:false,disabled:false,textContent:'',value:'',files:[],dataset:{},classList:{add(){},remove(){},toggle(){}},addEventListener(name,callback,{signal}={}){this.events.set(name,callback);signal?.addEventListener('abort',()=>this.events.delete(name),{once:true});},append(){},remove(){this.removed=true;},focus(){},contains(other){return other===this;}});
-  const nodes=new Map(['select','input[type=file]','.emulator-display','.emulator-status','[data-emulator=start]','[data-emulator=pause]','[data-emulator=release]','[data-emulator=fullscreen]','.emulator-controls','.emulator-controls form','.emulator-controls input','.emulator-disk','[data-emulator=diagnostics]','[data-emulator=check]','[data-emulator=exit-expanded]'].map(key=>[key,node()]));
+  const nodes=new Map(['select','input[type=file]','.emulator-display','.emulator-status','[data-emulator=start]','[data-emulator=pause]','[data-emulator=release]','[data-emulator=fullscreen]','.emulator-controls','.emulator-controls form','.emulator-controls input','.emulator-disk','[data-emulator=diagnostics]','[data-emulator=check]','[data-emulator=exit-expanded]','[data-emulator=save-checkpoint]','[data-emulator=restore-checkpoint]','[data-emulator=checkpoint-status]'].map(key=>[key,node()]));
   nodes.get('select').value='kolibri';
   const root={...node(),querySelector:key=>nodes.get(key)},document={...node(),hidden:false,createElement:name=>name==='section'?root:node(),head:node(),body:node(),pointerLockElement:null};
   class V86{
@@ -23,7 +23,7 @@ function harness({fetchAsset,compile}={}){
     async stop(){this.stops++;}
     async destroy(){this.destroys++;await this.destroyWait;}
   }
-  const window={...node(),V86,confirm:()=>true};
+  const window={...node(),V86,confirm:()=>true,setTimeout:fn=>queueMicrotask(fn)};
   set('document',document);set('window',window);set('setTimeout',callback=>{timers.set(++timerId,callback);return timerId;});set('clearTimeout',id=>timers.delete(id));
   set('fetch',async(url,options)=>{requests.push({url:String(url),...options});return fetchAsset?fetchAsset(url,options):{ok:true,arrayBuffer:async()=>new ArrayBuffer(1024)};});
   set('WebAssembly',{compile:compile|| (async()=>({})),Instance:class{constructor(){this.exports={};}}});
@@ -125,6 +125,30 @@ test('Enter activates a released screen once, then reaches the guest; helper tex
     guest.keyboard_send_text=value=>{assert.equal(guest.keyboard,true);sent.push(value);return Promise.resolve();};
     const input=h.nodes.get('.emulator-controls input');input.value='VER';
     await h.nodes.get('.emulator-controls form').events.get('submit')({preventDefault(){}});
-    assert.deepEqual(sent,['VER\n']);assert.equal(input.value,'');assert.equal(guest.keyboard,false);assert.equal(h.mounted.getState().controlled,false);
+    assert.deepEqual(sent,['V','E','R','\n']);assert.equal(input.value,'');assert.equal(guest.keyboard,false);assert.equal(h.mounted.getState().controlled,false);
+  }finally{h.restore();}
+});
+
+test('session checkpoints pause the CPU, preserve previous state on failure, and clear on restart',async()=>{
+  const h=harness();
+  try{
+    const save='[data-emulator=save-checkpoint]',restore='[data-emulator=restore-checkpoint]';
+    await h.click('[data-emulator=start]');const guest=h.instances[0];
+    let running=false,seen=null,failSave=false;
+    guest.run=async()=>{running=true;};
+    guest.stop=async()=>{running=false;};
+    guest.is_running=()=>running;
+    guest.save_state=async()=>{assert.equal(running,false);if(failSave)throw Error();return new Uint8Array([42]).buffer;};
+    guest.restore_state=async bytes=>{assert.equal(running,false);seen=new Uint8Array(bytes)[0];};
+    guest.emit('emulator-ready');await flush();
+    assert.equal(h.nodes.get(restore).disabled,true);
+    await h.click(save);assert.equal(h.nodes.get(restore).disabled,false);assert.equal(running,true);
+    failSave=true;await h.click(save);assert.equal(running,false);assert.equal(h.nodes.get(restore).disabled,false);
+    h.window.confirm=()=>false;await h.click(restore);assert.equal(seen,null);
+    h.window.confirm=()=>true;await h.click(restore);assert.equal(seen,42);assert.equal(running,false);
+    await h.click('[data-emulator=start]');
+    h.instances[1].save_state=guest.save_state;h.instances[1].restore_state=guest.restore_state;
+    h.instances[1].emit('emulator-ready');await flush();
+    assert.equal(h.nodes.get(restore).disabled,true);
   }finally{h.restore();}
 });
