@@ -87,3 +87,7 @@
 .inta-companion :is(button,a[href],input,select,textarea,[data-companion-surface]){pointer-events:auto!important;}
 .inta-companion .companion-actor[data-frame-visible=false]{pointer-events:none!important;}
 .inta-companion[data-loaded=false] .companion-actor{pointer-events:none!important;}
+
+/* This separate tail is not clipped by the bubble's scroll container. */
+.companion-bubble-pointer{display:none}
+.page-companion .companion-bubble-pointer:not([hidden]){display:block;position:fixed;z-index:2;width:12px;height:12px;transform:translate(-50%,-50%) rotate(45deg);background:var(--companion-panel);border:1px solid var(--companion-line);pointer-events:none}

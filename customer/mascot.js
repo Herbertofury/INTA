@@ -1,4 +1,4 @@
-import {companionViewport,companionPosition,companionBubble,companionDestination} from './companion-layout.mjs';
+import {companionViewport,companionPosition,companionBubble,companionDestination,companionCue} from './companion-layout.mjs';
 /* INTA companion — a dependency-free browser adapter for the shared Agent actions.
  * Original renderer and service UI. Sprite data provenance: assets/mascots/provenance.json.
  * No CDN, tracking, background requests, or page-wide animation loop.
@@ -195,6 +195,8 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   header.append(menuButton);
   const scene = element('div', 'companion-scene');
   const speechBubble = element('div', 'companion-bubble');
+  const bubblePointer = element('span', 'companion-bubble-pointer');
+  bubblePointer.hidden=true;bubblePointer.setAttribute('aria-hidden','true');
   speechBubble.dataset.companionSurface='bubble';speechBubble.dataset.expanded='false';
   speechBubble.setAttribute('role', 'status'); speechBubble.setAttribute('aria-live', 'polite');
   const bubbleText = element('p', 'companion-message', 'Welcome in. I can help you find your way.');
@@ -215,7 +217,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   actor.append(sprite);
   const loading = element('span', 'companion-loading', 'Waking up…'); actor.append(loading);
   const floor = element('span', 'companion-floor'); floor.setAttribute('aria-hidden', 'true');
-  scene.append(floor, actor, speechBubble);
+  scene.append(floor, actor, bubblePointer, speechBubble);
   const footer = element('div', 'companion-footer');
   const label = element('label', 'companion-character-label', 'Your companion');
   const select = element('select', 'companion-character'); select.setAttribute('aria-label', 'Choose your companion');
@@ -387,9 +389,10 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     speechBubble.dataset.kind = 'speak';
     if(Object.hasOwn(options,'expanded'))setBubbleExpanded(options.expanded);
     bubbleText.textContent = message; speechBubble.hidden = false;
-    if(roaming)layoutOverlays();
+    const direction=roaming?layoutOverlays():null;
     tuckBubbleSoon();
-    const completion = animation ? play([animation, 'Explain', 'Acknowledge', 'Process', 'RestPose']) : Promise.resolve(true);
+    const gestures=options.pointToBubble&&direction?stateAnimations(`Gesturing${direction}`,[`Gesture${direction}`]):[];
+    const completion = animation ? play([...gestures,animation, 'Explain', 'Acknowledge', 'Process', 'RestPose']) : Promise.resolve(true);
     let spoken=Promise.resolve(true);
     if (settings.voice && userInteracted && !paused && inView && !document.hidden && typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined') {
       const localVoice = speechSynthesis.getVoices().find(voice => voice.localService && /^en\b/.test(voice.lang));
@@ -585,6 +588,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     return { ...settings };
   }
   function setContext(context, message) {
+    clearTimeout(hintTimer);hintTimer=null;hintTarget=null;lastHint='';
     stop(); idleBudget=2;
     setBubbleExpanded(false);
     currentContext = String(context || 'home');
@@ -625,18 +629,25 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     speechBubble.style.width=`${place.width}px`;speechBubble.style.maxHeight=`${Math.min(420,place.maxHeight)}px`;
     const actualHeight=speechBubble.offsetHeight||place.height;
     speechBubble.style.left=`${place.left}px`;speechBubble.style.top=`${Math.max(viewport.top+12,Math.min(place.top,place.regionBottom-actualHeight))}px`;
+    const cue=speechBubble.hidden?null:companionCue(place.side,{left:offset.x,top:offset.y,...size},speechBubble.getBoundingClientRect());
+    bubblePointer.hidden=!cue;
+    if(cue){
+      bubblePointer.style.left=`${cue.left}px`;bubblePointer.style.top=`${cue.top}px`;
+      speechBubble.dataset.direction=cue.direction;
+    }else delete speechBubble.dataset.direction;
     header.style.left=`${Math.max(viewport.left+8,Math.min(viewport.right-(header.offsetWidth||90)-8,offset.x+size.width/2-(header.offsetWidth||90)/2))}px`;header.style.top=`${Math.max(viewport.top+8,Math.min(viewport.bottom-(header.offsetHeight||32)-8,offset.y+size.height+3))}px`;
     menu.style.width=`${Math.min(270,viewport.width-24)}px`;menu.style.maxHeight=`${Math.max(80,viewport.height-24)}px`;
     menu.style.left=`${Math.max(viewport.left+12,Math.min(viewport.right-(menu.offsetWidth||270)-12,offset.x))}px`;menu.style.top=`${Math.max(viewport.top+12,Math.min(viewport.bottom-(menu.offsetHeight||420)-12,offset.y-30))}px`;
     if(studioOpen){studio.style.width=`${Math.min(340,viewport.width-24)}px`;studio.style.maxHeight=`${Math.max(80,viewport.height-24)}px`;studio.style.right='auto';studio.style.bottom='auto';studio.style.left=`${viewport.right-(studio.offsetWidth||340)-12}px`;studio.style.top=`${Math.max(viewport.top+12,viewport.bottom-(studio.offsetHeight||400)-12)}px`;}
+    return cue?.direction;
   }
   function visit(target,message){
     if(!roaming||!settings.enabled)return;
     hintTarget=target;
     if(target?.getBoundingClientRect&&settings.roam&&!drag&&!actionMenuOpen&&!studioOpen){const rect=target.getBoundingClientRect(),viewport=visibleViewport();if(rect.width&&rect.height&&rect.bottom>viewport.top&&rect.top<viewport.bottom){const next=companionDestination(rect,viewport,{width:actor.offsetWidth||124,height:actor.offsetHeight||108});moveTo(next.x,next.y);}}
-    if(message)speak(message,'Explain');
+    if(message)speak(message,'Explain',{pointToBubble:true});
   }
-  function dismiss(){clearTimeout(bubbleTimer);bubbleTimer=null;speechBubble.hidden=true;setBubbleExpanded(false);}
+  function dismiss(){clearTimeout(bubbleTimer);bubbleTimer=null;speechBubble.hidden=true;bubblePointer.hidden=true;setBubbleExpanded(false);}
   async function moveTo(x,y,animate=true) {
     const origin={...offset};
     const direction=Math.abs(x-origin.x)>Math.abs(y-origin.y)?(x<origin.x?'Left':'Right'):(y<origin.y?'Up':'Down');
@@ -740,11 +751,18 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   on(document, 'pointerover', event => {
     const target = event.target.closest?.('[data-mascot-hint]');
     const message = target?.dataset.mascotHint;
-    if (!message || message === lastHint || !settings.hints || !settings.enabled || root.contains(target) || (bubbleExpanded&&speechBubble.contains(document.activeElement))) return;
+    if(!message||message===lastHint||!settings.hints||!settings.enabled||root.contains(target)||target.contains(event.relatedTarget)||(bubbleExpanded&&speechBubble.contains(document.activeElement)))return;
     clearTimeout(hintTimer);
-    hintTimer = setTimeout(() => { lastHint = message; visit(target);speak(message, 'GestureLeft'); }, 550);
+    hintTimer=setTimeout(()=>{
+      hintTimer=null;
+      if(!target.isConnected||!target.matches(':hover')||!settings.enabled||!settings.hints||paused)return;
+      lastHint=message;visit(target,message);
+    },550);
   });
-  on(document, 'pointerout', event => { if (event.target.closest?.('[data-mascot-hint]')) { clearTimeout(hintTimer); hintTimer = null; } });
+  on(document,'pointerout',event=>{
+    const target=event.target.closest?.('[data-mascot-hint]');
+    if(target&&!target.contains(event.relatedTarget)){clearTimeout(hintTimer);hintTimer=null;}
+  });
   const relayout=()=>data?resizeCharacter():positionAt(offset.x,offset.y);
   on(window,'resize',relayout);
   if(roaming){const viewport=visibleViewport();positionAt(viewport.right-155,viewport.bottom-190);if(window.visualViewport){on(window.visualViewport,'resize',relayout);on(window.visualViewport,'scroll',()=>positionAt(offset.x,offset.y));}document.fonts?.ready.then(()=>{if(!dead)relayout();});on(document,'focusin',event=>{const target=event.target.closest?.('[data-mascot-hint]');if(target&&settings.hints&&target.dataset.mascotHint!==lastHint){lastHint=target.dataset.mascotHint;visit(target,lastHint);}});}

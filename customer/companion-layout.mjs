@@ -44,3 +44,16 @@ export function companionDestination(target, viewport, actor={width:124,height:1
   const x=roomRight>actor.width+24?target.right+14:Math.max(view.left+8,target.left-actor.width-14);
   return companionPosition(x,target.bottom-actor.height,viewport,actor);
 }
+
+/** Tie the cue to the final rendered card, not its initial estimated size. */
+export function companionCue(side, actor, card) {
+  const cx=actor.left+actor.width/2, cy=actor.top+actor.height/2;
+  const inset=(v,min,max)=>max-min<24?(min+max)/2:Math.max(min+12,Math.min(max-12,v));
+  switch(side){
+    case 'above': return {direction:'Up',left:inset(cx,card.left,card.right),top:card.bottom};
+    case 'below': return {direction:'Down',left:inset(cx,card.left,card.right),top:card.top};
+    case 'left': return {direction:'Left',left:card.right,top:inset(cy,card.top,card.bottom)};
+    case 'right': return {direction:'Right',left:card.left,top:inset(cy,card.top,card.bottom)};
+    default: return null;
+  }
+}

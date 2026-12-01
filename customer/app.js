@@ -71,6 +71,7 @@ function updatePreferences(change,{forceCharacter=false}={}){
 function toast(message){clearTimeout(toastTimer);$('#toast').textContent=message;$('#toast').hidden=false;toastTimer=setTimeout(()=>$('#toast').hidden=true,4500);}
 function applySettings({forceCharacter=false}={}){
   const motion=reduced.matches?'off':settings.motion;
+  syncHintTitles();
   document.documentElement.dataset.background=settings.background;
   document.documentElement.dataset.motion=motion;
   $$('.arcade-nav').forEach(el=>el.hidden=!settings.games);
@@ -93,7 +94,7 @@ window.addEventListener('storage',event=>{
   settings=normalizeSettings({...savedSettings,...edited});applySettings();syncSettingsForm();
 });
 
-function showDialog(dialog){if(dialog.open)return;arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();companion?.pause();dialog.showModal();}
+function showDialog(dialog){if(dialog.open)return;arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();companion?.dismiss();companion?.pause();dialog.showModal();}
 function syncCompanionLifecycle(){const blocked=document.hidden||!!document.querySelector('dialog[open]');if(blocked){companion?.pause();workstation?.pause?.();homeSaver?.pause?.();}else{companion?.resume();if(currentView==='workstation')workstation?.resume?.();if(currentView==='home')homeSaver?.resume?.();}}
 function hideDialog(dialog){dialog.close();syncCompanionLifecycle();}
 $$('[data-close-dialog]').forEach(button=>button.addEventListener('click',()=>hideDialog(button.closest('dialog'))));
@@ -123,7 +124,15 @@ document.addEventListener('click',event=>{
   if(control.dataset.action)action(control.dataset.action);
 });
 document.addEventListener('inta:action',event=>action(event.detail.action));
-$$('[data-help]').forEach(el=>{el.dataset.mascotHint=el.dataset.help;if(!el.title)el.title=el.dataset.help;});
+function syncHintTitles(){
+  $$('[data-help]').forEach(el=>{
+    const detail=el.dataset.help;
+    el.dataset.mascotHint=detail;
+    if(!el.hasAttribute('aria-describedby')&&!el.hasAttribute('aria-description'))el.setAttribute('aria-description',detail);
+    if(settings.companion&&settings.hints){if(el.title===detail)el.removeAttribute('title');}
+    else if(!el.title)el.title=detail;
+  });
+}
 
 document.body.append($('#mascot-root'));$('#mascot-root').classList.add('page-companion-host');
 companion=mountMascot({container:$('#mascot-root'),onAction:action,onQuestion:issue=>openGuide({issue}),roaming:true,settings:{enabled:settings.companion,character:settings.character,motion:settings.motion!=='off',hints:settings.hints,idleReactions:settings.idleReactions,roam:settings.roam,size:settings.size,voice:settings.voice,sounds:settings.characterSounds}});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {companionViewport,companionPosition,companionBubble,companionDestination} from '../companion-layout.mjs';
+import {companionViewport,companionPosition,companionBubble,companionDestination,companionCue} from '../companion-layout.mjs';
 test('page companion reaches both sides while remaining within the viewport',()=>{
   const viewport={width:1280,height:800},actor={width:124,height:108};
   assert.deepEqual(companionPosition(-500,-500,viewport,actor),{x:8,y:8});
@@ -53,4 +53,16 @@ test('scrollbar exclusion and malformed viewport hints cannot push the character
   const position=companionPosition(1363-155,936-190,viewport,{width:150,height:113});
   assert.equal(position.x+150,1340);
   assert.deepEqual(companionViewport({width:Infinity,height:-20,left:NaN,top:Infinity}),{left:0,top:0,width:0,height:0,right:0,bottom:0});
+});
+
+test('the cue touches the actual edge facing the mascot for every placement',()=>{
+  const actor={left:120,top:120,width:40,height:60};
+  const result=[
+    companionCue('above',actor,{left:90,right:190,top:30,bottom:100}),
+    companionCue('below',actor,{left:90,right:190,top:210,bottom:290}),
+    companionCue('left',actor,{left:12,right:100,top:70,bottom:200}),
+    companionCue('right',actor,{left:175,right:275,top:75,bottom:200}),
+  ];
+  assert.deepEqual(result,[{direction:'Up',left:140,top:100},{direction:'Down',left:140,top:210},{direction:'Left',left:100,top:150},{direction:'Right',left:175,top:150}]);
+  assert.equal(companionCue('fallback',actor,{}),null);
 });
