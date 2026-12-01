@@ -33,3 +33,7 @@ For changes affecting the customer experience or shared identity:
 7. Record any platform limitation plainly. Never claim cross-platform synchronization until both published surfaces have been read back and checked.
 
 The two GitHub Pages experiences share one repository, one source tree and one deployment artifact. The ChatGPT Sites project remains a separately hosted surface unless and until an official supported source-sync/deployment integration is available. Do not introduce duplicate repositories or manually maintained mascot copies to work around that boundary.
+
+## Static GitHub Pages customer fallback
+
+The `/customer/` GitHub Pages copy is a static customer-facing fallback built from the same canonical `customer/` source. It keeps public service information, troubleshooting guidance, contact links, theme preferences, mascot and arcade assets available from the official domain. It does **not** host the private ChatGPT Sites Worker, D1 database, authenticated session endpoints or request-storage API. On this static surface, the request flow hands the visitor to their own email app for review and sending; account access routes to the private ChatGPT Sites origin. Do not describe `/customer/` as having private account persistence or server-side booking. The ChatGPT Sites release remains the authoritative private request surface.
