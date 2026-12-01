@@ -3,6 +3,7 @@
 import {cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync} from 'node:fs';
 import {dirname, extname, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+import {stripTypeScriptTypes} from 'node:module';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SOURCE = join(ROOT, 'customer');
@@ -59,7 +60,8 @@ export function customerAsset(pathname) {
   if (!decoded.startsWith('/') || decoded.includes('\\') || decoded.includes('\0') || decoded.split('/').some(part => part === '..' || part.startsWith('.'))) return null;
   const route = decoded === '/' ? 'index.html' : decoded.slice(1);
   if (route === 'game-engines/card-tools.json') return {data: Buffer.from(`${JSON.stringify(cardToolCatalog())}\n`), extension: '.json'};
-  if (route.startsWith('game-engines/')) {
+  if (route.startsWith('acs/') && /^[a-z-]+\\.js$/u.test(route.slice(4))) { const source = join(SOURCE, 'acs-src', route.slice(4, -3) + '.ts'); return regularFile(source) ? {data: Buffer.from(stripTypeScriptTypes(readFileSync(source, 'utf8'), {mode: 'strip'})), extension: '.js'} : null; }
+  if (route.startsWith('game-engines/'))
     const name = route.slice('game-engines/'.length);
     return ENGINE_FILES.includes(name) ? {path: join(ROOT, 'portal', name), extension: extname(name)} : null;
   }
@@ -96,6 +98,8 @@ function buildClient(destination, version) {
   }
   copyTree(join(SOURCE, 'assets'), join(destination, 'assets'), ASSET_EXTENSIONS);
   copyTree(join(SOURCE, 'core'), join(destination, 'core'), CORE_EXTENSIONS);
+  ensureDirectory(join(destination, 'acs'));
+  for (const name of ['binary-reader','rle','image','parse']) { const source=join(SOURCE,'acs-src',name+'.ts'); if(!regularFile(source)) throw Error('Missing reviewed ACS parser source: '+name); writeFileSync(join(destination,'acs',name+'.js'),stripTypeScriptTypes(readFileSync(source,'utf8'),{mode:'strip'})); }
   for (const name of BRAND_FILES) copy(join(ROOT, 'assets/inta-brand', name), join(destination, 'assets', name));
   for (const name of ENGINE_FILES) copy(join(ROOT, 'portal', name), join(destination, 'game-engines', name));
   writeJson(join(destination, 'game-engines/card-tools.json'), cardToolCatalog());
