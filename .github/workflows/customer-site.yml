@@ -72,6 +72,15 @@ jobs:
           "$RUNNER_TEMP/inta-customer-core-tests"
       - name: Build the Worker and the public Pages customer directory
         run: node scripts/build-customer.mjs --pages
+      - name: Parse customer modules and generated ACS runtime
+        run: |
+          node --check customer/app.js
+          node --check customer/mascot.js
+          node --check customer/acs-runtime.mjs
+          node --check site/customer/acs/parse.js
+          node --check site/customer/acs/image.js
+          node --check site/customer/acs/rle.js
+          node --check site/customer/acs/binary-reader.js
       - name: Preserve the tested customer web build
         uses: actions/upload-artifact@v4
         with:
