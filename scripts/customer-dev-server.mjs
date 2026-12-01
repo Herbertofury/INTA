@@ -14,6 +14,14 @@ const mime = new Map(Object.entries({'.html':'text/html; charset=utf-8','.css':'
 /** The same explicit public routes as the build, testable without a second server. */
 export async function fetchCustomerAsset(request) {
   if (!['GET', 'HEAD'].includes(request.method)) return new Response('Method not allowed', {status: 405, headers: {'Allow': 'GET, HEAD'}});
+  // A local-only review surface. It never enters the published client build.
+  const reviewRoute = new URL(request.url).pathname;
+  if (reviewRoute === '/__review' || reviewRoute === '/__review.mjs') {
+    const script = reviewRoute.endsWith('.mjs');
+    const page = readFileSync(join(ROOT, script ? 'scripts/customer-review.mjs' : 'scripts/customer-review.html'));
+    return new Response(request.method === 'HEAD' ? null : page, {headers: {'Content-Type': script ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8', 'Cache-Control': 'no-store'}});
+  }
+
   const asset = customerAsset(new URL(request.url).pathname);
   if (!asset) return new Response('Not found', {status: 404, headers: {'Content-Type': 'text/plain; charset=utf-8'}});
   let data;

@@ -1,0 +1,382 @@
+/* Familiar computers, expressed through the existing INTA desktop. */
+.ws-environment-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-2px 0 16px;padding:0 0 12px;border-bottom:1px solid var(--ws-border);font-size:.875rem}
+.ws-environment-summary{display:flex;align-items:center;flex-wrap:wrap;gap:6px 15px;color:var(--ws-muted)}
+.ws-environment-summary b{color:var(--ws-ink);font-weight:600}
+.inta-workstation .ws-environment-bar button{font-size:.875rem;white-space:nowrap;min-height:36px}
+.inta-workstation .ws-clock{flex:0 0 auto;align-self:stretch;padding:0 8px!important;border:0!important;border-radius:0!important;background:transparent!important;color:inherit!important;min-height:32px!important;max-width:94px;font-size:.75rem;line-height:1.2;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ws-taskbar{color:white}
+.inta-workstation .ws-desktop-icons{grid-template-rows:repeat(6,minmax(45px,1fr))}
+.ws-system-menubar{display:none;position:absolute;top:0;left:0;right:0;height:28px;z-index:120;background:#f4f3f1d9;color:#25282c;align-items:center;gap:14px;padding:0 10px;font-size:.75rem;backdrop-filter:blur(14px)}
+.inta-workstation .ws-system-menubar button{display:flex;align-items:center;gap:5px;padding:0 2px!important;min-height:26px!important;border:0!important;background:transparent!important;color:inherit!important;font-size:.75rem}
+.ws-system-region{margin-left:auto;max-width:120px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.ws-system-mark{width:12px;height:12px;background:currentColor;mask:url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12"><path fill="white" d="M6 0 12 12H0Z"/></svg>') center/contain no-repeat}
+.ws-os-mark{display:none;width:22px;height:22px;flex:0 0 22px;background:conic-gradient(from 90deg,#e8ad42 0 25%,#49a6db 0 50%,#e45843 0 75%,#7eaf42 0);clip-path:polygon(0 7%,44% 0,44% 46%,0 46%,0 55%,44% 55%,44% 100%,0 93%,0 7%,55% 0,100% 7%,100% 46%,55% 46%,55% 55%,100% 55%,100% 93%,55% 100%)}
+[data-os-family=windows] .ws-start>svg{display:none}
+[data-os-family=windows] .ws-os-mark{display:block}
+.inta-workstation .ws-window[data-app=browser],.inta-workstation .ws-window[data-app=environment]{width:min(600px,calc(100% - 12px))}
+.inta-workstation .ws-window[data-app=browser] .ws-window-body{overflow:hidden;display:flex}
+.ws-window[data-app=browser] .ws-adaptive-app{flex:1;min-height:0;display:flex;flex-direction:column;max-width:100%}
+.ws-window[data-app=environment] .ws-adaptive-app{min-height:100%;background:#f7f7f2}
+.ws-env-settings{padding:20px 23px;color:#31434b;max-width:700px;margin:auto}
+.ws-env-settings>h3,.ws-browser-page>h3{font:400 1.9rem/1.1 Georgia,serif;letter-spacing:-.035em;color:#284653;margin:5px 0 12px}
+.ws-env-settings p,.ws-browser-page p{font-size:.9rem;line-height:1.6;margin:0 0 12px;color:#53626b}
+.ws-env-settings .ws-env-eyebrow,.ws-browser-page .ws-env-eyebrow{font-size:.68rem;font-weight:650;letter-spacing:.13em;line-height:1.5;color:#677a80;margin:0 0 8px}
+.ws-era-presets{display:flex;flex-wrap:wrap;gap:6px;margin:15px 0 18px}
+.inta-workstation .ws-era-presets button{border-radius:20px!important;padding:6px 11px!important;background:#edf0ec!important;border-color:#c5d0cb!important;font-size:.8rem}
+.ws-env-fields{display:grid;grid-template-columns:1fr 1fr;gap:3px 14px}
+.ws-env-fields>div{min-width:0}
+.ws-env-fields label{margin-top:8px}
+.ws-env-fields select{width:100%;text-overflow:ellipsis;min-width:0}
+.ws-env-detected{margin-top:17px;padding:13px 15px;background:#e8edeb;border-left:3px solid #72978a;border-radius:0 5px 5px 0}
+.ws-env-detected>b{font-size:.8rem}
+.ws-env-detected p{font-size:.78rem;margin:7px 0 0;color:#526860}
+.ws-region-form{margin-top:8px;padding-bottom:4px}
+.ws-region-form button{margin-top:10px}
+.ws-region-feedback:empty{display:none}
+.ws-env-settings .ws-region-feedback{color:#903d27;margin-top:7px}
+
+/* The local browser has tabs, bounded history and its own address space. */
+.ws-browser-shell{display:flex;flex-direction:column;flex:1;min-height:0;background:#fff;color:#2b3a42;font-family:Arial,Helvetica,sans-serif;--browser-chrome:#e9eef5;--browser-accent:#386b9d}
+.ws-browser-brand{display:flex;align-items:center;gap:6px;height:25px;padding:2px 10px;background:var(--browser-chrome);font-size:.7rem;flex:0 0 25px;overflow:hidden;white-space:nowrap}
+.ws-browser-brand>b{font-weight:500}
+.ws-browser-brand>span:last-child{margin-left:auto;color:#657581;font-size:.65rem}
+.ws-browser-logo{width:14px;height:14px;flex:0 0 14px;border-radius:50%;border:3px solid #527db4;background:#d9edff;box-shadow:inset 0 0 0 1px #fff}
+.ws-browser-tabs{display:flex;gap:4px;background:var(--browser-chrome);padding:4px 7px 0;overflow-x:auto;flex:0 0 37px;scrollbar-width:thin;align-items:stretch}
+.ws-browser-tab{display:flex;min-width:90px;max-width:180px;flex:1;background:#cbd7e6;border-radius:9px 9px 0 0;overflow:hidden}
+.ws-browser-tab.is-active{background:#fff}
+.inta-workstation .ws-browser-tab>button{display:flex;align-items:center;gap:5px;min-width:0;border:0!important;border-radius:0!important;background:transparent!important;padding:5px 7px!important;font-size:.72rem;min-height:31px!important;color:#394b59!important}
+.ws-browser-tab>button[role=tab]{flex:1}
+.ws-browser-tab>button[role=tab]>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-browser-tab>button svg{width:14px;height:14px;flex:0 0 14px}
+.inta-workstation .ws-browser-tab .ws-browser-close{width:25px;flex:0 0 25px;justify-content:center;font-size:1rem;padding:0!important}
+.inta-workstation .ws-browser-new{background:transparent!important;border:0!important;padding:0!important;min-width:27px;min-height:31px!important;font-size:1.2rem;border-radius:7px!important;color:#3c4e62!important}
+.ws-browser-toolbar{display:flex;align-items:center;gap:3px;background:#fff;border-bottom:1px solid #dce1e3;padding:7px 7px;flex:0 0 auto;min-width:0}
+.inta-workstation .ws-browser-toolbar>button{padding:5px!important;min-width:26px;min-height:29px!important;border:0!important;background:transparent!important;color:#5a6672!important;border-radius:50%!important;display:flex;align-items:center;justify-content:center}
+.inta-workstation .ws-browser-toolbar>button:hover{background:#e9eef2!important}
+.inta-workstation .ws-browser-toolbar>button:disabled{opacity:.35}
+.ws-browser-shell svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.inta-workstation .ws-browser-toolbar>input{min-width:0;flex:1;margin:0 2px;padding:6px 10px;min-height:30px;font-size:.75rem;background:#eff2f4;color:#3b4c5b;border:1px solid #e3e8ec;border-radius:18px;resize:none}
+.ws-browser-toolbar>button[aria-pressed=true] svg{fill:#e4ad3a;color:#b47e08}
+.ws-browser-bookmark-bar{display:flex;align-items:center;gap:3px;padding:3px 9px;border-bottom:1px solid #e1e6e7;flex:0 0 auto;background:#fff;overflow-x:auto}
+.inta-workstation .ws-browser-bookmark-bar button{font-size:.68rem;min-height:25px!important;white-space:nowrap;background:transparent!important;border:0!important;padding:3px 7px!important;border-radius:3px!important;color:#5f6a71!important}
+.ws-browser-content{flex:1;min-height:0;overflow:auto;background:#f9faf8;overscroll-behavior:contain}
+.ws-browser-page{padding:25px clamp(16px,4vw,36px);max-width:700px;margin:auto;min-height:100%;color:#2b414c}
+.ws-browser-page>h3{font-size:2.1rem;color:#294b59;line-height:1.1}
+.ws-browser-page>button{margin:7px 5px 0 0}
+.inta-workstation .ws-browser-page button{background:#fff!important;border-color:#b8c7cb!important;color:#365b68!important;font-size:.85rem;padding:8px 12px!important;border-radius:5px!important}
+.ws-browser-home-mark{font:italic 3rem/1 Georgia,serif;width:47px;height:47px;color:#497482;margin-bottom:15px;border:2px solid #7896a0;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.ws-browser-home>h3{font-size:2.8rem;letter-spacing:-.05em}
+.ws-browser-topics{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:17px 0}
+.inta-workstation .ws-browser-topics button{font-size:.83rem;text-align:left;min-height:42px!important;padding:9px 11px!important}
+.ws-browser-note{margin-top:18px;padding:17px 0 6px;border-top:1px solid #cad5d5;font-size:.9rem}
+.ws-browser-note p{margin:6px 0 9px;font-size:.8rem}
+.ws-browser-page .ws-browser-footnote{font-size:.72rem;color:#66797c;margin-top:18px;line-height:1.5}
+.ws-browser-status{background:#e8edef;border-top:1px solid #c5cfd4;display:flex;justify-content:space-between;gap:8px;padding:4px 8px;flex:0 0 auto;font-size:.6rem;color:#64737b}
+.ws-browser-list{list-style:none;padding:0;margin:13px 0;font-size:.85rem}
+.ws-browser-list>li{padding:9px 0;border-bottom:1px solid #d3dddd;overflow-wrap:anywhere}
+.ws-browser-list b,.ws-browser-list small{display:block;font-size:.8rem}
+.ws-browser-list small{color:#697d85;margin-top:4px;font-size:.72rem}
+.inta-workstation .ws-browser-list button{border:0!important;border-radius:0!important;background:none!important;display:block;text-align:left;width:100%;padding:0!important}
+.ws-browser-outside>svg{width:44px;height:44px;color:#64808a;margin:8px 0 19px}
+.ws-browser-link{display:inline-flex;padding:9px 13px;border:1px solid #718f98;border-radius:5px;text-decoration:none;color:#2e5261;font-size:.875rem;margin:6px 0 11px}
+.ws-browser-address-caption{overflow-wrap:anywhere;font-size:.75rem!important}
+.ws-demo-notification{display:flex;align-items:center;gap:14px;background:#fff;border:1px solid #c4d0d3;border-radius:7px;padding:13px 14px;margin:17px 0 14px;box-shadow:0 5px 12px #1d3c4510;font-size:.9rem}
+.ws-demo-notification svg{width:30px;height:30px;color:#688c85}
+.ws-demo-notification p{font-size:.75rem;margin:3px 0 0}
+.ws-window-body .ws-demo-permission{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;margin:0}
+.ws-demo-permission small{display:block;font-size:.7rem;margin-top:3px}
+.ws-demo-permission select{width:100px!important}
+
+/* Browser chrome has its own identity, independently of the chosen desktop. */
+[data-browser=firefox] .ws-browser-shell{--browser-chrome:#302c44;--browser-accent:#bf6432}
+[data-browser=firefox] .ws-browser-brand{color:#eee}
+[data-browser=firefox] .ws-browser-brand>span:last-child{color:#b9b7cc}
+[data-browser=firefox] .ws-browser-tab{background:#4b465f}
+[data-browser=firefox] .ws-browser-tab:not(.is-active)>button{color:#eee!important}
+[data-browser=firefox] .ws-browser-tab.is-active{background:#fff;border-top:3px solid #c493e1;border-radius:5px 5px 0 0}
+[data-browser=firefox] .ws-browser-logo{border-color:#ed892d;box-shadow:inset 0 0 0 2px #f6b931;background:#6556b6}
+[data-browser=firefox] .ws-browser-new{color:#eee!important}
+[data-browser=safari] .ws-browser-shell{--browser-chrome:#e5e4e5}
+[data-browser=safari] .ws-browser-brand{justify-content:center}
+[data-browser=safari] .ws-browser-brand>span:last-child{margin-left:0}
+[data-browser=safari] .ws-browser-tabs{order:2;padding:0;border-top:1px solid #c2c3c5;border-bottom:1px solid #c2c3c5;gap:0;flex-basis:32px}
+[data-browser=safari] .ws-browser-tab{border-radius:0;border-right:1px solid #bbb;background:#d0d2d6}
+[data-browser=safari] .ws-browser-toolbar{order:1;background:#e5e4e5}
+[data-browser=safari] .ws-browser-bookmark-bar{order:3}
+[data-browser=safari] .ws-browser-content{order:4}
+[data-browser=safari] .ws-browser-status{order:5}
+[data-browser=safari] .ws-browser-logo{border-color:#90bac9;background:linear-gradient(130deg,#e04d4b 0 40%,#fff 41% 58%,#527b93 59%);box-shadow:0 0 0 1px #86969d}
+[data-browser=edge] .ws-browser-shell{--browser-chrome:#dbe7e9}
+[data-browser=edge] .ws-browser-tab{background:#c1d5d8;border-radius:7px 7px 0 0}
+[data-browser=edge] .ws-browser-logo{border-color:#229b98;border-right-color:#2f709e;background:#d4f5e7}
+[data-browser=opera] .ws-browser-shell{--browser-chrome:#eae8ed}
+[data-browser=opera] .ws-browser-logo{border-color:#d34255;background:transparent;border-width:4px;border-radius:40%}
+[data-browser=opera] .ws-browser-tab.is-active{border-top:2px solid #d34255}
+[data-browser=brave] .ws-browser-shell{--browser-chrome:#ece7e1}
+[data-browser=brave] .ws-browser-logo{border-color:#d9642f;background:#fff0df;border-radius:4px;transform:rotate(45deg)}
+[data-browser=vivaldi] .ws-browser-shell{--browser-chrome:#a34349}
+[data-browser=vivaldi] .ws-browser-brand{color:#fff}
+[data-browser=vivaldi] .ws-browser-brand>span:last-child{color:#eed8d8}
+[data-browser=vivaldi] .ws-browser-tab{background:#be7378}
+[data-browser=vivaldi] .ws-browser-tab:not(.is-active)>button{color:#fff!important}
+[data-browser=vivaldi] .ws-browser-logo{border:3px solid #fff;border-radius:3px;background:transparent}
+[data-browser=ie] .ws-browser-shell{--browser-chrome:#e7e8df;font-family:Tahoma,Arial,sans-serif}
+[data-browser=ie] .ws-browser-brand{height:27px;flex-basis:27px;background:#f0efe5;border-bottom:1px solid #c1c4b5}
+[data-browser=ie] .ws-browser-tab{border-radius:0;background:#dedfd4;border:1px solid #bbc0b5;border-bottom:0}
+[data-browser=ie] .ws-browser-toolbar{background:#eeeee5}
+[data-browser=ie] .ws-browser-toolbar>input{border-radius:0;border-color:#7f9db9;background:#fff}
+[data-browser=ie] .ws-browser-logo{border-color:#3181bf;background:#fff;border-bottom-color:#d5b35c}
+[data-browser=chromium] .ws-browser-logo{border-color:#6f99bc;background:#cbdff0}
+[data-browser=chrome] .ws-browser-logo{background:#4885bd;border-color:#dfb63f;border-top-color:#c96855;border-left-color:#6e9d58}
+
+/* XP keeps the Luna taskbar and hills. Other eras change structure as well. */
+.inta-workstation[data-os=windows-xp] .ws-screen{font-family:Tahoma,Arial,sans-serif}
+.inta-workstation[data-os=windows-xp] .ws-start-menu{background:#d5e4f5}
+.inta-workstation[data-os=windows-xp] .ws-start-name{background:linear-gradient(#2c70ba,#5796d9);padding:14px 9px}
+.inta-workstation[data-os=windows-xp] .ws-desktop-icons{grid-template-rows:repeat(6,minmax(48px,1fr));grid-auto-columns:80px}
+.inta-workstation[data-os=windows-xp] .ws-welcome{opacity:.9}
+.inta-workstation:not([data-os=windows-xp]) .ws-hill,.inta-workstation:not([data-os=windows-xp]) .ws-cloud{display:none}
+.inta-workstation[data-os=windows-7] .ws-wallpaper{background:radial-gradient(ellipse at 70% 55%,#61a0bd55,transparent 45%),linear-gradient(145deg,#164579,#2c7bab 60%,#81b0b5)}
+.inta-workstation[data-os=windows-7] .ws-wallpaper:after{content:"";position:absolute;width:170px;height:135px;right:19%;top:22%;background:conic-gradient(from 90deg,#e4b85e 0 25%,#4a95ba 0 50%,#cb7754 0 75%,#8caf69 0);clip-path:polygon(0 7%,44% 0,44% 46%,0 46%,0 55%,44% 55%,44% 100%,0 93%,0 7%,55% 0,100% 7%,100% 46%,55% 46%,55% 55%,100% 55%,100% 93%,55% 100%);transform:rotate(-9deg);opacity:.75;filter:drop-shadow(0 0 10px #fff9)}
+.inta-workstation[data-os=windows-7] .ws-taskbar{background:#173d58ae;backdrop-filter:blur(16px);border-top:1px solid #aad7e77a;height:43px}
+.inta-workstation[data-os=windows-7] .ws-start{background:radial-gradient(circle at 30% 20%,#6a9cb7,#182e43);min-width:42px;width:42px;height:39px;border:1px solid #bfd8e3;box-shadow:inset 0 1px 4px #fff7,0 1px 5px #0007;border-radius:50%;padding:8px}
+.inta-workstation[data-os=windows-7] .ws-start b{display:none}
+.inta-workstation[data-os=windows-7] .ws-window{background:#f1f4f5;border:5px solid #8ba8b8bc;border-radius:7px;box-shadow:0 7px 19px #06223c66}
+.inta-workstation[data-os=windows-7] .ws-window-titlebar{background:#adc5d2;color:#243747}
+.inta-workstation[data-os=windows-7] .ws-window-title{color:#253e50;text-shadow:0 1px #ffffff77}
+.inta-workstation[data-os=windows-7] .ws-welcome{opacity:.8;top:60%;max-width:50%}
+.inta-workstation[data-os=windows-7] .ws-welcome strong{font-size:1.6rem}
+.inta-workstation[data-os=windows-8] .ws-wallpaper{background:#493354}
+.inta-workstation[data-os=windows-8] .ws-taskbar{background:#221c2ce8;border:0}
+.inta-workstation[data-os=windows-8] .ws-start{background:transparent;box-shadow:none;border-radius:0}
+.inta-workstation[data-os=windows-8] .ws-start-menu{left:0;right:0;top:0;bottom:38px;max-height:none;width:100%;border:0;border-radius:0;background:#493354;padding:20px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.inta-workstation[data-os=windows-8] .ws-start-name{grid-column:1/-1;background:none;padding:5px 0 15px;margin:0}
+.inta-workstation[data-os=windows-8] .ws-start-menu>button{background:#317b82!important;color:white!important;display:flex;flex-direction:column;align-items:flex-start;font-size:.76rem!important;min-height:65px!important;justify-content:space-between;padding:9px!important}
+.inta-workstation[data-os=windows-8] .ws-start-menu>button:nth-child(3n){background:#855789!important}
+.inta-workstation[data-os=windows-8] .ws-start-menu>button svg{stroke:#fff;fill:transparent}
+.inta-workstation[data-os=windows-8] .ws-start-menu>button:last-child{grid-column:1/-1;min-height:30px!important;margin:0}
+.inta-workstation:is([data-os=windows-8],[data-os=windows-10]) .ws-window{border-radius:0;border:2px solid #5682ab}
+.inta-workstation:is([data-os=windows-8],[data-os=windows-10]) .ws-window-titlebar{background:#e9eef3}
+.inta-workstation:is([data-os=windows-8],[data-os=windows-10]) .ws-window-title{color:#253d50}
+.inta-workstation[data-os=windows-10] .ws-wallpaper{background:linear-gradient(105deg,#05243e,#0c5c91)}
+.inta-workstation[data-os=windows-10] .ws-wallpaper:after{content:"";position:absolute;right:18%;top:23%;width:170px;height:165px;border:4px solid #8bd8ed;background:linear-gradient(90deg,transparent 48%,#8bd8ed 48% 52%,transparent 52%),linear-gradient(transparent 48%,#8bd8ed 48% 52%,transparent 52%);box-shadow:0 0 44px #7ac9ec55;transform:perspective(500px) rotateY(-20deg)}
+.inta-workstation[data-os=windows-10] .ws-taskbar{background:#16222ddd;border:0}
+.inta-workstation[data-os=windows-10] .ws-start{background:transparent;box-shadow:none;border-radius:0}
+.inta-workstation[data-os=windows-10] .ws-start-menu{background:#25333df2;border:0;border-radius:0;color:white;backdrop-filter:blur(20px)}
+.inta-workstation[data-os=windows-10] .ws-start-name{background:none}
+.inta-workstation[data-os=windows-10] .ws-start-menu>button{background:transparent!important;color:#edf4f7!important}
+.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-wallpaper{background:radial-gradient(ellipse at 65% 35%,#5583c1 0,#235080 45%,#16324e 85%)}
+.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-wallpaper:before,.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-wallpaper:after{content:"";position:absolute;right:15%;top:18%;width:250px;height:220px;border:35px solid #9bbfe5;border-top-color:#4b80bb;border-left-color:#659ad0;border-radius:42% 66% 48% 75%;transform:rotate(-34deg);box-shadow:inset 14px 16px 24px #1248788c,11px 21px 30px #0b2e5d88;opacity:.6}
+.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-wallpaper:after{width:190px;height:175px;top:27%;right:20%;transform:rotate(31deg);border-width:24px;opacity:.8}
+.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-taskbar{height:43px;background:#edf4f8e6;border:0;backdrop-filter:blur(18px);color:#314b63;justify-content:center;padding:3px 7px;gap:5px}
+.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-start{background:none;box-shadow:none;min-width:32px;width:32px;padding:4px;flex:0 0 32px;border-radius:5px;color:#286ca5}
+.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-start b{display:none}
+.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-os-mark{background:#286ca5}
+.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-tasks{flex:0 1 auto;max-width:55%;gap:4px}
+.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-tasks button{background:#d5e3ed!important;color:#365877!important;border:0!important;min-width:31px;width:31px;padding:6px!important;border-radius:5px!important}
+.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-tasks button>span{display:none}
+.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-tasks svg{stroke:#456d91}
+.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-tasks button[aria-pressed=true]{background:#fff!important;box-shadow:inset 0 -2px #3d6b96}
+.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-screen-expand{background:transparent;color:#45617b;border:0;font-size:1.1rem}
+.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-clock{margin-left:auto}
+.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-start-menu{left:50%;transform:translateX(-50%);bottom:51px;background:#f2f6f9f2;border:1px solid #b1c3d6;border-radius:9px;padding:15px;width:min(370px,95%);max-height:calc(100% - 60px);display:grid;grid-template-columns:repeat(3,1fr);gap:8px;backdrop-filter:blur(20px)}
+.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-start-name{grid-column:1/-1;margin:0 0 5px;background:none;color:#345169;padding:0 0 10px;border-bottom:1px solid #d0dce7}
+.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-start-name svg{stroke:#456886;fill:transparent}
+.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-start-menu>button{background:transparent!important;display:flex;flex-direction:column;text-align:center;gap:5px;padding:7px 4px!important;font-size:.7rem;min-height:62px!important}
+.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-start-menu>button:hover{background:#e0eaf4!important}
+.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-start-menu>button:last-child{grid-column:1/-1;min-height:28px!important}
+.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-window{border:1px solid #a2b4c3;border-radius:8px;box-shadow:0 8px 22px #0b2c4555}
+.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-window-titlebar{background:#edf2f7;height:34px;flex-basis:34px}
+.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-window-title{color:#354b60}
+.inta-workstation:is([data-os=windows],[data-os=windows-11],[data-os=windows-10],[data-os=windows-8]) .ws-window-controls button{background:transparent!important;border:0!important;color:#3c5264!important;box-shadow:none;border-radius:0!important;width:29px}
+.inta-workstation:is([data-os=windows],[data-os=windows-11],[data-os=windows-10],[data-os=windows-8]) .ws-window-controls button:last-child:hover{background:#bd5050!important;color:#fff!important}
+
+/* A menu bar, traffic lights and dock give macOS its own working grammar. */
+.inta-workstation[data-os=macos] .ws-wallpaper{background:linear-gradient(155deg,#51455a 0,#b8867e 45%,#d6b59b 80%)}
+.inta-workstation[data-os=macos] .ws-wallpaper:after{content:"";position:absolute;left:-20%;right:-15%;height:65%;bottom:-26%;background:#586b72;border-radius:45% 85% 0 0;transform:rotate(-15deg);box-shadow:30px -35px 0 #9e8e8a,90px -64px 0 #c6a59a}
+.inta-workstation[data-os=macos] .ws-system-menubar{display:flex}
+.inta-workstation[data-os=macos] .ws-desktop-icons{left:auto;right:10px;top:39px;grid-auto-flow:column;direction:rtl;max-width:175px;grid-template-rows:repeat(6,minmax(42px,1fr));grid-auto-columns:74px;bottom:65px}
+.inta-workstation[data-os=macos] .ws-desktop-icon{direction:ltr}
+.inta-workstation[data-os=macos] .ws-welcome{left:8%;right:auto;top:27%;max-width:45%}
+.inta-workstation[data-os=macos] .ws-taskbar{left:50%;right:auto;transform:translateX(-50%);bottom:9px;height:48px;width:fit-content;max-width:94%;padding:5px;background:#edf0f0ab;border:1px solid #ffffff77;border-radius:13px;backdrop-filter:blur(15px);color:#3f4755;gap:4px}
+.inta-workstation[data-os=macos] .ws-start{background:linear-gradient(90deg,#5b95ba 50%,#bdd4df 50%);width:37px;min-width:37px;height:37px;padding:6px;border-radius:7px;box-shadow:inset 0 1px #fff6}
+.inta-workstation[data-os=macos] .ws-start b{display:none}
+.inta-workstation[data-os=macos] .ws-start svg{stroke:#223e52;width:26px;height:26px}
+.inta-workstation[data-os=macos] .ws-tasks{flex:0 1 auto;overflow-x:auto;padding:0;align-items:stretch}
+.inta-workstation[data-os=macos] .ws-tasks button{min-width:37px;width:37px;height:37px;background:#fcf8ed!important;border:0!important;border-radius:8px!important;padding:7px!important;box-shadow:0 1px 2px #3332}
+.inta-workstation[data-os=macos] .ws-tasks button[aria-pressed=true]{box-shadow:inset 0 -3px #536f84}
+.inta-workstation[data-os=macos] .ws-tasks button>span{display:none}
+.inta-workstation[data-os=macos] .ws-tasks svg{stroke:#42718b;width:24px;height:24px;flex-basis:24px}
+.inta-workstation[data-os=macos] .ws-screen-expand{background:transparent;color:#526571;border:0;font-size:1.2rem}
+.inta-workstation[data-os=macos] .ws-windows{top:28px;bottom:66px}
+.inta-workstation[data-os=macos] .ws-start-menu{bottom:64px;left:12px;border:1px solid #bdc3c7;border-radius:8px;background:#efeee8ed;backdrop-filter:blur(20px)}
+.inta-workstation[data-os=macos] .ws-start-name{background:transparent;color:#435567;border-bottom:1px solid #c6cbd0}
+.inta-workstation[data-os=macos] .ws-start-name svg{fill:#e6e9ea;stroke:#53697e}
+.inta-workstation[data-os=macos] .ws-start-menu>button{background:transparent!important}
+.inta-workstation[data-os=macos] .ws-window{border:1px solid #9b9fa4;border-radius:7px;box-shadow:0 8px 20px #1e283e55}
+.inta-workstation[data-os=macos] .ws-window-titlebar{background:#e5e5e4;border-bottom:1px solid #c8caca;gap:4px;flex-direction:row-reverse}
+.inta-workstation[data-os=macos] .ws-window-title{color:#4b4e51;justify-content:center;padding-right:35px}
+.inta-workstation[data-os=macos] .ws-window-title>svg{display:none}
+.inta-workstation[data-os=macos] .ws-window-controls{gap:6px;padding-left:6px}
+.inta-workstation[data-os=macos] .ws-window-controls button{width:13px!important;min-width:13px!important;height:13px!important;min-height:13px!important;font-size:0;border:1px solid #cf9b38!important;background:#e7bb4d!important;border-radius:50%!important;box-shadow:none}
+.inta-workstation[data-os=macos] .ws-window-controls button:nth-child(2){background:#7aad6a!important;border-color:#5b994e!important;order:3}
+.inta-workstation[data-os=macos] .ws-window-controls button:last-child{background:#d5776c!important;border-color:#ba6259!important;order:-1}
+.inta-workstation[data-os=macos] .ws-window-controls button:hover,.inta-workstation[data-os=macos] .ws-window-controls button:focus-visible{font-size:.65rem;color:#483d38!important}
+
+/* Linux and ChromeOS use their own panels and app launchers. */
+.inta-workstation[data-os=linux] .ws-wallpaper{background:linear-gradient(135deg,#39243f,#823d56 60%,#b77555)}
+.inta-workstation[data-os=linux] .ws-wallpaper:after{content:"";position:absolute;width:280px;height:280px;right:12%;top:18%;border:2px solid #e1a28744;transform:rotate(35deg);border-radius:45% 35% 55% 25%;box-shadow:20px 20px 0 #c5898425,40px 40px 0 #c5898415}
+.inta-workstation[data-os=linux] .ws-system-menubar{display:flex;background:#25242bdd;color:#eee}
+.inta-workstation[data-os=linux] .ws-taskbar{left:0;top:28px;bottom:0;right:auto;width:52px;height:auto;background:#221e27cc;border:0;padding:7px 5px;flex-direction:column;gap:7px}
+.inta-workstation[data-os=linux] .ws-start{order:3;min-width:40px;width:40px;min-height:37px;border-radius:4px;box-shadow:none;padding:8px;background:#605468}
+.inta-workstation[data-os=linux] .ws-start b{display:none}
+.inta-workstation[data-os=linux] .ws-tasks{flex-direction:column;align-items:stretch;flex:1;overflow-x:hidden;overflow-y:auto}
+.inta-workstation[data-os=linux] .ws-tasks button{width:40px;min-width:40px;height:40px;padding:9px!important;background:#c2b6a9!important;border:0!important}
+.inta-workstation[data-os=linux] .ws-tasks button>span{display:none}
+.inta-workstation[data-os=linux] .ws-tasks svg{width:22px;height:22px;stroke:#473d48;flex-basis:22px}
+.inta-workstation[data-os=linux] .ws-clock{font-size:.6rem;padding:0!important;max-width:42px;white-space:normal}
+.inta-workstation[data-os=linux] .ws-screen-expand{width:40px;background:transparent;border:0}
+.inta-workstation[data-os=linux] .ws-desktop-icons{left:60px;top:36px;bottom:10px;grid-template-rows:repeat(6,minmax(42px,1fr));grid-auto-columns:72px}
+.inta-workstation[data-os=linux] .ws-windows{top:28px;left:52px;bottom:0}
+.inta-workstation[data-os=linux] .ws-start-menu{left:55px;bottom:5px;background:#34303cf2;border:1px solid #6d5f72;border-radius:7px}
+.inta-workstation[data-os=linux] .ws-start-name{background:none;color:white}
+.inta-workstation[data-os=linux] .ws-start-menu>button{color:white!important;background:none!important}
+.inta-workstation[data-os=linux] .ws-window{border:1px solid #52495b;border-radius:8px;box-shadow:0 8px 18px #1c172a55}
+.inta-workstation[data-os=linux] .ws-window-titlebar{background:#3b3540}
+.inta-workstation[data-os=linux] .ws-window-controls button{border:0!important;box-shadow:none;border-radius:50%!important;background:#5a515f!important}
+.inta-workstation[data-os=chromeos] .ws-wallpaper{background:linear-gradient(145deg,#7ab1ba,#aec9c2 70%)}
+.inta-workstation[data-os=chromeos] .ws-wallpaper:after{content:"";position:absolute;right:15%;top:11%;height:260px;width:260px;border:50px solid #dde7c1aa;border-radius:50%;box-shadow:0 20px 0 #547f8866;transform:rotate(-15deg)}
+.inta-workstation[data-os=chromeos] .ws-taskbar{left:10px;right:10px;bottom:8px;border:0;border-radius:24px;height:43px;padding:3px 8px;gap:8px;background:#214356cc;backdrop-filter:blur(18px)}
+.inta-workstation[data-os=chromeos] .ws-start{border-radius:50%;min-width:34px;width:34px;background:#d5e6e8;box-shadow:none;padding:5px}
+.inta-workstation[data-os=chromeos] .ws-start b{display:none}
+.inta-workstation[data-os=chromeos] .ws-start svg{stroke:#456875}
+.inta-workstation[data-os=chromeos] .ws-screen-expand{background:none;border:0}
+.inta-workstation[data-os=chromeos] .ws-start-menu{border-radius:18px;bottom:60px;background:#edf5f5ef;border:1px solid #c8dddf}
+.inta-workstation[data-os=chromeos] .ws-start-name{background:none;color:#355765}
+.inta-workstation[data-os=chromeos] .ws-start-menu>button{background:transparent!important}
+.inta-workstation[data-os=chromeos] .ws-window{border:1px solid #a3c2cc;border-radius:11px;box-shadow:0 7px 22px #26465344}
+.inta-workstation[data-os=chromeos] .ws-window-titlebar{background:#e5eeee}
+.inta-workstation[data-os=chromeos] .ws-window-title{color:#355968}
+.inta-workstation[data-os=chromeos] .ws-window-controls button{background:transparent!important;color:#496b7c!important;border:0!important;box-shadow:none}
+
+/* Mobile systems get an app grid, a status bar and a gesture-style Home. */
+.inta-workstation:is([data-os=android],[data-os=ios],[data-os=ipados]) .ws-wallpaper{background:linear-gradient(135deg,#a6c0c2 0 22%,#6c94a1 22% 55%,#3b697d 55% 76%,#274a62 76%)}
+.inta-workstation[data-os=ios] .ws-wallpaper,.inta-workstation[data-os=ipados] .ws-wallpaper{background:radial-gradient(ellipse at 110% 70%,#ba857d,transparent 60%),linear-gradient(135deg,#526d98,#a3b1ca 50%,#5e7797)}
+.inta-workstation:is([data-os=android],[data-os=ios],[data-os=ipados]) .ws-system-menubar{display:flex;background:transparent;color:white;backdrop-filter:none;height:27px}
+.inta-workstation:is([data-os=android],[data-os=ios],[data-os=ipados]) .ws-system-menubar>span:not(.ws-system-region),.inta-workstation:is([data-os=android],[data-os=ios],[data-os=ipados]) .ws-system-menubar>button:not(:first-child){display:none}
+.inta-workstation:is([data-os=android],[data-os=ios],[data-os=ipados]) .ws-desktop-icons{left:12px;right:12px;top:36px;bottom:78px;max-width:none;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(4,minmax(58px,1fr));grid-auto-flow:row;grid-auto-columns:auto;gap:9px 8px}
+.inta-workstation:is([data-os=android],[data-os=ios],[data-os=ipados]) .ws-desktop-icon{font-size:.71rem;gap:6px}
+.inta-workstation:is([data-os=android],[data-os=ios],[data-os=ipados]) .ws-desktop-icon svg{width:39px;height:39px;padding:6px;background:#f5ebdc;border-radius:10px;stroke:#516f89;fill:none;filter:none}
+.inta-workstation[data-os=android] .ws-desktop-icon svg{border-radius:50%;background:#d7e9d2}
+.inta-workstation:is([data-os=android],[data-os=ios],[data-os=ipados]) .ws-desktop-icon:nth-child(3n) svg{background:#cfdfec;stroke:#52758b}
+.inta-workstation:is([data-os=android],[data-os=ios],[data-os=ipados]) .ws-desktop-icon:nth-child(4n) svg{background:#e3d7e9;stroke:#7f658f}
+.inta-workstation:is([data-os=android],[data-os=ios],[data-os=ipados]) .ws-welcome{display:none}
+.inta-workstation:is([data-os=android],[data-os=ios],[data-os=ipados]) .ws-taskbar{left:11px;right:11px;bottom:7px;height:53px;border:1px solid #fff3;border-radius:19px;background:#dce7edaa;backdrop-filter:blur(15px);color:#375365;padding:5px 8px;align-items:center}
+.inta-workstation:is([data-os=android],[data-os=ios],[data-os=ipados]) .ws-start{background:none;box-shadow:none;width:40px;min-width:40px;height:35px;border-radius:10px;padding:7px;position:relative;color:#375365}
+.inta-workstation:is([data-os=android],[data-os=ios],[data-os=ipados]) .ws-start b{font-size:.7rem;font-style:normal}
+.inta-workstation:is([data-os=android],[data-os=ios],[data-os=ipados]) .ws-start>svg{display:none}
+.inta-workstation:is([data-os=android],[data-os=ios],[data-os=ipados]) .ws-tasks button{width:31px;min-width:31px;padding:5px!important;background:#f1f3f4!important;border:0!important;border-radius:8px!important;color:#375365!important}
+.inta-workstation:is([data-os=android],[data-os=ios],[data-os=ipados]) .ws-tasks button>span{display:none}
+.inta-workstation:is([data-os=android],[data-os=ios],[data-os=ipados]) .ws-tasks svg{stroke:#4c758d}
+.inta-workstation:is([data-os=android],[data-os=ios],[data-os=ipados]) .ws-screen-expand{background:transparent;color:#375365;border:0;min-width:26px;width:26px;font-size:1.1rem}
+.inta-workstation:is([data-os=android],[data-os=ios],[data-os=ipados]) .ws-windows{top:27px;bottom:68px}
+.inta-workstation:is([data-os=android],[data-os=ios],[data-os=ipados]) .ws-window{border-radius:11px;border:1px solid #c4d1d7;box-shadow:0 4px 14px #16334733}
+.inta-workstation:is([data-os=android],[data-os=ios],[data-os=ipados]) .ws-window-titlebar{background:#edf2f4}
+.inta-workstation:is([data-os=android],[data-os=ios],[data-os=ipados]) .ws-window-title{color:#365366}
+.inta-workstation:is([data-os=android],[data-os=ios],[data-os=ipados]) .ws-window-controls button{background:none!important;border:0!important;box-shadow:none;color:#52748a!important}
+.inta-workstation:is([data-os=android],[data-os=ios],[data-os=ipados]) .ws-start-menu{left:8px;right:8px;bottom:68px;width:auto;border-radius:15px;border:0;background:#edf1f4ef;backdrop-filter:blur(20px)}
+.inta-workstation:is([data-os=android],[data-os=ios],[data-os=ipados]) .ws-start-name{background:none;color:#36566e;border-bottom:1px solid #c8d5de}
+.inta-workstation:is([data-os=android],[data-os=ios],[data-os=ipados]) .ws-start-menu>button{background:transparent!important}
+.inta-workstation[data-os=unknown] .ws-wallpaper{background:#6b8e98}
+.inta-workstation[data-os=unknown] .ws-taskbar{background:#385363;border-top:1px solid #7d9aa8}
+
+/* The casing follows the visitor's selected form factor. */
+.inta-workstation[data-device=laptop] .ws-monitor{padding-bottom:0}
+.inta-workstation[data-device=laptop] .ws-monitor-bezel{background:#292f33;padding:9px 10px 6px;border-radius:13px 13px 3px 3px;border-color:#111d23;box-shadow:0 2px 3px #2437464d;--ws-chin:#aebdc7}
+.inta-workstation[data-device=laptop] .ws-monitor .ws-screen{border:2px solid #11191f;border-radius:3px;height:440px}
+.inta-workstation[data-device=laptop] .ws-monitor-chin{padding:3px 7px 1px;min-height:24px}
+.inta-workstation[data-device=laptop] .ws-monitor-chin>b{font-size:.62rem;letter-spacing:.14em}
+.inta-workstation[data-device=laptop] .ws-monitor-chin>b>span{display:none}
+.inta-workstation[data-device=laptop] .ws-monitor-neck,.inta-workstation[data-device=laptop] .ws-monitor-foot{display:none}
+.inta-workstation[data-device=laptop] .ws-keyboard{width:calc(100% + 12px);max-width:none;margin:-2px -6px 13px;transform:perspective(400px) rotateX(22deg);height:86px;position:relative;background:#a8afb1;border:1px solid #748185;border-radius:2px 2px 15px 15px;box-shadow:0 5px 1px #6e797d;padding:8px 13% 24px;gap:3px}
+.inta-workstation[data-device=laptop] .ws-keyboard:after{content:"";position:absolute;width:22%;height:16px;left:39%;bottom:3px;border:1px solid #899698;border-radius:2px;background:#b3babc}
+.inta-workstation[data-device=laptop] .ws-keyboard i{background:#48565d;border-color:#273c45;box-shadow:0 1px #243841}
+.inta-workstation:is([data-device=phone],[data-device=tablet]) .ws-computer{min-width:0}
+.inta-workstation:is([data-device=phone],[data-device=tablet]) .ws-monitor{max-width:380px;margin:auto;padding:0 0 12px}
+.inta-workstation[data-device=tablet] .ws-monitor{max-width:620px}
+.inta-workstation:is([data-device=phone],[data-device=tablet]) .ws-monitor-bezel{padding:14px 8px 10px;background:#263238;border:2px solid #7c8b92;border-radius:31px;box-shadow:4px 5px 0 #52616a,8px 11px 18px #1f3e5425;--ws-chin:#d5dfe5}
+.inta-workstation:is([data-device=phone],[data-device=tablet]) .ws-monitor .ws-screen{height:540px;border:0;border-radius:21px;min-height:420px}
+.inta-workstation[data-device=tablet] .ws-monitor .ws-screen{height:460px;border-radius:13px}
+.inta-workstation:is([data-device=phone],[data-device=tablet]) .ws-monitor-chin{height:10px;min-height:10px;padding:0}
+.inta-workstation:is([data-device=phone],[data-device=tablet]) .ws-monitor-chin:after{content:"";display:block;background:#b9c8cf;border-radius:5px;width:75px;height:3px;margin:6px auto 0}
+.inta-workstation:is([data-device=phone],[data-device=tablet]) .ws-monitor-chin>*{display:none!important}
+.inta-workstation:is([data-device=phone],[data-device=tablet]) .ws-monitor-neck,.inta-workstation:is([data-device=phone],[data-device=tablet]) .ws-monitor-foot,.inta-workstation:is([data-device=phone],[data-device=tablet]) .ws-keyboard{display:none}
+.inta-workstation[data-device=phone] .ws-desktop-icons{grid-auto-columns:69px}
+.inta-workstation[data-device=phone] .ws-welcome{right:4%;max-width:40%;font-size:.7rem}
+.inta-workstation[data-device=phone] .ws-welcome strong{font-size:1.6rem}
+.inta-workstation[data-device=phone] .ws-env-fields{grid-template-columns:1fr}
+.inta-workstation[data-device=phone] .ws-env-settings{padding:16px}
+.inta-workstation[data-device=phone] .ws-browser-topics{grid-template-columns:1fr}
+.inta-workstation[data-device=phone] .ws-browser-page{padding:20px 15px}
+.inta-workstation[data-device=phone] .ws-browser-page>h3{font-size:1.85rem}
+.inta-workstation[data-device=phone] .ws-browser-toolbar{gap:1px;padding:5px 3px}
+.inta-workstation[data-device=phone] .ws-browser-toolbar>button{min-width:22px;padding:3px!important}
+.inta-workstation[data-device=phone] .ws-browser-toolbar svg{width:16px;height:16px}
+.inta-workstation[data-device=phone] .ws-browser-toolbar>input{font-size:.7rem;padding:6px}
+.inta-workstation[data-device=phone] .ws-browser-brand{font-size:.64rem}
+
+@media(max-width:760px){
+  .ws-environment-bar{align-items:flex-start;flex-direction:column;gap:10px;font-size:.8rem;margin-bottom:17px}
+  .inta-workstation .ws-environment-bar button{font-size:.8rem}
+  .ws-environment-summary{gap:5px 12px}
+  .inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-wallpaper:before{right:6%;width:230px;height:210px}
+  .inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-wallpaper:after{right:12%;width:170px;height:170px}
+}
+@media(max-width:560px){
+  .ws-env-settings{padding:16px}
+  .ws-env-fields{grid-template-columns:1fr}
+  .ws-env-settings>h3{font-size:1.65rem}
+  .ws-browser-page{padding:20px 16px}
+  .ws-browser-page>h3{font-size:1.9rem}
+  .ws-browser-home>h3{font-size:2.3rem}
+  .ws-browser-topics{grid-template-columns:1fr}
+  .inta-workstation .ws-browser-toolbar>input{padding:6px;font-size:.72rem}
+  .ws-browser-toolbar{gap:1px;padding:5px 3px}
+  .inta-workstation .ws-browser-toolbar>button{padding:4px!important;min-width:23px}
+  .ws-browser-toolbar svg{width:16px;height:16px}
+  .ws-browser-brand{font-size:.65rem}
+  .ws-browser-tab{min-width:75px}
+  .ws-browser-tab>button[role=tab]>svg{display:none}
+  .inta-workstation[data-os=macos] .ws-clock{max-width:62px;font-size:.65rem;padding:0 3px!important}
+  .inta-workstation[data-os=linux] .ws-desktop-icons{left:56px;max-width:138px;grid-auto-columns:65px}
+  .inta-workstation[data-os=linux] .ws-welcome{display:none}
+  .inta-workstation .ws-windows{pointer-events:none}
+  .inta-workstation .ws-window{pointer-events:auto}
+  .inta-workstation[data-os=windows-xp] .ws-desktop-icons{grid-template-rows:repeat(6,minmax(48px,1fr));grid-auto-columns:68px}
+  .inta-workstation[data-device=laptop] .ws-monitor .ws-screen{height:425px}
+  .inta-workstation[data-device=laptop] .ws-keyboard{height:63px}
+}
+@media(prefers-reduced-motion:reduce){.ws-browser-shell *{scroll-behavior:auto!important}}
+
+/* Keep the actual reading and input surfaces comfortable at every casing size. */
+.ws-env-settings>p,.ws-browser-page>p,.ws-browser-note p{font-size:1rem}
+.ws-env-fields label,.ws-region-form label,.ws-browser-page>label{font-size:.875rem}
+.ws-env-fields select,.ws-region-form input,.ws-browser-page>select{font-size:1rem}
+.inta-workstation .ws-browser-page button{font-size:.875rem;min-height:36px!important}
+.inta-workstation .ws-browser-toolbar>input,
+.inta-workstation[data-device=phone] .ws-browser-toolbar>input{font-size:1rem}
+@media(max-width:560px){
+  .inta-workstation .ws-browser-toolbar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:5px}
+  .inta-workstation .ws-browser-toolbar>input{grid-column:1/-1;grid-row:1;width:100%;min-height:37px;margin:0;padding:7px 10px}
+  .inta-workstation .ws-browser-toolbar>button:not(.ws-sr-only){grid-row:2;width:100%;min-height:33px!important;min-width:0;border-radius:5px!important}
+  .inta-workstation .ws-browser-page button{min-height:40px!important}
+}
+.inta-workstation[data-device=phone] .ws-browser-toolbar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:5px}
+.inta-workstation[data-device=phone] .ws-browser-toolbar>input{grid-column:1/-1;grid-row:1;width:100%;min-height:37px;margin:0;padding:7px 10px}
+.inta-workstation[data-device=phone] .ws-browser-toolbar>button:not(.ws-sr-only){grid-row:2;width:100%;min-height:33px!important;min-width:0;border-radius:5px!important}
+.ws-browser-page>h3:focus-visible{outline:2px solid #567f8c;outline-offset:5px;border-radius:2px}
+
+/* Dark desktop wallpapers need their own foreground; bright eras retain ink. */
+.inta-workstation:is([data-os=linux],[data-os=windows-7],[data-os=windows-8],[data-os=windows-10],[data-os=windows-11],[data-os=windows]) .ws-welcome{color:#fff8ef;opacity:1;text-shadow:0 1px 3px #102239b3,0 3px 18px #15253e66}
+.inta-workstation:is([data-os=linux],[data-os=windows-7],[data-os=windows-8],[data-os=windows-10],[data-os=windows-11],[data-os=windows]) .ws-welcome small{color:#f1edf5;text-shadow:0 1px 3px #102239d9}
+.inta-workstation[data-os=unknown] .ws-welcome,.inta-workstation[data-os=unknown] .ws-welcome small{color:#11242a}

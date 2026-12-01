@@ -18,12 +18,15 @@ export const HELP_OS = Object.freeze([
   {id:'unknown',label:'Choose the device you need help with'},
   {id:'windows11',label:'Windows 11'}, {id:'windows10',label:'Windows 10'},
   {id:'macos',label:'Mac / macOS'}, {id:'chromeos',label:'Chromebook'},
-  {id:'linux',label:'Linux'}, {id:'mobile',label:'Phone / tablet'}, {id:'other',label:'Other / not sure'},
+  {id:'linux',label:'Linux'}, {id:'android',label:'Android phone / tablet'},
+  {id:'ios',label:'iPhone / iPad'}, {id:'mobile',label:'Phone / tablet — not sure which'}, {id:'other',label:'Other / not sure'},
 ]);
 export const HELP_BROWSERS = Object.freeze([
   {id:'unknown',label:'Which browser shows the warning?'},
   {id:'chrome',label:'Google Chrome'}, {id:'edge',label:'Microsoft Edge'},
-  {id:'firefox',label:'Mozilla Firefox'}, {id:'safari',label:'Safari'}, {id:'other',label:'Another browser / not sure'},
+  {id:'firefox',label:'Mozilla Firefox'}, {id:'safari',label:'Safari'},
+  {id:'brave',label:'Brave'}, {id:'opera',label:'Opera / Opera GX'},
+  {id:'vivaldi',label:'Vivaldi'}, {id:'other',label:'Another browser / not sure'},
 ]);
 export const POPUP_TYPES = Object.freeze([
   {id:'unknown',label:'Where is the warning appearing?'},
@@ -35,10 +38,15 @@ export const POPUP_TYPES = Object.freeze([
 export const SOURCES = Object.freeze({
   chromeNotifications:{label:'Chrome notification settings',url:'https://support.google.com/chrome/answer/3220216'},
   chromeAndroid:{label:'Chrome for Android notification settings',url:'https://support.google.com/chrome/answer/3220216?co=GENIE.Platform%3DAndroid&hl=en'},
+  androidNotifications:{label:'Android app notification controls',url:'https://support.google.com/android/answer/9079661'},
   chromeCleanup:{label:'Chrome unwanted ads and software guide',url:'https://support.google.com/chrome/answer/2765944'},
   edgeNotifications:{label:'Edge website notification settings',url:'https://support.microsoft.com/en-us/edge/manage-website-notifications-in-microsoft-edge'},
   firefoxNotifications:{label:'Firefox notification permissions',url:'https://support.mozilla.org/en-US/kb/push-notifications-firefox'},
   firefoxAndroid:{label:'Firefox for Android notification settings',url:'https://support.mozilla.org/en-US/kb/manage-notifications-firefox-android'},
+  braveNotifications:{label:'Brave website permissions',url:'https://support.brave.app/hc/en-us/articles/360018205431-How-do-I-change-site-permissions'},
+  operaNotifications:{label:'Opera desktop notification settings',url:'https://help.opera.com/en/latest/web-preferences/'},
+  operaAndroid:{label:'Opera for Android website notifications',url:'https://help.opera.com/en/mobile/android/'},
+  vivaldiNotifications:{label:'Vivaldi website permissions',url:'https://help.vivaldi.com/desktop/privacy/website-permissions/'},
   iphoneNotifications:{label:'iPhone app notification settings',url:'https://support.apple.com/guide/iphone/change-notification-settings-iph7c3d96bab/ios'},
   safariPopups:{label:'Apple pop-up and unwanted software guide',url:'https://support.apple.com/en-am/102524'},
   safariNotifications:{label:'Safari website notification settings',url:'https://support.apple.com/guide/safari/customize-website-notifications-sfri40734/mac'},
@@ -70,16 +78,19 @@ export const PRINTER_MANUFACTURERS = Object.freeze([
 export const PRINTERS = Object.freeze([
   {id:'hp-9015e',manufacturer:'hp',model:'HP OfficeJet Pro 9015e',tokens:['officejetpro9015e','hp9015e','9015e'],url:'https://support.hp.com/us-en/drivers/hp-officejet-pro-9010e-al-in-one-printer-series/model/37934143'},
   {id:'hp-6055e',manufacturer:'hp',model:'HP ENVY 6055e',tokens:['envy6055e','hp6055e','6055e'],url:'https://support.hp.com/us-en/product/drivers/hp-envy-6000e-all-in-one-printer-series/2100187510'},
+  {id:'hp-m428fdw',manufacturer:'hp',model:'HP LaserJet Pro MFP M428fdw',tokens:['m428fdw'],url:'https://support.hp.com/us-en/drivers/hp-laserjet-pro-mfp-m428-m429-f-series/model/19204098'},
   {id:'brother-hll2350dw',manufacturer:'brother',model:'Brother HL-L2350DW',tokens:['hll2350dw'],url:'https://support.brother.com/g/b/downloadtop.aspx?c=us&lang=en&prod=hll2350dw_us_eu_as'},
   {id:'brother-mfcl2750dw',manufacturer:'brother',model:'Brother MFC-L2750DW',tokens:['mfcl2750dw','mfcl2750dwxl'],url:'https://support.brother.com/g/b/downloadtop.aspx?c=us&lang=en&prod=mfcl2750dw_us_eu_as'},
+  {id:'brother-hll2460dw',manufacturer:'brother',model:'Brother HL-L2460DW',tokens:['hll2460dw','hll2460dwxl'],url:'https://support.brother.com/g/b/downloadtop.aspx?c=us&lang=en&prod=hll2460dw_us_as'},
   {id:'epson-et2850',manufacturer:'epson',model:'Epson EcoTank ET-2850',tokens:['et2850'],url:'https://support.epson.com/Support/Printers/All-In-Ones/ET-Series/Epson-ET-2850/s/SPT_C11CJ63202'},
   {id:'epson-et3850',manufacturer:'epson',model:'Epson EcoTank ET-3850',tokens:['et3850'],url:'https://epson.com/Support/Printers/All-In-Ones/ET-Series/Epson-ET-3850/s/SPT_C11CJ61201'},
   {id:'canon-tr8620a',manufacturer:'canon',model:'Canon PIXMA TR8620a',tokens:['tr8620a'],url:'https://www.usa.canon.com/support/p/pixma-tr8620a'},
+  {id:'canon-ts6420a',manufacturer:'canon',model:'Canon PIXMA TS6420a',tokens:['ts6420a'],url:'https://www.usa.canon.com/support/p/pixma-ts6420a'},
 ]);
 const LIMIT=1200, clean=(s,n=LIMIT)=>typeof s==='string'?s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/gu,'').trim().slice(0,n):'';
 const enumId=(value,options,fallback='unknown')=>options.some(x=>x.id===value)?value:fallback;
 export function safeHelpURL(url){
-  try {const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&['support.google.com','support.microsoft.com','support.mozilla.org','support.apple.com','www.malwarebytes.com','help.malwarebytes.com','www.bitdefender.com','support.hp.com','support.brother.com','epson.com','support.epson.com','www.usa.canon.com','www.seagate.com','www.intel.com'].includes(u.hostname)?u.href:null;}catch{return null;}
+  try {const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&['support.google.com','support.microsoft.com','support.mozilla.org','support.apple.com','support.brave.app','help.opera.com','help.vivaldi.com','www.malwarebytes.com','help.malwarebytes.com','www.bitdefender.com','support.hp.com','support.brother.com','epson.com','support.epson.com','www.usa.canon.com','www.seagate.com','www.intel.com'].includes(u.hostname)?u.href:null;}catch{return null;}
 }
 const modelWords=value=>clean(value,160).toLowerCase().replace(/[^a-z0-9]+/gu,' ').trim().split(/\s+/u).filter(Boolean);
 const printerBrands=value=>PRINTER_MANUFACTURERS.filter(m=>new RegExp(`\\b${m.id}\\b`,'iu').test(clean(value)));
@@ -114,7 +125,7 @@ export function inferCategory(text='',part=''){
   if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
-  if(/print|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4}/u.test(s))return 'printer';
+  if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
@@ -138,8 +149,8 @@ export function normalizeHelpContext(input={}){
   if(['hardware','performance'].includes(category)&&part){const partId=part.toLowerCase(),specific={ram:'memory',memory:'memory',storage:'storage',gpu:'display',monitor:'display',power:'power',psu:'power'}[partId]||inferCategory('',part);if(['memory','storage','display','power'].includes(specific))category=specific;}
   const suppliedModel=clean(x.model,160),mention=category==='printer'?printerMention(issue):null;
   const knownPrinter=identifyPrinter(suppliedModel||mention?.model||(mention?.ambiguous?'':issue));
-  const os=enumId(x.os,HELP_OS,/windows\s*11|win\s*11/u.test(raw)?'windows11':/windows\s*10|win\s*10/u.test(raw)?'windows10':/macbook|macos|\bmac\b/u.test(raw)?'macos':/chromebook|chromeos/u.test(raw)?'chromeos':/linux|ubuntu/u.test(raw)?'linux':/iphone|ipad|android/u.test(raw)?'mobile':'unknown');
-  const browser=enumId(x.browser,HELP_BROWSERS,/firefox/u.test(raw)?'firefox':/\bedge\b/u.test(raw)?'edge':/\bchrome\b/u.test(raw)?'chrome':/safari/u.test(raw)?'safari':'unknown');
+  const os=enumId(x.os,HELP_OS,/windows\s*11|win\s*11/u.test(raw)?'windows11':/windows\s*10|win\s*10/u.test(raw)?'windows10':/iphone|ipad|\bios\b/u.test(raw)?'ios':/android/u.test(raw)?'android':/macbook|macos|\bmac\b/u.test(raw)?'macos':/chromebook|chromeos/u.test(raw)?'chromeos':/linux|ubuntu/u.test(raw)?'linux':'unknown');
+  const browser=enumId(x.browser,HELP_BROWSERS,/firefox/u.test(raw)?'firefox':/\bbrave\b/u.test(raw)?'brave':/\bopera\b/u.test(raw)?'opera':/\bvivaldi\b/u.test(raw)?'vivaldi':/\bedge\b/u.test(raw)?'edge':/\bchrome\b/u.test(raw)?'chrome':/safari/u.test(raw)?'safari':'unknown');
   const popup=enumId(x.popup,POPUP_TYPES,/remote access|let.{0,20}(?:connect|control)|anydesk|teamviewer/u.test(raw)?'remote':/installed|downloaded|ran (?:it|the)/u.test(raw)?'downloaded':/notification|corner of/u.test(raw)?'notification':/pop.?up|browser|web ?page|\btab\b/u.test(raw)?'tab':'unknown');
   const buildLabels={preset:'Style',cpu:'Processor',board:'Motherboard',ram:'Memory',gpu:'Graphics',storage:'Storage',power:'Power supply',cooling:'Cooling',monitor:'Monitor',case:'Case'};
   const build=typeof x.build==='string'?x.build:x.build&&typeof x.build==='object'&&!Array.isArray(x.build)?Object.entries(buildLabels).flatMap(([key,label])=>typeof x.build[key]==='string'?[`${label}: ${clean(x.build[key],120)}`]:[]).join('\n'):'';
@@ -160,8 +171,28 @@ export function resolvePrinter(value,os='unknown',issue=''){
 const step=(id,title,instructions,expected,sources=[],extra={})=>({id,title,instructions,expected,sources,...extra});
 const sourceLinks=(ids)=>ids.map(id=>SOURCES[id]).filter(Boolean);
 const isWindows=c=>c.os==='windows11'||c.os==='windows10';
+const isMobile=c=>['mobile','android','ios'].includes(c.os);
 const osLabel=c=>HELP_OS.find(o=>o.id===c.os)?.label||'your device';
+const NOTIFICATION_SETTINGS=Object.freeze({chrome:'chrome://settings/content/notifications',edge:'edge://settings/content/notifications',brave:'brave://settings/content/notifications',opera:'opera://settings/content/notifications'});
+/** Copy-only browser addresses: never navigate or execute them from the website. */
+export function notificationSettingAddress(browser,os){
+  return ['windows11','windows10','macos','chromeos','linux'].includes(os)&&Object.hasOwn(NOTIFICATION_SETTINGS,browser)?NOTIFICATION_SETTINGS[browser]:null;
+}
 function notificationStep(c){
+  if(c.os==='ios')return step('notification','Use your iPhone or iPad’s controls',[
+    'Read the app or website named on the notification without opening its buttons.',
+    'Open Settings → Notifications, select that app or website, and turn off Allow Notifications if you do not want its alerts.',
+    'For pop-up windows inside Safari, use Settings → Apps → Safari and turn on Block Pop-ups. These are separate from notifications.',
+  ],'The unwanted source stops notifying you. You can leave useful app alerts enabled.',['iphoneNotifications','safariPopups']);
+  if(c.os==='android'){
+    const instructions=['Read which app or website sends the alert without opening its buttons.'];
+    if(c.browser==='chrome')instructions.push('In Chrome, open its menu → Settings → Site settings → Notifications. Select the unwanted website and block its notifications.');
+    else if(c.browser==='firefox')instructions.push('In Firefox, open its menu → Settings → Site permissions → Notification. Choose Blocked to stop new notification requests.');
+    else if(c.browser==='opera')instructions.push('In Opera’s main menu, open Settings → Notifications. Review and clear the unwanted website notifications there.');
+    else instructions.push('Open your browser’s settings and find Site permissions or Notifications. If those controls are missing, use the app notification settings on your phone.');
+    instructions.push('For alerts from an installed app, press and hold its notification and open its notification settings. Disable only the source you no longer want.');
+    return step('notification','Use the Android notification controls',instructions,'The unwanted source stops notifying you; desktop browser settings are not needed.',['androidNotifications',...[c.browser==='chrome'?'chromeAndroid':c.browser==='firefox'?'firefoxAndroid':c.browser==='opera'?'operaAndroid':null].filter(Boolean)]);
+  }
   if(c.os==='mobile'){
     const instructions=['Read which app or website sends the alert without opening its buttons.'];
     if(c.browser==='chrome')instructions.push('On Android in Chrome, open its menu → Settings → Site settings → Notifications and review the allowed websites.');
@@ -177,11 +208,16 @@ function notificationStep(c){
     edge:step('notification','Block the site in Edge',['Open Edge’s three-dot menu, then Settings.','Go to Privacy, search, and services, then Site permissions, then All sites.','Find the unfamiliar site, expand its entry and choose See more. Set Notifications to Block.'],'The site can no longer send new notifications, including while Edge is closed.',['edgeNotifications']),
     firefox:step('notification','Block the site in Firefox',['Open Firefox’s menu, then Settings.','Open Permissions and data, then Notifications. Older versions place Notifications under Privacy & Security → Permissions.','Set the unfamiliar site to Block and save the changes.'],'That site’s new notifications stop. Blocking also prevents it from asking again.',['firefoxNotifications']),
     safari:step('notification','Review Safari website permissions',['On a Mac, open Safari’s Settings and the Websites tab.','Select Notifications and deny the unfamiliar website. For windows opening inside Safari, use Pop-up Windows instead.','Leave trusted sites enabled if you still want their alerts.'],'The unwanted website loses its permission; this does not remove installed software.',['safariNotifications','safariPopups']),
+    brave:step('notification','Block the site in Brave',['Open Brave’s menu → Settings → Privacy and security.','Choose Site & Shield Settings, then Notifications.','Find the unfamiliar website in the allowed list and set its notification permission to Block.'],'That website cannot send new desktop notifications.',['braveNotifications']),
+    opera:step('notification','Review Opera’s notification list',['In Opera or Opera GX, open Settings → Privacy & security.','Choose Site settings → Notifications.','Remove the unwanted website from Allowed to send notifications, or set its permission to Block.'],'The unwanted website no longer has permission to notify you.',['operaNotifications']),
+    vivaldi:step('notification','Block the site in Vivaldi',['In Vivaldi, open Settings → Privacy and Security → Website permissions.','Select the unfamiliar website from the domain list.','Set Notifications to Block. Keep trusted websites enabled if you still want their alerts.'],'Vivaldi remembers the website’s blocked notification permission.',['vivaldiNotifications']),
   };
-  return entries[c.browser]||step('notification','Choose the browser that sends the alert',['Read the browser name and website address displayed on the notification without clicking its buttons.','Choose that browser in the details above to show its exact permission steps.','If the alert names an installed app instead, choose “Suspicious software” or ask INTA to review it.'],'You can distinguish a website notification from an installed-app warning.',['chromeNotifications','edgeNotifications','firefoxNotifications']);
+  const matched=entries[c.browser];
+  if(matched)return {...matched,settingsAddress:notificationSettingAddress(c.browser,c.os)};
+  return step('notification','Choose the browser that sends the alert',['Read the browser name and website address displayed on the notification without clicking its buttons.','Choose that browser in the details above to show its exact permission steps.','If the alert names an installed app instead, choose “Suspicious software” or ask INTA to review it.'],'You can distinguish a website notification from an installed-app warning.',['chromeNotifications','edgeNotifications','firefoxNotifications']);
 }
 function malwareSteps(c){
-  const scan=isWindows(c)?step('scan','Check with your installed security app',['Open Windows Security from Start, then Virus & threat protection.','Check protection updates, then choose Scan options → Full scan. If another security product manages protection, use its own scan instead.','Review the completed result and quarantine recommendations. Record the detection name for INTA.'],'A completed scan gives you an actual security result. A pop-up’s claim is not that result.',['defender']):step('scan','Use the security guidance for your device',[c.os==='macos'?'Update macOS, review unexpected Applications and Safari extensions, and restart after saving your work.':c.os==='mobile'?'Tell INTA the phone or tablet model and which app was installed. Use its own app store and system update controls; Windows scanners do not run on this device.':'Choose your operating system above so we do not send you Windows-only tools.','If you installed a suspicious app or gave someone access, ask INTA to review the device and keep the exact app name.'],'You have an appropriate next step for the affected device.',['safariPopups','scam']);
+  const scan=isWindows(c)?step('scan','Check with your installed security app',['Open Windows Security from Start, then Virus & threat protection.','Check protection updates, then choose Scan options → Full scan. If another security product manages protection, use its own scan instead.','Review the completed result and quarantine recommendations. Record the detection name for INTA.'],'A completed scan gives you an actual security result. A pop-up’s claim is not that result.',['defender']):step('scan','Use the security guidance for your device',[c.os==='macos'?'Update macOS, review unexpected Applications and Safari extensions, and restart after saving your work.':isMobile(c)?'Tell INTA the phone or tablet model and which app was installed. Use its own app store and system update controls; Windows scanners do not run on this device.':'Choose your operating system above so we do not send you Windows-only tools.','If you installed a suspicious app or gave someone access, ask INTA to review the device and keep the exact app name.'],'You have an appropriate next step for the affected device.',['safariPopups','scam']);
   return [scan,step('review','Check whether the original symptom has stopped',['Return to the task that was interrupted without reopening the suspicious link.','Note any new warning, unexpected extension or repeated redirect.','If the problem persists, send INTA the symptoms and completed steps using the buttons below.'],'The unwanted behavior no longer returns during ordinary use, or INTA receives a useful starting point.',['chromeCleanup','scam'])];
 }
 export function buildHelpGuide(input={}){
@@ -269,4 +305,19 @@ export function helpRequestContext(state,intent='message'){
   const c=state.context;
   const summary=[c.issue||`Help with ${state.guide.title}`,c.part?`Selected part: ${c.part}`:'',c.model?`Model: ${c.model}`:'',c.os!=='unknown'?`Device: ${osLabel(c)}`:'',c.browser!=='unknown'?`Browser: ${HELP_BROWSERS.find(b=>b.id===c.browser)?.label}`:'',c.connection!=='unknown'?`Connection: ${c.connection}`:'',c.app?`App: ${c.app}`:'',c.buildSummary?`Virtual build notes (not detected hardware): ${c.buildSummary}`:'',attemptedSteps.length?'Checks:\n'+attemptedSteps.map(x=>`• ${x.title}: ${status[x.outcome]}`).join('\n'):''].filter(Boolean).join('\n');
   return {...c,service:state.guide.service,intent:intent==='schedule'?'schedule':'message',attemptedSteps,resolved:state.resolved,summary};
+}
+/** A visitor can contact INTA before pressing Find my next step again. */
+export function helpDraftRequest(state,draft,intent='message'){
+  const issue=clean(draft);
+  if(issue===state.context.issue)return helpRequestContext(state,intent);
+  const inferred=normalizeHelpContext({issue}),prior=state.context;
+  const category=inferred.category==='other'?prior.category:inferred.category;
+  const changedCategory=category!==prior.category;
+  const ambiguousPrinter=category==='printer'&&printerMention(issue).ambiguous;
+  const model=changedCategory||ambiguousPrinter?inferred.model:inferred.model||prior.model;
+  const os=inferred.os==='unknown'?prior.os:inferred.os;
+  const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
+  const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
+  const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
+  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
 }

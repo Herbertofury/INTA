@@ -2,7 +2,15 @@
 
 This source creates the customer-facing INTA website: the original business's warm identity, a page-roaming ACS companion, guided troubleshooting, a usable virtual workstation, an optional vintage emulator, three companion-aware games, Discovery activities and a hosted private request account. The technician Hub remains a separate surface.
 
-The source package version at this checkpoint is **1.1.0**. Implementation and local checks below do not establish publication of the same source. Complete the final publication receipt with the released version, commit, URLs and live evidence. The 1.1.0 browser acceptance below includes actual KolibriOS and FreeDOS boots; deployment evidence is recorded separately for the exact published revision.
+The source package version at this checkpoint is **1.2.0**. Current-turn live publication is **pending**. Implementation and preview checks do not establish publication of the same source. Complete the final publication receipt with the released version, commit, URLs and live evidence. The 1.1.0 browser acceptance below remains historical evidence, including its actual KolibriOS and FreeDOS boots; those boots and hosted-account behavior have not been reverified for 1.2.0.
+
+## Changes in 1.2.0
+
+- Refreshed the home page, header, navigation and responsive layout around the original INTA colors and imagery.
+- Integrated the companion hit-testing fix: invisible overlay containers pass clicks through, while the visible actor and its controls remain interactive.
+- Integrated adaptive appearance, Internet and Personalize into the existing workstation. Browser tabs, navigation history, bookmarks, a downloadable checklist and a notification practice page are usable; appearance changes preserve open work.
+- Expanded guided help to ten exact printer destinations and seven named browsers, with separate Android/iPhone instructions, copyable desktop notification addresses and corrected edited-draft handoff.
+- Clarified the difference between saving to My space and preparing an email. Neither notifies a technician automatically or confirms an appointment. Added protections against stale route/album updates and changes to a form during its save; arcade pause also stops shared audio.
 
 ## Feature matrix
 
@@ -12,7 +20,7 @@ The source package version at this checkpoint is **1.1.0**. Implementation and l
 | Original-site archive | **17 original images**: 16 unique content images and one social preview; 15 smaller published display variants; three exact WOFF fonts; five attributed customer stories. | Source URLs, hashes, notices and rights categories are preserved. Third-party art is not claimed as INTA's own work. |
 | Customer navigation | Home, services, Computer corner, Discovery, About, arcade, My space, direct contact and interactive scene shortcuts. | No invented online-technician status or available appointment slots. |
 | Guided troubleshooting | **12 topics** accept free-text symptoms and device details; three first actions, individual steps, expected results, recorded outcomes and a persistent Message INTA / Request a time strip. The chosen companion appears in the help header. | Reviewed local playbooks, not an unrestricted AI diagnosis. No device inspection or repair execution. “Fixed” records the visitor’s report. |
-| Printer help | **Seven exact model pages** across HP, Brother, Epson and Canon; suffix-aware matching, OS-specific queue steps, connection checks and official clickable driver pages. | Unknown/ambiguous models use the manufacturer’s official lookup. The vendor selects current OS/architecture-compatible downloads; no invented binary URLs or universal printer coverage. |
+| Printer help | **Ten exact model destinations** across HP, Brother, Epson and Canon; suffix-aware matching, OS-specific queue steps, connection checks and official clickable driver pages. | Unknown/ambiguous models use the manufacturer’s official lookup. The vendor selects current OS/architecture-compatible downloads; no invented binary URLs or universal printer coverage. |
 | Contextual requests | Selected parts, typed symptoms, model/OS and attempted checks travel from the workstation through help into the reviewable service request. Household/business and remote/on-site choices remain available. | Requests can be prepared anytime; a draft is not sent and a requested time is not booked. No passwords or private recovery codes belong in these notes. |
 | Appearance and access | INTA original, all-black, after-hours, daylight and device themes; original desk, prism, hills or plain backgrounds; saved movement, roaming, companion, hints, size, voice, sound, screensaver and game settings. | Preferences stay in this browser. Device reduced motion takes precedence, and audio is opt-in. |
 | Expanded companions | **20 characters, 976 animations and 25,367 source-derived frames**, preserving original geometry, transparency, branches and sound references. | This is the shipped roster, not every community upload, beta variant or Actor-format character. |
@@ -25,17 +33,18 @@ The source package version at this checkpoint is **1.1.0**. Implementation and l
 | Discovery: network navigator | Three evidence-gathering cases: one-device Wi-Fi, a loose onward cable and a provider outage. | Fictional exercises, no network probes; correct answers require the relevant clues. |
 | Discovery: message detective | Three fictional messages, selectable clues, feedback and independent-verification choices. | No inbox, credentials or personal messages are accessed. Appearance does not authenticate a sender. |
 | Learning progress | Three resettable completion stamps saved in this browser. | Not synchronized account XP, paid rewards, verified qualifications or access permissions. |
-| Virtual workstation | Start menu, taskbar, movable/minimized/maximized windows and **nine apps**: Help & support, My printer, My email, Notepad, Paint, Calculator, Display, Games and Vintage computer. Expand the screen or the whole workstation. | The familiar desktop is a browser recreation; its email/printer apps collect support context rather than operating the visitor’s accounts or hardware. |
+| Virtual workstation | Start menu, taskbar, movable/minimized/maximized windows and **eleven apps**: Internet, Help & support, My printer, My email, Notepad, Paint, Calculator, Personalize, Screensavers, Games and Vintage computer. Expand the screen or the whole workstation. | The familiar desktop is a browser recreation; its email/printer apps collect support context rather than operating the visitor’s accounts or hardware. |
+| Adaptive environment | Browser/OS presentation hints, selectable Windows XP/7/8/10/11, macOS, Linux, ChromeOS, Android, iOS/iPadOS and generic appearances; browser/device choices, local tabs/history/bookmarks and timezone-based regional clock with override/off controls. | These are interface recreations, not complete OS replicas. Modern Windows detection does not claim to distinguish 10 from 11. External addresses require an explicit new-tab link; no GPS or IP-location lookup. |
 | PC exploration and build sketch | Eight selectable parts, component choices, classic/everyday/gaming presets, beige/glass towers and CRT/wide monitor styles; copy the sketch or ask INTA about a part/build. | Illustrative component classes. This is not a retail-parts database or a verifier of exact sockets, BIOS support, dimensions, power, price or actual installed hardware. |
 | Idle screensavers | **Four original browser recreations**: Pipes, Starfield, Mystify and Flying words. Idle delay, manual preview and wake controls apply to the virtual screen; the original home monitor also has a scoped preview. | Not Microsoft’s original XP executables or a claim to every XP screensaver. Motion/hidden/inactive controls stop optional rendering; no whole-site takeover. |
-| Optional real emulation | Explicit Start loads the local v86 runtime with KolibriOS and FreeDOS guest choices, keyboard release, pause, fullscreen and a local disk-image picker. | KolibriOS desktop and FreeDOS prompt/commands verified in the managed Chrome preview. The guests are separate from the illustrated desktop and the visitor’s computer. No bundled Windows XP; changes are session-local and selected images are bounded to 128 MB. |
+| Optional real emulation | Explicit Start loads the local v86 runtime with KolibriOS and FreeDOS guest choices, keyboard release, pause, fullscreen and a local disk-image picker. | KolibriOS desktop and FreeDOS prompt/commands were verified at the 1.1.0 checkpoint; 1.2.0 boot readback remains pending. The guests are separate from the illustrated desktop and the visitor’s computer. No bundled Windows XP; changes are session-local and selected images are bounded to 128 MB. |
 | Shared arcade companions | All **20 catalog characters** are selectable: the choice becomes the playable Cyber Survivors avatar and the reacting companion in Packet Pinball and Packet Duel. | Original source artwork and semantic animation reactions; no promise of arbitrary imported ACS game support or native GameSync engine parity. |
 | Packet Pinball | Plunger, two flippers, bumpers, rollover lanes, multiplier, bounded ball save, nudge/tilt, pause and local personal best. | Deliberate launch; frame loop pauses when the activity is inactive. |
 | Cyber Survivors | Real-time movement, defensive attacks, threat waves, upgrades and bosses using the shared threat catalog. | Browser game implementation; no native Rust game-engine parity is claimed. |
 | Packet Duel | Card strategy with complete factions and 20 canonical defensive-tool records. | Cards link to tools; they do not install or execute them. |
 | Guest help request | Issue/contact/timing form, consent, validation, reviewable email draft and copy fallback. Preferred dates use America/Denver. | Preparing/opening a draft does not send it, save a service request or confirm an appointment. |
 | Hosted account | Sites-managed Sign in with ChatGPT, current-user requests, receipts and deletion. | Private configured audience. Direct Google, Microsoft and GitHub OAuth is not connected. |
-| Private request storage | D1 persistence, ownership, CSRF/origin checks, input bounds, transaction retry protection and deletion of submitted personal details. | **Received** means saved, not booked, notified or accepted by a technician. My space is not a staff inbox. |
+| Private request storage | D1 persistence, ownership, CSRF/origin checks, input bounds, transaction retry protection and deletion of submitted personal details. | **Saved to My space** means stored for the visitor; no technician notification or appointment confirmation. My space is not a staff inbox. |
 | Lite page | Core contact and services without scripts, games or animation. | Actual Windows XP browser/device, TLS and hosted-access compatibility remain unverified. |
 
 Original material is documented in [ORIGINAL_SITE.md](../ORIGINAL_SITE.md) and the [asset manifest](assets/original/manifest.json). Companion sources and precise boundaries are in the [companion guide](assets/mascots/README.md), [capability matrix](assets/mascots/CAPABILITIES.md) and [provenance](assets/mascots/provenance.json). [Guided help](HELP.md) records its exact printer catalog, primary sources and request contract. The [workstation](workstation.js), [emulator](emulator.js), [Rust crate](../native/inta-companion-core/README.md) and [request API](server/README.md) document their separate responsibilities.
@@ -84,7 +93,7 @@ Native Desktop, Mobile and Rescue remain separate acceptance lanes. A browser sc
 8. On the actual private Site, sign in, save a clearly labeled test request, refresh, retry without duplication and delete it. Use two disposable authorized identities to verify hosted isolation; SQL isolation tests do not substitute for a live account check.
 9. Open Lite with scripts disabled. Check keyboard navigation, focus, Escape/close, mobile overflow and reduced motion. Record actual browsers/devices; a modern-browser Lite test is not an XP-device test.
 10. Type a printer model and OS, follow its official page, mark a check tried and inspect the prepared message. Test an unknown model and a similar suffix without an exact match. Test browser-notification, downloaded-file, remote-access and physical-damage cases. Reopen help without losing the case; verify max-length and earlier-note preservation in the request review.
-11. In Computer corner, open all nine apps; move, minimize and maximize windows. Use Notepad, Paint and Calculator, then select RAM/storage/graphics and change presets. Confirm the build sketch and part context reach help and a request. Expand/return from the screen and entire workstation.
+11. In Computer corner, open all eleven apps; move, minimize and maximize windows. Use Notepad, Paint and Calculator, then select RAM/storage/graphics and change presets. Try Internet tabs/history/bookmarks and Personalize; switch appearances while keeping an unsaved note. Confirm the build sketch and part context reach help and a request. Expand/return from the screen and entire workstation.
 12. Preview all four screensavers and test idle activation, click/key wake, motion off, reduced motion, hidden tab and leaving the workstation. The site’s contact controls remain usable and inactive animation stops.
 13. Explicitly start each vintage guest, inspect the booted interface and issue a harmless input. Test pause/resume, keyboard release, fullscreen and leaving the activity. Reject invalid/oversized local images. Record exact guest/runtime/browser evidence before changing the pending boot-acceptance status.
 
@@ -92,9 +101,11 @@ No step requires sending email, placing a call, creating a calendar event or inv
 
 ## Local verification checkpoint
 
+The **1.2.0 customer/API suite passes 105 tests**, with zero failures, skips or cancellations. This includes 21 guided-help tests covering all 1,080 topic/OS/browser combinations, exact model matching, mobile notification paths, copied-address restrictions and current-draft request context. Environment/browser tests cover conservative detection, manual overrides, timezone/off settings, bounded tabs/history/bookmarks and real help classification; request tests retain ownership, retry, deletion and truthful receipt checks. These automated results do not establish live sign-in, hosted persistence or guest boot acceptance.
+
 The earlier 1.0.0 checkpoint passed **45 tests**: 15 API/SQL, 14 arcade, 11 Discovery and five settings/form-text tests. The companion validator reported **20 characters, 976 animations, 25,367 frames**, the 507-byte Rust/WASM module and **430 cross-runtime decision checks**. It reconverts ten original ACS inputs and checks animation data, atlas pixels and emitted sound bytes. The Rust core separately passed six native tests at that checkpoint. The [companion audio report](assets/mascots/audio-verification.json) records 176 source sounds, including 78 ADPCM sounds checked against the reference decoder.
 
-The 1.1.0 guided-help lane passes **16 tests**, including all 576 topic/OS/browser combinations, exact model/suffix matching, URL restrictions, hazard prioritization, actual workstation build-context transfer and preservation of all attempted checks at maximum field lengths within the 3,000-character request. Syntax checks pass. The combined 1.1.0 customer/API suite passes **88 tests**. The three canonical game suites pass **16 tests**. Rust source and shipped WASM hashes match the recorded build; the native Rust compiler is not installed in the current executor, so the unchanged native tests remain a CI gate.
+The historical 1.1.0 guided-help lane passed **16 tests**, including all 576 then-supported topic/OS/browser combinations, exact model/suffix matching, URL restrictions, hazard prioritization, actual workstation build-context transfer and preservation of all attempted checks at maximum field lengths within the 3,000-character request. Syntax checks passed. The combined 1.1.0 customer/API suite passed **88 tests**. The three canonical game suites passed **16 tests**. Rust source and shipped WASM hashes matched that recorded build; the unchanged native tests remain a CI gate.
 
 Asset integration checks cover seven runtime modules, ten ACS samples, HEAD/GET, binary hashes in both targets, 15 private/source route denials, six traversal/hidden-path denials, the parser license and a real ACS conversion through the built parser. All 17 original-image records and display paths are present. These checks use the real response handler in process without starting another preview listener or simulating authentication.
 
@@ -110,7 +121,19 @@ node scripts/build-customer.mjs --pages
 
 The managed Sites preview starts `scripts/customer-dev-server.mjs` with `--host`, `--port` and `--strictPort`. Build outputs are task-owned and reproducible; rebuilding preserves unrelated native tools under `dist/tools`.
 
-## Browser acceptance — 2026-11-30, America/Denver
+## Browser acceptance — 1.2.0 preview
+
+Current preview checks exercised the actual page modules:
+
+- Home had no horizontal document overflow at 320, 390, 768, 1440 and 1920 CSS pixels.
+- Computer corner was checked at 390 pixels and in its expanded desktop view.
+- Companion right-click and Shift+F10 controls remained usable, and website navigation remained clickable through the overlay.
+- Opera GX / Windows 11 notification help exposed the correct guide and copyable settings address; copying and the completed-check-to-request handoff passed.
+- Switching the workstation from Windows XP to macOS preserved an unsaved Notepad note.
+
+These are preview checks. Current live publication, hosted-account flows and actual guest boots remain pending; no outgoing message was sent.
+
+## Historical browser acceptance — 1.1.0, 2026-11-30, America/Denver
 
 Tested in the managed Chrome preview at 1348 CSS pixels and a 390 × 844 embedded viewport (375-pixel content width after its scrollbar). These checks exercise the real page modules and shipped assets:
 
@@ -133,18 +156,18 @@ Fill from the actual final release. Pending entries do not imply successful publ
 
 | Evidence | Final value |
 | --- | --- |
-| Source release version | **1.1.0**; publication status is separate from this source version. |
+| Source release version | **1.2.0**; current-turn live publication remains pending. |
 | Source commit | **Pending final commit** |
 | Build timestamp and artifact hash/ID | **Pending final artifact** |
 | Public customer URL and verified version | **Pending Pages publication/readback** |
 | Private Site URL, audience and deployed version | **Pending Sites publication/readback** |
 | CI run and result | **Pending final CI result** |
-| Desktop and mobile browser/viewport results | Passed the preview walkthrough above; publication readback remains release-specific. |
+| Desktop and mobile browser/viewport results | 1.2.0 preview: home at 320/390/768/1440/1920, workstation at 390 and expanded desktop; live readback pending. |
 | Studio, local ACS import and audio | **Pending final live browser proof** |
-| Discovery, all three games and lifecycle | Three-game character/start/play/pause integration verified; no new complete-match or Discovery completion claim. |
-| Roaming companion and guided-help request handoff | Passed exact/unknown printer, Chrome notification and RAM/build handoffs; no outgoing message sent. |
-| Workstation apps, build context, fullscreen and four screensavers | Calculator, Notepad, Paint, printer and build handoffs, expansion, Pipes/Mystify and wake verified; four painters covered by tests. |
-| KolibriOS / FreeDOS boot, input, pause and keyboard release | Real graphical desktop and DOS command output, pause and keyboard release verified in Chrome. |
+| Discovery, all three games and lifecycle | Historical 1.1.0 character/start/play/pause evidence retained; no new complete-match or Discovery completion claim. 1.2.0 automated suites pass. |
+| Roaming companion and guided-help request handoff | 1.2.0 preview: right-click, Shift+F10, overlay navigation, Opera GX guide/address copy and completed-check handoff passed; no outgoing message sent. |
+| Workstation apps, build context, fullscreen and four screensavers | 1.2.0 preview: mobile/expanded desktop and XP-to-macOS unsaved-note preservation passed. Earlier app/build/screensaver checks remain historical. |
+| KolibriOS / FreeDOS boot, input, pause and keyboard release | **Pending 1.2.0 readback**; real desktop/DOS command, pause and keyboard-release evidence belongs to 1.1.0. |
 | Hosted sign-in, persistence, deletion and two-account isolation | **Pending final hosted proof** |
 | Published parser/ACS MIME and CSP | **Pending final hosted header check** |
 | Actual Windows XP device/browser | **Not tested** |

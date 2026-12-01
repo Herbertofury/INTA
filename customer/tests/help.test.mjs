@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HELP_CATEGORIES,HELP_OS,HELP_BROWSERS,SOURCES,PRINTERS,PRINTER_MANUFACTURERS,safeHelpURL,identifyPrinter,inferCategory,normalizeHelpContext,resolvePrinter,buildHelpGuide,createHelpState,updateHelpState,recordHelpOutcome,helpRequestContext} from '../help-data.mjs';
+import {HELP_CATEGORIES,HELP_OS,HELP_BROWSERS,SOURCES,PRINTERS,PRINTER_MANUFACTURERS,safeHelpURL,identifyPrinter,inferCategory,normalizeHelpContext,resolvePrinter,buildHelpGuide,createHelpState,updateHelpState,recordHelpOutcome,helpRequestContext,helpDraftRequest,notificationSettingAddress} from '../help-data.mjs';
 import {escapeHTML} from '../domain.mjs';
 
 test('exact printer model matching preserves suffixes and rejects ambiguous or conflicting brands',()=>{
@@ -68,6 +68,55 @@ test('physical hazards and file loss take precedence over generic computer and p
   assert.equal(normalizeHelpContext({category:'hardware',part:'power'}).category,'power');
   assert.equal(normalizeHelpContext({category:'hardware',part:{label:'Graphics card GPU'}}).category,'display');
   assert.equal(buildHelpGuide('My drive is grinding').steps[0].id,'storage-preserve');
+});
+test('browser-specific notification guides preserve the named browser and official source',()=>{
+  for(const [browser,source] of [['chrome','chromeNotifications'],['edge','edgeNotifications'],['firefox','firefoxNotifications'],['safari','safariNotifications'],['brave','braveNotifications'],['opera','operaNotifications'],['vivaldi','vivaldiNotifications']]){
+    const guide=buildHelpGuide({category:'popup',browser,os:browser==='safari'?'macos':'windows11',popup:'notification'});
+    const step=guide.steps.find(step=>step.id==='notification');
+    assert.ok(step.sources.includes(source),browser);
+    assert.ok(step.instructions.some(text=>text.toLowerCase().includes(browser)),browser);
+  }
+  assert.equal(normalizeHelpContext('Opera GX shows fake notifications on Windows 11').browser,'opera');
+  assert.equal(normalizeHelpContext('Vivaldi notifications on Linux').browser,'vivaldi');
+  assert.equal(normalizeHelpContext('Brave notification spam on my Mac').browser,'brave');
+});
+test('mobile help distinguishes Android and iPhone without desktop or other-platform menus',()=>{
+  const android=buildHelpGuide('Chrome notifications keep appearing on Android');
+  const iphone=buildHelpGuide('Fake Safari pop-ups on my iPhone');
+  assert.equal(normalizeHelpContext('My iPad shows fake virus warnings').os,'ios');
+  const a=android.steps.find(step=>step.id==='notification'),i=iphone.steps.find(step=>step.id==='notification');
+  assert.ok(a.sources.includes('androidNotifications'));assert.ok(a.sources.includes('chromeAndroid'));
+  assert.doesNotMatch(a.instructions.join(' '),/iPhone|iPad|Safari|Windows/);
+  assert.ok(i.sources.includes('iphoneNotifications'));assert.doesNotMatch(i.instructions.join(' '),/Android|Chrome|Windows/);
+  assert.equal(a.settingsAddress,undefined);assert.equal(i.settingsAddress,undefined);
+  assert.equal(android.tools.length,0);assert.equal(iphone.tools.length,0);
+});
+test('copiable notification addresses are fixed browser settings, never arbitrary navigation',()=>{
+  assert.equal(notificationSettingAddress('chrome','windows11'),'chrome://settings/content/notifications');
+  assert.equal(notificationSettingAddress('edge','windows10'),'edge://settings/content/notifications');
+  assert.equal(notificationSettingAddress('brave','macos'),'brave://settings/content/notifications');
+  assert.equal(notificationSettingAddress('opera','linux'),'opera://settings/content/notifications');
+  for(const os of ['ios','android','mobile','unknown','javascript:alert(1)'])assert.equal(notificationSettingAddress('chrome',os),null);
+  for(const browser of ['unknown','https://evil.test','__proto__','constructor','safari'])assert.equal(notificationSettingAddress(browser,'windows11'),null);
+});
+test('model-only printer requests are recognized without treating blinking and thinking as ink',()=>{
+  for(const model of ['Canon TS6420a','Brother DCP-L2620DW','HP LaserJet Pro MFP M428fdw'])assert.equal(normalizeHelpContext(model).category,'printer',model);
+  assert.equal(inferCategory('I am thinking of upgrading my RAM'),'memory');
+  assert.equal(inferCategory('My monitor is blinking'),'display');
+  assert.equal(inferCategory('My router light keeps blinking'),'wifi');
+  assert.equal(identifyPrinter('Canon TS6420'),null);
+  assert.equal(identifyPrinter('HP M428fdn'),null);
+});
+test('contacting from an edited draft never attaches the previous printer model or checks',()=>{
+  const state=recordHelpOutcome(createHelpState('My HP 9015e printer is offline on Windows 11'),'still');
+  const request=helpDraftRequest(state,'My Brother HL-L2460DW is offline on my Mac','schedule');
+  assert.equal(request.model,'Brother HL-L2460DW');assert.equal(request.os,'macos');assert.equal(request.intent,'schedule');
+  assert.deepEqual(request.attemptedSteps,[]);assert.doesNotMatch(request.summary,/9015e|Windows 11/);
+  assert.equal(state.context.model,'HP OfficeJet Pro 9015e');assert.equal(Object.keys(state.outcomes).length,1);
+  const revised=helpDraftRequest(state,'My HP 9015e printer is still offline on Windows 11. It has paper.');
+  assert.equal(revised.attemptedSteps.length,1);assert.match(revised.issue,/has paper/);
+  const changedCategory=helpDraftRequest(state,'My Wi-Fi keeps disconnecting');
+  assert.equal(changedCategory.category,'wifi');assert.equal(changedCategory.model,'');assert.deepEqual(changedCategory.attemptedSteps,[]);
 });
 test('all authored external actions stay on exact reviewed HTTPS hosts',()=>{
   const links=[...Object.values(SOURCES),...PRINTERS,...PRINTER_MANUFACTURERS];for(const item of links)assert.equal(safeHelpURL(item.url),new URL(item.url).href,item.url);

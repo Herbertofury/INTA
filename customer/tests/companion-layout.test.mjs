@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {companionPosition,companionBubble,companionDestination} from '../companion-layout.mjs';
+import {companionViewport,companionPosition,companionBubble,companionDestination} from '../companion-layout.mjs';
 test('page companion reaches both sides while remaining within the viewport',()=>{
   const viewport={width:1280,height:800},actor={width:124,height:108};
   assert.deepEqual(companionPosition(-500,-500,viewport,actor),{x:8,y:8});
@@ -17,4 +17,40 @@ test('speech and keyboard controls fit narrow and zoomed viewports',()=>{
 test('context destination avoids covering the help target when room exists',()=>{
   const point=companionDestination({left:100,right:500,top:100,bottom:300},{width:1000,height:700});
   assert.ok(point.x>500);assert.equal(point.y,192);
+});
+
+const intersects=(a,b)=>a.left<b.right&&a.left+a.width>b.left&&a.top<b.bottom&&a.top+a.height>b.top;
+test('bubble stays clear of its own character even when website controls fill the screen',()=>{
+  for(const width of [390,768,1348,1440,1920])for(const height of [300,600,936]){
+    const viewport={width,height},actor={width:150,height:113};
+    for(const desired of [{x:width-155,y:height-190},{x:12,y:12},{x:width/2,y:height/2}]){
+      const position=companionPosition(desired.x,desired.y,viewport,actor);
+      const bubble=companionBubble(position,viewport,actor,{width:330,height:250},[{left:0,top:0,right:width,bottom:height,weight:6}]);
+      assert.ok(!intersects(bubble,{left:position.x,top:position.y,right:position.x+actor.width,bottom:position.y+actor.height}),JSON.stringify({viewport,position,bubble}));
+      assert.ok(bubble.left>=12&&bubble.top>=12);
+      assert.ok(bubble.left+bubble.width<=width-12);
+      assert.ok(bubble.top+bubble.height<=height-12);
+    }
+  }
+});
+test('mobile keyboard and pinch zoom use the visible viewport origin',()=>{
+  const viewport={left:90,top:280,width:390,height:290},actor={width:128,height:96};
+  const position=companionPosition(9999,9999,viewport,actor),bubble=companionBubble(position,viewport,actor,{width:330,height:420});
+  assert.deepEqual(position,{x:344,y:430});
+  assert.ok(bubble.left>=102&&bubble.top>=292);
+  assert.ok(bubble.left+bubble.width<=468&&bubble.top+bubble.height<=558);
+  assert.ok(!intersects(bubble,{left:position.x,top:position.y,right:position.x+128,bottom:position.y+96}));
+});
+test('a long message scrolls in the available region instead of covering the actor',()=>{
+  const viewport={width:390,height:280},actor={width:128,height:96},position=companionPosition(250,190,viewport,actor);
+  const bubble=companionBubble(position,viewport,actor,{width:330,height:900});
+  assert.ok(bubble.maxHeight<=viewport.height-24);
+  assert.ok(bubble.top+bubble.height<=viewport.height-12);
+  assert.ok(!intersects(bubble,{left:position.x,top:position.y,right:position.x+128,bottom:position.y+96}));
+});
+test('scrollbar exclusion and malformed viewport hints cannot push the character beyond the edge',()=>{
+  const viewport=companionViewport({width:1348,height:936,left:0,top:0});
+  const position=companionPosition(1363-155,936-190,viewport,{width:150,height:113});
+  assert.equal(position.x+150,1340);
+  assert.deepEqual(companionViewport({width:Infinity,height:-20,left:NaN,top:Infinity}),{left:0,top:0,width:0,height:0,right:0,bottom:0});
 });

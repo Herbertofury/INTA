@@ -6,8 +6,8 @@ monitor opens the same room. Its idle screensaver uses the shared painter.
 
 ## What works
 
-- Nine desktop apps and a Start menu: help, printer, email, Notepad, Paint,
-  calculator, display settings, games, and the separately implemented Vintage
+- Eleven desktop apps and an era-appropriate launcher: Internet, help, printer,
+  email, Notepad, Paint, calculator, Personalize, screensavers, games, and the separately implemented Vintage
   computer. Click once to open. Windows move by dragging their title, or with
   arrow keys when their title is focused; minimize, restore, maximize and close
   work without recreating the app state.
@@ -43,6 +43,60 @@ clearance, case dimension or power budget. Its copyable summary and request
 explicitly preserve the need for those checks before a purchase. It does not
 inspect, configure, disassemble or change the visitor's real computer.
 
+## Adaptive computer and browser
+
+`environment.mjs` preserves the device-hint engine authored on the INTA release
+branch. `environment-workstation.js` integrates it into this newer workstation;
+it does not replace the window manager or reconstruct open apps on an appearance
+change. `environment.css` follows `workstation.css` in the page.
+
+The default uses browser-local operating-system and browser hints. Windows 10
+and 11 share common identifiers, so automatic detection reports **Windows** with
+the exact-version limitation visible in Personalize. Desktop versus laptop is
+not reliably detectable and remains an explicit choice. No GPS, IP-location
+service, hardware scan or network lookup is used for the appearance.
+
+Personalize provides Windows XP, 7, 8, 10 and 11; modern Windows with unknown
+version; macOS, Linux, ChromeOS, Android, iOS, iPadOS and a generic fallback.
+Chrome, Edge, Firefox, Safari, Opera, Brave, Vivaldi, Chromium, Internet Explorer
+and generic browser styles are independent choices. Desktop, laptop, tablet and
+phone casings are independent of the selected operating system.
+
+The styles change desktop chrome and behavior as well as color: Windows 8 has a
+tile launcher, modern Windows has a centered app launcher, macOS has a menu bar
+and dock with traffic-light controls, Linux has a side panel, and mobile profiles
+have touch-oriented app grids. Wallpaper graphics are original CSS illustrations.
+These are recognizable, functional browser recreations; they are not proprietary
+operating systems or pixel-identical OS/browser replicas. The separate Vintage
+computer retains the real emulator and explicit boot flow.
+
+The Internet app has up to eight independent tabs, thirty navigation entries per
+tab, back/forward, reload, a local address bar, forty visit-history entries and up
+to forty saved bookmarks. Internal pages use `inta://`. Real HTTP(S) addresses
+become an explicit external link opened in a real browser tab, never an embedded
+copy of a third-party website. Script, file and credential-bearing addresses are
+rejected. A typed problem can be handed to the site's existing troubleshooting
+flow without losing its description.
+
+Notification practice is explicitly an example: selecting Block quiets a fictional
+notification and offers a route to the real-browser guidance. It never claims to
+have changed the visitor's actual permissions. Its real-steps handoff uses the
+actual browser hint, never the chosen visual era. Free-text questions reach the
+guide's symptom classifier without a forced generic category; explicit printer
+models and part contexts remain intact. Downloads creates a real local
+support-checklist text file when the visitor requests it. Browser settings expose
+bookmarks, history and appearance, with an explicit history-clear action.
+
+Regional atmosphere can follow the browser's time zone, use a validated manual
+time zone and place label, or turn off. The clock updates on minute boundaries
+only while this room is active and visible. The timer is cancelled on route
+pause, offscreen/hidden state and destruction; there is no network polling.
+
+The root website can use `resolveEnvironment(settings, localEnvironment())` for
+its lightweight home illustration. Each workstation appearance change dispatches
+`inta:environment-change` on `document` with `{settings, environment}`. The mounted
+workstation also provides `getEnvironment()` and `setEnvironment(partialSettings)`.
+
 ## Host contract
 
 ```js
@@ -61,6 +115,8 @@ computer.selectPart('ram');
 computer.pause();
 computer.resume();
 computer.setSettings({motion: false});
+computer.setEnvironment({os: 'windows-xp', browser: 'ie', device: 'desktop'});
+computer.getEnvironment();
 computer.getState();
 computer.destroy();
 
@@ -95,10 +151,13 @@ opens, the route pauses, or the document/monitor becomes hidden. Closing its
 window destroys its instance. Guest resume remains an explicit choice in the
 emulator UI.
 
-Only the normalized build/display preferences and an explicitly saved note use
-browser storage (`inta.customer.workstation.v1` and
-`inta.customer.workstation.notes.v1`). Storage failures leave the room usable.
-Clear saved computer removes those two keys; open work remains until closed.
+The normalized build/display preferences, an explicitly saved note, appearance
+preferences and bookmarks use browser storage (`inta.customer.workstation.v1`,
+`inta.customer.workstation.notes.v1`, `inta.customer.environment.v1`, and
+`inta.customer.browser.bookmarks.v1`). Storage failures leave the room usable.
+Clear saved computer removes those four keys; open work remains for the visit.
+Local browser tabs, visit history, practice permissions and download history stay
+in memory. They are never uploaded.
 Paint remains in memory unless the visitor downloads it. No analytics, device
 inventory, microphone, network scan or repair execution is involved.
 
@@ -115,6 +174,14 @@ note. Download URLs and their bounded release timers are disposed with the room.
 untrusted saved-state normalization, platform changes, build/context handoff,
 arithmetic correctness and rejection of malformed/code-like input, and bounded
 timer-free rendering for each screensaver mode. Syntax validation passes.
+
+`node --test customer/tests/environment.test.mjs` passes eight additional tests
+covering OS/browser hint precedence, honest Windows version uncertainty,
+untrusted preference normalization, complete profile choices, regional opt-out,
+local/external address boundaries, per-tab navigation and history, and bounded
+tabs/history/bookmarks. The adapter regression exercises the real help engine for
+Wi-Fi, slow computers, notifications and printer handoffs. These are model checks,
+not browser screenshots.
 
 Browser acceptance must exercise desktop and phone layout, drag/keyboard window
 movement, every app, canvas downloads, help/request handoff, component changes,

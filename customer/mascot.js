@@ -1,4 +1,4 @@
-import {companionPosition,companionBubble,companionDestination} from './companion-layout.mjs';
+import {companionViewport,companionPosition,companionBubble,companionDestination} from './companion-layout.mjs';
 /* INTA companion — a dependency-free browser adapter for the shared Agent actions.
  * Original renderer and service UI. Sprite data provenance: assets/mascots/provenance.json.
  * No CDN, tracking, background requests, or page-wide animation loop.
@@ -177,7 +177,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   let currentContext = 'home', finishAnimation = null, actionMenuOpen = false;
   let soundData = null, soundPromise = null, offset = { x: 0, y: 0 }, drag = null, dragged = false;
   let idleTimer = null, idleBudget = 2, tipIndex = 0, imported = null, importWorker = null, importCancel = null, studioOpen = false;
-  let moveAnimation = null, hintTarget=null;
+  let moveAnimation = null, hintTarget=null, bubbleTimer=null, bubbleExpanded=false;
   const actionQueue = createCompanionQueue();
   const removers = [], abort = new AbortController();
   const reduced = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
@@ -195,6 +195,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   header.append(menuButton);
   const scene = element('div', 'companion-scene');
   const speechBubble = element('div', 'companion-bubble');
+  speechBubble.dataset.companionSurface='bubble';speechBubble.dataset.expanded='false';
   speechBubble.setAttribute('role', 'status'); speechBubble.setAttribute('aria-live', 'polite');
   const bubbleText = element('p', 'companion-message', 'Welcome in. I can help you find your way.');
   const bubbleActions = element('div', 'companion-bubble-actions');
@@ -206,6 +207,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   const dismissBubble=element('button','companion-bubble-close','Close');dismissBubble.type='button';dismissBubble.title='Tuck this speech bubble away. Click your companion to bring it back.';dismissBubble.setAttribute('aria-label','Close companion speech bubble');
   const questionForm=element('form','companion-question'),questionInput=element('input','');questionInput.type='text';questionInput.maxLength=600;questionInput.placeholder='What is going wrong?';questionInput.setAttribute('aria-label','Describe your computer problem');
   const questionSend=element('button','','Ask');questionSend.type='submit';questionForm.append(questionInput,questionSend);speechBubble.prepend(dismissBubble);speechBubble.append(questionForm);
+  questionForm.hidden=roaming;
   const actor = element('button', 'companion-actor'); actor.type = 'button';
   actor.setAttribute('aria-label', 'Talk with Clippy');
   actor.title = 'Click to say hello. Right-click or press Shift+F10 for shortcuts. Drag to move.';
@@ -224,6 +226,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   wave.title = 'Give your companion a wave.';
   footer.append(label, wave);
   const menu = element('div', 'companion-menu'); menu.hidden = true; menu.setAttribute('role', 'menu');
+  menu.dataset.companionSurface='menu';
   menu.setAttribute('aria-label', 'Companion shortcuts');
   for (const [action, labelText, description] of ACTIONS) {
     const item = action === 'email' || action === 'call' ? element('a', '', labelText) : element('button', '', labelText);
@@ -244,6 +247,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   const hide = element('button', '', 'Hide companion'); hide.type = 'button'; hide.dataset.setting = 'enabled'; hide.setAttribute('role', 'menuitem');
   hide.title = 'Turn off the companion. You can bring it back in site settings.'; menu.append(hide);
   const studio = element('div', 'companion-studio'); studio.hidden = true; studio.setAttribute('role', 'dialog'); studio.setAttribute('aria-label', 'Companion characters and animations');
+  studio.dataset.companionSurface='studio';
   const studioHeading = element('div', 'companion-studio-heading');
   studioHeading.append(element('strong', '', 'My little character studio'));
   const studioClose = element('button', '', 'Close'); studioClose.type = 'button'; studioClose.setAttribute('aria-label', 'Close character studio'); studioHeading.append(studioClose);
@@ -286,6 +290,17 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     clearTimeout(hintTimer); hintTimer = null;
     clearTimeout(idleTimer); idleTimer = null;
   }
+  function setBubbleExpanded(value) {
+    bubbleExpanded=Boolean(value);speechBubble.dataset.expanded=String(bubbleExpanded);questionForm.hidden=roaming&&!bubbleExpanded;
+  }
+  function tuckBubbleSoon() {
+    clearTimeout(bubbleTimer);bubbleTimer=null;
+    if(!roaming||bubbleExpanded||speechBubble.hidden)return;
+    bubbleTimer=setTimeout(()=>{
+      bubbleTimer=null;
+      if(!speechBubble.contains(document.activeElement)&&!speechBubble.matches(':hover')&&!speech)dismiss();
+    },10000);
+  }
   function stopSpeech() {
     const utterance=speech,complete=finishSpeech;speech=null;finishSpeech=null;clearTimeout(speechTimer);speechTimer=null;
     complete?.(false);
@@ -306,6 +321,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   function draw(frame) {
     if (frame?.holdPrevious && !frame.images?.length) return;
     const images = frame?.images || [];
+    actor.dataset.frameVisible=String(images.length>0);
     for(const target of [sprite,previewSprite]) for (let i = 0; i < target.children.length; i++) {
       const layer = target.children[i], image = images[i];layer.style.display = image ? 'block' : 'none';
       if (image) layer.style.backgroundPosition = `${-image[0]}px ${-image[1]}px`;
@@ -365,12 +381,14 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     root.dataset.animation = selected; root.dataset.animating = 'true';
     const finished = new Promise(resolve => { finishAnimation = resolve; }); step(); return finished;
   }
-  function speak(text, animation = 'Explain') {
+  function speak(text, animation = 'Explain', options = {}) {
     if (dead || !settings.enabled) return Promise.resolve(false);
     const message = String(text).trim().slice(0, 500);
     speechBubble.dataset.kind = 'speak';
+    if(Object.hasOwn(options,'expanded'))setBubbleExpanded(options.expanded);
     bubbleText.textContent = message; speechBubble.hidden = false;
     if(roaming)layoutOverlays();
+    tuckBubbleSoon();
     const completion = animation ? play([animation, 'Explain', 'Acknowledge', 'Process', 'RestPose']) : Promise.resolve(true);
     let spoken=Promise.resolve(true);
     if (settings.voice && userInteracted && !paused && inView && !document.hidden && typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined') {
@@ -390,7 +408,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   }
   function think(text = 'Let me think for a moment…') {
     if(dead||!settings.enabled)return Promise.resolve(false);
-    bubbleText.textContent=String(text).trim().slice(0,500);speechBubble.hidden=false;speechBubble.dataset.kind = 'think'; stopAudio();
+    bubbleText.textContent=String(text).trim().slice(0,500);speechBubble.hidden=false;speechBubble.dataset.kind = 'think'; stopAudio();if(roaming)layoutOverlays();tuckBubbleSoon();
     return play(['Think', 'Thinking', 'Processing', 'Process', 'RestPose']);
   }
   function characterName() { return imported?.name || CHARACTERS.find(c => c.id === settings.character)?.name || 'Companion'; }
@@ -467,11 +485,11 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     if(roaming)layoutOverlays();
     menu.querySelector('[role="menuitem"]')?.focus();
   }
-  function openStudio() { closeMenu(); studio.hidden = false; studioOpen = true; clearTimeout(idleTimer); studioSelect.focus(); }
+  function openStudio() { closeMenu(); dismiss(); studio.hidden = false; studioOpen = true; clearTimeout(idleTimer);if(roaming)layoutOverlays();studioSelect.focus(); }
   function closeStudio(returnFocus = false) { studio.hidden = true; studioOpen = false; if (returnFocus) menuButton.focus(); }
   function resizeCharacter() {
     if (!data) return;
-    const [width,height] = data.framesize, scale = Math.min(1.5,150/width,142/height) * SIZES[settings.size];
+    const [width,height] = data.framesize, scale = Math.min(1.5,150/width,142/height) * SIZES[settings.size] * (roaming&&visibleViewport().width<=600?.85:1);
     actor.style.width = `${width*scale}px`; actor.style.height = `${height*scale}px`; actor.style.marginLeft = roaming?'0px':`${-width*scale/2}px`;
     sprite.style.width = `${width}px`; sprite.style.height = `${height}px`; sprite.style.transform = `scale(${scale})`;
     const previewScale=Math.min(1.25,160/width,108/height);previewBox.style.width=`${width*previewScale}px`;previewBox.style.height=`${height*previewScale}px`;
@@ -491,7 +509,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     loading.hidden=true; restingFrame(); root.dataset.loaded='true';root.dataset.animations=String(Object.keys(data.animations).length);
     studioStatus.textContent=`${name}: ${Object.keys(data.animations).length} original animations${data.acs ? `, ${data.acs.sourceFrames} source frames` : ''}.`;
     idleBudget=2;
-    sequence([{type:'show'},{type:'speak',text:`Hi, I’m ${name}. Need a hand? I can help you book, explore, or take a little play break.`,animation:'Greeting'}]);
+    sequence([{type:'show'},{type:'speak',text:`Hi, I’m ${name}. Need a hand with your computer?`,animation:'Greeting'}]);
     return true;
   }
   async function loadCharacter() {
@@ -556,7 +574,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   function setSettings(update = {}, emit = false) {
     const before = settings; settings = normalizeCompanionSettings({ ...settings, ...update }); syncSettings();
     if (before.sounds && !settings.sounds) playbackEpoch++;
-    if (!settings.enabled) { generation++; stop(); importCancel?.(); closeMenu(); closeStudio(); }
+    if (!settings.enabled) { generation++;clearTimeout(bubbleTimer);bubbleTimer=null;stop(); importCancel?.(); closeMenu(); closeStudio(); }
     else if (settings.character !== before.character || (imported && Object.hasOwn(update,'character')) || (!before.enabled && !imported)) loadCharacter();
     else if (!active()) { stop(); restingFrame(); }
     if (!settings.sounds && audio) {audio.pause();audio=null;}
@@ -568,6 +586,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   }
   function setContext(context, message) {
     stop(); idleBudget=2;
+    setBubbleExpanded(false);
     currentContext = String(context || 'home');
     const selected = CONTEXT[currentContext] || CONTEXT.home;
     if (currentContext === 'schedule') setRequestState('edit');
@@ -582,8 +601,12 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     root.dataset.requestState = REQUEST_STATES[requestState];
     return REQUEST_STATES[requestState];
   }
+  function visibleViewport() {
+    const visual=window.visualViewport;
+    return companionViewport({left:visual?.offsetLeft||0,top:visual?.offsetTop||0,width:Math.min(document.documentElement.clientWidth||innerWidth,visual?.width||innerWidth),height:visual?.height||innerHeight});
+  }
   function positionAt(x, y) {
-    if(roaming){offset=companionPosition(x,y,{width:innerWidth,height:innerHeight},{width:actor.offsetWidth||124,height:actor.offsetHeight||108});actor.style.translate=`${offset.x}px ${offset.y}px`;layoutOverlays();return;}
+    if(roaming){offset=companionPosition(x,y,visibleViewport(),{width:actor.offsetWidth||124,height:actor.offsetHeight||108});actor.style.translate=`${offset.x}px ${offset.y}px`;layoutOverlays();return;}
     const bounds=scene.getBoundingClientRect(), rect=actor.getBoundingClientRect();
     const baseLeft=rect.left-offset.x, baseTop=rect.top-offset.y;
     const minX=Math.min(0,bounds.left+4-baseLeft), maxX=Math.max(0,bounds.right-4-baseLeft-rect.width);
@@ -593,21 +616,27 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   }
   function layoutOverlays(){
     if(!roaming)return;
-    const viewport={width:innerWidth,height:innerHeight},size={width:actor.offsetWidth||124,height:actor.offsetHeight||108};
-    const avoid=[...document.querySelectorAll('.view:not([hidden]) input,.view:not([hidden]) textarea,.view:not([hidden]) select,.view:not([hidden]) button,.view:not([hidden]) a,.view:not([hidden]) canvas,.view:not([hidden]) .emulator-display')].slice(0,180).filter(node=>!root.contains(node)).map(node=>{const rect=node.getBoundingClientRect();return {...rect.toJSON(),weight:node.matches('input,textarea,select,canvas,.emulator-display')?6:1};}).filter(rect=>rect.width&&rect.height&&rect.bottom>0&&rect.top<innerHeight);
+    const viewport=visibleViewport(),size={width:actor.offsetWidth||124,height:actor.offsetHeight||108};
+    const avoid=[...document.querySelectorAll('input,textarea,select,button,a[href],canvas,.emulator-display')].filter(node=>!root.contains(node)&&node.getClientRects().length).slice(0,220).map(node=>{const rect=node.getBoundingClientRect();return {...rect.toJSON(),weight:node===document.activeElement?20:node.matches('input,textarea,select,canvas,.emulator-display')?6:1};}).filter(rect=>rect.width&&rect.height&&rect.bottom>viewport.top&&rect.top<viewport.bottom);
     if(hintTarget?.isConnected){const rect=hintTarget.getBoundingClientRect();avoid.push({...rect.toJSON(),weight:10});}
-    const place=companionBubble(offset,viewport,size,{width:330,height:speechBubble.offsetHeight||230},avoid);
-    speechBubble.style.left=`${place.left}px`;speechBubble.style.top=`${place.top}px`;speechBubble.style.width=`${place.width}px`;
-    header.style.left=`${Math.max(8,Math.min(innerWidth-110,offset.x+size.width/2-50))}px`;header.style.top=`${Math.min(innerHeight-38,offset.y+size.height+3)}px`;
-    menu.style.left=`${Math.max(8,Math.min(innerWidth-280,offset.x))}px`;menu.style.top=`${Math.max(8,Math.min(innerHeight-(menu.offsetHeight||420)-12,offset.y-30))}px`;
+    const desiredWidth=Math.min(bubbleExpanded?330:300,Math.max(1,viewport.width-24));
+    speechBubble.style.width=`${desiredWidth}px`;speechBubble.style.maxHeight=`${Math.min(420,viewport.height-24)}px`;
+    const place=companionBubble(offset,viewport,size,{width:desiredWidth,height:speechBubble.offsetHeight||(bubbleExpanded?230:150)},avoid);
+    speechBubble.style.width=`${place.width}px`;speechBubble.style.maxHeight=`${Math.min(420,place.maxHeight)}px`;
+    const actualHeight=speechBubble.offsetHeight||place.height;
+    speechBubble.style.left=`${place.left}px`;speechBubble.style.top=`${Math.max(viewport.top+12,Math.min(place.top,place.regionBottom-actualHeight))}px`;
+    header.style.left=`${Math.max(viewport.left+8,Math.min(viewport.right-(header.offsetWidth||90)-8,offset.x+size.width/2-(header.offsetWidth||90)/2))}px`;header.style.top=`${Math.max(viewport.top+8,Math.min(viewport.bottom-(header.offsetHeight||32)-8,offset.y+size.height+3))}px`;
+    menu.style.width=`${Math.min(270,viewport.width-24)}px`;menu.style.maxHeight=`${Math.max(80,viewport.height-24)}px`;
+    menu.style.left=`${Math.max(viewport.left+12,Math.min(viewport.right-(menu.offsetWidth||270)-12,offset.x))}px`;menu.style.top=`${Math.max(viewport.top+12,Math.min(viewport.bottom-(menu.offsetHeight||420)-12,offset.y-30))}px`;
+    if(studioOpen){studio.style.width=`${Math.min(340,viewport.width-24)}px`;studio.style.maxHeight=`${Math.max(80,viewport.height-24)}px`;studio.style.right='auto';studio.style.bottom='auto';studio.style.left=`${viewport.right-(studio.offsetWidth||340)-12}px`;studio.style.top=`${Math.max(viewport.top+12,viewport.bottom-(studio.offsetHeight||400)-12)}px`;}
   }
   function visit(target,message){
     if(!roaming||!settings.enabled)return;
     hintTarget=target;
-    if(target?.getBoundingClientRect&&settings.roam&&!drag&&!actionMenuOpen&&!studioOpen){const rect=target.getBoundingClientRect();if(rect.width&&rect.height&&rect.bottom>0&&rect.top<innerHeight){const next=companionDestination(rect,{width:innerWidth,height:innerHeight},{width:actor.offsetWidth||124,height:actor.offsetHeight||108});moveTo(next.x,next.y);}}
+    if(target?.getBoundingClientRect&&settings.roam&&!drag&&!actionMenuOpen&&!studioOpen){const rect=target.getBoundingClientRect(),viewport=visibleViewport();if(rect.width&&rect.height&&rect.bottom>viewport.top&&rect.top<viewport.bottom){const next=companionDestination(rect,viewport,{width:actor.offsetWidth||124,height:actor.offsetHeight||108});moveTo(next.x,next.y);}}
     if(message)speak(message,'Explain');
   }
-  function dismiss(){speechBubble.hidden=true;}
+  function dismiss(){clearTimeout(bubbleTimer);bubbleTimer=null;speechBubble.hidden=true;setBubbleExpanded(false);}
   async function moveTo(x,y,animate=true) {
     const origin={...offset};
     const direction=Math.abs(x-origin.x)>Math.abs(y-origin.y)?(x<origin.x?'Left':'Right'):(y<origin.y?'Up':'Down');
@@ -628,6 +657,10 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
 
   on(root, 'pointerdown', () => { userInteracted = true; });
   on(dismissBubble,'click',dismiss);
+  on(speechBubble,'pointerenter',()=>{clearTimeout(bubbleTimer);bubbleTimer=null;});
+  on(speechBubble,'pointerleave',tuckBubbleSoon);
+  on(speechBubble,'focusin',()=>{clearTimeout(bubbleTimer);bubbleTimer=null;});
+  on(speechBubble,'focusout',()=>queueMicrotask(tuckBubbleSoon));
   on(questionForm,'submit',event=>{event.preventDefault();const issue=questionInput.value.trim();if(!issue)return;if(onQuestion)onQuestion(issue);else root.dispatchEvent(new CustomEvent('inta:question',{bubbles:true,detail:{issue}}));});
   on(root, 'keydown', () => { userInteracted = true; });
   on(root, 'click', event => {
@@ -641,7 +674,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
       else if(command==='speak')enqueue({type:'speak',text:messageInput.value});
       else if(command==='think')enqueue({type:'think',text:messageInput.value});
       else if(command==='gesture')enqueue({type:'gesture',x:scene.getBoundingClientRect().left,y:scene.getBoundingClientRect().top});
-      else if(command==='reset') {stop();positionAt(0,0);setSettings({size:'normal'},true);restingFrame();studioStatus.textContent='Original size and position restored.';}
+      else if(command==='reset') {stop();const viewport=visibleViewport();positionAt(roaming?viewport.right-155:0,roaming?viewport.bottom-190:0);setSettings({size:'normal'},true);restingFrame();studioStatus.textContent='Original size and position restored.';}
       else if(['left','right','up','down'].includes(command)) {stop();moveTo(offset.x+(command==='left'?-45:command==='right'?45:0),offset.y+(command==='up'?-35:command==='down'?35:0));}
       return;
     }
@@ -684,7 +717,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   on(actor, 'click', () => {
     if (dragged) { dragged = false; return; }
     const name = characterName();stop();idleBudget=2;
-    speak(`Hello from ${name}! What can I help you with? Use “More” for characters, animations, and quick shortcuts.`, 'Wave');
+    speak(`Hello from ${name}. What’s happening with your computer?`, 'Wave',{expanded:true});
   });
   on(wave, 'click', () => { speak('Hello! Make yourself at home.', 'Wave'); });
   on(select, 'change', () => setSettings({ character: select.value }, true));
@@ -701,18 +734,20 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   });
   on(actor, 'pointerup', () => { drag = null; restingFrame(); });
   on(actor, 'pointercancel', () => { drag = null; dragged = false; restingFrame(); });
+  on(actor, 'lostpointercapture', () => { drag = null; });
   on(document, 'visibilitychange', visibility);
   if (reduced.addEventListener) on(reduced, 'change', () => { syncSettings(); visibility(); });
   on(document, 'pointerover', event => {
     const target = event.target.closest?.('[data-mascot-hint]');
     const message = target?.dataset.mascotHint;
-    if (!message || message === lastHint || !settings.hints || !settings.enabled || root.contains(target)) return;
+    if (!message || message === lastHint || !settings.hints || !settings.enabled || root.contains(target) || (bubbleExpanded&&speechBubble.contains(document.activeElement))) return;
     clearTimeout(hintTimer);
     hintTimer = setTimeout(() => { lastHint = message; visit(target);speak(message, 'GestureLeft'); }, 550);
   });
   on(document, 'pointerout', event => { if (event.target.closest?.('[data-mascot-hint]')) { clearTimeout(hintTimer); hintTimer = null; } });
-  on(window, 'resize', () => positionAt(offset.x, offset.y));
-  if(roaming){positionAt(innerWidth-155,innerHeight-190);on(document,'focusin',event=>{const target=event.target.closest?.('[data-mascot-hint]');if(target&&settings.hints&&target.dataset.mascotHint!==lastHint){lastHint=target.dataset.mascotHint;visit(target,lastHint);}});}
+  const relayout=()=>data?resizeCharacter():positionAt(offset.x,offset.y);
+  on(window,'resize',relayout);
+  if(roaming){const viewport=visibleViewport();positionAt(viewport.right-155,viewport.bottom-190);if(window.visualViewport){on(window.visualViewport,'resize',relayout);on(window.visualViewport,'scroll',()=>positionAt(offset.x,offset.y));}document.fonts?.ready.then(()=>{if(!dead)relayout();});on(document,'focusin',event=>{const target=event.target.closest?.('[data-mascot-hint]');if(target&&settings.hints&&target.dataset.mascotHint!==lastHint){lastHint=target.dataset.mascotHint;visit(target,lastHint);}});}
   let observer = null;
   if (typeof IntersectionObserver !== 'undefined') {
     observer = new IntersectionObserver(entries => { inView = entries[0]?.isIntersecting ?? true; visibility(); }, { threshold: 0.05 });
@@ -724,12 +759,12 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     ready, element: root, setSettings, setContext, setRequestState, speak, think, play, moveTo, gestureAt, visit, dismiss, stop,
     enqueue, sequence, show:showCompanion, hide:hideCompanion, importCharacter,
     openStudio,
-    pause() { paused = true; stop(); restingFrame(); },
-    resume() { paused = false; restingFrame(); planIdle(); },
+    pause() { paused = true; clearTimeout(bubbleTimer);bubbleTimer=null;stop(); restingFrame(); },
+    resume() { paused = false; restingFrame(); planIdle();tuckBubbleSoon();if(roaming)layoutOverlays(); },
     animations() { return data ? Object.keys(data.animations) : []; },
     hasAnimation(name) { return Boolean(data&&Object.hasOwn(data.animations,name)); },
     getSettings() { return { ...settings }; },
     getState() { return { context: currentContext, requestState: REQUEST_STATES[requestState], runtime, loaded: Boolean(data), character: settings.character, imported:Boolean(imported), importedName:imported?.name||'', animating: Boolean(current), queued:actionQueue.length, paused, enabled: settings.enabled, reducedMotion: reduced.matches, position:{...offset} }; },
-    destroy() { if (dead) return; dead = true; generation++; stop(); importCancel?.(); importWorker?.terminate(); if(imported)URL.revokeObjectURL(imported.url); abort.abort(); observer?.disconnect(); removers.forEach(remove => remove()); root.remove(); },
+    destroy() { if (dead) return; dead = true; generation++;clearTimeout(bubbleTimer); stop(); importCancel?.(); importWorker?.terminate(); if(imported)URL.revokeObjectURL(imported.url); abort.abort(); observer?.disconnect(); removers.forEach(remove => remove()); root.remove(); },
   });
 }

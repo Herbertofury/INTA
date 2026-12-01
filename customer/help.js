@@ -1,5 +1,5 @@
 import {escapeHTML as esc} from './domain.mjs';
-import {HELP_REVIEWED,HELP_CATEGORIES,HELP_OS,HELP_BROWSERS,POPUP_TYPES,SOURCES,PRINTERS,safeHelpURL,createHelpState,updateHelpState,recordHelpOutcome,helpRequestContext,normalizeHelpContext} from './help-data.mjs';
+import {HELP_REVIEWED,HELP_CATEGORIES,HELP_OS,HELP_BROWSERS,POPUP_TYPES,SOURCES,PRINTERS,safeHelpURL,createHelpState,updateHelpState,recordHelpOutcome,helpDraftRequest,normalizeHelpContext} from './help-data.mjs';
 
 const q=(root,selector)=>root.querySelector(selector);
 const options=(items,current)=>items.map(item=>`<option value="${esc(item.id)}"${item.id===current?' selected':''}>${esc(item.label)}</option>`).join('');
@@ -26,8 +26,7 @@ export function mountHelp(container,{onRequest=()=>{},onSpeak=()=>{},onClose=()=
   };
   const currentRequest=intent=>{
     const context=activeContext();
-    if(context.issue!==state.context.issue){const inferred=normalizeHelpContext({issue:context.issue,os:context.os});if(inferred.category!=='other'&&inferred.category!==state.context.category)return boundedRequest(helpRequestContext(createHelpState(inferred),intent));}
-    return boundedRequest(helpRequestContext({...state,context},intent));
+    return boundedRequest(helpDraftRequest(state,context.issue,intent));
   };
   function renderCompanion(){
     const face=q(container,'.help-companion-face'),name=q(container,'.help-companion-name');
@@ -54,7 +53,7 @@ export function mountHelp(container,{onRequest=()=>{},onSpeak=()=>{},onClose=()=
       <div class="help-first"><h4>Start here</h4><ol>${g.firstActions.map(item=>`<li>${esc(item)}</li>`).join('')}</ol></div>
       ${g.tools.length?`<div class="help-tools"><h4>${c.category==='printer'?'Your official driver links':'Useful official tools'}</h4>${g.tools.map(tool=>`<div class="help-tool">${link(tool)}<p>${esc(tool.detail)}</p></div>`).join('')}</div>`:''}
       <div class="help-step-layout"><nav class="help-steps" aria-label="Troubleshooting steps"><p>${complete} of ${g.steps.length} checks recorded</p><ol>${g.steps.map((s,i)=>`<li><button type="button" data-help-step="${i}"${i===state.index?' aria-current="step"':''} title="Read ${esc(s.title)}"><span aria-hidden="true">${state.outcomes[s.id]?state.outcomes[s.id].outcome==='skip'?'–':'✓':i+1}</span><span>${esc(s.title)}${state.outcomes[s.id]?`<small>${{done:'Completed',still:'Tried; still a problem',skip:'Not tried',solved:'You reported it resolved'}[state.outcomes[s.id].outcome]}</small>`:''}</span></button></li>`).join('')}</ol></nav>
-      <div class="help-current" tabindex="-1" aria-labelledby="help-step-title"><p class="help-kicker">STEP ${state.index+1} OF ${g.steps.length}</p><h4 id="help-step-title">${esc(current.title)}</h4><ol>${current.instructions.map(item=>`<li>${esc(item)}</li>`).join('')}</ol><div class="help-expected"><strong>What you should see</strong><p>${esc(current.expected)}</p></div>${current.sources.length?`<div class="help-step-sources">${current.sources.map(id=>SOURCES[id]?link(SOURCES[id]):'').join('')}</div>`:''}
+      <div class="help-current" tabindex="-1" aria-labelledby="help-step-title"><p class="help-kicker">STEP ${state.index+1} OF ${g.steps.length}</p><h4 id="help-step-title">${esc(current.title)}</h4><ol>${current.instructions.map(item=>`<li>${esc(item)}</li>`).join('')}</ol>${current.settingsAddress?`<div class="help-setting-address"><label for="help-settings-address">Go straight to these browser settings</label><div><input id="help-settings-address" type="text" readonly value="${esc(current.settingsAddress)}" spellcheck="false"><button type="button" data-help-action="copy-setting" title="Copy this settings address, then paste it into the address bar of the affected browser">Copy address</button></div><p>Paste this in ${esc(HELP_BROWSERS.find(b=>b.id===c.browser)?.label||'your browser')}’s address bar and press Enter. Copying changes nothing on your device.</p><p class="help-copy-status" role="status" hidden></p></div>`:''}<div class="help-expected"><strong>What you should see</strong><p>${esc(current.expected)}</p></div>${current.sources.length?`<div class="help-step-sources">${current.sources.map(id=>SOURCES[id]?link(SOURCES[id]):'').join('')}</div>`:''}
       ${state.resolved?`<div class="help-success" role="status"><h4>Glad that helped.</h4><p>You reported this issue resolved. You can still send INTA the notes or ask about preventing it next time.</p><button type="button" class="help-text-button" data-help-action="not-resolved">The issue has returned</button></div>`:`<p class="help-result-label">How did that go?</p><div class="help-outcomes"><button type="button" data-help-outcome="done" title="Record this check as completed and go to the next step">Done, next step</button><button type="button" data-help-outcome="still" title="Record that you tried this and the issue remains">Still a problem</button><button type="button" data-help-outcome="solved" title="Record that the issue appears resolved; this is your report, not a device scan">That fixed it</button><button type="button" data-help-outcome="skip" title="Skip this check without marking it completed">I can’t do this</button></div>`}
       ${atEnd?`<div class="help-escalation" role="status"><strong>Let’s bring INTA in.</strong><p>${esc(g.escalation)}</p><button type="button" class="help-message" data-help-action="message">Message with these notes</button></div>`:''}</div></div>
       <p class="help-boundary">This guide uses reviewed steps and the details you provide. It does not inspect or change your device. Sources reviewed ${HELP_REVIEWED}; vendor pages determine current downloads and compatibility.</p>
@@ -93,13 +92,22 @@ export function mountHelp(container,{onRequest=()=>{},onSpeak=()=>{},onClose=()=
     q(container,'.help-guidance')?.scrollIntoView({block:'start',behavior:'instant'});
   }
   function onChange(event){if(!event.target.matches('[data-help-detail]'))return;updateDetails();notice='The steps now match your details.';render();}
-  function onClick(event){
+  async function onClick(event){
     const button=event.target.closest('button');if(!button||!container.contains(button))return;
     if(button.dataset.helpCategory){const issue=q(container,'[name=helpIssue]')?.value??draftIssue;state=updateHelpState(state,{category:button.dataset.helpCategory,issue});draftIssue=state.context.issue;started=true;notice='';render();speak(state.guide.title);return;}
     if(button.dataset.helpStep!==undefined){updateDetails();const index=Number(button.dataset.helpStep);if(Number.isInteger(index)&&index>=0&&index<state.guide.steps.length){state.index=index;notice='';render({focus:'step'});}return;}
     if(button.dataset.helpOutcome){updateDetails();state=recordHelpOutcome(state,button.dataset.helpOutcome);notice=button.dataset.helpOutcome==='skip'?'That check is marked not tried. INTA can help with it.':button.dataset.helpOutcome==='solved'?'You reported that the issue is resolved.':'Your result is recorded for the message to INTA.';render({focus:'step'});speak(state.resolved?'Glad that helped. I’m here if you need another hand.':state.guide.steps[state.index].title);return;}
     const action=button.dataset.helpAction;
-    if(action==='message'||action==='schedule'){updateDetails();onRequest(currentRequest(action));}
+    if(action==='copy-setting'){
+      const address=state.guide.steps[state.index]?.settingsAddress;
+      if(!address)return;
+      const field=q(container,'#help-settings-address'),status=q(container,'.help-copy-status');
+      button.disabled=true;
+      try{await navigator.clipboard.writeText(address);if(status){status.textContent='Copied. Paste it into the affected browser’s address bar.';status.hidden=false;}}
+      catch{field?.focus();field?.select();if(status){status.textContent='The address is selected. Use your device’s Copy command, then paste it into the affected browser’s address bar.';status.hidden=false;}}
+      finally{button.disabled=false;}
+    }
+    else if(action==='message'||action==='schedule'){updateDetails();onRequest(currentRequest(action));}
     else if(action==='close'){updateDetails();onClose();}
     else if(action==='reset'){state=createHelpState();draftIssue='';started=false;notice='';lastSpoken='';render({focus:'issue'});}
     else if(action==='not-resolved'){state.resolved=false;for(const outcome of Object.values(state.outcomes))if(outcome.outcome==='solved')outcome.outcome='still';notice='We’ll keep your earlier checks and record that the issue returned.';render({focus:'step'});}

@@ -1,3 +1,5 @@
+import {mountAdaptiveEnvironment} from './environment-workstation.js';
+
 /**
  * INTA's little computer. A browser desktop and illustrative PC planner, not an
  * operating-system emulator or a hardware detector. A separate, explicitly
@@ -23,13 +25,15 @@ export const SCREEN_SAVERS=Object.freeze([{id:'pipes',name:'Pipes'},{id:'stars',
 const DEFAULT_BUILD=Object.freeze({preset:'classic',cpu:0,board:0,ram:1,gpu:0,storage:0,power:0,cooling:0,monitor:'crt',case:'beige'});
 const BUILD_FIELDS={cpu:'cpus',board:'boards',ram:'rams',gpu:'gpus',storage:'storage',power:'power',cooling:'cooling'};
 const APP_LIST=Object.freeze([
+  {id:'browser',name:'Internet',icon:'browser'},
   {id:'help',name:'Help & support',icon:'help'},
   {id:'printer',name:'My printer',icon:'printer'},
   {id:'email',name:'My email',icon:'mail'},
   {id:'notes',name:'Notepad',icon:'notes'},
   {id:'paint',name:'Paint',icon:'paint'},
   {id:'calculator',name:'Calculator',icon:'calculator'},
-  {id:'display',name:'Display',icon:'display'},
+  {id:'environment',name:'Personalize',icon:'display'},
+  {id:'display',name:'Screensavers',icon:'display'},
   {id:'arcade',name:'Games',icon:'games'},
   {id:'emulator',name:'Vintage computer',icon:'computer'},
 ]);
@@ -58,6 +62,22 @@ export function makeWorkstationContext({topic='hardware',part=null,model='',mess
   const selected=WORKSTATION_PARTS.find(item=>item.id===part);
   const raw=selected?.topic||topic,categories={performance:'slow',files:'data',display:'hardware',general:'other',printer:'printer',email:'email',wifi:'wifi',malware:'malware',slow:'slow',hardware:'hardware',data:'data',other:'other'},category=Object.hasOwn(categories,raw)?categories[raw]:'other';
   return {topic:category,category,part:selected?.id||null,model:String(model).trim().slice(0,120),message:String(message||selected?.symptom||'I would like help with my computer.').trim().slice(0,3000),build:describeBuild(build)};
+}
+
+/** Service-request categories and guide categories are different vocabularies.
+ * A general question must reach the guide's symptom classifier without an
+ * explicit "other" category overriding the words the visitor actually typed.
+ */
+export function makeWorkstationHelpContext(value={}){
+  const source=value&&typeof value==='object'&&!Array.isArray(value)?value:{};
+  const context=makeWorkstationContext(source);
+  if(!source.part&&(source.topic===undefined||source.topic==='general')){
+    delete context.category;delete context.topic;
+  }
+  // Real browser hints are separate from hardware models and are normalized by
+  // the help engine. The selected visual era is never treated as a real device.
+  for(const field of ['browser','os'])if(typeof source[field]==='string'&&/^[a-z0-9-]{1,32}$/u.test(source[field]))context[field]=source[field];
+  return context;
 }
 
 /** Arithmetic only. Never evaluates JS, names, functions or property access. */
@@ -136,7 +156,7 @@ export function mountScreenSaverPreview(container,{settings={},delay=45000,saver
 }
 
 function icon(id){
-  const paths={help:'<circle cx="20" cy="20" r="15"/><path d="M15 15a5 5 0 1 1 8 4c-3 2-3 3-3 5m0 5h.01"/>',printer:'<path d="M10 14V5h20v9M10 29H5V15h30v14h-5M10 23h20v12H10zM28 19h2M14 28h12"/>',mail:'<rect x="4" y="8" width="32" height="24" rx="2"/><path d="m5 10 15 12 15-12"/>',notes:'<path d="M10 4h19l4 5v27H7V4h3m2 8h15m-15 6h15m-15 6h15m-15 6h10M10 4v32"/>',paint:'<path d="M21 4C1 2-4 31 15 35c7 2 2-8 8-8 16 2 20-19-2-23z"/><circle cx="12" cy="15" r="2"/><circle cx="20" cy="11" r="2"/><circle cx="28" cy="16" r="2"/><path d="m22 32 13-17 3 3-13 17-5 2z"/>',calculator:'<rect x="8" y="3" width="24" height="34" rx="3"/><path d="M12 8h16v8H12zM12 22h2m5 0h2m5 0h2M12 28h2m5 0h2m5 0h2M12 33h2m5 0h2m5 0h2"/>',display:'<rect x="3" y="5" width="34" height="24" rx="2"/><path d="M14 35h12m-6-6v6M7 9h26v16H7z"/>',games:'<path d="M10 12h20c9 0 11 21 5 22-3 0-6-7-9-7H14c-3 0-6 7-9 7-6-1-4-22 5-22zM10 17v10m-5-5h10m13-5h.1m4 5h.1"/>',computer:'<rect x="2" y="4" width="25" height="20" rx="2"/><path d="M11 24v6m-7 0h19M30 5h8v30h-8zM33 11h2m-2 6h2M5 8h19v12H5z"/>',folder:'<path d="M3 9h13l4 5h17v20H3zM3 14h34"/>'};
+  const paths={browser:'<circle cx="20" cy="20" r="16"/><path d="M4 20h32M20 4c11 9 11 23 0 32-11-9-11-23 0-32zM7 11h26M7 29h26"/>',help:'<circle cx="20" cy="20" r="15"/><path d="M15 15a5 5 0 1 1 8 4c-3 2-3 3-3 5m0 5h.01"/>',printer:'<path d="M10 14V5h20v9M10 29H5V15h30v14h-5M10 23h20v12H10zM28 19h2M14 28h12"/>',mail:'<rect x="4" y="8" width="32" height="24" rx="2"/><path d="m5 10 15 12 15-12"/>',notes:'<path d="M10 4h19l4 5v27H7V4h3m2 8h15m-15 6h15m-15 6h15m-15 6h10M10 4v32"/>',paint:'<path d="M21 4C1 2-4 31 15 35c7 2 2-8 8-8 16 2 20-19-2-23z"/><circle cx="12" cy="15" r="2"/><circle cx="20" cy="11" r="2"/><circle cx="28" cy="16" r="2"/><path d="m22 32 13-17 3 3-13 17-5 2z"/>',calculator:'<rect x="8" y="3" width="24" height="34" rx="3"/><path d="M12 8h16v8H12zM12 22h2m5 0h2m5 0h2M12 28h2m5 0h2m5 0h2M12 33h2m5 0h2m5 0h2"/>',display:'<rect x="3" y="5" width="34" height="24" rx="2"/><path d="M14 35h12m-6-6v6M7 9h26v16H7z"/>',games:'<path d="M10 12h20c9 0 11 21 5 22-3 0-6-7-9-7H14c-3 0-6 7-9 7-6-1-4-22 5-22zM10 17v10m-5-5h10m13-5h.1m4 5h.1"/>',computer:'<rect x="2" y="4" width="25" height="20" rx="2"/><path d="M11 24v6m-7 0h19M30 5h8v30h-8zM33 11h2m-2 6h2M5 8h19v12H5z"/>',folder:'<path d="M3 9h13l4 5h17v20H3zM3 14h34"/>'};
   return `<svg viewBox="0 0 40 40" aria-hidden="true" focusable="false">${paths[id]||paths.computer}</svg>`;
 }
 
@@ -153,6 +173,7 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
   const noMotion=()=>prefs.motion===false||prefs.motion==='off'||media?.matches;
   const canRun=()=>!disposed&&!paused&&visible&&!doc.hidden&&!noMotion()&&prefs.screensavers!==false;
   const announce=(text,speak=false)=>{if(disposed)return;live.textContent=text;if(speak&&prefs.hints!==false)onSpeak(text);};
+  const adaptive=mountAdaptiveEnvironment(root,{openApp,onHelp:context=>handoff('help',context),onRequest:context=>handoff('request',context),onAction:navigate,announce,download,onResize:clampWindows});
   function saveBuild(){try{win.localStorage.setItem(STORE,JSON.stringify({build,saver,idleDelay}));return true;}catch{announce('This computer works for this visit. Your browser could not save its settings.');return false;}}
   function renderBuild(){
     const spec=describeBuild(build),platform=BUILD_PLATFORMS[build.preset];
@@ -176,11 +197,12 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
     stopSaver();pause();
     if(doc.fullscreenElement&&(root.contains(doc.fullscreenElement)||doc.fullscreenElement===root))try{await doc.exitFullscreen();}catch{}
     if(disposed)return;if(expanded)toggleExpanded(false);
-    const detail=makeWorkstationContext({...context,build});
+    const detail=(kind==='help'?makeWorkstationHelpContext:makeWorkstationContext)({...context,build});
     (kind==='request'?onRequest:onHelp)(detail);
   }
   async function navigate(name){pause();if(doc.fullscreenElement&&(root.contains(doc.fullscreenElement)||doc.fullscreenElement===root))try{await doc.exitFullscreen();}catch{}if(disposed)return;if(expanded)toggleExpanded(false);onAction(name);}
   function appContent(app){
+    if(app==='browser'||app==='environment')return '<div class="ws-adaptive-app"></div>';
     if(app==='emulator')return '<div class="workstation-emulator-mount"><p class="ws-app-status" role="status">Opening the vintage computer…</p></div>';
     if(app==='notes'){
       let note='';try{note=String(win.localStorage.getItem(NOTES)||'').slice(0,30000);}catch{}
@@ -197,12 +219,13 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
   function openApp(name){
     if(disposed)return;const app=APP_LIST.find(item=>item.id===name);if(!app)return;
     if(name==='arcade'&&prefs.games===false){announce('The arcade is turned off in website settings.');return;}
-    stopSaver();root.querySelector('.ws-start-menu').hidden=true;root.querySelector('.ws-start').setAttribute('aria-expanded','false');
+    stopSaver();root.querySelector('.ws-start-menu').hidden=true;root.querySelectorAll('[data-ws-action=start]').forEach(control=>control.setAttribute('aria-expanded','false'));
     if(windows.has(name)){focusWindow(name);windows.get(name).element.querySelector('.ws-window-title').focus();return;}
     const el=doc.createElement('section'),offset=(windows.size%4)*24;
     el.className='ws-window';el.dataset.app=name;el.setAttribute('aria-label',app.name);el.style.left=`${24+offset}px`;el.style.top=`${20+offset}px`;
     el.innerHTML=`<header class="ws-window-titlebar"><button type="button" class="ws-window-title" data-ws-action="move-window" title="Drag to move. Use arrow keys while this title is focused.">${icon(app.icon)}<span>${esc(app.name)}</span></button><div class="ws-window-controls"><button type="button" data-ws-action="minimize" title="Minimize ${esc(app.name)}" aria-label="Minimize ${esc(app.name)}">_</button><button type="button" data-ws-action="maximize" title="Maximize ${esc(app.name)}" aria-label="Maximize ${esc(app.name)}">□</button><button type="button" data-ws-action="close-window" title="Close ${esc(app.name)}" aria-label="Close ${esc(app.name)}">×</button></div></header><div class="ws-window-body">${appContent(name)}</div>`;
-    const maximized=name==='emulator';el.classList.toggle('ws-maximized',maximized);if(maximized){const control=el.querySelector('[data-ws-action=maximize]');control.title='Restore '+app.name;control.setAttribute('aria-label','Restore '+app.name);}windowHost.append(el);windows.set(name,{element:el,minimized:false,maximized});focusWindow(name);clampWindows();
+    const maximized=['emulator','browser','environment'].includes(name);el.classList.toggle('ws-maximized',maximized);if(maximized){const control=el.querySelector('[data-ws-action=maximize]');control.title='Restore '+app.name;control.setAttribute('aria-label','Restore '+app.name);}windowHost.append(el);windows.set(name,{element:el,minimized:false,maximized});focusWindow(name);clampWindows();
+    if(name==='browser'||name==='environment')adaptive.mountApp(name,el.querySelector('.ws-adaptive-app'));
     el.querySelector('input,textarea,select,.ws-window-title')?.focus();
     if(name==='paint'){const ctx=el.querySelector('canvas').getContext('2d');ctx.fillStyle='#fffdf4';ctx.fillRect(0,0,720,460);paintHistory=[];}
     if(name==='emulator'){
@@ -220,7 +243,7 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
     for(const [name,item]of windows){const app=APP_LIST.find(a=>a.id===name);let button=tasks.querySelector(`[data-ws-task="${name}"]`);if(!button){button=doc.createElement('button');button.type='button';button.dataset.wsTask=name;button.innerHTML=`${icon(app.icon)}<span>${esc(app.name)}</span>`;tasks.append(button);}button.title=`${item.minimized?'Restore':'Switch to'} ${app.name}`;button.setAttribute('aria-pressed',String(name===activeWindow&&!item.minimized));}
   }
   function closeWindow(name){const item=windows.get(name);if(!item)return;if(name==='emulator'){emulator?.destroy?.();emulator=null;}item.element.remove();windows.delete(name);if(name==='paint'){paintHistory=[];paintDrag=null;}activeWindow=[...windows.keys()].at(-1)||null;renderTasks();if(activeWindow)focusWindow(activeWindow);else root.querySelector(`[data-ws-app="${name}"]`)?.focus();}
-  function clampWindows(){const width=screen.clientWidth,height=Math.max(100,screen.clientHeight-42);for(const {element,maximized}of windows.values()){if(maximized)continue;const w=Math.min(element.offsetWidth,width-12),h=Math.min(element.offsetHeight,height-12);element.style.left=`${clamp(parseFloat(element.style.left),6,width-w-6)}px`;element.style.top=`${clamp(parseFloat(element.style.top),6,height-Math.min(60,h))}px`;}}
+  function clampWindows(){const width=windowHost.clientWidth||screen.clientWidth,height=Math.max(100,windowHost.clientHeight||screen.clientHeight-42);for(const {element,maximized}of windows.values()){if(maximized)continue;const w=Math.min(element.offsetWidth,width-12),h=Math.min(element.offsetHeight,height-12);element.style.left=`${clamp(parseFloat(element.style.left),6,width-w-6)}px`;element.style.top=`${clamp(parseFloat(element.style.top),6,height-Math.min(60,h))}px`;}}
   function toggleExpanded(value,target= root){expanded=value;root.classList.toggle('ws-expanded',value&&target===root);screen.classList.toggle('ws-screen-expanded',value&&target===screen);root.querySelector('[data-ws-action=exit-expanded]').hidden=!value;root.querySelector('[data-ws-action=fullscreen-room]').hidden=value;doc.body.classList.toggle('inta-workstation-expanded',value);clampWindows();}
   async function fullscreen(target){
     if(doc.fullscreenElement===target){try{await doc.exitFullscreen();}catch{}return;}
@@ -237,18 +260,18 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
   function paintAt(from,to){const el=windows.get('paint')?.element;if(!el)return;const ctx=el.querySelector('canvas').getContext('2d');ctx.strokeStyle=el.querySelector('.ws-paint-color').value;ctx.lineWidth=Number(el.querySelector('.ws-paint-size').value);ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(from.x,from.y);ctx.lineTo(to.x+.01,to.y+.01);ctx.stroke();}
   function paintPoint(event,canvas){const rect=canvas.getBoundingClientRect();return {x:clamp((event.clientX-rect.left)/rect.width*canvas.width,0,canvas.width),y:clamp((event.clientY-rect.top)/rect.height*canvas.height,0,canvas.height)};}
   function onClick(event){
-    if(!event.target.closest('.ws-start-menu,.ws-start')){root.querySelector('.ws-start-menu').hidden=true;root.querySelector('.ws-start').setAttribute('aria-expanded','false');}
+    if(!event.target.closest('.ws-start-menu,.ws-start,.ws-system-menubar [data-ws-action=start]')){root.querySelector('.ws-start-menu').hidden=true;root.querySelectorAll('[data-ws-action=start]').forEach(control=>control.setAttribute('aria-expanded','false'));}
     const b=event.target.closest('button');if(!b||!root.contains(b))return;
     if(b.dataset.wsApp){openApp(b.dataset.wsApp);return;}
     if(b.dataset.wsPart){selectPart(b.dataset.wsPart);return;}
     if(b.dataset.wsTask){focusWindow(b.dataset.wsTask);return;}
     if(b.dataset.wsCalc&&b.dataset.wsCalc!=='='){const input=windows.get('calculator').element.querySelector('input');input.value=b.dataset.wsCalc==='C'?'':(input.value+b.dataset.wsCalc).slice(0,160);input.focus();return;}
     const action=b.dataset.wsAction,windowName=b.closest('.ws-window')?.dataset.app,item=windows.get(windowName);
-    if(action==='start'){const menu=root.querySelector('.ws-start-menu');menu.hidden=!menu.hidden;b.setAttribute('aria-expanded',String(!menu.hidden));if(!menu.hidden)menu.querySelector('button')?.focus();}
+    if(action==='start'){const menu=root.querySelector('.ws-start-menu');menu.hidden=!menu.hidden;root.querySelectorAll('[data-ws-action=start]').forEach(control=>control.setAttribute('aria-expanded',String(!menu.hidden)));if(!menu.hidden)menu.querySelector('button')?.focus();}
     else if(action==='close-window')closeWindow(windowName);
     else if(action==='minimize'){item.minimized=true;item.element.hidden=true;activeWindow=null;if(windowName==='emulator')emulator?.pause?.();renderTasks();root.querySelector(`[data-ws-task="${windowName}"]`)?.focus();}
     else if(action==='maximize'){item.maximized=!item.maximized;item.element.classList.toggle('ws-maximized',item.maximized);b.setAttribute('aria-label',`${item.maximized?'Restore':'Maximize'} ${APP_LIST.find(a=>a.id===windowName).name}`);focusWindow(windowName);clampWindows();}
-    else if(action==='show-desktop'){for(const value of windows.values()){value.minimized=true;value.element.hidden=true;}emulator?.pause?.();root.querySelector('.ws-start-menu').hidden=true;root.querySelector('.ws-start').setAttribute('aria-expanded','false');activeWindow=null;renderTasks();}
+    else if(action==='show-desktop'){for(const value of windows.values()){value.minimized=true;value.element.hidden=true;}emulator?.pause?.();root.querySelector('.ws-start-menu').hidden=true;root.querySelectorAll('[data-ws-action=start]').forEach(control=>control.setAttribute('aria-expanded','false'));activeWindow=null;renderTasks();}
     else if(action==='fullscreen-room')fullscreen(root);
     else if(action==='fullscreen-screen')fullscreen(screen);
     else if(action==='exit-expanded'){toggleExpanded(false);if(doc.fullscreenElement)doc.exitFullscreen().catch(()=>{});}
@@ -267,7 +290,7 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
     else if(action==='undo-paint'){const canvas=windows.get('paint')?.element.querySelector('canvas'),previous=paintHistory.pop();if(canvas&&previous)canvas.getContext('2d').putImageData(previous,0,0);else announce('No earlier drawing step to undo.');}
     else if(action==='clear-paint'){paintSnapshot();const c=windows.get('paint').element.querySelector('canvas'),ctx=c.getContext('2d');ctx.fillStyle='#fffdf4';ctx.fillRect(0,0,c.width,c.height);}
     else if(action==='download-paint'){const c=windows.get('paint').element.querySelector('canvas');c.toBlob(blob=>{if(blob)download(blob,'image/png','inta-paint.png');});}
-    else if(action==='clear-saved'){try{win.localStorage.removeItem(STORE);win.localStorage.removeItem(NOTES);const note=windows.get('notes')?.element;if(note)note.querySelector('.ws-app-status').textContent='Saved copy removed. This open text is only in memory until you close Notepad or choose Save note again.';announce('Saved computer settings and saved note cleared. Open work remains until you close it.');}catch{announce('Your browser could not clear saved data. Use its site-data controls.');}}
+    else if(action==='clear-saved'){try{win.localStorage.removeItem(STORE);win.localStorage.removeItem(NOTES);adaptive.clearSaved();const note=windows.get('notes')?.element;if(note)note.querySelector('.ws-app-status').textContent='Saved copy removed. This open text is only in memory until you close Notepad or choose Save note again.';announce('Saved computer, appearance, bookmarks and note cleared. Open work remains for this visit.');}catch{announce('Your browser could not clear saved data. Use its site-data controls.');}}
   }
   function onChange(event){
     const c=event.target;if(c.dataset.wsComponent){const field=c.dataset.wsComponent;build=normalizeBuild({...build,[field]:Number(c.value)});saveBuild();renderBuild();announce(`${WORKSTATION_PARTS.find(p=>p.id===field).name} changed.`,true);return;}
@@ -298,9 +321,9 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
   let paintCursor={x:360,y:230,ink:false};
   function onKey(event){
     const menu=root.querySelector('.ws-start-menu'),start=root.querySelector('.ws-start');
-    if(event.key==='Escape'){const menuWasOpen=!menu.hidden;menu.hidden=true;start.setAttribute('aria-expanded','false');if(menuWasOpen){start.focus();event.preventDefault();}if(expanded){toggleExpanded(false);event.preventDefault();}}
+    if(event.key==='Escape'){const menuWasOpen=!menu.hidden;menu.hidden=true;root.querySelectorAll('[data-ws-action=start]').forEach(control=>control.setAttribute('aria-expanded','false'));if(menuWasOpen){start.focus();event.preventDefault();}if(expanded){toggleExpanded(false);event.preventDefault();}}
     if(event.target.closest('.ws-start-menu')&&['ArrowDown','ArrowUp','Home','End'].includes(event.key)){event.preventDefault();const items=[...menu.querySelectorAll('button:not([hidden])')],index=items.indexOf(doc.activeElement);const next=event.key==='Home'?0:event.key==='End'?items.length-1:(index+(event.key==='ArrowUp'?-1:1)+items.length)%items.length;items[next]?.focus();}
-    if(event.target===start&&['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();menu.hidden=false;start.setAttribute('aria-expanded','true');menu.querySelector('button')?.focus();}
+    if(event.target===start&&['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();menu.hidden=false;root.querySelectorAll('[data-ws-action=start]').forEach(control=>control.setAttribute('aria-expanded','true'));menu.querySelector('button')?.focus();}
     const title=event.target.closest('.ws-window-title');
     if(title&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();const el=title.closest('.ws-window');if(windows.get(el.dataset.app).maximized)return;el.style.left=`${parseFloat(el.style.left)+(event.key==='ArrowLeft'?-15:event.key==='ArrowRight'?15:0)}px`;el.style.top=`${parseFloat(el.style.top)+(event.key==='ArrowUp'?-15:event.key==='ArrowDown'?15:0)}px`;clampWindows();}
     if(event.target.matches('.ws-paint-canvas')){
@@ -308,7 +331,7 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
       if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();const previous={...paintCursor};paintCursor.x=clamp(paintCursor.x+(event.key==='ArrowLeft'?-12:event.key==='ArrowRight'?12:0),0,720);paintCursor.y=clamp(paintCursor.y+(event.key==='ArrowUp'?-12:event.key==='ArrowDown'?12:0),0,460);if(paintCursor.ink)paintAt(previous,paintCursor);}
     }
   }
-  function onFocusIn(event){if(!event.target.closest('.ws-start-menu,.ws-start')){root.querySelector('.ws-start-menu').hidden=true;root.querySelector('.ws-start').setAttribute('aria-expanded','false');}}
+  function onFocusIn(event){if(!event.target.closest('.ws-start-menu,.ws-start,.ws-system-menubar [data-ws-action=start]')){root.querySelector('.ws-start-menu').hidden=true;root.querySelectorAll('[data-ws-action=start]').forEach(control=>control.setAttribute('aria-expanded','false'));}}
 
   function clearIdle(){if(idleTimer!==null){win.clearTimeout(idleTimer);idleTimer=null;}}
   function scheduleIdle(){clearIdle();if(!activeSaver&&idleDelay&&canRun())idleTimer=win.setTimeout(()=>{idleTimer=null;startSaver(false);},idleDelay);}
@@ -330,18 +353,18 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
   }
   function wake(event){if(!activeSaver)return;if(event.type==='keydown'&&['Shift','Control','Alt','Meta'].includes(event.key))return;event.preventDefault();event.stopPropagation();stopSaver();if(!paused&&visible&&!doc.hidden&&activeWindow==='emulator')emulator?.resume?.();scheduleIdle();screen.focus({preventScroll:true});}
   function activity(){if(disposed||activeSaver)return;const now=Date.now();if(now-lastIdleReset>1000){lastIdleReset=now;scheduleIdle();}}
-  function pause(){paused=true;clearIdle();stopSaver();emulator?.pause?.();drag=null;paintDrag=null;}
-  function resume(){if(disposed)return;paused=false;if(visible&&!doc.hidden&&activeWindow==='emulator')emulator?.resume?.();scheduleIdle();}
+  function pause(){paused=true;clearIdle();stopSaver();emulator?.pause?.();adaptive.pause();drag=null;paintDrag=null;}
+  function resume(){if(disposed)return;paused=false;if(visible&&!doc.hidden)adaptive.resume();else adaptive.pause();if(visible&&!doc.hidden&&activeWindow==='emulator')emulator?.resume?.();scheduleIdle();}
   function setSettings(value={}){prefs={...prefs,...value};emulator?.setSettings?.(prefs);root.dataset.motion=noMotion()?'off':'on';root.querySelectorAll('[data-ws-app=arcade]').forEach(b=>b.hidden=prefs.games===false);if(prefs.games===false&&windows.has('arcade'))closeWindow('arcade');if(noMotion()||prefs.screensavers===false){clearIdle();stopSaver();}else scheduleIdle();}
-  const visibility=()=>{if(doc.hidden){clearIdle();stopSaver();emulator?.pause?.();}else{if(!paused&&visible&&activeWindow==='emulator')emulator?.resume?.();scheduleIdle();}};
+  const visibility=()=>{if(doc.hidden){clearIdle();stopSaver();emulator?.pause?.();adaptive.pause();}else{if(!paused&&visible)adaptive.resume();if(!paused&&visible&&activeWindow==='emulator')emulator?.resume?.();scheduleIdle();}};
   const fullscreenChanged=()=>{const roomFullscreen=doc.fullscreenElement===root;root.classList.toggle('ws-native-fullscreen',roomFullscreen);root.querySelector('[data-ws-action=exit-expanded]').hidden=!(expanded||roomFullscreen);root.querySelector('[data-ws-action=fullscreen-room]').hidden=expanded||roomFullscreen;clampWindows();};
   const motionChanged=()=>setSettings({});
   const resize=()=>{clampWindows();if(activeSaver)initSaver();};
   root.addEventListener('click',onClick);root.addEventListener('change',onChange);root.addEventListener('submit',onSubmit);root.addEventListener('pointerdown',onPointerDown);root.addEventListener('pointermove',onPointerMove);root.addEventListener('pointerup',onPointerEnd);root.addEventListener('pointercancel',onPointerEnd);root.addEventListener('keydown',onKey);root.addEventListener('focusin',onFocusIn);
   saverElement.addEventListener('pointerdown',wake);saverElement.addEventListener('click',wake);saverElement.addEventListener('keydown',wake);
   doc.addEventListener('pointerdown',activity,{passive:true});doc.addEventListener('pointermove',activity,{passive:true});doc.addEventListener('keydown',activity);doc.addEventListener('visibilitychange',visibility);doc.addEventListener('fullscreenchange',fullscreenChanged);win.addEventListener('resize',resize);media?.addEventListener('change',motionChanged);
-  const observer=typeof win.IntersectionObserver==='function'?new win.IntersectionObserver(entries=>{visible=entries[0].isIntersecting;if(!visible){clearIdle();stopSaver();emulator?.pause?.();}else{if(!paused&&!doc.hidden&&activeWindow==='emulator')emulator?.resume?.();scheduleIdle();}},{threshold:0}):null;observer?.observe(screen);
+  const observer=typeof win.IntersectionObserver==='function'?new win.IntersectionObserver(entries=>{visible=entries[0].isIntersecting;if(!visible){clearIdle();stopSaver();emulator?.pause?.();adaptive.pause();}else{if(!paused&&!doc.hidden)adaptive.resume();if(!paused&&!doc.hidden&&activeWindow==='emulator')emulator?.resume?.();scheduleIdle();}},{threshold:0}):null;observer?.observe(screen);
   const resizeObserver=typeof win.ResizeObserver==='function'?new win.ResizeObserver(resize):null;resizeObserver?.observe(screen);
   renderBuild();setSettings(prefs);scheduleIdle();
-  return {openApp,selectPart,pause,resume,setSettings,previewScreensaver:()=>startSaver(true),getState:()=>({build:{...build},selectedPart,apps:[...windows.keys()],activeApp:activeWindow,screensaver:{selected:saver,active:activeSaver,idleDelay,animating:saverFrame!==null},paused,visible,expanded}),destroy(){if(disposed)return;pause();disposed=true;emulator?.destroy?.();emulator=null;observer?.disconnect();resizeObserver?.disconnect();doc.removeEventListener('pointerdown',activity);doc.removeEventListener('pointermove',activity);doc.removeEventListener('keydown',activity);doc.removeEventListener('visibilitychange',visibility);doc.removeEventListener('fullscreenchange',fullscreenChanged);win.removeEventListener('resize',resize);media?.removeEventListener('change',motionChanged);if(expanded)toggleExpanded(false);for(const [url,timer]of downloadReleases){win.clearTimeout(timer);win.URL.revokeObjectURL(url);}downloadReleases.clear();root.remove();windows.clear();paintHistory=[];}};
+  return {openApp,selectPart,pause,resume,setSettings,getEnvironment:adaptive.getEnvironment,setEnvironment:adaptive.setEnvironment,previewScreensaver:()=>startSaver(true),getState:()=>({environment:adaptive.getEnvironment(),build:{...build},selectedPart,apps:[...windows.keys()],activeApp:activeWindow,screensaver:{selected:saver,active:activeSaver,idleDelay,animating:saverFrame!==null},paused,visible,expanded}),destroy(){if(disposed)return;pause();disposed=true;adaptive.destroy();emulator?.destroy?.();emulator=null;observer?.disconnect();resizeObserver?.disconnect();doc.removeEventListener('pointerdown',activity);doc.removeEventListener('pointermove',activity);doc.removeEventListener('keydown',activity);doc.removeEventListener('visibilitychange',visibility);doc.removeEventListener('fullscreenchange',fullscreenChanged);win.removeEventListener('resize',resize);media?.removeEventListener('change',motionChanged);if(expanded)toggleExpanded(false);for(const [url,timer]of downloadReleases){win.clearTimeout(timer);win.URL.revokeObjectURL(url);}downloadReleases.clear();root.remove();windows.clear();paintHistory=[];}};
 }

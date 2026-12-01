@@ -56,20 +56,34 @@
 @media(max-width:600px){.companion-studio{right:16px;bottom:16px;max-height:calc(100dvh - 32px)}}
 
 /* A real page companion: only the actor and its controls intercept a pointer. */
-#mascot-root.page-companion-host{position:fixed;inset:0;z-index:80;pointer-events:none;}
+#mascot-root.page-companion-host{position:fixed;inset:0;width:auto;max-width:none;height:100dvh;margin:0;padding:0;z-index:80;pointer-events:none;background:transparent;border:0;}
 .inta-companion.page-companion{position:fixed;inset:0;width:auto;max-width:none;height:100dvh;pointer-events:none;isolation:auto;}
 .page-companion .companion-scene{position:static;min-height:0;pointer-events:none;}
 .page-companion .companion-actor{position:fixed!important;left:0!important;top:0!important;bottom:auto!important;margin:0!important;pointer-events:auto;}
 .page-companion .companion-floor,.page-companion .companion-eyebrow,.page-companion .companion-footer{display:none;}
-.page-companion .companion-heading{position:fixed;z-index:4;padding:0;pointer-events:auto;}
+.page-companion .companion-heading{position:fixed;z-index:4;padding:0;pointer-events:none;}
 .page-companion .companion-menu-toggle{border:1px solid var(--companion-line)!important;background:var(--companion-panel)!important;border-radius:16px;padding:3px 13px!important;box-shadow:0 3px 12px #0002;}
-.page-companion .companion-bubble{position:fixed;margin:0;max-height:min(420px,calc(100dvh - 28px));overflow:auto;pointer-events:auto;box-shadow:0 10px 35px #0003;padding-top:34px;}
+.page-companion .companion-bubble{position:fixed;margin:0;width:300px;max-height:min(420px,calc(100dvh - 28px));overflow:auto;overscroll-behavior:contain;pointer-events:auto;box-shadow:0 10px 35px #0003;padding:30px 16px 14px;}
+.page-companion .companion-bubble:after{display:none;}
+.page-companion .companion-message{font-size:1rem;line-height:1.5;margin-bottom:10px;}
 .page-companion .companion-menu{position:fixed;right:auto;width:270px;pointer-events:auto;}
 .page-companion .companion-studio{pointer-events:auto;z-index:110;}
 .companion-bubble-close{position:absolute;right:8px;top:5px;border:0;background:transparent;color:var(--companion-muted);font-size:.8rem!important;min-height:24px;cursor:pointer;}
 .companion-question{display:flex;gap:6px;margin-top:10px;}
-.companion-question input{width:0;flex:1;min-width:0;border:1px solid var(--companion-line);border-radius:5px;background:var(--companion-panel);color:var(--companion-ink);padding:7px 9px;font:inherit;font-size:.875rem;}
+.companion-question input{width:0;flex:1;min-width:0;border:1px solid var(--companion-line);border-radius:5px;background:var(--companion-panel);color:var(--companion-ink);padding:7px 9px;font:inherit;font-size:1rem;}
 .companion-question button{background:var(--accent,#b74320);color:var(--button-text,#fff);border:0;border-radius:5px;padding:7px 11px;cursor:pointer;}
 .page-companion .companion-bubble-actions{gap:5px 12px;}
 .page-companion .companion-bubble-actions button{margin:0!important;}
-@media(max-width:600px){.page-companion .companion-bubble{max-height:55dvh;}.page-companion .companion-actor{transform:scale(.85);transform-origin:bottom left;}}
+.page-companion .companion-question[hidden]{display:none!important;}
+.page-companion .companion-bubble[data-expanded=true]{padding-bottom:16px;}
+.page-companion .companion-bubble-actions button,.page-companion .companion-menu-toggle{font-size:.875rem!important;min-height:32px;}
+
+/* The component owns its hit-test boundary. The fixed scene and decorative
+   sprite layers are never pointer surfaces, regardless of host stylesheet order.
+   Opaque panels stay selectable/scrollable; their real controls stay interactive. */
+#mascot-root,
+#mascot-root > .inta-companion,
+.inta-companion :is(.companion-heading,.companion-scene,.companion-footer,.companion-sprite,.companion-sprite-layer,.companion-floor,.companion-loading,.companion-studio-preview,.companion-preview-box){pointer-events:none!important;}
+.inta-companion :is(button,a[href],input,select,textarea,[data-companion-surface]){pointer-events:auto!important;}
+.inta-companion .companion-actor[data-frame-visible=false]{pointer-events:none!important;}
+.inta-companion[data-loaded=false] .companion-actor{pointer-events:none!important;}
