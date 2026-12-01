@@ -13,6 +13,7 @@ const CORE_EXTENSIONS = new Set(['.wasm', '.js', '.json']);
 // Only these browser modules are public. The adjacent converter, validators,
 // original TypeScript and any future tests remain source-only.
 const COMPANION_RUNTIME_FILES = Object.freeze([
+  'assets/petz/engine.mjs',
   'assets/mascots/acs-worker.js',
   'assets/mascots/acs-convert.js',
   'assets/mascots/wav-pcm.js',
@@ -60,7 +61,7 @@ function companionSourceFiles() {
   });
 }
 function publicSourcePath(route) {
-  if (privateSourcePath(route)) return false;
+  if (privateSourcePath(route) || /^assets\/mascots\/(?:dot|saeko)\/map\.png$/u.test(route)) return false;
   const extension = extname(route).toLowerCase();
   if (!route.includes('/')) return route !== 'worker.mjs' && TOP_EXTENSIONS.has(extension);
   if (COMPANION_RUNTIME.has(route)) return true;

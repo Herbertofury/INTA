@@ -77,8 +77,12 @@ export function mountEmulator(container,{settings={}}={}){
     if(dead)return;
     const output=$('[data-emulator=diagnostics]');
     const instructions=Number(emulator?.get_instruction_counter?.())||0,engineRunning=!!emulator?.is_running?.();
-    output.dataset.instructions=String(instructions);output.dataset.running=String(engineRunning);output.dataset.videoWrites=String(videoWrites);output.dataset.graphical=String(graphical);output.dataset.paused=String(paused);output.dataset.ready=String(ready);output.dataset.uiRunning=String(running);output.dataset.controlled=String(controlled);
-    output.textContent=!emulator?'Powered off. Start the computer to explore.':loading?'The computer is loading.':!engineRunning?'The computer is paused. Use Resume to continue.':graphical?'The computer is running and has opened its graphical display.':videoWrites?'The computer is running and has produced text on its display.':'The computer is running, but its display has not appeared yet. Try restarting if it stays blank.';
+    // The bundled v86 version flips the screen adapter's canvas itself;
+    // not all graphical transitions emit screen-set-mode on the public bus.
+    const canvas=screen.querySelector?.('canvas');
+    const graphics=Boolean(graphical||(ready&&canvas?.style.display!=='none'&&canvas?.width&&canvas?.height));
+    output.dataset.instructions=String(instructions);output.dataset.running=String(engineRunning);output.dataset.videoWrites=String(videoWrites);output.dataset.graphical=String(graphics);output.dataset.paused=String(paused);output.dataset.ready=String(ready);output.dataset.uiRunning=String(running);output.dataset.controlled=String(controlled);
+    output.textContent=!emulator?'Powered off. Start the computer to explore.':loading?'The computer is loading.':!engineRunning?'The computer is paused. Use Resume to continue.':graphics?'The computer is running and has opened its graphical display.':videoWrites?'The computer is running and has produced text on its display.':'The computer is running, but its display has not appeared yet. Try restarting if it stays blank.';
   }
   function setExpanded(value){
     if(expanded===value)return;expanded=value;

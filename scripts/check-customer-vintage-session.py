@@ -9,6 +9,7 @@ from playwright.sync_api import sync_playwright, expect
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--browser',required=True)
 parser.add_argument('--client',type=Path,default=Path('dist/client'))
+parser.add_argument('--graphical',action='store_true',help='Boot KolibriOS and verify its real graphical display.')
 args=parser.parse_args()
 
 class Fixture(http.server.SimpleHTTPRequestHandler):
@@ -26,6 +27,17 @@ with http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Fixture,d
             page.goto(address+'#workstation')
             page.locator('[data-ws-app=emulator]:visible').first.click()
             guest=page.locator('.inta-emulator')
+            if args.graphical:
+                guest.locator('select').select_option('kolibri')
+                guest.locator('[data-emulator=start]').click()
+                expect(guest.locator('[data-emulator=pause]')).to_be_enabled(timeout=18000)
+                expect(guest.locator('.emulator-display canvas')).to_be_visible(timeout=16000)
+                guest.locator('.emulator-diagnostics:not(.emulator-checkpoint) summary').click()
+                guest.locator('[data-emulator=check]').click()
+                expect(guest.locator('[data-emulator=diagnostics]')).to_have_attribute('data-graphical','true')
+                print(f'{width}×{height}: real KolibriOS graphical display',flush=True)
+                page.close()
+                continue
             guest.locator('select').select_option('freedos')
             guest.locator('[data-emulator=start]').click()
             screen=guest.locator('.emulator-text')

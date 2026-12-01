@@ -15,3 +15,14 @@ test('placeholder cells retain the prior sprite without changing source timing',
   assert.equal(shouldHoldSprite({images:[]},'Show'),false);
   assert.equal(shouldHoldSprite({images:[]},'Hide'),false);
 });
+
+test('explicit ACS transitions win and legacy packs retain named returns', async()=>{
+  const {companionReturnName}=await import('../mascot.js');
+  const keys=new Map(['ReadReturn','LookLeftReturn','Other'].map(name=>[name.toLowerCase(),name]));
+  const lookup=name=>keys.get(name.toLowerCase());
+  assert.equal(companionReturnName('Read',{returnAnimation:'OTHER',transitionType:0},lookup),'Other');
+  assert.equal(companionReturnName('Read',{transitionType:1},lookup),undefined);
+  assert.equal(companionReturnName('Read',{transitionType:2},lookup),undefined);
+  assert.equal(companionReturnName('LookLeft',{},lookup),'LookLeftReturn');
+  assert.equal(companionReturnName('ReadReturn',{},lookup),undefined);
+});

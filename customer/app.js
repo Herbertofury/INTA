@@ -5,6 +5,7 @@ import {localEnvironment,resolveEnvironment} from './environment.mjs';
 const $=(s,p=document)=>p.querySelector(s), $$=(s,p=document)=>[...p.querySelectorAll(s)];
 const settingsKey='inta.customer.preferences.v1';
 const previewEdits=new Set();
+let petz=null,petzPending=false;
 let localSettings={};
 let settings=readSettings()||{...DEFAULT_SETTINGS}, savedSettings={...settings}, currentView='home',arcade=null,arcadePending=null,discovery=null,discoveryPending=null,companion=null,apiConfig=null,session=null,apiAttempted=false,toastTimer=null,workstation=null,workstationPending=null,helpGuide=null,helpPending=null,homeSaver=null,pendingPart=null,lastGuidedDraft='',earlierRequestDraft='',formStep=0,requestKey=null,submitting=false,lastReceipt=null;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -94,13 +95,33 @@ window.addEventListener('storage',event=>{
   settings=normalizeSettings({...savedSettings,...edited});applySettings();syncSettingsForm();
 });
 
-function showDialog(dialog){if(dialog.open)return;arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();companion?.dismiss();companion?.pause();dialog.showModal();}
-function syncCompanionLifecycle(){const blocked=document.hidden||!!document.querySelector('dialog[open]');if(blocked){companion?.pause();workstation?.pause?.();homeSaver?.pause?.();}else{companion?.resume();if(currentView==='workstation')workstation?.resume?.();if(currentView==='home')homeSaver?.resume?.();}}
+function showDialog(dialog){if(dialog.open)return;petz?.pause?.();arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();companion?.dismiss();companion?.pause();dialog.showModal();}
+function syncCompanionLifecycle(){const blocked=document.hidden||!!document.querySelector('dialog[open]');if(blocked){petz?.pause?.();companion?.pause();workstation?.pause?.();homeSaver?.pause?.();}else{petz?.resume?.();companion?.resume();if(currentView==='workstation')workstation?.resume?.();if(currentView==='home')homeSaver?.resume?.();}}
 function hideDialog(dialog){dialog.close();syncCompanionLifecycle();}
 $$('[data-close-dialog]').forEach(button=>button.addEventListener('click',()=>hideDialog(button.closest('dialog'))));
 $$('dialog').forEach(dialog=>{
   dialog.addEventListener('click',event=>{if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)hideDialog(dialog);}});
   dialog.addEventListener('close',()=>{if(dialog===settingsDialog&&!dialog.open){previewEdits.clear();refreshSavedSettings();settings={...savedSettings};applySettings();}syncCompanionLifecycle();});
+});
+
+const petzLaunch=$('#petz-launch'),petzHost=$('#petz-host'),petzStatus=$('#petz-load-status');
+function dismissPetz(){petz?.destroy();petz=null;petzHost.hidden=true;petzLaunch.setAttribute('aria-expanded','false');petzLaunch.focus({preventScroll:true});}
+petzLaunch.addEventListener('click',async()=>{
+  if(petzPending)return;
+  if(petz){dismissPetz();return;}
+  petzPending=true;petzLaunch.setAttribute('aria-busy','true');petzStatus.textContent='Getting your pet ready.';
+  try{
+    const {mountPetz}=await import('./petz.js');
+    petzHost.hidden=false;
+    petz=mountPetz(petzHost,{onDismiss:dismissPetz});
+    petzLaunch.setAttribute('aria-expanded','true');
+    if(!await petz.spawn())throw new Error('Pet unavailable');
+    petzStatus.textContent='Your pet is here.';
+    if(document.hidden||document.querySelector('dialog[open]'))petz?.pause?.();
+  }catch{
+    petz?.destroy();petz=null;petzHost.hidden=true;petzLaunch.setAttribute('aria-expanded','false');
+    petzStatus.textContent='The pet could not load. Click Play with a pet to try again.';toast(petzStatus.textContent);
+  }finally{petzPending=false;petzLaunch.removeAttribute('aria-busy');}
 });
 
 function action(name){
@@ -194,7 +215,7 @@ document.addEventListener('visibilitychange',updateLocalClock);
 
 let pointerFrame=null,pointerValue=0;
 document.addEventListener('pointermove',event=>{if(settings.motion==='off'||reduced.matches||settings.background!=='prism'||document.hidden)return;pointerValue=(event.clientX/innerWidth-.5)*(settings.motion==='full'?2.5:1);if(pointerFrame===null)pointerFrame=requestAnimationFrame(()=>{document.documentElement.style.setProperty('--pointer-x',pointerValue);pointerFrame=null;});},{passive:true});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){if(pointerFrame!==null)cancelAnimationFrame(pointerFrame);pointerFrame=null;arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();companion?.pause();}else syncCompanionLifecycle();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){petz?.pause?.();if(pointerFrame!==null)cancelAnimationFrame(pointerFrame);pointerFrame=null;arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();companion?.pause();}else syncCompanionLifecycle();});
 $('#scene-lamp').addEventListener('click',()=>{const lamp=$('#scene-lamp'),lit=lamp.getAttribute('aria-pressed')!=='true';lamp.setAttribute('aria-pressed',String(lit));lamp.setAttribute('aria-label',lit?'Turn the desk lamp off':'Turn the desk lamp on');$('#desktop-scene').classList.toggle('lamp-lit',lit);$('#scene-hint').textContent=lit?'A little warmer. Just like home.':'Psst… the objects are clickable.';});
 let plantClicks=0,plantTimer;
 $('#scene-plant').addEventListener('click',()=>{plantClicks++;const plant=$('#scene-plant');plant.classList.remove('growing');void plant.offsetWidth;if(settings.motion!=='off'&&!reduced.matches)plant.classList.add('growing');clearTimeout(plantTimer);plantTimer=setTimeout(()=>plant.classList.remove('growing'),1200);const text=['A little attention goes a long way.','Thriving. Unlike that printer, perhaps.','Thanks for making this corner a little greener.'][Math.min(plantClicks-1,2)];$('#scene-hint').textContent=text;companion?.speak(text,'Pleased');});
@@ -377,6 +398,6 @@ function showSavedReceipt(request){companion?.setRequestState?.('confirm');form.
 function downloadText(filename,text){const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'})),link=document.createElement('a');link.href=url;link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 async function copyText(text){try{await navigator.clipboard.writeText(text);toast('Copied.');}catch{openInfo('Copy this when you’re ready.',`<textarea readonly rows="6" aria-label="Text to copy">${esc(text)}</textarea><p class="field-note">Select the text and use your device’s Copy command.</p>`);}}
 document.addEventListener('click',event=>{const button=event.target.closest('[data-copy]');if(button)copyText(button.dataset.copy);});
-window.addEventListener('pagehide',()=>{arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();companion?.pause();});
+window.addEventListener('pagehide',()=>{petz?.pause?.();arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();companion?.pause();});
 window.addEventListener('pageshow',event=>{if(event.persisted){syncCompanionLifecycle();if(currentView==='account')renderAccount();}});
 route();

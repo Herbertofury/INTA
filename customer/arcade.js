@@ -1,3 +1,4 @@
+import {prepareMascotAtlas,mascotAtlasFrame} from './mascot-atlas.mjs';
 /* INTA customer arcade. Original pinball, with thin adapters over the shared
  * Cyber Survivors and Packet Duel engines. No game starts before Play.
  * Local scores are entertainment data; games never touch service requests. */
@@ -48,7 +49,7 @@ export function sampleCharacterFrame(data,action='idle',elapsed=0,motion=true) {
 export function createArcadeCharacter({assetBase,fetcher=(...args)=>fetch(...args),imageFactory=()=>new Image(),onChange=()=>{}}={}) {
   let catalog=new Map(),current=null,controller=null,pendingImage=null,generation=0,dead=false;
   function disposeImage(image){if(!image)return;image.onload=image.onerror=null;image.src='';}
-  function invalidate(){generation++;controller?.abort();controller=null;disposeImage(pendingImage);pendingImage=null;disposeImage(current?.image);current=null;}
+  function invalidate(){generation++;controller?.abort();controller=null;disposeImage(pendingImage);pendingImage=null;disposeImage(current?.image);for(const piece of current?.atlas||[])disposeImage(piece.image);current=null;}
   return {
     setCatalog(items){catalog=new Map((items||[]).filter(item=>/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(item.id)&&typeof item.name==='string').map(item=>[item.id,{id:item.id,name:item.name}]));},
     async select(id){
@@ -57,6 +58,11 @@ export function createArcadeCharacter({assetBase,fetcher=(...args)=>fetch(...arg
       try{
         const response=await fetcher(new URL(`${id}/agent.json`,assetBase),{signal:controller.signal});if(!response.ok)throw Error('Character data unavailable.');
         const data=await response.json();if(token!==generation||dead)return false;if(!sampleCharacterFrame(data))throw Error('Character frames unavailable.');
+        if(id==='dot'||id==='saeko'){
+          const atlas=await prepareMascotAtlas(new URL(`${id}/map.png`,assetBase).href,{fetcher,signal:controller.signal});
+          if(token!==generation||dead){for(const piece of atlas)disposeImage(piece.image);return false;}
+          current={...catalog.get(id),data,atlas};controller=null;onChange({id,status:'ready'});return true;
+        }
         const image=imageFactory();pendingImage=image;
         await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(Error('Character image unavailable.'));image.src=new URL(`${id}/map.png`,assetBase).href;controller.signal.addEventListener('abort',()=>reject(Error('Character changed.')),{once:true});});
         if(token!==generation||dead){disposeImage(image);return false;}
@@ -66,7 +72,7 @@ export function createArcadeCharacter({assetBase,fetcher=(...args)=>fetch(...arg
     draw(ctx,x,y,height,elapsed=0,action='idle',motion=true){
       if(!current||!ctx)return false;const frame=sampleCharacterFrame(current.data,action,elapsed,motion);if(!frame)return false;
       const [w,h]=current.data.framesize,scale=Math.min(height/h,height*1.35/w),width=w*scale,drawHeight=h*scale;
-      for(const image of frame.images||[]){const [sx,sy]=image;if(!Number.isFinite(sx)||!Number.isFinite(sy)||sx<0||sy<0)continue;ctx.drawImage(current.image,sx,sy,w,h,x-width/2,y-drawHeight+height*.22,width,drawHeight);}
+      for(const image of frame.images||[]){const [sx,sy]=image;if(!Number.isFinite(sx)||!Number.isFinite(sy)||sx<0||sy<0)continue;const cell=current.atlas?mascotAtlasFrame(current.atlas,sx,sy):null;if(current.atlas&&!cell)continue;ctx.drawImage(cell?.image||current.image,cell?.x??sx,cell?.y??sy,w,h,x-width/2,y-drawHeight+height*.22,width,drawHeight);}
       return true;
     },
     get id(){return current?.id||null;},
