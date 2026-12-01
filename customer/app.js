@@ -1,26 +1,29 @@
-import {mountMascot} from './mascot.js';
+import {mountMascot,CHARACTERS as COMPANION_CATALOG} from './mascot.js';
 import {DEFAULT_SETTINGS,SERVICES,CHARACTERS,normalizeSettings,escapeHTML as esc,mountainDate,formatDate,requestText,emailRequestURL,receiptText} from './domain.mjs';
 
 const $=(s,p=document)=>p.querySelector(s), $$=(s,p=document)=>[...p.querySelectorAll(s)];
 const settingsKey='inta.customer.preferences.v1';
-let settings=readSettings(), savedSettings={...settings}, currentView='home',arcade=null,arcadePending=null,companion=null,apiConfig=null,session=null,apiAttempted=false,toastTimer=null,formStep=0,requestKey=null,submitting=false,lastReceipt=null;
+let settings=readSettings(), savedSettings={...settings}, currentView='home',arcade=null,arcadePending=null,discovery=null,discoveryPending=null,companion=null,apiConfig=null,session=null,apiAttempted=false,toastTimer=null,workstation=null,workstationPending=null,helpGuide=null,helpPending=null,homeSaver=null,pendingPart=null,lastGuidedDraft='',earlierRequestDraft='',formStep=0,requestKey=null,submitting=false,lastReceipt=null;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)'), systemLight=matchMedia('(prefers-color-scheme: light)');
-const form=$('#request-form'), requestDialog=$('#request-dialog'), settingsDialog=$('#settings-dialog'), infoDialog=$('#info-dialog');
+const form=$('#request-form'), requestDialog=$('#request-dialog'), settingsDialog=$('#settings-dialog'), infoDialog=$('#info-dialog'),helpDialog=$('#help-dialog');
 const requestFields=['service','mode','message','customerType','name','email','phone','contactMethod','preferredDate','preferredTime'];
 const hostedOrigin='https://inta-computer-services.workspace-902914.chatgpt.site';
 
 function readSettings(){try{return normalizeSettings(JSON.parse(localStorage.getItem(settingsKey)||'{}'));}catch{return {...DEFAULT_SETTINGS};}}
 function persistSettings(){try{localStorage.setItem(settingsKey,JSON.stringify(settings));return true;}catch{toast('Your preferences work for this visit. This browser could not save them.');return false;}}
 function toast(message){clearTimeout(toastTimer);$('#toast').textContent=message;$('#toast').hidden=false;toastTimer=setTimeout(()=>$('#toast').hidden=true,4500);}
-function applySettings(){
+function applySettings({forceCharacter=false}={}){
   const motion=reduced.matches?'off':settings.motion;
   document.documentElement.dataset.theme=settings.theme==='system'?(systemLight.matches?'light':'dark'):settings.theme;
   document.documentElement.dataset.background=settings.background;
   document.documentElement.dataset.motion=motion;
   $$('.arcade-nav').forEach(el=>el.hidden=!settings.games);
   $('#companion-return').hidden=settings.companion;
-  companion?.setSettings({enabled:settings.companion,character:settings.character.toLowerCase(),motion:settings.motion!=='off',hints:settings.hints,voice:settings.voice,sounds:settings.characterSounds});
-  arcade?.setSettings({sound:settings.sound,motion:motion!=='off',games:settings.games});
+  const companionSettings={enabled:settings.companion,motion:settings.motion!=='off',hints:settings.hints,idleReactions:settings.idleReactions,roam:settings.roam,size:settings.size,voice:settings.voice,sounds:settings.characterSounds};
+  if(forceCharacter||!companion?.getState().imported)companionSettings.character=settings.character;
+  companion?.setSettings(companionSettings);
+  arcade?.setSettings({sound:settings.sound,motion:motion!=='off',games:settings.games,character:COMPANION_CATALOG.find(c=>c.name===settings.character)?.id||'clippy'});workstation?.setSettings({...settings,motion:motion!=='off'});homeSaver?.setSettings({...settings,motion:motion!=='off'});helpGuide?.setSettings({hints:settings.hints});discovery?.setSettings({motion:motion!=='off',theme:settings.theme,hints:settings.hints});
+  $('#companion-travel-dock').hidden=true;
   const disk=$('.disk');if(disk)disk.hidden=!settings.games;
   syncCompanionLifecycle();
   if(!settings.games&&currentView==='arcade')location.hash='home';
@@ -29,8 +32,8 @@ applySettings();
 reduced.addEventListener('change',applySettings);systemLight.addEventListener('change',applySettings);
 window.addEventListener('storage',event=>{if(event.key===settingsKey){settings=readSettings();applySettings();syncSettingsForm();}});
 
-function showDialog(dialog){if(dialog.open)return;arcade?.pause?.();companion?.pause();dialog.showModal();}
-function syncCompanionLifecycle(){if(document.hidden||document.querySelector('dialog[open]')||currentView!=='home')companion?.pause();else companion?.resume();}
+function showDialog(dialog){if(dialog.open)return;arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();companion?.pause();dialog.showModal();}
+function syncCompanionLifecycle(){const blocked=document.hidden||!!document.querySelector('dialog[open]');if(blocked){companion?.pause();workstation?.pause?.();homeSaver?.pause?.();}else{companion?.resume();if(currentView==='workstation')workstation?.resume?.();if(currentView==='home')homeSaver?.resume?.();}}
 function hideDialog(dialog){dialog.close();syncCompanionLifecycle();}
 $$('[data-close-dialog]').forEach(button=>button.addEventListener('click',()=>hideDialog(button.closest('dialog'))));
 $$('dialog').forEach(dialog=>{
@@ -40,6 +43,9 @@ $$('dialog').forEach(dialog=>{
 
 function action(name){
   if(name==='schedule')openRequest();
+  else if(name==='discover')location.hash='discover';
+  else if(name==='workstation'||name==='build-pc'){pendingPart=name==='build-pc'?'cpu':null;location.hash='workstation';if(currentView==='workstation'&&pendingPart){workstation?.selectPart(pendingPart);pendingPart=null;}}
+  else if(name==='album')openPhotoAlbum();
   else if(name==='games'){if(!settings.games){toast('The arcade is switched off. Turn it on in website settings to play.');return;}location.hash='arcade';}
   else if(name==='tour')openTour();
   else if(name==='guide')openGuide();
@@ -51,40 +57,49 @@ document.addEventListener('click',event=>{
   const control=event.target.closest('[data-action],[data-service]');if(!control)return;
   // The companion owns its own callbacks; do not send its clicks twice.
   if(control.closest('.inta-companion'))return;
-  if(control.dataset.service){openRequest(control.dataset.service);return;}
+  if(control.dataset.service){openGuide({category:control.dataset.service});return;}
   if(control.dataset.action)action(control.dataset.action);
 });
 document.addEventListener('inta:action',event=>action(event.detail.action));
 $$('[data-help]').forEach(el=>{el.dataset.mascotHint=el.dataset.help;if(!el.title)el.title=el.dataset.help;});
 
-$('.discovery').append($('#mascot-root'));
-companion=mountMascot({container:$('#mascot-root'),onAction:action,settings:{enabled:settings.companion,character:settings.character,motion:settings.motion!=='off',hints:settings.hints,voice:settings.voice,sounds:settings.characterSounds}});
+document.body.append($('#mascot-root'));$('#mascot-root').classList.add('page-companion-host');
+companion=mountMascot({container:$('#mascot-root'),onAction:action,onQuestion:issue=>openGuide({issue}),roaming:true,settings:{enabled:settings.companion,character:settings.character,motion:settings.motion!=='off',hints:settings.hints,idleReactions:settings.idleReactions,roam:settings.roam,size:settings.size,voice:settings.voice,sounds:settings.characterSounds}});
 companion.ready.then(()=>{companion.setContext(currentView==='arcade'?'games':currentView);}).catch(()=>{});
 document.addEventListener('inta:companion-settings',event=>{
-  const next=event.detail;settings.companion=next.enabled;settings.character=CHARACTERS.find(c=>c.toLowerCase()===next.character)||'Clippy';settings.voice=next.voice;settings.characterSounds=next.sounds;settings.hints=next.hints;if(!next.motion)settings.motion='off';else if(settings.motion==='off')settings.motion='calm';persistSettings();applySettings();syncSettingsForm();
+  const next=event.detail;settings.companion=next.enabled;if(!next.imported)settings.character=COMPANION_CATALOG.find(c=>c.id===next.character)?.name||settings.character;settings.voice=next.voice;settings.characterSounds=next.sounds;settings.hints=next.hints;settings.idleReactions=next.idleReactions;settings.roam=next.roam;settings.size=next.size;if(!next.motion)settings.motion='off';else if(settings.motion==='off')settings.motion='calm';persistSettings();applySettings();syncSettingsForm();
 });
 $('#companion-return').addEventListener('click',()=>{settings.companion=true;persistSettings();applySettings();companion.speak('Welcome back. What can I help with?','Wave');});
 
-document.addEventListener('inta:arcade-settings',event=>{if(typeof event.detail?.sound==='boolean'){settings.sound=event.detail.sound;persistSettings();syncSettingsForm();}});
+document.addEventListener('inta:arcade-settings',event=>{if(typeof event.detail?.sound==='boolean')settings.sound=event.detail.sound;if(event.detail?.character){const choice=COMPANION_CATALOG.find(c=>c.id===event.detail.character);if(choice){settings.character=choice.name;companion?.setSettings({character:choice.id});}}persistSettings();syncSettingsForm();});
 $('.skip-link').addEventListener('click',event=>{event.preventDefault();$('#main').focus({preventScroll:true});$('#main').scrollIntoView({block:'start',behavior:'instant'});});
 
 async function route(){
-  const hash=location.hash.slice(1).split('?')[0];const view=['home','services','about','arcade','account'].includes(hash)?hash:'home';
+  const hash=location.hash.slice(1).split('?')[0];const view=['home','services','workstation','discover','about','arcade','account'].includes(hash)?hash:'home';
   if(view==='arcade'&&!settings.games){location.hash='home';return;}
-  if(currentView==='arcade'&&view!=='arcade'){arcade?.pause?.();}
+  if(currentView==='arcade'&&view!=='arcade'){arcade?.pause?.();}if(currentView==='discover'&&view!=='discover')discovery?.pause?.();
+  if(currentView==='workstation'&&view!=='workstation')workstation?.pause?.();if(view!=='home')homeSaver?.pause?.();
   currentView=view;
+  $('#companion-travel-dock').hidden=true;
   $$('.view').forEach(el=>el.hidden=el.id!==`view-${view}`);
-  $('#quick-help').hidden=view==='arcade'||view==='account';
+  $('#quick-help').hidden=['arcade','account','discover','workstation'].includes(view);
   $$('.main-nav a').forEach(link=>{const active=link.hash===`#${view}`;link.classList.toggle('active',active);active?link.setAttribute('aria-current','page'):link.removeAttribute('aria-current');});
-  companion?.setContext(view==='arcade'?'games':view);
+  companion?.setContext(view==='arcade'?'games':view,settings.hints?(view==='discover'?'A world to understand. Pick a chapter and let’s explore it together.':view==='about'?'Familiar faces, good stories and a little INTA history.':undefined):undefined);
   syncCompanionLifecycle();
+  if(settings.roam&&view!=='home')companion?.moveTo(innerWidth-155,Math.min(innerHeight-170,view==='arcade'?innerHeight-170:150));
   if(view==='arcade'){
-    if(!arcade&&!arcadePending){$('#arcade-root').innerHTML='<p role="status" class="eyebrow">Warming up the arcade…</p>';arcadePending=import('./arcade.js').then(({mountArcade})=>{arcade=mountArcade($('#arcade-root'),{onExit:()=>{location.hash='home';},settings:{sound:settings.sound,motion:!reduced.matches&&settings.motion!=='off',games:settings.games}});if(currentView!=='arcade')arcade.pause?.();}).catch(()=>{$('#arcade-root').innerHTML='<h1>The arcade needs a moment.</h1><p>Try refreshing, or come back to it after we help with your computer.</p><button class="button primary" data-action="schedule">Get help</button>';}).finally(()=>arcadePending=null);}
+    if(!arcade&&!arcadePending){$('#arcade-root').innerHTML='<p role="status" class="eyebrow">Warming up the arcade…</p>';arcadePending=import('./arcade.js').then(({mountArcade})=>{arcade=mountArcade($('#arcade-root'),{onExit:()=>{location.hash='home';},settings:{sound:settings.sound,motion:!reduced.matches&&settings.motion!=='off',games:settings.games,character:COMPANION_CATALOG.find(c=>c.name===settings.character)?.id||'clippy'},onCompanionEvent:event=>{if(event.text&&settings.hints)companion?.speak(event.text,event.animation||'Pleased');}});if(currentView!=='arcade')arcade.pause?.();}).catch(()=>{$('#arcade-root').innerHTML='<h1>The arcade needs a moment.</h1><p>Try refreshing, or come back to it after we help with your computer.</p><button class="button primary" data-action="schedule">Get help</button>';}).finally(()=>arcadePending=null);}
   }
+  if(view==='discover'&&!discovery&&!discoveryPending){$('#discover-root').innerHTML='<p role="status">Opening the book of possibilities…</p>';discoveryPending=import('./discover.js').then(({mountDiscovery})=>{discovery=mountDiscovery($('#discover-root'),{onAction:action,onSpeak:text=>companion?.speak(text,'Explain'),settings:{motion:!reduced.matches&&settings.motion!=='off',theme:settings.theme,hints:settings.hints}});if(currentView!=='discover')discovery.pause?.();}).catch(()=>{$('#discover-root').innerHTML='<h1>A little curiosity goes a long way.</h1><p>The Discovery room couldn’t load. Refresh to try again, or ask us for a hand.</p><button class="button primary" data-action="schedule">Get help</button>';}).finally(()=>discoveryPending=null);}
+  if(view==='workstation')await ensureWorkstation();
+  if(view==='home')ensureHomeSaver();
   if(view==='account')renderAccount();
-  document.title=`${{home:'A little help. A lot less hassle.',services:'How we help',about:'Meet INTA',arcade:'The arcade',account:'My space'}[view]} · INTA Computer Services`;
+  if(view==='about')renderTestimonials();
+  document.title=`${{home:'A little help. A lot less hassle.',services:'How we help',workstation:'Your interactive computer',discover:'The Discovery room',about:'Meet INTA',arcade:'The arcade',account:'My space'}[view]} · INTA Computer Services`;
 }
 window.addEventListener('hashchange',()=>{route();$('#main').focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});});
+
+$('#home-problem').addEventListener('submit',event=>{event.preventDefault();openGuide({issue:$('#home-problem-text').value});});
 
 $('#service-directory').innerHTML=SERVICES.map(service=>`<article class="service-card"><span aria-hidden="true">${service.symbol}</span><div><h2>${service.name}</h2><p>${service.description}</p><button class="text-button" data-service="${service.id}">Get help with this</button></div></article>`).join('');
 $('#request-service').innerHTML=SERVICES.map(s=>`<option value="${s.id}">${s.name}</option>`).join('');
@@ -92,7 +107,7 @@ $('#year').textContent=new Date().getFullYear();$('#request-date').min=mountainD
 
 let pointerFrame=null,pointerValue=0;
 document.addEventListener('pointermove',event=>{if(settings.motion==='off'||reduced.matches||settings.background!=='prism'||document.hidden)return;pointerValue=(event.clientX/innerWidth-.5)*(settings.motion==='full'?2.5:1);if(pointerFrame===null)pointerFrame=requestAnimationFrame(()=>{document.documentElement.style.setProperty('--pointer-x',pointerValue);pointerFrame=null;});},{passive:true});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){if(pointerFrame!==null)cancelAnimationFrame(pointerFrame);pointerFrame=null;arcade?.pause?.();companion?.pause();}else syncCompanionLifecycle();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(pointerFrame!==null)cancelAnimationFrame(pointerFrame);pointerFrame=null;arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();companion?.pause();}else syncCompanionLifecycle();});
 $('#scene-lamp').addEventListener('click',()=>{const lamp=$('#scene-lamp'),lit=lamp.getAttribute('aria-pressed')!=='true';lamp.setAttribute('aria-pressed',String(lit));lamp.setAttribute('aria-label',lit?'Turn the desk lamp off':'Turn the desk lamp on');$('#desktop-scene').classList.toggle('lamp-lit',lit);$('#scene-hint').textContent=lit?'A little warmer. Just like home.':'Psst… the objects are clickable.';});
 let plantClicks=0,plantTimer;
 $('#scene-plant').addEventListener('click',()=>{plantClicks++;const plant=$('#scene-plant');plant.classList.remove('growing');void plant.offsetWidth;if(settings.motion!=='off'&&!reduced.matches)plant.classList.add('growing');clearTimeout(plantTimer);plantTimer=setTimeout(()=>plant.classList.remove('growing'),1200);const text=['A little attention goes a long way.','Thriving. Unlike that printer, perhaps.','Thanks for making this corner a little greener.'][Math.min(plantClicks-1,2)];$('#scene-hint').textContent=text;companion?.speak(text,'Pleased');});
@@ -100,22 +115,77 @@ $('#scene-guide').addEventListener('click',openTour);
 
 function openInfo(title,html,eyebrow='A FRIENDLY WORD'){$('#info-eyebrow').textContent=eyebrow;$('#info-content').innerHTML=`<h2 id="info-title">${title}</h2>${html}`;showDialog(infoDialog);}
 function openContact(){companion?.setContext('contact');openInfo('A real person. Right here.',`<p>Tell us what’s happening, ask a question, or just start with “my computer is being weird.” That works too.</p><div class="contact-options"><div class="contact-option"><span aria-hidden="true">☎</span><a href="tel:+17206219202"><b>720-621-9202</b><small>Call INTA Computer Services</small></a><button class="text-button" data-copy="720-621-9202" aria-label="Copy phone number">Copy</button></div><div class="contact-option"><span aria-hidden="true">✉</span><a href="mailto:herb@intacomputerservices.com"><b>herb@intacomputerservices.com</b><small>Email us in your own words</small></a><button class="text-button" data-copy="herb@intacomputerservices.com" aria-label="Copy email address">Copy</button></div></div><p class="field-note">Request help anytime. Responses and visits are arranged personally; this page does not show a live availability status.</p><button class="button primary" id="contact-request">Start a request</button>`,'LET’S TALK');$('#contact-request').addEventListener('click',()=>{hideDialog(infoDialog);openRequest();});}
-function openPrivacy(){openInfo('A little privacy, please.',`<p>Your trust matters. This website does not use advertising trackers or analytics cookies.</p><h3>Your preferences</h3><p>Appearance, companion choices and game scores are saved in this browser. Website settings can restore appearance and companion defaults. Clear this website’s browser data to remove local game scores. Your service form stays in this tab until you submit, leave or clear it.</p><h3>Service requests</h3><p>When you send an online request, the details you enter are stored privately with your signed-in account. They are used to arrange the requested support. You can view and delete your requests in My space. A receipt means your request was saved; it is not a confirmed appointment.</p><h3>Email and phone</h3><p>Email opens your own mail app. You choose when to send. Phone links open your calling app. Please don’t send passwords, payment details, recovery keys or private files in the form.</p><h3>Optional features</h3><p>Companions and games run here in your browser. Spoken hints are off by default and use an available local browser voice. We don’t request microphone access.</p><h3>Your choices</h3><p>For questions or help removing a service record, contact <a href="mailto:herb@intacomputerservices.com">herb@intacomputerservices.com</a>. The simple <a href="lite.html">Lite version</a> works without scripts or animated features.</p>`,'YOUR INFORMATION, RESPECTED');}
+function openPrivacy(){openInfo('A little privacy, please.',`<p>Your trust matters. This website does not use advertising trackers or analytics cookies.</p><h3>Your preferences</h3><p>Appearance, companion choices, game scores, Discovery stamps, your workstation build and Notepad text are saved in this browser. Use Clear saved computer in the workstation to remove its saved preferences and note. An open Notepad keeps its current text until you close it. Paint and vintage-computer memory last only for the current session. Website settings can restore appearance and companion defaults. Use Clear stamps in the Discovery room to reset learning progress; clear this website’s browser data to remove local game scores. Your service form stays in this tab until you submit, leave or clear it.</p><h3>Service requests</h3><p>When you send an online request, the details you enter are stored privately with your signed-in account. They are used to arrange the requested support. You can view and delete your requests in My space. A receipt means your request was saved; it is not a confirmed appointment.</p><h3>Email and phone</h3><p>Email opens your own mail app. You choose when to send. Phone links open your calling app. Please don’t send passwords, payment details, recovery keys or private files in the form.</p><h3>Optional features</h3><p>Companions, games, guided troubleshooting, the virtual desktop and the optional vintage computer run here in your browser. The guide keeps its checks in this tab and includes them in a request only when you choose Message INTA or Request a time. A local boot disk stays on your device; no disk file is uploaded. Imported ACS characters are read on this device, never uploaded, and disappear when you reload. Spoken hints are off by default and use an available local browser voice. We don’t request microphone access.</p><h3>Your choices</h3><p>For questions or help removing a service record, contact <a href="mailto:herb@intacomputerservices.com">herb@intacomputerservices.com</a>. The simple <a href="lite.html">Lite version</a> works without scripts or animated features.</p>`,'YOUR INFORMATION, RESPECTED');}
+let albumIndex=0,albumImages=null,testimonialsLoaded=false;
+async function openPhotoAlbum(index=albumIndex,focusId=''){
+  try{
+    if(!albumImages){openInfo('The INTA photo album.','<p role="status">Opening a few familiar memories…</p>','A LITTLE BIT OF HOME');const response=await fetch('assets/original/manifest.json');if(!response.ok)throw new Error('Album unavailable');albumImages=(await response.json()).images;}
+    albumIndex=(index+albumImages.length)%albumImages.length;const photo=albumImages[albumIndex];
+    const caption=photo.file==='Apt-Business-fliers-5.jpg'?'An original INTA flyer, kept as a little piece of history. The printed $15 price is historical; see How we help for current starting rates.':photo.file==='DSCN2515.JPG'?'A mountain moment: the person and mountain goat from the original About page.':photo.role+'.';
+    openInfo('The INTA photo album.',`<p>Familiar people, places and pictures from our original website.</p><figure class="album-frame"><img id="album-image" src="assets/original/${esc(photo.displayFile)}" alt="${esc(caption)}"><figcaption>${esc(caption)}</figcaption></figure><div class="album-controls"><button class="button secondary" id="album-previous">← Previous</button><span aria-live="polite">${albumIndex+1} / ${albumImages.length}</span><button class="button secondary" id="album-next">Next →</button></div><p class="field-note"><a href="assets/original/${esc(photo.file)}" target="_blank" rel="noopener">Open the original image</a></p>`,'A LITTLE BIT OF HOME');
+    $('#album-previous').addEventListener('click',()=>openPhotoAlbum(albumIndex-1,'album-previous'));$('#album-next').addEventListener('click',()=>openPhotoAlbum(albumIndex+1,'album-next'));if(focusId)$('#'+focusId)?.focus();
+  }catch{openInfo('A little memory needs a moment.','<p>The photo album couldn’t load. Please try again.</p><button class="button primary" data-action="album">Open the album</button>');}
+}
+infoDialog.addEventListener('keydown',event=>{if(!$('#album-image'))return;if(event.key==='ArrowLeft'){event.preventDefault();openPhotoAlbum(albumIndex-1,document.activeElement?.id);}else if(event.key==='ArrowRight'){event.preventDefault();openPhotoAlbum(albumIndex+1,document.activeElement?.id);}});
+async function renderTestimonials(){
+  if(testimonialsLoaded)return;testimonialsLoaded=true;
+  try{const response=await fetch('assets/original/testimonials.json');if(!response.ok)throw new Error('Stories unavailable');const {testimonials}=await response.json();
+    const stories={
+      'kerr-panel':'Mary’s manufacturing business turned to Herb for help connecting its CNC router, recovering files and getting its software working.',
+      'daniels':'The Daniels team described dependable support and a computer professional they could count on over the years.',
+      'alice-adamek':'Alice valued affordable maintenance, help even during busy periods, and having a computer technician she trusted enough to recommend.',
+      'iselin':'The Iselin team appreciated prompt responses and patient answers that made their technology easier to understand.',
+      'nelson-family':'For the Nelson family, support ranged from recovering precious files to choosing laptops and setting up Wi-Fi after a move.'
+    };
+    $('#testimonial-grid').innerHTML=testimonials.map(t=>`<figure class="testimonial-card"><img src="assets/original/${esc(t.displayImage)}" alt="${esc(t.author)}" loading="lazy"><figcaption>${esc(t.author)}${t.organization?`<small>${esc(t.organization)}</small>`:''}</figcaption><p>${esc(stories[t.id]||t.summary)}</p></figure>`).join('');
+  }catch{testimonialsLoaded=false;$('#testimonial-grid').innerHTML='<p class="field-note">The original customer stories are taking a moment to load. <a href="https://intacomputerservices.com/" target="_blank" rel="noopener">Visit the original INTA site.</a></p>';}
+}
+
 function openTour(){
   $('#desktop-scene').classList.add('show-labels');
-  openInfo('There’s a little more to this desk.',`<p>A familiar little corner of the internet. Everything has a purpose.</p><div class="guide-choices"><button id="tour-computer">The computer<br><small>Find the right kind of help</small></button><button id="tour-notebook">The notebook<br><small>Tell us what needs fixing</small></button><button id="tour-disk">The floppy disk<br><small>Take a play break</small></button><button id="tour-lamp">The lamp & plant<br><small>Make yourself at home</small></button></div><p>Right-click your companion, or choose <strong>More</strong>, for contact shortcuts, a game or a different familiar face. Website settings let you make every little extra quieter—or turn it off.</p>`,'WELCOME TO YOUR DESKTOP');
-  $('#tour-computer').addEventListener('click',openGuide);$('#tour-notebook').addEventListener('click',()=>{hideDialog(infoDialog);openRequest();});$('#tour-disk').addEventListener('click',()=>{hideDialog(infoDialog);action('games');});$('#tour-lamp').addEventListener('click',()=>{hideDialog(infoDialog);if(currentView!=='home')location.hash='home';$('#scene-lamp').focus();});
+  openInfo('There’s a little more to this desk.',`<p>A familiar little corner of the internet. Everything has a purpose.</p><div class="guide-choices"><button id="tour-computer">The computer<br><small>Find the right kind of help</small></button><button id="tour-notebook">The notebook<br><small>Tell us what needs fixing</small></button><button id="tour-disk">The floppy disk<br><small>Take a play break</small></button><button id="tour-discover">The little book<br><small>Explore the Discovery room</small></button><button id="tour-lamp">The lamp & plant<br><small>Make yourself at home</small></button></div><p>Right-click your companion, or choose <strong>More</strong>, for contact shortcuts, a game or a different familiar face. Website settings let you make every little extra quieter—or turn it off.</p>`,'WELCOME TO YOUR DESKTOP');
+  $('#tour-computer').addEventListener('click',openGuide);$('#tour-notebook').addEventListener('click',()=>{hideDialog(infoDialog);openRequest();});$('#tour-disk').addEventListener('click',()=>{hideDialog(infoDialog);action('games');});$('#tour-discover').addEventListener('click',()=>{hideDialog(infoDialog);action('discover');});$('#tour-lamp').addEventListener('click',()=>{hideDialog(infoDialog);if(currentView!=='home')location.hash='home';$('#scene-lamp').focus();});
 }
 infoDialog.addEventListener('close',()=>$('#desktop-scene').classList.remove('show-labels'));
-function openGuide(){openInfo('Let’s start with what you see.',`<p>No diagnosis needed. Choose what sounds closest.</p><div class="guide-choices">${SERVICES.map(s=>`<button data-guide-service="${s.id}">${s.short}</button>`).join('')}</div><p class="field-note">This guide helps you describe the problem. It doesn’t scan your device or make changes.</p>`,'A LITTLE DIRECTION');$$('[data-guide-service]',infoDialog).forEach(button=>button.addEventListener('click',()=>showGuideResult(button.dataset.guideService)));}
+async function openGuide(context){
+  if(context instanceof Event)context=undefined;if(typeof context==='string')context={issue:context};
+  if(infoDialog.open)hideDialog(infoDialog);
+  showDialog(helpDialog);
+  if(!helpGuide&&!helpPending){$('#help-root').innerHTML='<p role="status">Getting your helpful guide ready…</p>';helpPending=import('./help.js').then(({mountHelp})=>{helpGuide=mountHelp($('#help-root'),{onRequest:requestFromContext,onSpeak:text=>companion?.speak(text,'Explain'),onClose:()=>hideDialog(helpDialog),settings:{hints:settings.hints}});}).catch(()=>{$('#help-root').innerHTML='<h2>Let’s get you a hand.</h2><p>The guide couldn’t load. You can still reach INTA.</p><button class="button primary" data-action="schedule">Request help</button><a href="mailto:herb@intacomputerservices.com">Message INTA</a><button data-close-help>Close</button>';$('#help-root [data-close-help]').onclick=()=>hideDialog(helpDialog);}).finally(()=>helpPending=null);}
+  if(helpPending)await helpPending;helpGuide?.setSettings({hints:settings.hints});helpGuide?.open(context);helpGuide?.setCompanion?.({name:settings.character,element:companion?.element.querySelector('.companion-sprite')});
+}
+function requestFromContext(context={}){
+  if(helpDialog.open)hideDialog(helpDialog);
+  const category=context.category||context.topic||'other',service=context.service&&SERVICES.some(s=>s.id===context.service)?context.service:category==='slow'?'windows':category==='data'?'data-recovery':SERVICES.some(s=>s.id===category)?category:'hardware';
+  const tried=(context.attempted||context.attemptedSteps||context.steps||[]).map(step=>typeof step==='string'?step:[step.title||step.step||step.label||'',step.result||step.outcome||''].filter(Boolean).join(': '));
+  const lines=[context.issue||context.message||'',context.part?`Part: ${context.part}`:'',context.model?`Model: ${context.model}`:'',context.os?`Operating system: ${context.os}`:'',context.browser?`Browser: ${context.browser}`:'',tried.length?`What I tried:\n${tried.join('\n')}`:'',context.build?`Virtual build I am exploring:\n${typeof context.build==='string'?context.build:JSON.stringify(context.build)}`:''].filter(Boolean);
+  openRequest(service);if(lines.length){
+    const old=form.elements.message.value,addition=(context.summary||lines.join('\n\n')).slice(0,3000);
+    const userText=lastGuidedDraft&&old.includes(lastGuidedDraft)?old.replace(lastGuidedDraft,'').replace(/^\s*Additional notes:\s*/,'').trim():old;
+    const combined=userText&&!addition.includes(userText)?`${addition}\n\nAdditional notes:\n${userText}`:addition;
+    if(combined.length>3000){if(old&&!earlierRequestDraft.includes(old))earlierRequestDraft=earlierRequestDraft?`${earlierRequestDraft}\n\nEarlier draft:\n${old}`:old;form.elements.message.value=addition;let previous=$('#previous-request-draft');if(!previous){previous=document.createElement('details');previous.id='previous-request-draft';previous.className='previous-request-draft';previous.innerHTML='<summary>Your earlier notes are kept here</summary><p>The new troubleshooting summary fills the request. Your earlier text is preserved below so you can copy or combine the details before sending.</p><textarea readonly rows="5" aria-label="Earlier unsent request notes"></textarea>';form.elements.message.insertAdjacentElement('afterend',previous);}previous.querySelector('textarea').value=earlierRequestDraft;}
+    else form.elements.message.value=combined;
+    lastGuidedDraft=addition;requestKey=crypto.randomUUID();
+  }
+  if(context.intent==='message')form.elements.contactMethod.value='email';
+}
+async function ensureWorkstation(){
+  if(!workstation&&!workstationPending){$('#workstation-root').innerHTML='<p role="status">Setting up your desk…</p>';workstationPending=import('./workstation.js').then(({mountWorkstation})=>{workstation=mountWorkstation($('#workstation-root'),{onHelp:context=>openGuide({...context,issue:context.issue||context.message}),onRequest:requestFromContext,onAction:action,onSpeak:text=>companion?.speak(text,'Explain'),settings:{...settings,motion:!reduced.matches&&settings.motion!=='off'}});}).catch(()=>{$('#workstation-root').innerHTML='<p>The computer needs another moment. Refresh to try again, or ask us for help.</p><button class="button primary" data-action="guide">Get step-by-step help</button>';}).finally(()=>workstationPending=null);}
+  if(workstationPending)await workstationPending;if(currentView==='workstation'){syncCompanionLifecycle();if(pendingPart){workstation?.selectPart(pendingPart);pendingPart=null;}}else workstation?.pause?.();
+}
+async function ensureHomeSaver(){
+  if(homeSaver){syncCompanionLifecycle();return;}
+  try{const {mountScreenSaverPreview}=await import('./workstation.js');if(homeSaver||!mountScreenSaverPreview)return;const host=document.createElement('span');host.className='home-screen-saver';$('.monitor-screen').append(host);homeSaver=mountScreenSaverPreview(host,{settings:{...settings,motion:!reduced.matches&&settings.motion!=='off'}});if(currentView!=='home')homeSaver.pause?.();else syncCompanionLifecycle();}catch{}
+}
+
 function showGuideResult(id){const s=SERVICES.find(s=>s.id===id);if(!s)return;openInfo(s.name,`<p>Here’s a useful place to start.</p><div class="guide-result"><ol>${s.steps.map(step=>`<li>${esc(step)}</li>`).join('')}</ol></div><div class="account-actions"><button class="button primary" id="guide-request">Get a hand with this</button><button class="button secondary" id="guide-back">Something different</button></div><p class="field-note">Need a person now? <a href="tel:+17206219202">Call 720-621-9202</a>.</p>`,'ONE STEP AT A TIME');$('#guide-request').addEventListener('click',()=>{hideDialog(infoDialog);openRequest(id);});$('#guide-back').addEventListener('click',openGuide);}
 
-function syncSettingsForm(){const f=$('#settings-form');for(const [key,value]of Object.entries(settings)){const control=f.elements.namedItem(key);if(!control)continue;if(control.type==='checkbox')control.checked=value;else control.value=value;}}
+function syncSettingsForm(){const f=$('#settings-form');for(const [key,value]of Object.entries(settings)){const control=f.elements.namedItem(key);if(!control)continue;if(control.type==='checkbox')control.checked=value;else control.value=value;}const imported=companion?.getState().imported;$('#imported-character-note').hidden=!imported;if(imported)$('#imported-character-note').textContent=`${companion.getState().importedName} is visiting from your local ACS file. Choose a built-in companion here to replace it.`;}
 function openSettings(){savedSettings={...settings};syncSettingsForm();showDialog(settingsDialog);}
 $$('.settings-open').forEach(button=>button.addEventListener('click',openSettings));
-$('#settings-form').addEventListener('change',()=>{const f=$('#settings-form'),data={};for(const key of Object.keys(DEFAULT_SETTINGS)){const c=f.elements.namedItem(key);data[key]=c.type==='checkbox'?c.checked:c.value;}settings=normalizeSettings(data);applySettings();});
+$('#settings-form').addEventListener('change',event=>{const f=$('#settings-form'),data={};for(const key of Object.keys(DEFAULT_SETTINGS)){const c=f.elements.namedItem(key);if(!c)continue;data[key]=c.type==='checkbox'?c.checked:c.value;}settings=normalizeSettings(data);applySettings({forceCharacter:event.target.name==='character'});syncSettingsForm();});
 $('#settings-form').addEventListener('submit',event=>{event.preventDefault();savedSettings={...settings};persistSettings();hideDialog(settingsDialog);toast('A little more you. Preferences saved.');});
-$('#settings-reset').addEventListener('click',()=>{settings={...DEFAULT_SETTINGS};syncSettingsForm();applySettings();});
+$('#settings-reset').addEventListener('click',()=>{settings={...DEFAULT_SETTINGS};applySettings({forceCharacter:true});syncSettingsForm();});
 $('#settings-cancel').addEventListener('click',()=>hideDialog(settingsDialog));
 
 async function refreshApi(){
@@ -141,8 +211,8 @@ function confirmDelete(id,reference){openInfo('Remove this request?',`<p>Delete 
 
 function formData(){const values=new FormData(form);return {name:String(values.get('name')||'').trim(),email:String(values.get('email')||'').trim(),phone:String(values.get('phone')||'').trim(),service:values.get('service'),mode:values.get('mode'),customerType:values.get('customerType'),preferredDate:values.get('preferredDate')||'',preferredTime:values.get('preferredTime'),timezone:'America/Denver',contactMethod:values.get('contactMethod'),message:String(values.get('message')||'').trim(),consent:values.get('consent')==='on'};}
 function openRequest(service){
-  if(infoDialog.open)hideDialog(infoDialog);
-  if(lastReceipt){form.reset();lastReceipt=null;requestKey=null;formStep=0;}
+  if(infoDialog.open)hideDialog(infoDialog);if(helpDialog.open)hideDialog(helpDialog);
+  if(lastReceipt){form.reset();lastReceipt=null;requestKey=null;formStep=0;lastGuidedDraft='';earlierRequestDraft='';$('#previous-request-draft')?.remove();}
   if(service){$('#request-service').value=service;formStep=0;requestKey=crypto.randomUUID();}
   form.hidden=false;$('#request-success').hidden=true;$('.form-progress').hidden=false;$('#request-title').textContent='Let’s get it sorted.';
   if(session?.authenticated){if(!form.elements.name.value)form.elements.name.value=session.user.name;if(!form.elements.email.value)form.elements.email.value=session.user.email;}
@@ -179,6 +249,6 @@ function showSavedReceipt(request){companion?.setRequestState?.('confirm');form.
 function downloadText(filename,text){const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'})),link=document.createElement('a');link.href=url;link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 async function copyText(text){try{await navigator.clipboard.writeText(text);toast('Copied.');}catch{openInfo('Copy this when you’re ready.',`<textarea readonly rows="6" aria-label="Text to copy">${esc(text)}</textarea><p class="field-note">Select the text and use your device’s Copy command.</p>`);}}
 document.addEventListener('click',event=>{const button=event.target.closest('[data-copy]');if(button)copyText(button.dataset.copy);});
-window.addEventListener('pagehide',()=>{arcade?.pause?.();companion?.pause();});
+window.addEventListener('pagehide',()=>{arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();companion?.pause();});
 window.addEventListener('pageshow',event=>{if(event.persisted){syncCompanionLifecycle();if(currentView==='account')renderAccount();}});
 route();

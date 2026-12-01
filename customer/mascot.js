@@ -1,3 +1,4 @@
+import {companionPosition,companionBubble,companionDestination} from './companion-layout.mjs';
 /* INTA companion — a dependency-free browser adapter for the shared Agent actions.
  * Original renderer and service UI. Sprite data provenance: assets/mascots/provenance.json.
  * No CDN, tracking, background requests, or page-wide animation loop.
@@ -14,10 +15,31 @@ export const CHARACTERS = Object.freeze([
   { id: 'genius', name: 'Genius', description: 'A familiar thoughtful face' },
   { id: 'f1', name: 'F1', description: 'A friendly little robot' },
   { id: 'bonzi', name: 'Bonzi', description: 'The classic purple character' },
+  { id: 'robby', name: 'Robby', description: 'The original Microsoft Agent robot' },
+  { id: 'dot', name: 'Dot', description: 'A shape-shifting Office companion' },
+  { id: 'office-logo', name: 'Office Logo', description: 'The animated classic Office emblem' },
+  { id: 'mother-nature', name: 'Mother Nature', description: 'A little of the outdoors on your desktop' },
+  { id: 'earl', name: 'Earl', description: 'The surfing Windows XP search companion' },
+  { id: 'courtney', name: 'Courtney', description: 'A Windows XP search companion' },
+  { id: 'einstein', name: 'Einstein', description: 'An archived Einstein character with five original animations' },
+  { id: 'kairu', name: 'Kairu', description: 'The dolphin from Japanese Office' },
+  { id: 'saeko', name: 'Saeko', description: 'The guide from Japanese Office' },
+  { id: 'monkey-king', name: 'Monkey King', description: 'The companion from Chinese Office' },
 ]);
 
-const DEFAULTS = Object.freeze({ enabled: true, character: 'clippy', motion: true, voice: false, sounds: false, hints: true });
+const DEFAULTS = Object.freeze({ enabled: true, character: 'clippy', motion: true, voice: false, sounds: false, hints: true, idleReactions: true, roam: true, size: 'normal' });
+const SIZES = Object.freeze({ small: .78, normal: 1, large: 1.18 });
+const TIPS = Object.freeze([
+  'A restart can clear temporary glitches. Save your open work first.',
+  'Your support request can be reviewed before you send it. A few details help us prepare.',
+  'Keep a second copy of the files you would miss most. A backup is a good friend to have.',
+  'You can turn my movement or sounds off in More. I will still be here to help.',
+  'For remote help, start the connection only while you are speaking with your technician.',
+  'A short play break is always available in the arcade. Your support draft stays here.',
+]);
 const ACTIONS = Object.freeze([
+  ['guide', 'Help me solve a problem', 'Describe a problem for step-by-step guidance and official tool links.'],
+  ['workstation', 'Explore my computer', 'Use the virtual desktop and look inside a computer.'],
   ['schedule', 'Schedule a visit', 'Choose remote help or an on-site visit.'],
   ['call', 'Call INTA', 'Open your phone app to call 720-621-9202.'],
   ['email', 'Email INTA', 'Open a message to herb@intacomputerservices.com.'],
@@ -36,7 +58,7 @@ const CONTEXT = Object.freeze({
 });
 const CONTEXT_IDS = Object.freeze({ home: 0, services: 1, schedule: 2, contact: 3, games: 4, account: 5, success: 6, remote: 7 });
 const ANIMATION_IDS = ['', 'Wave', 'Explain', 'Writing', 'SendMail', 'Pleased', 'Congratulate'];
-const ACTION_IDS = Object.freeze({ schedule: 1, contact: 2, games: 3, tour: 4, email: 5, call: 6 });
+const ACTION_IDS = Object.freeze({ schedule: 1, contact: 2, games: 3, tour: 4, email: 5, call: 6, guide: 2, workstation: 4 });
 const REQUEST_EVENTS = Object.freeze({ reset: 0, edit: 1, review: 2, open: 3, confirm: 4, fail: 5 });
 const REQUEST_STATES = ['idle', 'draft', 'reviewed', 'opened', 'confirmed', 'error'];
 
@@ -77,11 +99,34 @@ async function loadBehaviorCore() {
 
 export function normalizeCompanionSettings(value = {}) {
   const settings = { ...DEFAULTS, ...value };
-  settings.character = CHARACTERS.some(c => c.id === String(settings.character).toLowerCase()) ? String(settings.character).toLowerCase() : 'clippy';
-  for (const key of ['enabled', 'motion', 'voice', 'sounds', 'hints']) settings[key] = settings[key] !== false;
+  const requested = String(settings.character).toLowerCase();
+  settings.character = CHARACTERS.find(c => c.id === requested || c.name.toLowerCase() === requested)?.id || 'clippy';
+  for (const key of ['enabled', 'motion', 'voice', 'sounds', 'hints', 'idleReactions', 'roam']) settings[key] = settings[key] !== false;
   settings.voice = value.voice === true;
   settings.sounds = value.sounds === true;
+  settings.size = Object.hasOwn(SIZES, settings.size) ? settings.size : 'normal';
   return settings;
+}
+
+/** A bounded asynchronous request queue. Cancellation resolves pending requests. */
+export function createCompanionQueue() {
+  let pending = [], running = false, epoch = 0;
+  async function drain() {
+    if (running) return;
+    running = true;
+    while (pending.length) {
+      const item = pending.shift(), token = epoch;
+      try { const value=await item.operation(() => token !== epoch);item.resolve(token === epoch ? value : false); }
+      catch { item.resolve(false); }
+    }
+    running = false;
+  }
+  return Object.freeze({
+    add(operation) { if (pending.length >= 24) return Promise.resolve(false); return new Promise(resolve => { pending.push({ operation, resolve }); queueMicrotask(drain); }); },
+    cancel() { epoch++; pending.splice(0).forEach(item => item.resolve(false)); },
+    get busy() { return running || pending.length > 0; },
+    get length() { return pending.length; },
+  });
 }
 
 /** Resolve a real frame branch. The renderer additionally bounds looping animation data. */
@@ -120,18 +165,24 @@ async function characterData(character) {
  * `inta:action` CustomEvent carries `{ action, source: 'companion' }`.
  * Settings changes emit `inta:companion-settings` with the complete settings object.
  */
-export function mountMascot({ container, onAction, settings: initial = {} } = {}) {
+export function mountMascot({ container, onAction, onQuestion, roaming = false, settings: initial = {} } = {}) {
   if (!container?.append) throw new TypeError('mountMascot requires a container element.');
   let settings = normalizeCompanionSettings(initial);
   let core = COMPANION_COMPATIBILITY, runtime = 'javascript-compatibility', requestState = 0;
   let dead = false, paused = false, generation = 0, playbackEpoch = 0, animationTimer = null, audio = null, speech = null;
+  let speechTimer=null,finishSpeech=null;
   let data = null, current = null, frameIndex = 0, frameSteps = 0, started = 0;
+  let returnDepth = 0;
   let inView = true, userInteracted = false, lastHint = '', hintTimer = null;
   let currentContext = 'home', finishAnimation = null, actionMenuOpen = false;
   let soundData = null, soundPromise = null, offset = { x: 0, y: 0 }, drag = null, dragged = false;
+  let idleTimer = null, idleBudget = 2, tipIndex = 0, imported = null, importWorker = null, importCancel = null, studioOpen = false;
+  let moveAnimation = null, hintTarget=null;
+  const actionQueue = createCompanionQueue();
   const removers = [], abort = new AbortController();
   const reduced = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   const root = element('section', 'inta-companion');
+  if(roaming)root.classList.add('page-companion');
   root.setAttribute('aria-label', 'INTA website companion');
   root.dataset.character = settings.character;
   root.dataset.runtime = runtime;
@@ -147,11 +198,14 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
   speechBubble.setAttribute('role', 'status'); speechBubble.setAttribute('aria-live', 'polite');
   const bubbleText = element('p', 'companion-message', 'Welcome in. I can help you find your way.');
   const bubbleActions = element('div', 'companion-bubble-actions');
-  for (const [action, label] of [['schedule', 'Get help'], ['tour', 'Show me around']]) {
+  for (const [action, label] of [['guide', 'Solve a problem'], ['contact', 'Message INTA'], ['schedule', 'Request a time']]) {
     const button = element('button', '', label); button.type = 'button'; button.dataset.action = action;
     bubbleActions.append(button);
   }
   speechBubble.append(bubbleText, bubbleActions);
+  const dismissBubble=element('button','companion-bubble-close','Close');dismissBubble.type='button';dismissBubble.title='Tuck this speech bubble away. Click your companion to bring it back.';dismissBubble.setAttribute('aria-label','Close companion speech bubble');
+  const questionForm=element('form','companion-question'),questionInput=element('input','');questionInput.type='text';questionInput.maxLength=600;questionInput.placeholder='What is going wrong?';questionInput.setAttribute('aria-label','Describe your computer problem');
+  const questionSend=element('button','','Ask');questionSend.type='submit';questionForm.append(questionInput,questionSend);speechBubble.prepend(dismissBubble);speechBubble.append(questionForm);
   const actor = element('button', 'companion-actor'); actor.type = 'button';
   actor.setAttribute('aria-label', 'Talk with Clippy');
   actor.title = 'Click to say hello. Right-click or press Shift+F10 for shortcuts. Drag to move.';
@@ -178,7 +232,10 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
     item.dataset.action = action; item.title = description; item.setAttribute('role', 'menuitem'); menu.append(item);
   }
   const separator = element('div', 'companion-menu-rule'); separator.setAttribute('role', 'separator'); menu.append(separator);
-  for (const [key, text] of [['motion', 'Character animation'], ['voice', 'Read speech aloud'], ['sounds', 'Character sounds'], ['hints', 'Helpful hints']]) {
+  for (const [command, title] of [['studio', 'Characters & animations…'], ['demo', 'Show me a little magic'], ['tip', 'A useful little tip'], ['reset', 'Reset size & position'], ['stop', 'Stop current performance']]) {
+    const button = element('button', '', title); button.type = 'button'; button.dataset.command = command; button.setAttribute('role', 'menuitem'); menu.append(button);
+  }
+  for (const [key, text] of [['motion', 'Character animation'], ['roam', 'Follow me around the site'], ['idleReactions', 'Occasional idle reactions'], ['voice', 'Read speech aloud'], ['sounds', 'Character sounds'], ['hints', 'Helpful hints']]) {
     const item = element('button', '', text); item.type = 'button'; item.dataset.setting = key;
     item.setAttribute('role', 'menuitemcheckbox'); item.setAttribute('aria-checked', String(settings[key]));
     item.title = key === 'voice' ? 'Use an available local browser voice after you interact. Voice availability varies by device.' : `Turn ${text.toLowerCase()} on or off.`;
@@ -186,7 +243,35 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
   }
   const hide = element('button', '', 'Hide companion'); hide.type = 'button'; hide.dataset.setting = 'enabled'; hide.setAttribute('role', 'menuitem');
   hide.title = 'Turn off the companion. You can bring it back in site settings.'; menu.append(hide);
-  root.append(header, scene, footer, menu); container.append(root);
+  const studio = element('div', 'companion-studio'); studio.hidden = true; studio.setAttribute('role', 'dialog'); studio.setAttribute('aria-label', 'Companion characters and animations');
+  const studioHeading = element('div', 'companion-studio-heading');
+  studioHeading.append(element('strong', '', 'My little character studio'));
+  const studioClose = element('button', '', 'Close'); studioClose.type = 'button'; studioClose.setAttribute('aria-label', 'Close character studio'); studioHeading.append(studioClose);
+  const studioLabel = element('label', '', 'Choose a companion');
+  const studioSelect = select.cloneNode(true); studioSelect.className = 'companion-studio-select'; studioLabel.append(studioSelect);
+  const previewStage=element('div','companion-studio-preview');previewStage.setAttribute('aria-hidden','true');
+  const previewBox=element('span','companion-preview-box'),previewSprite=element('span','companion-sprite');previewBox.append(previewSprite);previewStage.append(previewBox);
+  const animationLabel = element('label', '', 'Original animation');
+  const animationSelect = element('select', ''); animationSelect.setAttribute('aria-label', 'Choose an original character animation'); animationLabel.append(animationSelect);
+  const performanceControls = element('div', 'companion-studio-controls');
+  for (const [command, title] of [['play', 'Play'], ['demo', 'Little show'], ['stop', 'Stop']]) {
+    const button = element('button', '', title); button.type = 'button'; button.dataset.command = command; performanceControls.append(button);
+  }
+  const sizeLabel = element('label', '', 'Character size');
+  const sizeSelect = element('select', ''); sizeSelect.setAttribute('aria-label', 'Character size');
+  for (const size of Object.keys(SIZES)) { const option = element('option', '', size[0].toUpperCase()+size.slice(1)); option.value = size; sizeSelect.append(option); } sizeLabel.append(sizeSelect);
+  const messageLabel = element('label', '', 'A little something to say');
+  const messageInput = element('input', ''); messageInput.type = 'text'; messageInput.maxLength = 280; messageInput.value = 'Welcome to INTA. How can I help?'; messageLabel.append(messageInput);
+  const speechControls = element('div', 'companion-studio-controls');
+  for (const [command, title] of [['speak', 'Speak'], ['think', 'Think'], ['gesture', 'Point the way']]) { const button = element('button', '', title); button.type = 'button'; button.dataset.command = command; speechControls.append(button); }
+  const movementControls = element('div', 'companion-studio-controls'); movementControls.setAttribute('aria-label', 'Move your companion');
+  for (const [command, title, accessible] of [['left','←','Move left'],['up','↑','Move up'],['down','↓','Move down'],['right','→','Move right'],['reset','Reset','Reset size and position']]) { const button=element('button','',title);button.type='button';button.dataset.command=command;button.setAttribute('aria-label',accessible);movementControls.append(button); }
+  const fileLabel = element('label', 'companion-file-label', 'Try your own .ACS character');
+  const fileInput = element('input', ''); fileInput.type = 'file'; fileInput.accept = '.acs'; fileLabel.append(fileInput);
+  const importNote = element('small', '', 'Read on this device only. Nothing is uploaded. Your imported character lasts until reload. Maximum 16 MB.');
+  const studioStatus = element('p', 'companion-studio-status', 'Pick an animation, then press Play. Requests play in order.'); studioStatus.setAttribute('role','status');
+  studio.append(studioHeading, studioLabel, previewStage, animationLabel, performanceControls, sizeLabel, messageLabel, speechControls, movementControls, fileLabel, importNote, studioStatus);
+  root.append(header, scene, footer, menu, studio); container.append(root);
 
   function on(target, event, handler, options) {
     target.addEventListener(event, handler, options);
@@ -199,22 +284,30 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
   function clearTimers() {
     clearTimeout(animationTimer); animationTimer = null;
     clearTimeout(hintTimer); hintTimer = null;
+    clearTimeout(idleTimer); idleTimer = null;
+  }
+  function stopSpeech() {
+    const utterance=speech,complete=finishSpeech;speech=null;finishSpeech=null;clearTimeout(speechTimer);speechTimer=null;
+    complete?.(false);
+    if(utterance&&typeof speechSynthesis!=='undefined')speechSynthesis.cancel();
   }
   function stopAudio() {
     if (audio) { audio.pause(); audio = null; }
-    if (speech && typeof speechSynthesis !== 'undefined') { speechSynthesis.cancel(); speech = null; }
+    stopSpeech();
   }
-  function stop() {
+  function stopPlayback() {
     playbackEpoch++;
     clearTimers(); stopAudio(); current = null;
+    moveAnimation?.cancel(); moveAnimation = null;
     if (finishAnimation) { const done = finishAnimation; finishAnimation = null; done(false); }
     root.dataset.animating = 'false';
   }
+  function stop() { actionQueue.cancel(); stopPlayback(); root.dataset.queued = '0'; }
   function draw(frame) {
+    if (frame?.holdPrevious && !frame.images?.length) return;
     const images = frame?.images || [];
-    for (let i = 0; i < sprite.children.length; i++) {
-      const layer = sprite.children[i], image = images[i];
-      layer.style.display = image ? 'block' : 'none';
+    for(const target of [sprite,previewSprite]) for (let i = 0; i < target.children.length; i++) {
+      const layer = target.children[i], image = images[i];layer.style.display = image ? 'block' : 'none';
       if (image) layer.style.backgroundPosition = `${-image[0]}px ${-image[1]}px`;
     }
     root.dataset.frame = `${frameIndex}`;
@@ -242,10 +335,15 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
     audio.play().catch(() => {});
   }
   function finish() {
+    const returnName=current?.returnAnimation;
+    if(returnName&&returnDepth<2&&data?.animations[returnName]&&active()&&performance.now()-started<12000) {
+      returnDepth++;current=data.animations[returnName];frameIndex=0;root.dataset.animation=returnName;step();return;
+    }
     playbackEpoch++;
     clearTimeout(animationTimer); animationTimer = null; current = null;
     root.dataset.animating = 'false'; restingFrame();
     if (finishAnimation) { const done = finishAnimation; finishAnimation = null; done(true); }
+    planIdle();
   }
   function step() {
     if (!active() || !current) { stop(); restingFrame(); return; }
@@ -258,26 +356,98 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
     animationTimer = setTimeout(() => { frameIndex = next; step(); }, core.inta_companion_frame_duration(Math.max(0, Math.floor(Number(frame.duration) || 0))));
   }
   function play(name) {
-    stop();
+    stopPlayback();
     if (!data || !settings.enabled || dead) return Promise.resolve(false);
     const candidates = Array.isArray(name) ? name : [name];
-    const selected = candidates.find(candidate => data.animations[candidate]);
+    const selected = candidates.find(candidate => Object.hasOwn(data.animations,candidate));
     if (!selected || !active()) { restingFrame(); return Promise.resolve(false); }
-    current = data.animations[selected]; frameIndex = 0; frameSteps = 0; started = performance.now();
+    current = data.animations[selected]; frameIndex = 0; frameSteps = 0; returnDepth=0; started = performance.now();
     root.dataset.animation = selected; root.dataset.animating = 'true';
     const finished = new Promise(resolve => { finishAnimation = resolve; }); step(); return finished;
   }
   function speak(text, animation = 'Explain') {
-    if (dead || !settings.enabled) return;
+    if (dead || !settings.enabled) return Promise.resolve(false);
     const message = String(text).trim().slice(0, 500);
+    speechBubble.dataset.kind = 'speak';
     bubbleText.textContent = message; speechBubble.hidden = false;
-    if (animation) play([animation, 'Explain', 'Acknowledge']);
+    if(roaming)layoutOverlays();
+    const completion = animation ? play([animation, 'Explain', 'Acknowledge', 'Process', 'RestPose']) : Promise.resolve(true);
+    let spoken=Promise.resolve(true);
     if (settings.voice && userInteracted && !paused && inView && !document.hidden && typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined') {
-      speechSynthesis.cancel(); speech = new SpeechSynthesisUtterance(message);
       const localVoice = speechSynthesis.getVoices().find(voice => voice.localService && /^en\b/.test(voice.lang));
-      if (localVoice) { speech.voice = localVoice; speech.rate = 0.96; speechSynthesis.speak(speech); }
-      else speech = null; // Avoid silently sending text to a remote voice service.
+      if (localVoice) {
+        stopSpeech();const utterance=speech=new SpeechSynthesisUtterance(message);utterance.voice=localVoice;utterance.rate=.96;
+        spoken=new Promise(resolve=>{
+          let settled=false;
+          const finish=success=>{if(settled)return;settled=true;if(speech===utterance){speech=null;finishSpeech=null;clearTimeout(speechTimer);speechTimer=null;planIdle();}resolve(success);};
+          finishSpeech=finish;utterance.onend=()=>finish(true);utterance.onerror=()=>finish(false);
+          speechTimer=setTimeout(()=>{if(speech===utterance)speechSynthesis.cancel();finish(false);},Math.min(45000,5000+message.length*100));
+          speechSynthesis.speak(utterance);
+        });
+      }
     }
+    return Promise.all([completion,spoken]).then(([animated,said])=>Boolean(said&&(animated||!active())));
+  }
+  function think(text = 'Let me think for a moment…') {
+    if(dead||!settings.enabled)return Promise.resolve(false);
+    bubbleText.textContent=String(text).trim().slice(0,500);speechBubble.hidden=false;speechBubble.dataset.kind = 'think'; stopAudio();
+    return play(['Think', 'Thinking', 'Processing', 'Process', 'RestPose']);
+  }
+  function characterName() { return imported?.name || CHARACTERS.find(c => c.id === settings.character)?.name || 'Companion'; }
+  function stateAnimations(state, fallbacks = []) { return [...(data?.states?.[state] || []), ...fallbacks]; }
+  function planIdle(reset = false) {
+    clearTimeout(idleTimer); idleTimer = null;
+    if (reset) idleBudget = 2;
+    if (!settings.idleReactions || !active() || !data || current || speech || actionQueue.busy || idleBudget <= 0 || actionMenuOpen || studioOpen) return;
+    idleTimer = setTimeout(async () => {
+      idleTimer = null;
+      if (!active() || current || speech || actionQueue.busy || !settings.idleReactions) return;
+      idleBudget--;
+      const choices = stateAnimations('IdlingLevel1', ['Idle1_1', 'Idle', 'IdleHeadScratch', 'IdleEyeBrowRaise', 'LookUp', 'RestPose']).filter(name => data?.animations[name]);
+      if (choices.length) await play(choices[(tipIndex + idleBudget) % choices.length]);
+      planIdle();
+    }, idleBudget === 2 ? 16000 : 28000);
+  }
+  function enqueue(action) {
+    const request = typeof action === 'string' ? { type: 'play', animation: action } : action || {};
+    const pending = actionQueue.add(async cancelled => {
+      root.dataset.queued = String(actionQueue.length + 1);
+      if (cancelled() || dead || !settings.enabled || paused) return false;
+      let result = false;
+      if (request.type === 'play') result = await play(request.animation);
+      else if (request.type === 'speak') result = await speak(request.text, request.animation || 'Explain');
+      else if (request.type === 'think') result = await think(request.text);
+      else if (request.type === 'gesture') result = await gestureAt(request.x, request.y);
+      else if (request.type === 'move') result = await moveTo(request.x, request.y, true);
+      else if (request.type === 'show') result = await play(stateAnimations('Showing', ['Show', 'Greeting', 'Greet', 'Wave']));
+      root.dataset.queued = String(actionQueue.length);
+      return !cancelled() && result;
+    });
+    pending.finally(() => queueMicrotask(() => planIdle()));
+    return pending;
+  }
+  function sequence(actions) { return Promise.all(actions.slice(0,24).map(enqueue)); }
+  function littleShow() {
+    stop(); idleBudget = 2;
+    return sequence([
+      { type:'play', animation:stateAnimations('Showing',['Show','Greeting','Greet','Wave']) },
+      { type:'speak', text:`${characterName()}, at your service. A little desktop magic, just like old times.`, animation:'Greet' },
+      { type:'play', animation:['GetWizardy','DoMagic1','DoMagic2','Congratulate','Pleased','Process'] },
+      { type:'think', text:'A good computer day starts with a little help… and perhaps a play break.' },
+      { type:'speak', text:'Ready when you are. My shortcuts can book a visit, open a game, or show you around.', animation:'Wave' },
+    ]);
+  }
+  async function hideCompanion(emit = true) {
+    stop(); closeMenu(); closeStudio();
+    const token = generation;
+    const candidates=stateAnimations('Hiding',['Hide','GoodBye','Goodbye']);
+    if (active()&&data&&candidates.some(name=>Object.hasOwn(data.animations,name))) {const completed=await play(candidates);if(!completed)return false;}
+    if (!dead && token === generation) setSettings({ enabled:false }, emit);
+  }
+  async function showCompanion(emit = true) {
+    setSettings({ enabled:true }, emit);
+    if (data) return enqueue({type:'show'});
+    return true;
   }
   function dispatch(action) {
     if (!core.inta_companion_action(ACTION_IDS[action] || 0)) return;
@@ -292,63 +462,118 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
     if (returnFocus) menuButton.focus();
   }
   function openMenu() {
+    closeStudio(); clearTimeout(idleTimer); idleTimer = null;
     menu.hidden = false; actionMenuOpen = true; menuButton.setAttribute('aria-expanded', 'true');
+    if(roaming)layoutOverlays();
     menu.querySelector('[role="menuitem"]')?.focus();
+  }
+  function openStudio() { closeMenu(); studio.hidden = false; studioOpen = true; clearTimeout(idleTimer); studioSelect.focus(); }
+  function closeStudio(returnFocus = false) { studio.hidden = true; studioOpen = false; if (returnFocus) menuButton.focus(); }
+  function resizeCharacter() {
+    if (!data) return;
+    const [width,height] = data.framesize, scale = Math.min(1.5,150/width,142/height) * SIZES[settings.size];
+    actor.style.width = `${width*scale}px`; actor.style.height = `${height*scale}px`; actor.style.marginLeft = roaming?'0px':`${-width*scale/2}px`;
+    sprite.style.width = `${width}px`; sprite.style.height = `${height}px`; sprite.style.transform = `scale(${scale})`;
+    const previewScale=Math.min(1.25,160/width,108/height);previewBox.style.width=`${width*previewScale}px`;previewBox.style.height=`${height*previewScale}px`;
+    previewSprite.style.width=`${width}px`;previewSprite.style.height=`${height}px`;previewSprite.style.transform=`scale(${previewScale})`;
+    positionAt(offset.x, offset.y);
+  }
+  async function installCharacter(result, imageURL, name, token) {
+    const image = new Image(); image.src = imageURL; await image.decode();
+    if (dead || token !== generation || !settings.enabled) return false;
+    data = result; sprite.replaceChildren();previewSprite.replaceChildren();
+    actor.setAttribute('aria-label', `Talk with ${name}`);
+    for (let i=0;i<Math.max(1,data.overlayCount);i++) {
+      const layer=element('span','companion-sprite-layer');layer.style.width=`${data.framesize[0]}px`;layer.style.height=`${data.framesize[1]}px`;layer.style.backgroundImage=`url("${image.src}")`;sprite.append(layer);previewSprite.append(layer.cloneNode());
+    }
+    resizeCharacter(); animationSelect.replaceChildren();
+    for(const name of Object.keys(data.animations).sort()) { const option=element('option','',name.replace(/([a-z])([A-Z])/g,'$1 $2').replaceAll('_',' '));option.value=name;animationSelect.append(option); }
+    loading.hidden=true; restingFrame(); root.dataset.loaded='true';root.dataset.animations=String(Object.keys(data.animations).length);
+    studioStatus.textContent=`${name}: ${Object.keys(data.animations).length} original animations${data.acs ? `, ${data.acs.sourceFrames} source frames` : ''}.`;
+    idleBudget=2;
+    sequence([{type:'show'},{type:'speak',text:`Hi, I’m ${name}. Need a hand? I can help you book, explore, or take a little play break.`,animation:'Greeting'}]);
+    return true;
   }
   async function loadCharacter() {
     stop(); const token = ++generation; soundData = null; soundPromise = null;
+    if (imported) { URL.revokeObjectURL(imported.url); imported=null; }
+    importCancel?.(); importCancel=null; importWorker?.terminate(); importWorker=null;
     const character = settings.character, name = CHARACTERS.find(c => c.id === character).name;
-    select.value = character; root.dataset.character = character; loading.hidden = false; loading.textContent = 'Waking up…';
-    actor.setAttribute('aria-label', `Talk with ${name}`); sprite.replaceChildren(); data = null;
+    select.value = character; studioSelect.value = character; root.dataset.character = character; root.dataset.imported='false'; root.dataset.loaded='false'; loading.hidden = false; loading.textContent = 'Waking up…';
+    actor.setAttribute('aria-label', `Talk with ${name}`); sprite.replaceChildren();previewSprite.replaceChildren(); data = null;
     if (!settings.enabled) return;
     loadBehaviorCore().then(result => { if (!dead) { core = result.core; runtime = result.runtime; root.dataset.runtime = runtime; } });
     try {
       const result = await characterData(character);
       if (dead || token !== generation || !settings.enabled) return;
-      const image = new Image(); image.src = new URL(`./assets/mascots/${character}/map.png`, import.meta.url).href;
-      await image.decode();
-      if (dead || token !== generation || !settings.enabled) return;
-      data = result;
-      const [width, height] = data.framesize;
-      const scale = Math.min(1.5, 150 / width, 142 / height);
-      actor.style.width = `${width * scale}px`; actor.style.height = `${height * scale}px`;
-      actor.style.marginLeft = `${-width * scale / 2}px`;
-      sprite.style.width = `${width}px`; sprite.style.height = `${height}px`;
-      sprite.style.transform = `scale(${scale})`;
-      for (let i = 0; i < Math.max(1, data.overlayCount); i++) {
-        const layer = element('span', 'companion-sprite-layer');
-        layer.style.width = `${width}px`; layer.style.height = `${height}px`; layer.style.backgroundImage = `url("${image.src}")`;
-        sprite.append(layer);
-      }
-      loading.hidden = true; restingFrame();
-      root.dataset.loaded = 'true'; root.dataset.animations = String(Object.keys(data.animations).length);
-      speak(`Hi, I’m ${name}. Need a hand? I can help you book, explore, or take a little play break.`, 'Greeting');
+      await installCharacter(result,new URL(`./assets/mascots/${character}/map.png`,import.meta.url).href,name,token);
     } catch {
       if (dead || token !== generation) return;
       root.dataset.loaded = 'false'; loading.hidden = false; loading.textContent = 'Companion is taking a break';
       bubbleText.textContent = 'My shortcuts still work. You can reach INTA or explore the website below.';
     }
   }
+  async function importCharacter(file) {
+    if (!file || !/\.acs$/i.test(file.name || '') || file.size > 16*1024*1024) throw new Error('Choose an .ACS character up to 16 MB.');
+    stop(); importCancel?.(); const token=++generation; studioStatus.textContent='Reading the character on this device…';
+    const bytes=await file.arrayBuffer();
+    if(dead||token!==generation||!settings.enabled)return false;
+    let converted;
+    if (typeof Worker !== 'undefined') {
+      converted = await new Promise((resolve,reject)=>{
+        const worker=new Worker(new URL('./assets/mascots/acs-worker.js',import.meta.url),{type:'module'}); importWorker=worker;
+        const timeout=setTimeout(()=>{done();reject(new Error('This character took too long to read.'));},20000);
+        const done=()=>{clearTimeout(timeout);worker.terminate();if(importWorker===worker){importWorker=null;importCancel=null;}};
+        importCancel=()=>{done();const error=new Error('Import cancelled.');error.name='AbortError';reject(error);};
+        worker.onmessage=event=>{done();event.data.error?reject(new Error(event.data.error)):resolve(event.data.result);};
+        worker.onerror=()=>{done();reject(new Error('This ACS character could not be read.'));};worker.postMessage(bytes,[bytes]);
+      });
+    } else { throw new Error('Local ACS import needs Web Worker support. The built-in characters still work in this browser.'); }
+    if(dead||token!==generation)return false;
+    const canvas=document.createElement('canvas');canvas.width=converted.width;canvas.height=converted.height;
+    const context=canvas.getContext('2d');if(!context)throw new Error('This browser cannot draw imported characters.');
+    context.putImageData(new ImageData(converted.rgba,converted.width,converted.height),0,0);
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw new Error('Character image could not be prepared.');
+    if(dead||token!==generation)return false;
+    if(imported)URL.revokeObjectURL(imported.url);
+    const name=String(converted.data.acs.name||file.name.replace(/\.acs$/i,'')).slice(0,70);
+    imported={name,url:URL.createObjectURL(blob)}; soundData=Object.create(null);soundPromise=null;
+    for(const [key,bytes] of Object.entries(converted.sounds)) {
+      let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));soundData[key]=`data:audio/wav;base64,${btoa(binary)}`;
+    }
+    settings.enabled=true; syncSettings();root.dataset.character='imported';root.dataset.imported='true';
+    const installed=await installCharacter(converted.data,imported.url,name,token);
+    if(!installed||dead||token!==generation||!imported)return false;
+    root.dispatchEvent(new CustomEvent('inta:companion-settings',{bubbles:true,detail:{...settings,imported:true,importedName:name}}));
+    studioStatus.textContent=`${name} loaded locally. Choose a built-in character to remove this import.`;
+    return true;
+  }
   function syncSettings() {
     root.hidden = !settings.enabled; root.dataset.motion = String(settings.motion && !reduced.matches);
+    sizeSelect.value=settings.size;
     menu.querySelectorAll('[role="menuitemcheckbox"]').forEach(item => item.setAttribute('aria-checked', String(settings[item.dataset.setting])));
   }
   function setSettings(update = {}, emit = false) {
     const before = settings; settings = normalizeCompanionSettings({ ...settings, ...update }); syncSettings();
     if (before.sounds && !settings.sounds) playbackEpoch++;
-    if (!settings.enabled) { generation++; stop(); closeMenu(); }
-    else if (!before.enabled || settings.character !== before.character) loadCharacter();
+    if (!settings.enabled) { generation++; stop(); importCancel?.(); closeMenu(); closeStudio(); }
+    else if (settings.character !== before.character || (imported && Object.hasOwn(update,'character')) || (!before.enabled && !imported)) loadCharacter();
     else if (!active()) { stop(); restingFrame(); }
-    if (!settings.sounds || !settings.voice) stopAudio();
-    if (emit) root.dispatchEvent(new CustomEvent('inta:companion-settings', { bubbles: true, detail: { ...settings } }));
+    if (!settings.sounds && audio) {audio.pause();audio=null;}
+    if (!settings.voice && speech) stopSpeech();
+    if (settings.size !== before.size) resizeCharacter();
+    if (!settings.idleReactions) {clearTimeout(idleTimer);idleTimer=null;} else if (before.idleReactions !== settings.idleReactions) planIdle(true);
+    if (emit) root.dispatchEvent(new CustomEvent('inta:companion-settings', { bubbles: true, detail: { ...settings, imported:Boolean(imported), importedName:imported?.name || '' } }));
     return { ...settings };
   }
   function setContext(context, message) {
+    stop(); idleBudget=2;
     currentContext = String(context || 'home');
     const selected = CONTEXT[currentContext] || CONTEXT.home;
     if (currentContext === 'schedule') setRequestState('edit');
     const animation = ANIMATION_IDS[core.inta_companion_context_animation(CONTEXT_IDS[currentContext] ?? 1)];
     if (message || settings.hints) speak(message || selected[0], animation);
+    else planIdle();
   }
   function setRequestState(event) {
     const value = typeof event === 'number' ? event : REQUEST_EVENTS[event];
@@ -357,17 +582,69 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
     root.dataset.requestState = REQUEST_STATES[requestState];
     return REQUEST_STATES[requestState];
   }
-  function moveTo(x, y) {
-    const maxX = Math.max(0, (scene.clientWidth - actor.offsetWidth) / 2 - 8);
-    const maxY = Math.max(0, scene.clientHeight - actor.offsetHeight - 12);
-    offset = { x: Math.max(-maxX, Math.min(maxX, Number(x) || 0)), y: Math.max(-maxY, Math.min(0, Number(y) || 0)) };
+  function positionAt(x, y) {
+    if(roaming){offset=companionPosition(x,y,{width:innerWidth,height:innerHeight},{width:actor.offsetWidth||124,height:actor.offsetHeight||108});actor.style.translate=`${offset.x}px ${offset.y}px`;layoutOverlays();return;}
+    const bounds=scene.getBoundingClientRect(), rect=actor.getBoundingClientRect();
+    const baseLeft=rect.left-offset.x, baseTop=rect.top-offset.y;
+    const minX=Math.min(0,bounds.left+4-baseLeft), maxX=Math.max(0,bounds.right-4-baseLeft-rect.width);
+    const minY=Math.min(0,bounds.top+4-baseTop), maxY=Math.max(0,bounds.bottom-4-baseTop-rect.height);
+    offset = { x:Math.max(minX,Math.min(maxX,Number(x)||0)), y:Math.max(minY,Math.min(maxY,Number(y)||0)) };
     actor.style.translate = `${offset.x}px ${offset.y}px`;
+  }
+  function layoutOverlays(){
+    if(!roaming)return;
+    const viewport={width:innerWidth,height:innerHeight},size={width:actor.offsetWidth||124,height:actor.offsetHeight||108};
+    const avoid=[...document.querySelectorAll('.view:not([hidden]) input,.view:not([hidden]) textarea,.view:not([hidden]) select,.view:not([hidden]) button,.view:not([hidden]) a,.view:not([hidden]) canvas,.view:not([hidden]) .emulator-display')].slice(0,180).filter(node=>!root.contains(node)).map(node=>{const rect=node.getBoundingClientRect();return {...rect.toJSON(),weight:node.matches('input,textarea,select,canvas,.emulator-display')?6:1};}).filter(rect=>rect.width&&rect.height&&rect.bottom>0&&rect.top<innerHeight);
+    if(hintTarget?.isConnected){const rect=hintTarget.getBoundingClientRect();avoid.push({...rect.toJSON(),weight:10});}
+    const place=companionBubble(offset,viewport,size,{width:330,height:speechBubble.offsetHeight||230},avoid);
+    speechBubble.style.left=`${place.left}px`;speechBubble.style.top=`${place.top}px`;speechBubble.style.width=`${place.width}px`;
+    header.style.left=`${Math.max(8,Math.min(innerWidth-110,offset.x+size.width/2-50))}px`;header.style.top=`${Math.min(innerHeight-38,offset.y+size.height+3)}px`;
+    menu.style.left=`${Math.max(8,Math.min(innerWidth-280,offset.x))}px`;menu.style.top=`${Math.max(8,Math.min(innerHeight-(menu.offsetHeight||420)-12,offset.y-30))}px`;
+  }
+  function visit(target,message){
+    if(!roaming||!settings.enabled)return;
+    hintTarget=target;
+    if(target?.getBoundingClientRect&&settings.roam&&!drag&&!actionMenuOpen&&!studioOpen){const rect=target.getBoundingClientRect();if(rect.width&&rect.height&&rect.bottom>0&&rect.top<innerHeight){const next=companionDestination(rect,{width:innerWidth,height:innerHeight},{width:actor.offsetWidth||124,height:actor.offsetHeight||108});moveTo(next.x,next.y);}}
+    if(message)speak(message,'Explain');
+  }
+  function dismiss(){speechBubble.hidden=true;}
+  async function moveTo(x,y,animate=true) {
+    const origin={...offset};
+    const direction=Math.abs(x-origin.x)>Math.abs(y-origin.y)?(x<origin.x?'Left':'Right'):(y<origin.y?'Up':'Down');
+    const playback=active()&&animate?play(stateAnimations(`Moving${direction}`,[`Move${direction}`,`Gesture${direction}`])):Promise.resolve(true);
+    positionAt(x,y);
+    if(active()&&animate&&typeof actor.animate==='function') {
+      const movement=actor.animate([{translate:`${origin.x}px ${origin.y}px`},{translate:`${offset.x}px ${offset.y}px`}],{duration:650,easing:'ease-in-out'});moveAnimation=movement;
+      await movement.finished.catch(()=>{});if(moveAnimation===movement)moveAnimation=null;
+    }
+    await playback;return true;
+  }
+  function gestureAt(x,y) {
+    const rect=actor.getBoundingClientRect(), dx=(Number(x)||0)-(rect.left+rect.width/2),dy=(Number(y)||0)-(rect.top+rect.height/2);
+    const direction=Math.abs(dx)>Math.abs(dy)?(dx<0?'Left':'Right'):(dy<0?'Up':'Down');
+    return play(stateAnimations(`Gesturing${direction}`,[`Gesture${direction}`,'Explain','Process']));
   }
   function visibility() { if (!active()) { stop(); restingFrame(); } }
 
   on(root, 'pointerdown', () => { userInteracted = true; });
+  on(dismissBubble,'click',dismiss);
+  on(questionForm,'submit',event=>{event.preventDefault();const issue=questionInput.value.trim();if(!issue)return;if(onQuestion)onQuestion(issue);else root.dispatchEvent(new CustomEvent('inta:question',{bubbles:true,detail:{issue}}));});
   on(root, 'keydown', () => { userInteracted = true; });
   on(root, 'click', event => {
+    const command=event.target.closest('[data-command]')?.dataset.command;
+    if(command) {
+      if(command==='studio')openStudio();
+      else if(command==='play') {enqueue(animationSelect.value);studioStatus.textContent=`Queued: ${animationSelect.selectedOptions[0]?.textContent || animationSelect.value}.`;}
+      else if(command==='demo') {closeMenu();littleShow();studioStatus.textContent='A little show is queued. Stop ends it immediately.';}
+      else if(command==='stop') {stop();restingFrame();studioStatus.textContent='Stopped. No actions remain queued.';}
+      else if(command==='tip') {closeMenu();stop();speak(TIPS[tipIndex++%TIPS.length],'Suggest');}
+      else if(command==='speak')enqueue({type:'speak',text:messageInput.value});
+      else if(command==='think')enqueue({type:'think',text:messageInput.value});
+      else if(command==='gesture')enqueue({type:'gesture',x:scene.getBoundingClientRect().left,y:scene.getBoundingClientRect().top});
+      else if(command==='reset') {stop();positionAt(0,0);setSettings({size:'normal'},true);restingFrame();studioStatus.textContent='Original size and position restored.';}
+      else if(['left','right','up','down'].includes(command)) {stop();moveTo(offset.x+(command==='left'?-45:command==='right'?45:0),offset.y+(command==='up'?-35:command==='down'?35:0));}
+      return;
+    }
     const control = event.target.closest('[data-action]');
     if (control) {
       const action = control.dataset.action;
@@ -377,12 +654,14 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
       dispatch(action); return;
     }
     const setting = event.target.closest('[data-setting]');
-    if (setting) { const key = setting.dataset.setting; setSettings({ [key]: !settings[key] }, true); }
+    if (setting) { const key = setting.dataset.setting; if(key==='enabled')hideCompanion(true);else setSettings({ [key]: !settings[key] }, true); }
   });
   on(menuButton, 'click', () => actionMenuOpen ? closeMenu() : openMenu());
   on(root, 'contextmenu', event => { if (event.target.closest('.companion-actor')) { event.preventDefault(); openMenu(); } });
   on(actor, 'keydown', event => {
     if ((event.shiftKey && event.key === 'F10') || event.key === 'ContextMenu') { event.preventDefault(); openMenu(); }
+    if(roaming&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();stop();positionAt(offset.x+(event.key==='ArrowLeft'?-35:event.key==='ArrowRight'?35:0),offset.y+(event.key==='ArrowUp'?-35:event.key==='ArrowDown'?35:0));}
+    if(event.key==='Escape')dismiss();
   });
   on(menu, 'keydown', event => {
     const items = [...menu.querySelectorAll('[role^="menuitem"]')];
@@ -395,16 +674,21 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenu(true); }
     if (event.key === 'Tab') closeMenu();
   });
-  on(document, 'pointerdown', event => { if (actionMenuOpen && !root.contains(event.target)) closeMenu(); });
-  on(document, 'focusin', event => { if (actionMenuOpen && !root.contains(event.target)) closeMenu(); });
+  on(document, 'pointerdown', event => { if(!root.contains(event.target)){if(actionMenuOpen)closeMenu();if(roaming)dismiss();} });
+  on(document, 'focusin', event => { if (!root.contains(event.target)) {closeMenu();if(studioOpen)closeStudio();if(roaming&&event.target.matches?.('input,textarea,select,button,a,[tabindex]'))dismiss();} });
+  on(studioClose,'click',()=>closeStudio(true));
+  on(studio,'keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeStudio(true);}});
+  on(studioSelect,'change',()=>setSettings({character:studioSelect.value},true));
+  on(sizeSelect,'change',()=>setSettings({size:sizeSelect.value},true));
+  on(fileInput,'change',async()=>{const file=fileInput.files?.[0];if(!file)return;try{await importCharacter(file);}catch(error){if(error.name!=='AbortError')studioStatus.textContent=error.message||'This character could not be read.';}finally{fileInput.value='';}});
   on(actor, 'click', () => {
     if (dragged) { dragged = false; return; }
-    const name = CHARACTERS.find(c => c.id === settings.character).name;
-    speak(`Hello from ${name}! What can I help you with? Use “More” for quick contact and settings.`, 'Wave');
+    const name = characterName();stop();idleBudget=2;
+    speak(`Hello from ${name}! What can I help you with? Use “More” for characters, animations, and quick shortcuts.`, 'Wave');
   });
   on(wave, 'click', () => { speak('Hello! Make yourself at home.', 'Wave'); });
   on(select, 'change', () => setSettings({ character: select.value }, true));
-  on(actor, 'pointerenter', () => { if (!current && active()) play(['IdleHeadScratch', 'IdleEyeBrowRaise', 'LookUp', 'Acknowledge']); });
+  on(actor, 'pointerenter', () => { if (!current && !actionQueue.busy && active()) play(['IdleHeadScratch', 'IdleEyeBrowRaise', 'LookUp', 'Acknowledge']); });
   on(actor, 'pointerdown', event => {
     if (event.button !== 0) return;
     drag = { x: event.clientX, y: event.clientY, start: { ...offset }, pointer: event.pointerId }; dragged = false;
@@ -413,7 +697,7 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
   on(actor, 'pointermove', event => {
     if (!drag || drag.pointer !== event.pointerId) return;
     const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
-    if (Math.abs(dx) + Math.abs(dy) > 5) { dragged = true; stop(); moveTo(drag.start.x + dx, drag.start.y + dy); }
+    if (Math.abs(dx) + Math.abs(dy) > 5) { dragged = true; stop(); positionAt(drag.start.x + dx, drag.start.y + dy); }
   });
   on(actor, 'pointerup', () => { drag = null; restingFrame(); });
   on(actor, 'pointercancel', () => { drag = null; dragged = false; restingFrame(); });
@@ -424,10 +708,11 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
     const message = target?.dataset.mascotHint;
     if (!message || message === lastHint || !settings.hints || !settings.enabled || root.contains(target)) return;
     clearTimeout(hintTimer);
-    hintTimer = setTimeout(() => { lastHint = message; speak(message, 'GestureLeft'); }, 550);
+    hintTimer = setTimeout(() => { lastHint = message; visit(target);speak(message, 'GestureLeft'); }, 550);
   });
   on(document, 'pointerout', event => { if (event.target.closest?.('[data-mascot-hint]')) { clearTimeout(hintTimer); hintTimer = null; } });
-  on(window, 'resize', () => moveTo(offset.x, offset.y));
+  on(window, 'resize', () => positionAt(offset.x, offset.y));
+  if(roaming){positionAt(innerWidth-155,innerHeight-190);on(document,'focusin',event=>{const target=event.target.closest?.('[data-mascot-hint]');if(target&&settings.hints&&target.dataset.mascotHint!==lastHint){lastHint=target.dataset.mascotHint;visit(target,lastHint);}});}
   let observer = null;
   if (typeof IntersectionObserver !== 'undefined') {
     observer = new IntersectionObserver(entries => { inView = entries[0]?.isIntersecting ?? true; visibility(); }, { threshold: 0.05 });
@@ -436,13 +721,15 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
   syncSettings();
   const ready = settings.enabled ? Promise.all([loadCharacter(), loadBehaviorCore().then(result => { if (!dead) { core = result.core; runtime = result.runtime; root.dataset.runtime = runtime; } })]) : Promise.resolve();
   return Object.freeze({
-    ready, element: root, setSettings, setContext, setRequestState, speak, play, moveTo, stop,
+    ready, element: root, setSettings, setContext, setRequestState, speak, think, play, moveTo, gestureAt, visit, dismiss, stop,
+    enqueue, sequence, show:showCompanion, hide:hideCompanion, importCharacter,
+    openStudio,
     pause() { paused = true; stop(); restingFrame(); },
-    resume() { paused = false; restingFrame(); },
+    resume() { paused = false; restingFrame(); planIdle(); },
     animations() { return data ? Object.keys(data.animations) : []; },
-    hasAnimation(name) { return Boolean(data?.animations[name]); },
+    hasAnimation(name) { return Boolean(data&&Object.hasOwn(data.animations,name)); },
     getSettings() { return { ...settings }; },
-    getState() { return { context: currentContext, requestState: REQUEST_STATES[requestState], runtime, loaded: Boolean(data), character: settings.character, animating: Boolean(current), paused, enabled: settings.enabled, reducedMotion: reduced.matches }; },
-    destroy() { if (dead) return; dead = true; generation++; stop(); abort.abort(); observer?.disconnect(); removers.forEach(remove => remove()); root.remove(); },
+    getState() { return { context: currentContext, requestState: REQUEST_STATES[requestState], runtime, loaded: Boolean(data), character: settings.character, imported:Boolean(imported), importedName:imported?.name||'', animating: Boolean(current), queued:actionQueue.length, paused, enabled: settings.enabled, reducedMotion: reduced.matches, position:{...offset} }; },
+    destroy() { if (dead) return; dead = true; generation++; stop(); importCancel?.(); importWorker?.terminate(); if(imported)URL.revokeObjectURL(imported.url); abort.abort(); observer?.disconnect(); removers.forEach(remove => remove()); root.remove(); },
   });
 }

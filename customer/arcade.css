@@ -1,7 +1,7 @@
 .inta-arcade{--arc-bg:#0e1219;--arc-panel:#141c28;--arc-line:#303b4d;--arc-ink:#eeece6;--arc-muted:#a3afbf;--arc-blue:#95baff;--arc-gold:#e8bc88;max-width:1120px;margin:auto;color:var(--arc-ink);font-family:inherit;font-size:1rem;line-height:1.5}
 .inta-arcade *{box-sizing:border-box}.inta-arcade [hidden]{display:none!important}
-.inta-arcade button,.inta-arcade select{font:inherit;color:var(--arc-ink);background:#18212f;border:1px solid var(--arc-line);border-radius:8px;cursor:pointer;min-height:44px;padding:.65rem .95rem;transition:background .15s,border-color .15s;touch-action:manipulation}
-.inta-arcade button:hover:not(:disabled){background:#26354b;border-color:#8299bb}.inta-arcade button:disabled{cursor:default;opacity:.45}
+.inta-arcade button,.inta-arcade select{font:inherit;color:var(--arc-ink);background:var(--arc-control,#18212f);border:1px solid var(--arc-line);border-radius:8px;cursor:pointer;min-height:44px;padding:.65rem .95rem;transition:background .15s,border-color .15s;touch-action:manipulation}
+.inta-arcade button:hover:not(:disabled){background:var(--arc-hover,#26354b);border-color:var(--arc-hover-border,#8299bb)}.inta-arcade button:disabled{cursor:default;opacity:.45}
 .inta-arcade :is(button,select,summary,a,canvas):focus-visible{outline:3px solid var(--arc-gold);outline-offset:4px}
 .inta-arcade button[data-held=true]{background:#a6c7ff;color:#0d1420;border-color:#fff}
 .inta-arcade h2,.inta-arcade h3,.inta-arcade h4,.inta-arcade p{margin:0}
@@ -25,7 +25,7 @@
 .inta-pinball-aside{padding-top:12px}.inta-pinball-aside h4{font-size:clamp(1.6rem,3vw,2.4rem);letter-spacing:-.045em;line-height:1.2;font-weight:550;margin:10px 0 26px}.inta-pinball-aside ol{list-style:none;padding:0;margin:0;counter-reset:pinball;display:grid;gap:20px}.inta-pinball-aside li{counter-increment:pinball;display:grid;grid-template-columns:28px 1fr;gap:4px 10px;font-size:.95rem}.inta-pinball-aside li:before{content:counter(pinball,decimal-leading-zero);grid-row:1/3;color:var(--arc-gold);font:500 .8rem/1.8 ui-monospace,SFMono-Regular,monospace}.inta-pinball-aside li strong{font-weight:600}.inta-pinball-aside li>span{color:var(--arc-muted);font-size:.92rem}
 .inta-arcade-tip{margin-top:24px;padding:18px 0;border-top:1px solid var(--arc-line);border-bottom:1px solid var(--arc-line)}.inta-arcade-tip>span{font:600 .7rem ui-monospace,SFMono-Regular,monospace;letter-spacing:.12em;color:var(--arc-gold)}.inta-arcade-tip>p{font-size:.9rem;color:var(--arc-muted);margin-top:8px;line-height:1.65}
 .inta-arcade-inline-controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}.inta-arcade-inline-controls button{font-size:.85rem;flex:1;padding:.6rem .7rem}
-.inta-arcade .inta-game-status{margin-top:16px;color:#d3dbe7;font-size:.9rem;min-height:3em}.inta-arcade .inta-arcade-fine{font-size:.78rem;line-height:1.6;color:#8e9db2;margin-top:16px}
+.inta-arcade .inta-game-status{margin-top:16px;color:var(--arc-muted);font-size:.9rem;min-height:3em}.inta-arcade .inta-arcade-fine{font-size:.78rem;line-height:1.6;color:var(--arc-muted);margin-top:16px}
 .inta-game-overlay{position:absolute;inset:0;background:#0a1220e8;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:18px;padding:24px;overflow:auto}.inta-game-overlay h4{font-size:clamp(2rem,4vw,3.25rem);line-height:1.05;font-weight:550;letter-spacing:-.045em}.inta-game-overlay h4 small{display:block;font:600 .72rem ui-monospace,SFMono-Regular,monospace;letter-spacing:.2em;color:var(--arc-gold);margin-top:12px}.inta-game-overlay p{font-size:.9rem;line-height:1.7;color:#a7b7cd}.inta-game-overlay>small{font-size:.73rem;color:#8196b2}.inta-arcade .inta-arcade-primary{background:#e6c292;color:#131d2e;border-color:#f3d5ae;font-weight:650;min-width:150px}.inta-arcade .inta-arcade-primary:hover:not(:disabled){background:#f5d9b4;border-color:#fff}
 .inta-survivors-setup{display:flex;align-items:end;gap:12px;flex-wrap:wrap;padding-bottom:20px}.inta-survivors-setup label{display:flex;flex-direction:column;gap:6px;font-size:.8rem;color:var(--arc-muted);flex:1;min-width:140px}.inta-survivors-setup select{font-size:.9rem;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23c6d3e7' stroke-width='1.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:30px;width:100%}.inta-survivors-setup>button{font-size:.88rem}
 .inta-survivors-hud{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--arc-line);border-bottom:0;border-radius:14px 14px 0 0;background:#162132;padding:14px 20px;gap:12px}.inta-survivors-hud span{display:block;font:600 .66rem/1.4 ui-monospace,SFMono-Regular,monospace;letter-spacing:.12em;color:#a4b6ce}.inta-survivors-hud strong{display:block;font:550 1.35rem/1.6 ui-monospace,SFMono-Regular,monospace;color:#edcfaa;font-variant-numeric:tabular-nums}
@@ -41,3 +41,59 @@
 @media(max-width:760px){.inta-arcade-header{align-items:flex-start}.inta-arcade-header h2{font-size:1.25rem}.inta-arcade-header>button{font-size:.8rem;min-height:40px;padding:.5rem .6rem}.inta-arcade-bar{gap:10px;flex-wrap:wrap;padding:12px 0 20px}.inta-arcade-tabs{width:100%;flex-basis:100%;gap:3px}.inta-arcade-tabs button{padding:10px 8px;font-size:.83rem;max-width:none}.inta-arcade-tabs button span{font-size:.58rem}.inta-arcade-sound{margin-left:auto;min-height:36px!important;padding:.35rem .65rem!important}.inta-pinball-layout{grid-template-columns:1fr;gap:20px}.inta-pinball-cabinet{margin-inline:auto;width:100%;max-width:420px}.inta-pinball-aside{padding:0}.inta-pinball-aside h4{font-size:1.65rem;margin-bottom:18px}.inta-pinball-aside ol{gap:14px}.inta-pinball-aside .inta-arcade-tip{margin-top:16px}.inta-arcade-intro{gap:10px}.inta-arcade-intro h3{font-size:2rem}.inta-arcade-record>span{font-size:.6rem}.inta-arcade-record>strong{font-size:1.35rem}.inta-arcade-record>small{font-size:.64rem}.inta-arcade-intro p{font-size:.85rem}.inta-survivors-screen canvas{min-height:290px;object-fit:contain}.inta-survivors-screen .inta-game-overlay h4{font-size:1.7rem}.inta-survivors-screen .inta-game-overlay{gap:12px;padding:16px}.inta-survivors-screen .inta-game-overlay p{font-size:.8rem}.inta-upgrade-options{gap:8px}.inta-upgrade-options button{padding:10px!important;min-height:120px}.inta-upgrade-options strong{font-size:.82rem}.inta-upgrade-options span{font-size:.7rem}.inta-survivors-hud{padding:10px 12px;gap:8px}.inta-survivors-hud strong{font-size:1.1rem}.inta-survivors-hud span{font-size:.58rem}.inta-survivors-setup{gap:8px}.inta-survivors-setup label{min-width:120px}.inta-survivors-setup>button{flex:1}.inta-arcade .inta-duel-lobby{grid-template-columns:1fr}.inta-arcade .inta-duel-header{padding:15px}.inta-arcade .inta-duel-header p:not(.inta-duel-kicker){font-size:.85rem}}
 @media(max-width:400px){.inta-arcade-intro{align-items:flex-start}.inta-arcade-intro h3{font-size:1.75rem}.inta-arcade-record{max-width:100px}.inta-arcade-record>small{font-size:.62rem}.inta-pinball-scoreboard{padding:12px 14px;gap:10px}.inta-pinball-scoreboard strong{font-size:1.3rem}.inta-game-overlay{padding:18px;gap:14px}.inta-game-overlay h4{font-size:2.2rem}.inta-arcade-tabs button{font-size:.76rem;padding:9px 5px}.inta-arcade-tabs button span{font-size:.52rem;letter-spacing:.025em}.inta-survivors-screen canvas{min-height:310px}.inta-upgrade-options{grid-template-columns:1fr}.inta-upgrade-options button{min-height:0;padding:8px 10px!important;gap:3px}.inta-survivors-screen .inta-game-overlay{justify-content:flex-start}.inta-survivors-screen .inta-game-overlay h4{font-size:1.35rem}}
 @media(prefers-reduced-motion:reduce){.inta-arcade button,.inta-arcade select{transition:none}.inta-arcade .inta-duel *{animation:none!important;transition:none!important}}.inta-arcade[data-motion=false] *{transition:none!important;animation:none!important}
+
+/* The site resolves Follow my device to its effective light/dark root theme.
+   Warm reading surfaces surround independent dark game cabinets. */
+html:is([data-theme=home],[data-theme=light]) .inta-arcade{--arc-bg:#fff9ef;--arc-panel:#f7edde;--arc-line:#ccb79d;--arc-ink:#3b3026;--arc-muted:#6b5848;--arc-blue:#884329;--arc-gold:#a4482b;--arc-control:#fff9ef;--arc-hover:#eedec7;--arc-hover-border:#a47552}
+html:is([data-theme=home],[data-theme=light]) .inta-arcade-header h2,html:is([data-theme=home],[data-theme=light]) .inta-arcade-intro h3,html:is([data-theme=home],[data-theme=light]) .inta-pinball-aside h4{font-family:var(--serif,Georgia,serif);font-weight:600;letter-spacing:-.025em}
+html:is([data-theme=home],[data-theme=light]) .inta-arcade-tabs button[aria-selected=true]{background:#eedbc1;border-color:#b48560;color:#803b24}
+html:is([data-theme=home],[data-theme=light]) .inta-arcade-tabs button[aria-selected=true] span{color:#74503a}
+html:is([data-theme=home],[data-theme=light]) .inta-arcade :is(.inta-arcade-casebook article,.inta-arcade-loading){background:var(--arc-panel)}
+html:is([data-theme=home],[data-theme=light]) .inta-survivors-setup select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%2374503a' stroke-width='1.5'/%3E%3C/svg%3E")}
+html:is([data-theme=home],[data-theme=light]) .inta-survivors-build>span{background:#eedfc9;border-color:#c0a17f;color:#62432d}
+html:is([data-theme=home],[data-theme=light]) .inta-survivors-build b{background:#95502f;color:#fff6e8}
+html:is([data-theme=home],[data-theme=light]) .inta-arcade :is(.inta-pinball-cabinet,.inta-survivors-screen,.inta-survivors-hud,.inta-game-overlay,.inta-duel){--arc-bg:#0e1219;--arc-panel:#141c28;--arc-line:#303b4d;--arc-ink:#eeece6;--arc-muted:#b1bdcc;--arc-blue:#a8c8ff;--arc-gold:#e8bc88;--arc-control:#18212f;--arc-hover:#26354b;--arc-hover-border:#8299bb;color:var(--arc-ink)}
+
+/* All-black chrome; drawn canvas gameplay keeps its meaningful color cues. */
+html[data-theme=black] .inta-arcade{--arc-bg:#000;--arc-panel:#0a0a0a;--arc-line:#555;--arc-ink:#eee;--arc-muted:#bbb;--arc-blue:#e3e3e3;--arc-gold:#eee;--arc-control:#0a0a0a;--arc-hover:#171717;--arc-hover-border:#aaa;background:#000}
+html[data-theme=black] .inta-arcade-tabs button[aria-selected=true]{background:#0a0a0a;border-color:#aaa;color:#fff}
+html[data-theme=black] .inta-arcade-tabs button[aria-selected=true] span{color:#ddd}
+html[data-theme=black] .inta-arcade button[data-held=true]{background:#202020;color:#fff;border-color:#fff}
+html[data-theme=black] .inta-pinball-cabinet{background:#000;border-color:#555;box-shadow:none}
+html[data-theme=black] :is(.inta-pinball-scoreboard,.inta-pinball-controls,.inta-survivors-hud){background:#0a0a0a;border-color:#555}
+html[data-theme=black] :is(.inta-pinball-scoreboard span,.inta-pinball-scoreboard small,.inta-survivors-hud span){color:#bbb}
+html[data-theme=black] :is(.inta-pinball-scoreboard strong,.inta-survivors-hud strong){color:#f4f4f4}
+html[data-theme=black] :is(.inta-pinball-screen,.inta-survivors-screen,.inta-survivors-screen canvas){background:#000}
+html[data-theme=black] .inta-pinball-controls button{background:#0a0a0a;color:#eee;border-color:#777}
+html[data-theme=black] .inta-pinball-controls button[data-launch]{background:#0a0a0a;color:#fff;border-color:#ddd}
+html[data-theme=black] .inta-pinball-controls button[data-launch]:hover:not(:disabled){background:#171717}
+html[data-theme=black] .inta-pinball-controls button[data-launch]:disabled{background:#000;color:#999;border-color:#444}
+html[data-theme=black] .inta-arcade :is(.inta-game-overlay,.inta-survivors-screen .inta-game-overlay){background:#000f;color:#eee}
+html[data-theme=black] .inta-game-overlay :is(p,small){color:#bbb}
+html[data-theme=black] .inta-arcade .inta-arcade-primary{background:#0a0a0a;color:#fff;border-color:#bbb}
+html[data-theme=black] .inta-arcade .inta-arcade-primary:hover:not(:disabled){background:#171717;border-color:#fff}
+html[data-theme=black] .inta-survivors-build>span{background:#0a0a0a;border-color:#666;color:#ddd}
+html[data-theme=black] .inta-survivors-build b{background:#171717;color:#fff}
+html[data-theme=black] .inta-upgrade-options button{background:#0a0a0a!important;border-color:#777}
+html[data-theme=black] .inta-upgrade-options :is(strong,span){color:#eee}
+html[data-theme=black] .inta-arcade :is(.inta-arcade-casebook article,.inta-arcade-loading){background:#0a0a0a}
+html[data-theme=black] .inta-arcade .inta-duel{--pd-paper:#000;--pd-panel:#0a0a0a;--pd-grid:#000;--pd-text:#eee;--pd-muted:#bbb;--pd-ink:#000;--pd-line:#555;--pd-cyan:#e3e3e3;--pd-spark:#fff;--pd-violet:#ccc}
+html[data-theme=black] .inta-arcade .inta-duel [data-faction=defender]{--pd-faction:#eee;--pd-faction-bg:#0a0a0a;--pd-faction-outline:#aaa}
+html[data-theme=black] .inta-arcade .inta-duel [data-faction=phantom]{--pd-faction:#ccc;--pd-faction-bg:#0a0a0a;--pd-faction-outline:#777}
+html[data-theme=black] .inta-arcade :is(.inta-duel-header,.inta-duel-arena,.inta-duel-card-art,.inta-duel-final,.inta-duel-final[data-win=true],.inta-duel-award){background:#000;border-color:#555}
+html[data-theme=black] .inta-arcade .inta-duel .inta-duel-faction{background:#0a0a0a!important}
+html[data-theme=black] .inta-arcade .inta-duel .inta-duel-card{background:#0a0a0a}
+html[data-theme=black] .inta-arcade .inta-duel .inta-duel-primary{background:#0a0a0a;color:#fff;border-color:#bbb}
+html[data-theme=black] .inta-arcade .inta-duel .inta-duel-primary:hover:not(:disabled){background:#171717;border-color:#fff}
+html[data-theme=black] .inta-duel-life meter::-webkit-meter-bar{background:#222}
+
+/* One familiar character across all three games. This portrait has no timer;
+   action games draw original frames using their existing simulation clock. */
+.inta-arcade-companion{display:grid;grid-template-columns:88px minmax(180px,240px) minmax(0,1fr);gap:16px;align-items:center;margin:0 0 24px;padding:14px 16px;border:1px solid var(--arc-line);border-radius:12px;background:var(--arc-panel)}
+.inta-arcade-companion>canvas{width:88px;height:88px;object-fit:contain;filter:drop-shadow(0 5px 4px #0003)}
+.inta-arcade-companion>label{display:grid;gap:8px;font-size:.875rem;font-weight:600;color:var(--arc-ink)}
+.inta-arcade-companion select{width:100%;min-height:44px;font-size:1rem;appearance:none;padding-right:32px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%238c9cad' stroke-width='1.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center}
+.inta-arcade-companion-words p{font-size:1rem;line-height:1.5;color:var(--arc-ink);margin:0}
+.inta-arcade-companion-words small{display:block;font-size:.8125rem;line-height:1.5;color:var(--arc-muted);margin-top:7px}
+.inta-arcade-companion-words button{margin-top:8px;font-size:.875rem}
+@media(max-width:760px){.inta-arcade-companion{grid-template-columns:64px minmax(0,1fr);gap:10px;padding:12px}.inta-arcade-companion>canvas{width:64px;height:64px}.inta-arcade-companion-words{grid-column:1/-1}.inta-arcade-companion-words p{font-size:.9375rem}}

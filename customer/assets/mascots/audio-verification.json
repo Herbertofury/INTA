@@ -1,0 +1,68 @@
+{
+  "passed": true,
+  "reference": "ffmpeg version 7.1.5-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers",
+  "sounds": 176,
+  "adpcm": 78,
+  "characters": [
+    {
+      "character": "Robby",
+      "sounds": 32,
+      "adpcm": 24,
+      "sourceSha256": "3506e26875f530c0eeaa0035a1ffa30d036da6143735793f8a9a7a0dd0c05858"
+    },
+    {
+      "character": "Dot",
+      "sounds": 18,
+      "adpcm": 18,
+      "sourceSha256": "fdd9905699840b4a181741fa84a0359bf8ba2c5aaf3f5cb6321d5f70c1a0dec8"
+    },
+    {
+      "character": "Office Logo",
+      "sounds": 10,
+      "adpcm": 0,
+      "sourceSha256": "db93db3d8c2354f36db42817528be6cf318a8165a3fa682cde908a36ecfdae53"
+    },
+    {
+      "character": "Mother Nature",
+      "sounds": 7,
+      "adpcm": 1,
+      "sourceSha256": "7f305422bc0721b275a2b88fb0679d8e363fe7b0c55ffde8bbe9aa439df44db8"
+    },
+    {
+      "character": "Earl",
+      "sounds": 22,
+      "adpcm": 11,
+      "sourceSha256": "7698d85971d3b19ed424b841624d87a740d2cd7062becf1e71d96c16c2999a90"
+    },
+    {
+      "character": "Courtney",
+      "sounds": 4,
+      "adpcm": 1,
+      "sourceSha256": "daa0c43f23a91674f62600c64acfd4c29636c86db4248ab01644e3d04664d92d"
+    },
+    {
+      "character": "Einstein",
+      "sounds": 1,
+      "adpcm": 1,
+      "sourceSha256": "98939041d021c5ee78f558eb5fe0df3cc50f1fb0ad123b46931323c22fbf9ca9"
+    },
+    {
+      "character": "Kairu",
+      "sounds": 21,
+      "adpcm": 10,
+      "sourceSha256": "f0d0764d301bf247adfaccc4bd6b7254d1f9cbabdd75462cef564ea3c6c3c2f4"
+    },
+    {
+      "character": "Saeko",
+      "sounds": 35,
+      "adpcm": 12,
+      "sourceSha256": "9b22e494a592bcc87cf15ea7f6e7b1cce73c32d9763aa47c00f54ff376aad46a"
+    },
+    {
+      "character": "Monkey King",
+      "sounds": 26,
+      "adpcm": 0,
+      "sourceSha256": "ff438daedab58f62adea34ff4721862cbab67a1158daf391dae4464250d32bfe"
+    }
+  ]
+}

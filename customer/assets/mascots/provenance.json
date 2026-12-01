@@ -171,8 +171,368 @@
         "bytes": 39993,
         "local": "bonzi/sounds.json"
       }
+    },
+    "Robby": {
+      "source": "https://tmafe.com/char/Robby.acs",
+      "conversion": "convert-acs.mjs; vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original frames composited losslessly; MS ADPCM decoded to PCM",
+      "source.acs": {
+        "sha256": "3506e26875f530c0eeaa0035a1ffa30d036da6143735793f8a9a7a0dd0c05858",
+        "bytes": 2616477,
+        "local": "robby/source.acs"
+      },
+      "map.png": {
+        "sha256": "f7efd4cbdb8bc47ec8066c7c0959264db58d9df7e0486cdd168baa6fea596eaf",
+        "bytes": 1977088,
+        "local": "robby/map.png"
+      },
+      "agent.json": {
+        "sha256": "8d6dc13e17d810abf1fed3362f7d6f644d7bbe9b8b4dd54884b3a77acf6483a2",
+        "bytes": 81124,
+        "local": "robby/agent.json"
+      },
+      "sounds.json": {
+        "sha256": "6ec3204788a79e2392bd7e965a400cc2243a455b3aeaadb4da5d4ce7371df00b",
+        "bytes": 552992,
+        "local": "robby/sounds.json"
+      },
+      "acs": {
+        "guid": "{C3B6C862-B278-11D0-B464-0080C7F5EE85}",
+        "name": "Robby",
+        "sourceImages": 593,
+        "sourceFrames": 927,
+        "mouthOverlays": 224,
+        "format": "Microsoft Agent 2.0 ACS"
+      },
+      "rights": "Character art/sound remain property of the original creator; archive availability does not relicense them."
+    },
+    "Dot": {
+      "source": "https://tmafe.com/char/DOT.acs",
+      "conversion": "convert-acs.mjs; vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original frames composited losslessly; MS ADPCM decoded to PCM",
+      "source.acs": {
+        "sha256": "fdd9905699840b4a181741fa84a0359bf8ba2c5aaf3f5cb6321d5f70c1a0dec8",
+        "bytes": 555509,
+        "local": "dot/source.acs"
+      },
+      "map.png": {
+        "sha256": "6732c20dfc689c8e746a85fa55ed6793e2b6a0ff105d3875891df914a70c6ffd",
+        "bytes": 215011,
+        "local": "dot/map.png"
+      },
+      "agent.json": {
+        "sha256": "55099162cf5db031ad8729aec85e82e70e51e9a45625877a17f4b813daded55b",
+        "bytes": 47617,
+        "local": "dot/agent.json"
+      },
+      "sounds.json": {
+        "sha256": "c5950e8051645bd87edc0fe052201244f8c6d7eb895129731e77c6feca1b8252",
+        "bytes": 511816,
+        "local": "dot/sounds.json"
+      },
+      "acs": {
+        "guid": "{5C1440C3-BCC7-11D1-84B9-004033E0B089}",
+        "name": "النقطة",
+        "sourceImages": 962,
+        "sourceFrames": 887,
+        "mouthOverlays": 0,
+        "format": "Microsoft Agent 2.0 ACS"
+      },
+      "rights": "Character art/sound remain property of the original creator; archive availability does not relicense them."
+    },
+    "Office Logo": {
+      "source": "https://tmafe.com/char/LOGO.ACS",
+      "conversion": "convert-acs.mjs; vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original frames composited losslessly; MS ADPCM decoded to PCM",
+      "source.acs": {
+        "sha256": "db93db3d8c2354f36db42817528be6cf318a8165a3fa682cde908a36ecfdae53",
+        "bytes": 1030770,
+        "local": "office-logo/source.acs"
+      },
+      "map.png": {
+        "sha256": "635cf0e9807dad5af31e4e92a95cb664730b58893e23730412aaefc111c23a4b",
+        "bytes": 561335,
+        "local": "office-logo/map.png"
+      },
+      "agent.json": {
+        "sha256": "4b791ec80b02dec79de3ef6cdbdcca5e25d5703b4c9cae304eac0768106f090c",
+        "bytes": 41663,
+        "local": "office-logo/agent.json"
+      },
+      "sounds.json": {
+        "sha256": "3ed84949232c9acb18f223644c67971051d9a4bb0dccd37221e7c00fca7c18c5",
+        "bytes": 305500,
+        "local": "office-logo/sounds.json"
+      },
+      "acs": {
+        "guid": "{CBEA79A1-9670-11D1-84B9-004033E0B089}",
+        "name": "شعار Office",
+        "sourceImages": 259,
+        "sourceFrames": 934,
+        "mouthOverlays": 0,
+        "format": "Microsoft Agent 2.0 ACS"
+      },
+      "rights": "Character art/sound remain property of the original creator; archive availability does not relicense them."
+    },
+    "Mother Nature": {
+      "source": "https://tmafe.com/char/MNATURE.ACS",
+      "conversion": "convert-acs.mjs; vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original frames composited losslessly; MS ADPCM decoded to PCM",
+      "source.acs": {
+        "sha256": "7f305422bc0721b275a2b88fb0679d8e363fe7b0c55ffde8bbe9aa439df44db8",
+        "bytes": 1530968,
+        "local": "mother-nature/source.acs"
+      },
+      "map.png": {
+        "sha256": "3e278459903568367913aaa65c427be7ae336b73b6b966112cdae6cd55d27646",
+        "bytes": 1076162,
+        "local": "mother-nature/map.png"
+      },
+      "agent.json": {
+        "sha256": "78b1e86cae85748a8e47fc4b4a29508baed2e159e25889c75b317b1b1869f95f",
+        "bytes": 75760,
+        "local": "mother-nature/agent.json"
+      },
+      "sounds.json": {
+        "sha256": "7a16b63245815ee6eb450acfa4feac16eb2090cf61c6c72da4d7e1b0bb0ff6e8",
+        "bytes": 606320,
+        "local": "mother-nature/sounds.json"
+      },
+      "acs": {
+        "guid": "{45A5C365-AC44-11D1-84B9-004033E0B089}",
+        "name": "الطبيعة",
+        "sourceImages": 477,
+        "sourceFrames": 1768,
+        "mouthOverlays": 0,
+        "format": "Microsoft Agent 2.0 ACS"
+      },
+      "rights": "Character art/sound remain property of the original creator; archive availability does not relicense them."
+    },
+    "Earl": {
+      "source": "https://tmafe.com/char/earl.acs",
+      "conversion": "convert-acs.mjs; vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original frames composited losslessly; MS ADPCM decoded to PCM",
+      "source.acs": {
+        "sha256": "7698d85971d3b19ed424b841624d87a740d2cd7062becf1e71d96c16c2999a90",
+        "bytes": 1472718,
+        "local": "earl/source.acs"
+      },
+      "map.png": {
+        "sha256": "7cf51935df82489d5665267506d20a49e802f71ed1ee542a63dffb43c7a245e3",
+        "bytes": 742621,
+        "local": "earl/map.png"
+      },
+      "agent.json": {
+        "sha256": "44eb1c00766c5e9828c81521f7639c9b93a53c996778ea4de38fcf486d27b5ef",
+        "bytes": 47606,
+        "local": "earl/agent.json"
+      },
+      "sounds.json": {
+        "sha256": "0311dcefe5366aaac5803e202bac2ef66c8372f310071d68da8be8931d6ccd90",
+        "bytes": 602764,
+        "local": "earl/sounds.json"
+      },
+      "acs": {
+        "guid": "{1933FD1F-CBBA-11D0-8539-00C04FD90F73}",
+        "name": "Earl",
+        "sourceImages": 652,
+        "sourceFrames": 881,
+        "mouthOverlays": 48,
+        "format": "Microsoft Agent 2.0 ACS"
+      },
+      "rights": "Character art/sound remain property of the original creator; archive availability does not relicense them."
+    },
+    "Courtney": {
+      "source": "https://tmafe.com/char/courtney.acs",
+      "conversion": "convert-acs.mjs; vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original frames composited losslessly; MS ADPCM decoded to PCM",
+      "source.acs": {
+        "sha256": "daa0c43f23a91674f62600c64acfd4c29636c86db4248ab01644e3d04664d92d",
+        "bytes": 816535,
+        "local": "courtney/source.acs"
+      },
+      "map.png": {
+        "sha256": "4e33807a059d3e083d795907c48751609aa2544ed5699aa342a8c57911b3af85",
+        "bytes": 442325,
+        "local": "courtney/map.png"
+      },
+      "agent.json": {
+        "sha256": "41e487cd6cbc04789a79332acb6f8ddf2a0d0a1990fe80d6691c710460e2947b",
+        "bytes": 25536,
+        "local": "courtney/agent.json"
+      },
+      "sounds.json": {
+        "sha256": "0006a36d6af2a5eeb1110e776fecc3ff3737a647071134542898f6c21f5c965b",
+        "bytes": 41161,
+        "local": "courtney/sounds.json"
+      },
+      "acs": {
+        "guid": "{989AAFD5-A75C-11D2-8331-0020781111D0}",
+        "name": "Courtney",
+        "sourceImages": 342,
+        "sourceFrames": 490,
+        "mouthOverlays": 0,
+        "format": "Microsoft Agent 2.0 ACS"
+      },
+      "rights": "Character art/sound remain property of the original creator; archive availability does not relicense them."
+    },
+    "Saeko": {
+      "source": "https://tmafe.com/char/SAEKO.ACS",
+      "conversion": "convert-acs.mjs; vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original frames composited losslessly; MS ADPCM decoded to PCM",
+      "source.acs": {
+        "sha256": "9b22e494a592bcc87cf15ea7f6e7b1cce73c32d9763aa47c00f54ff376aad46a",
+        "bytes": 3328897,
+        "local": "saeko/source.acs"
+      },
+      "map.png": {
+        "sha256": "42bb1d1dec718b815ed2d0069a1a25da5e721b7dcd4c79b2c986498611cf2409",
+        "bytes": 1635514,
+        "local": "saeko/map.png"
+      },
+      "agent.json": {
+        "sha256": "54a77409bc1ea812c1eb9acd3f2cdb35ff43aa7a0efe097ebcd4c90f3af53642",
+        "bytes": 89697,
+        "local": "saeko/agent.json"
+      },
+      "sounds.json": {
+        "sha256": "98886980153f75c593e86793a69c85a59a244198b32c1f93b8a093baa0eef5dd",
+        "bytes": 502722,
+        "local": "saeko/sounds.json"
+      },
+      "acs": {
+        "guid": "{8712FB9E-F1F4-11D1-86FE-0000F8759339}",
+        "name": "السكرتيرة",
+        "sourceImages": 1323,
+        "sourceFrames": 1907,
+        "mouthOverlays": 0,
+        "format": "Microsoft Agent 2.0 ACS"
+      },
+      "rights": "Character art/sound remain property of the original creator; archive availability does not relicense them."
+    },
+    "Kairu": {
+      "source": "https://tmafe.com/char/DOLPHIN.acs",
+      "conversion": "convert-acs.mjs; vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original frames composited losslessly; MS ADPCM decoded to PCM",
+      "source.acs": {
+        "sha256": "f0d0764d301bf247adfaccc4bd6b7254d1f9cbabdd75462cef564ea3c6c3c2f4",
+        "bytes": 3485350,
+        "local": "kairu/source.acs"
+      },
+      "map.png": {
+        "sha256": "eb452d762a164d61b1bb152076f72bd3b480c0a78bc2cddf16f82f92a1553cff",
+        "bytes": 2019892,
+        "local": "kairu/map.png"
+      },
+      "agent.json": {
+        "sha256": "a046126df31bcdf479c8555ad68b1f8f5eb64ca18169100015cefb577abfcc3e",
+        "bytes": 123840,
+        "local": "kairu/agent.json"
+      },
+      "sounds.json": {
+        "sha256": "49090830fb20d7fe9c5da41ee680f7f1b80ef58697d95c6153934cb7a0354874",
+        "bytes": 729630,
+        "local": "kairu/sounds.json"
+      },
+      "acs": {
+        "guid": "{D63AAF4C-119C-11D2-8727-0000F8759339}",
+        "name": "الدولفين",
+        "sourceImages": 1720,
+        "sourceFrames": 2646,
+        "mouthOverlays": 0,
+        "format": "Microsoft Agent 2.0 ACS"
+      },
+      "rights": "Character art/sound remain property of the original creator; archive availability does not relicense them."
+    },
+    "Monkey King": {
+      "source": "https://tmafe.com/char/MonkeyKing.ACS",
+      "conversion": "convert-acs.mjs; vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original frames composited losslessly; MS ADPCM decoded to PCM",
+      "source.acs": {
+        "sha256": "ff438daedab58f62adea34ff4721862cbab67a1158daf391dae4464250d32bfe",
+        "bytes": 3553001,
+        "local": "monkey-king/source.acs"
+      },
+      "map.png": {
+        "sha256": "6982b4bb0e486e617f39ddc432aa04f6d20be58aa5c8223eb18c7a41dc5d17bf",
+        "bytes": 1981547,
+        "local": "monkey-king/map.png"
+      },
+      "agent.json": {
+        "sha256": "90db89a7d7536951eda2506c995095c3fe0f4da95341520121ce9c631572a143",
+        "bytes": 99988,
+        "local": "monkey-king/agent.json"
+      },
+      "sounds.json": {
+        "sha256": "f56e58911d2714a2ba1b28999077bb3d5064a5ac000c5d996144df46d066dd5b",
+        "bytes": 803472,
+        "local": "monkey-king/sounds.json"
+      },
+      "acs": {
+        "guid": "{BB9B01C3-2A82-11D4-AF95-00A00C404455}",
+        "name": "Monkey King",
+        "sourceImages": 1338,
+        "sourceFrames": 2071,
+        "mouthOverlays": 0,
+        "format": "Microsoft Agent 2.0 ACS"
+      },
+      "rights": "Character art/sound remain property of the original creator; archive availability does not relicense them."
+    },
+    "Einstein": {
+      "source": "https://tmafe.com/char/einstein.acs",
+      "conversion": "convert-acs.mjs; vivify ACS reader e55dfbf429be3c40cf9860d96741c6a5c884d4c4; original frames composited losslessly; MS ADPCM decoded to PCM",
+      "source.acs": {
+        "sha256": "98939041d021c5ee78f558eb5fe0df3cc50f1fb0ad123b46931323c22fbf9ca9",
+        "bytes": 438662,
+        "local": "einstein/source.acs"
+      },
+      "map.png": {
+        "sha256": "4bf5df2f76ff8e559251eab873ac1829c9ec9dba3a19d0d73c83a2a862552605",
+        "bytes": 304314,
+        "local": "einstein/map.png"
+      },
+      "agent.json": {
+        "sha256": "6e9f670df1e8ad02dbafd00416fd9c48940e08047fa93403697616512ae1d1fd",
+        "bytes": 4626,
+        "local": "einstein/agent.json"
+      },
+      "sounds.json": {
+        "sha256": "0e1eed60faff2733d60e717852e44eacd8a971a5ab34bf8a37fb5d1bd57fa4bb",
+        "bytes": 32382,
+        "local": "einstein/sounds.json"
+      },
+      "acs": {
+        "guid": "{D9FBF85E-D067-46BF-93C2-0F38B4A7CE3C}",
+        "name": "Einstein",
+        "sourceImages": 65,
+        "sourceFrames": 60,
+        "mouthOverlays": 14,
+        "format": "Microsoft Agent 2.0 ACS"
+      },
+      "rights": "Character art/sound remain property of the original creator; archive availability does not relicense them."
     }
   },
   "transform": "JSON wrappers removed; original sprite sheets and MP3 data preserved.",
-  "notice": "JavaScript/CSS code license is MIT; Microsoft character art and names remain property of Microsoft and respective owners."
+  "notice": "JavaScript/CSS code license is MIT; Microsoft character art and names remain property of Microsoft and respective owners.",
+  "acsReader": {
+    "repository": "https://github.com/kbennett2000/vivify",
+    "commit": "e55dfbf429be3c40cf9860d96741c6a5c884d4c4",
+    "license": "MIT; vendor/vivify/LICENSE.txt",
+    "localChanges": "JavaScript type erasure; aggregate parse budgets for image pixels, frames, image refs, branches, mouth overlays and sound bytes; bounded strings/data; owned sound byte slices. Original TypeScript retained.",
+    "files": {
+      "LICENSE.txt": "f23cefa5abe3be44f119c1538449f1fc747d738349b96fad4a304c1d11d34de4",
+      "binary-reader.ts": "7d93b3d8b94db0dc6556933783d0bf3befca34f1965cf2cef9b65e9e9e77c4c3",
+      "parse.ts": "a36b10d6ccd1cc369120a135de300fb0efc40572d309e6fed1d8b0f481e375f7",
+      "binary-reader.js": "eec71fa7843cd87fc1a996ec25215abdacac37b947f89cf1963e4f235c03a175",
+      "parse.js": "04bdc3de00940c045a3e92c33e13589ad1d5fa03b9bb08757744d44ba82cf7e8",
+      "rle.ts": "a27107ad2436b84b3526674c9a5a213375ad8b4f72aa57b7f39885e868cdadc2",
+      "image.js": "2b2b76b6653fdf2c4d524b25d76d2e8f69e212f27f234dcd7a24f0c0c2f89a3b",
+      "rle.js": "fbf88ec996afb2f8d588809c97aa04f9e0455d6881d40188b9378e2f3250e0ec",
+      "image.ts": "f30e74a6a84b15cd736fb61631ef07400ab0844b717e372581a85eb67d556577"
+    }
+  },
+  "conversion": {
+    "adapter": "acs-convert.js",
+    "audio": "wav-pcm.js",
+    "source": "https://tmafe.com/",
+    "reviewed": "2026-12-01",
+    "capabilities": "CAPABILITIES.md",
+    "files": {
+      "acs-convert.js": "07d7634746c341de38989abf2fd9ff873df34b13dbf1b08f575cf13724ccc9cf",
+      "acs-worker.js": "1c912fdfe099709ee14225218a497386262978a9fcc4f01d03ae5ad109be1a0a",
+      "wav-pcm.js": "e048cd95613a79a92b2931d7d9ce11cc1ccff9941364954af6ed37c2161f8325",
+      "convert-acs.mjs": "3249bda8f0566ccd556bc8e5b2c8cb5d87f4ccc370ca5964ab21de4404cb0616"
+    }
+  }
 }

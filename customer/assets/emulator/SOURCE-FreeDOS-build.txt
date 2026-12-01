@@ -1,0 +1,50 @@
+INTA minimal FreeDOS image — corresponding source and assembly record
+
+This disk is a 720 KiB FAT12 floppy with seven root files. It is assembled from
+unmodified official FreeDOS binaries. It is not the mixed-program demonstration
+image previously offered by the v86 demo.
+
+Kernel and boot sector: FreeDOS kernel 2046, tag ke2046
+Source commit: 5ffb5502d39a10a30f5b8a9e8beeba0bf30245d3
+Official binary: https://github.com/FDOS/kernel/releases/download/ke2046/ke2046_386f16.zip
+Files used: bin/kernel.sys and bin/sys.com (installer, not shipped in guest).
+Complete source: freedos-kernel2046-source.zip, alongside this notice.
+Original source URL: https://github.com/FDOS/kernel/releases/download/ke2046/ke2046s.zip
+GPL version 2 or later; see LICENSE-FreeDOS-GPL2.txt and the source file notices.
+
+Command shell: FreeCOM 0.86, tag com086
+Source commit: f1b8f4f464eae5a70348b6d362484d733d45c427
+Official binary: https://github.com/FDOS/freecom/releases/download/com086/English.zip
+File used: plainedt/command.com, renamed COMMAND.COM on the guest disk.
+Complete source: freedos-freecom086-source.zip, alongside this notice.
+Original source URL: https://github.com/FDOS/freecom/releases/download/com086/freecom-source.zip
+GPL version 2; SUPPL library retains its Library GPL version 2 terms.
+See LICENSE-FreeCOM.txt, LICENSE-FreeCOM-SUPPL.txt and the source file notices.
+
+Assembly procedure:
+1. Obtain the two official binary releases above, or build their corresponding
+   sources using each included build guide and supported DOS C/assembler tools.
+2. Create a blank, zero-filled 737,280-byte FAT12 floppy: 512-byte sectors,
+   2 sectors per cluster, 1 reserved sector, 2 FATs of 3 sectors each,
+   112 root directory entries, 1,440 total sectors, media byte F9,
+   9 sectors per track, and 2 heads.
+3. Boot a temporary DOS build machine containing the official KERNEL.SYS,
+   COMMAND.COM and SYS.COM. Attach the blank floppy as B: and run:
+       SYS A: B: /OEM:FD
+   This writes the matching kernel-2046 boot sector and system files. The
+   temporary build machine is not distributed; only the generated floppy is.
+4. Add the original INTA CONFIG.SYS, AUTOEXEC.BAT, README.TXT and SOURCE.TXT
+   plus the kernel release's COPYING as COPYING.TXT. These plain-text files
+   are visible inside the disk. INTA grants permission to copy and modify its
+   four small text files freely. System files retain their original licenses.
+5. Start the resulting disk as drive A:. It displays the INTA welcome and A:\>
+   prompt. DIR, VER, TYPE, ECHO, CD, MD, COPY and other FreeCOM built-ins work.
+
+The final image preserves unmodified kernel and command bytes. Image, boot
+sector, component-archive and individual file SHA-256 digests are recorded in
+provenance.json. The FAT12 directory timestamp used for INTA assembly is
+2024-12-31 00:00; it is not a claim about a component's build date.
+
+No proprietary DOS or Windows files, unrelated games, demos or additional
+unverified executables are included. The guest runs locally and has no network
+relay. Its files are independent of the visitor's real disks.

@@ -1,0 +1,33 @@
+KolibriOS guest image — pinned complete source access
+
+The included kolibri.img is unchanged from the v86 image mirror. Its boot
+screen identifies KolibriOS 0.7.7.0+, built 13 Apr 2023 19:17, SVN revision
+9913; its kernel identifies SVN revision 9911. Revision 9913's official source
+commit preserves the matching kernel plus the programs used by that build.
+
+Complete corresponding source tree (including component notices):
+https://github.com/KolibriOS/kolibrios/tree/d23a080c9905e806ba2998de4d2bbd3d6369498b
+
+Direct complete source archive:
+https://codeload.github.com/KolibriOS/kolibrios/tar.gz/d23a080c9905e806ba2998de4d2bbd3d6369498b
+
+Source commit: d23a080c9905e806ba2998de4d2bbd3d6369498b
+Commit message maps it to git-svn-id svn://kolibrios.org@9913.
+Kernel source is kernel/trunk/. Distribution contents and paths are described
+by data/Tupfile.lua at this same revision. Programs and their individual
+copyright/license notices are under programs/ and contrib/ as indicated by
+the distribution build file. The project includes GPL version 2; individual
+components retain their own notices and terms. A local copy of the kernel GPL
+is supplied as LICENSE-KolibriOS-GPL2.txt.
+
+Unmodified upstream instructions are supplied here as
+SOURCE-KolibriOS-build.txt and SOURCE-KolibriOS-readme.txt. Build instructions
+cover the Tup/FASM toolchain and distribution generation. The complete pinned
+archive is much larger than the floppy because this upstream repository also
+includes SDK components and historical branches. It is deliberately offered
+as a direct upstream download, not fetched to run the guest.
+
+Guest image source: https://i.copy.sh/kolibri.img
+Guest image SHA-256:
+f3ec74d5b70e5b7a8b0d053a1ada738a75159366b50af8a427845f87e0a91be5
+No local patches to the guest disk, kernel or applications.

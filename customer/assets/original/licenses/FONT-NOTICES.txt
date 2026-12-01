@@ -1,0 +1,18 @@
+Original INTA website font notices
+
+The following font binaries are copied byte-for-byte from the published original website; no font modifications were made.
+
+Open Sans regular (ALyKWGaVsEemWmMSYxY8yg.woff), version 1.10, weight 400:
+Digitized data copyright © 2010-2011, Google Corporation.
+Ascender Corporation. Licensed under the Apache License, Version 2.0.
+
+Open Sans Semibold (1aJZYUlSkk6puu4aOD3swQ.woff), version 1.10, weight 600:
+Digitized data copyright © 2011, Google Corporation.
+Ascender Corporation. Licensed under the Apache License, Version 2.0.
+
+Neuton Bold (qFokD41aVU27THVC-6RMuw.woff), version 1.42, weight 700:
+Copyright (c) 2010, 2011 Brian M Zick (http://21326.info/),
+with Reserved Font Name "Neuton".
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+
+The font-embedded notices above are preserved in the binaries and fonts/font-metadata.json. The accompanying Neuton-OFL-1.1.txt is the license supplied by the official Google Fonts Neuton repository. Its current collective copyright header is additional provenance, not a replacement for the original binary notice.
