@@ -291,12 +291,12 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
     bubbleText.textContent = message; speechBubble.hidden = false;
     if (animation) play([animation, 'Explain', 'Acknowledge']);
     if (settings.voice && userInteracted && !paused && inView && !document.hidden && typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined') {
+      speech = new SpeechSynthesisUtterance(message);
       const persona = characterPersona(settings.character);
-      const localVoices = speechSynthesis.getVoices().filter(voice => voice.localService && /^en\\b/.test(voice.lang));
+      const localVoices = speechSynthesis.getVoices().filter(voice => voice.localService && /^en\b/.test(voice.lang));
       const preferredVoice = localVoices.find(voice => persona.voiceHints.some(hint => voice.name.toLowerCase().includes(hint)));
       const localVoice = preferredVoice || localVoices[0];
       if (localVoice) { speech.voice = localVoice; speech.rate = persona.rate; speech.pitch = persona.pitch; speechSynthesis.speak(speech); }
-      if (localVoice) { speech.voice = localVoice; speech.rate = 0.96; speechSynthesis.speak(speech); }
       else speech = null; // Avoid silently sending text to a remote voice service.
     }
   }
