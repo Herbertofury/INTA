@@ -11,6 +11,9 @@ test('customer scene uses the unified midnight and cream palette, not the retire
   assert.match(css, /html\[data-theme=home\] \.discovery\{[^}]*#f0e3d4/s);
   assert.match(css, /html\[data-theme=home\] \.desktop-scene\{[^}]*#e4d2be/s);
   assert.match(css, /\.primary:hover\{background:#d1e2ff\}/);
+  for (const retired of ['#252d26', '#43503d', '#b0c199', '#e3edaf', '#d9dfba', '#aabb80aa']) {
+    assert.equal(css.toLowerCase().includes(retired), false, `retired green identity token remains: ${retired}`);
+  }
 });
 
 test('customer website and GitHub Pages workspace load the same mascot runtime and assets', () => {
