@@ -4,7 +4,9 @@ import {localEnvironment,resolveEnvironment} from './environment.mjs';
 
 const $=(s,p=document)=>p.querySelector(s), $$=(s,p=document)=>[...p.querySelectorAll(s)];
 const settingsKey='inta.customer.preferences.v1';
-let settings=readSettings(), savedSettings={...settings}, currentView='home',arcade=null,arcadePending=null,discovery=null,discoveryPending=null,companion=null,apiConfig=null,session=null,apiAttempted=false,toastTimer=null,workstation=null,workstationPending=null,helpGuide=null,helpPending=null,homeSaver=null,pendingPart=null,lastGuidedDraft='',earlierRequestDraft='',formStep=0,requestKey=null,submitting=false,lastReceipt=null;
+const previewEdits=new Set();
+let localSettings={};
+let settings=readSettings()||{...DEFAULT_SETTINGS}, savedSettings={...settings}, currentView='home',arcade=null,arcadePending=null,discovery=null,discoveryPending=null,companion=null,apiConfig=null,session=null,apiAttempted=false,toastTimer=null,workstation=null,workstationPending=null,helpGuide=null,helpPending=null,homeSaver=null,pendingPart=null,lastGuidedDraft='',earlierRequestDraft='',formStep=0,requestKey=null,submitting=false,lastReceipt=null;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const form=$('#request-form'), requestDialog=$('#request-dialog'), settingsDialog=$('#settings-dialog'), infoDialog=$('#info-dialog'),helpDialog=$('#help-dialog');
 const requestFields=['service','mode','message','customerType','name','email','phone','contactMethod','preferredDate','preferredTime'];
@@ -24,17 +26,48 @@ window.addEventListener('storage',event=>{if(event.key==='inta.customer.environm
 
 function readSettings(){
   try{
-    const raw=JSON.parse(localStorage.getItem(settingsKey)||'{}');
-    if(!raw||typeof raw!=='object'||Array.isArray(raw))return {...DEFAULT_SETTINGS};
-    // The original palette is now fixed in the document; retire only the old choice.
+    const encoded=localStorage.getItem(settingsKey), raw=JSON.parse(encoded||'{}');
+    if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
     if(Object.hasOwn(raw,'theme')){
       delete raw.theme;
-      try{localStorage.setItem(settingsKey,JSON.stringify(raw));}catch{/* Read-only storage must not block rendering. */}
+      try{if(localStorage.getItem(settingsKey)===encoded)localStorage.setItem(settingsKey,JSON.stringify(raw));}catch{/* Original does not depend on storage. */}
     }
     return normalizeSettings(raw);
-  }catch{return {...DEFAULT_SETTINGS};}
+  }
+  catch{return null;}
 }
-function persistSettings(){try{localStorage.setItem(settingsKey,JSON.stringify(settings));return true;}catch{toast('Your preferences work for this visit. This browser could not save them.');return false;}}
+function refreshSavedSettings(){
+  const latest=readSettings();
+  if(latest)savedSettings=normalizeSettings({...latest,...localSettings});
+}
+function commitSettings(keys){
+  const changes={...localSettings};
+  for(const key of keys)changes[key]=settings[key];
+  const latest=readSettings();
+  savedSettings=normalizeSettings({...(latest||savedSettings),...changes});
+  settings={...savedSettings};
+  if(!Object.keys(changes).length)return true;
+  try{
+    if(!latest)throw Error('Preferences unreadable');
+    localStorage.setItem(settingsKey,JSON.stringify(savedSettings));
+    localSettings={};
+    return true;
+  }catch{
+    localSettings=changes;
+    toast('Your preferences work for this visit. This browser could not save them.');
+    return false;
+  }
+}
+function updatePreferences(change,{forceCharacter=false}={}){
+  const edits=settingsDialog.open?Object.fromEntries([...previewEdits].map(key=>[key,settings[key]])):{};
+  refreshSavedSettings();
+  const next=normalizeSettings({...savedSettings,...change});
+  const intended=Object.keys(change).filter(key=>next[key]!==savedSettings[key]);
+  settings=next;
+  commitSettings(intended);
+  settings=normalizeSettings({...savedSettings,...edits});
+  applySettings({forceCharacter});syncSettingsForm();
+}
 function toast(message){clearTimeout(toastTimer);$('#toast').textContent=message;$('#toast').hidden=false;toastTimer=setTimeout(()=>$('#toast').hidden=true,4500);}
 function applySettings({forceCharacter=false}={}){
   const motion=reduced.matches?'off':settings.motion;
@@ -49,11 +82,16 @@ function applySettings({forceCharacter=false}={}){
   $('#companion-travel-dock').hidden=true;
   const disk=$('.disk');if(disk)disk.hidden=!settings.games;
   syncCompanionLifecycle();
-  if(!settings.games&&currentView==='arcade')location.hash='home';
+  if(!settingsDialog.open&&!settings.games&&currentView==='arcade')location.hash='home';
 }
 applySettings();
 reduced.addEventListener('change',applySettings);
-window.addEventListener('storage',event=>{if(event.key===settingsKey){settings=readSettings();applySettings();syncSettingsForm();}});
+window.addEventListener('storage',event=>{
+  if(event.key!==settingsKey&&event.key!==null)return;
+  refreshSavedSettings();
+  const edited=settingsDialog.open?Object.fromEntries([...previewEdits].map(key=>[key,settings[key]])):{};
+  settings=normalizeSettings({...savedSettings,...edited});applySettings();syncSettingsForm();
+});
 
 function showDialog(dialog){if(dialog.open)return;arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();companion?.pause();dialog.showModal();}
 function syncCompanionLifecycle(){const blocked=document.hidden||!!document.querySelector('dialog[open]');if(blocked){companion?.pause();workstation?.pause?.();homeSaver?.pause?.();}else{companion?.resume();if(currentView==='workstation')workstation?.resume?.();if(currentView==='home')homeSaver?.resume?.();}}
@@ -61,7 +99,7 @@ function hideDialog(dialog){dialog.close();syncCompanionLifecycle();}
 $$('[data-close-dialog]').forEach(button=>button.addEventListener('click',()=>hideDialog(button.closest('dialog'))));
 $$('dialog').forEach(dialog=>{
   dialog.addEventListener('click',event=>{if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)hideDialog(dialog);}});
-  dialog.addEventListener('close',()=>{if(dialog===settingsDialog){settings={...savedSettings};applySettings();}syncCompanionLifecycle();});
+  dialog.addEventListener('close',()=>{if(dialog===settingsDialog&&!dialog.open){previewEdits.clear();refreshSavedSettings();settings={...savedSettings};applySettings();}syncCompanionLifecycle();});
 });
 
 function action(name){
@@ -91,11 +129,21 @@ document.body.append($('#mascot-root'));$('#mascot-root').classList.add('page-co
 companion=mountMascot({container:$('#mascot-root'),onAction:action,onQuestion:issue=>openGuide({issue}),roaming:true,settings:{enabled:settings.companion,character:settings.character,motion:settings.motion!=='off',hints:settings.hints,idleReactions:settings.idleReactions,roam:settings.roam,size:settings.size,voice:settings.voice,sounds:settings.characterSounds}});
 companion.ready.then(()=>{companion.setContext(currentView==='arcade'?'games':currentView);}).catch(()=>{});
 document.addEventListener('inta:companion-settings',event=>{
-  const next=event.detail;settings.companion=next.enabled;if(!next.imported)settings.character=COMPANION_CATALOG.find(c=>c.id===next.character)?.name||settings.character;settings.voice=next.voice;settings.characterSounds=next.sounds;settings.hints=next.hints;settings.idleReactions=next.idleReactions;settings.roam=next.roam;settings.size=next.size;if(!next.motion)settings.motion='off';else if(settings.motion==='off')settings.motion='calm';persistSettings();applySettings();syncSettingsForm();
+  const next=event.detail;
+  const change={companion:next.enabled,voice:next.voice,characterSounds:next.sounds,hints:next.hints,idleReactions:next.idleReactions,roam:next.roam,size:next.size};
+  if(!next.imported)change.character=COMPANION_CATALOG.find(c=>c.id===next.character)?.name||settings.character;
+  if(!next.motion)change.motion='off';else if(settings.motion==='off')change.motion='calm';
+  updatePreferences(change);
 });
-$('#companion-return').addEventListener('click',()=>{settings.companion=true;persistSettings();applySettings();companion.speak('Welcome back. What can I help with?','Wave');});
+$('#companion-return').addEventListener('click',()=>{updatePreferences({companion:true});companion.speak('Welcome back. What can I help with?','Wave');});
 
-document.addEventListener('inta:arcade-settings',event=>{if(typeof event.detail?.sound==='boolean')settings.sound=event.detail.sound;if(event.detail?.character){const choice=COMPANION_CATALOG.find(c=>c.id===event.detail.character);if(choice){settings.character=choice.name;companion?.setSettings({character:choice.id});}}persistSettings();syncSettingsForm();});
+document.addEventListener('inta:arcade-settings',event=>{
+  const change={};
+  if(typeof event.detail?.sound==='boolean')change.sound=event.detail.sound;
+  const choice=COMPANION_CATALOG.find(c=>c.id===event.detail?.character);
+  if(choice)change.character=choice.name;
+  updatePreferences(change,{forceCharacter:Boolean(choice)});
+});
 $('.skip-link').addEventListener('click',event=>{event.preventDefault();$('#main').focus({preventScroll:true});$('#main').scrollIntoView({block:'start',behavior:'instant'});});
 
 async function route(){
@@ -212,13 +260,30 @@ async function ensureHomeSaver(){
 
 function showGuideResult(id){const s=SERVICES.find(s=>s.id===id);if(!s)return;openInfo(s.name,`<p>Here’s a useful place to start.</p><div class="guide-result"><ol>${s.steps.map(step=>`<li>${esc(step)}</li>`).join('')}</ol></div><div class="account-actions"><button class="button primary" id="guide-request">Get a hand with this</button><button class="button secondary" id="guide-back">Something different</button></div><p class="field-note">Need a person now? <a href="tel:+17206219202">Call 720-621-9202</a>.</p>`,'ONE STEP AT A TIME');$('#guide-request').addEventListener('click',()=>{hideDialog(infoDialog);openRequest(id);});$('#guide-back').addEventListener('click',openGuide);}
 
-function syncSettingsForm(){const f=$('#settings-form');for(const [key,value]of Object.entries(settings)){const control=f.elements.namedItem(key);if(!control)continue;if(control.type==='checkbox')control.checked=value;else control.value=value;}const imported=companion?.getState().imported;$('#imported-character-note').hidden=!imported;if(imported)$('#imported-character-note').textContent=`${companion.getState().importedName} is visiting from your local ACS file. Choose a built-in companion here to replace it.`;}
-function openSettings(){savedSettings={...settings};syncSettingsForm();showDialog(settingsDialog);}
+function syncSettingsForm(){const f=$('#settings-form');for(const [key,value]of Object.entries(settings)){const control=f.elements.namedItem(key);if(!control)continue;if(control.type==='checkbox')control.checked=value;else control.value=value;}const imported=companion?.getState().imported;$('#imported-character-note').hidden=!imported;if(imported)$('#imported-character-note').textContent=`${companion.getState().importedName} is visiting from your local ACS file. Choose a built-in companion and save to replace it.`;}
+function openSettings(){if(settingsDialog.open)return;previewEdits.clear();refreshSavedSettings();settings={...savedSettings};syncSettingsForm();showDialog(settingsDialog);}
 $$('.settings-open').forEach(button=>button.addEventListener('click',openSettings));
-$('#settings-form').addEventListener('change',event=>{const f=$('#settings-form'),data={};for(const key of Object.keys(DEFAULT_SETTINGS)){const c=f.elements.namedItem(key);if(!c)continue;data[key]=c.type==='checkbox'?c.checked:c.value;}settings=normalizeSettings(data);applySettings({forceCharacter:event.target.name==='character'});syncSettingsForm();});
-$('#settings-form').addEventListener('submit',event=>{event.preventDefault();savedSettings={...settings};persistSettings();hideDialog(settingsDialog);toast('A little more you. Preferences saved.');});
-$('#settings-reset').addEventListener('click',()=>{settings={...DEFAULT_SETTINGS};applySettings({forceCharacter:true});syncSettingsForm();});
+$('#settings-form').addEventListener('change',event=>{
+  const control=event.target,key=control.name;
+  if(!Object.hasOwn(DEFAULT_SETTINGS,key))return;
+  previewEdits.add(key);
+  settings=normalizeSettings({...settings,[key]:control.type==='checkbox'?control.checked:control.value});
+  applySettings();syncSettingsForm();
+});
+$('#settings-form').addEventListener('submit',event=>{
+  event.preventDefault();
+  const forceCharacter=previewEdits.has('character');
+  const saved=commitSettings(previewEdits);
+  hideDialog(settingsDialog);
+  applySettings({forceCharacter});
+  if(saved)toast('A little more you. Preferences saved.');
+});
+$('#settings-reset').addEventListener('click',()=>{
+  for(const key of Object.keys(DEFAULT_SETTINGS))previewEdits.add(key);
+  settings={...DEFAULT_SETTINGS};applySettings();syncSettingsForm();
+});
 $('#settings-cancel').addEventListener('click',()=>hideDialog(settingsDialog));
+
 
 async function refreshApi(){
   apiAttempted=true;
