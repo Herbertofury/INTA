@@ -17,7 +17,9 @@ brand="$root/../../assets/inta-brand"
 mkdir -p "$scratch"/{res/mipmap-xxxhdpi,gen}
 install -m 644 "$brand/application-192.png" "$scratch/res/mipmap-xxxhdpi/inta_application.png"
 "$tools/aapt2" compile --dir "$scratch/res" -o "$scratch/resources.zip"
-"$tools/aapt2" link --manifest "$root/AndroidManifest.xml" -I "$jar" --java "$scratch/gen" -o "$scratch/base.apk" "$scratch/resources.zip"
+mkdir -p "$scratch/assets"
+install -m 644 "$root/../../data/field-notes.json" "$scratch/assets/inta-field-notes.json"
+"$tools/aapt2" link --manifest "$root/AndroidManifest.xml" -I "$jar" --java "$scratch/gen" -A "$scratch/assets" -o "$scratch/base.apk" "$scratch/resources.zip"
 javac --release 11 -Xlint:all -Werror -classpath "$jar" -d "$scratch/classes" "$scratch/gen/com/inta/mobile/R.java" "$root"/src/com/inta/mobile/*.java
 javac --release 11 -Xlint:all -Werror -d "$scratch/test" \
   "$root"/src/com/inta/mobile/{JobTimer,JobStore,JobBook,RepairDraft,InvoiceDraft,JobHandoff,JobTimeline}.java "$root"/tests/com/inta/mobile/JobStateTest.java "$root"/tests/com/inta/mobile/JobBookTest.java "$root"/tests/com/inta/mobile/JobTimelineTest.java

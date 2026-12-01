@@ -21,19 +21,29 @@
         "https://www.malwarebytes.com/adwcleaner/eula",
         "https://www.bitdefender.com/en-us/consumer/free-antivirus",
         "https://www.bitdefender.com/site/view/subscription-agreement-and-terms-of-services-for-home-user-solutions.html",
-        "https://learn.microsoft.com/en-us/defender-endpoint/microsoft-defender-offline"
+        "https://learn.microsoft.com/en-us/defender-endpoint/microsoft-defender-offline",
+        "https://support.microsoft.com/en-us/edge/manage-website-notifications-in-microsoft-edge",
+        "https://support.microsoft.com/en-us/edge/block-pop-ups-in-microsoft-edge",
+        "https://support.microsoft.com/en-us/windows/experience/notifications-and-do-not-disturb-in-windows",
+        "https://microsoftedge.microsoft.com/addons/detail/pdffkfellgipmhklpdmokmckkkfcopbh",
+        "https://adguard.com/en/adguard-browser-extension/overview.html"
       ],
       "firstStep": "Disconnect a suspected compromised PC from the network before scanning; use the incident guide if encryption is spreading.",
       "quickSteps": [
         "Record the symptoms, isolate affected connections and keep a single approved real-time protector.",
-        "Choose an authorized on-demand scan: Malwarebytes Free Quick/Custom Scan on an eligible personal PC, AdwCleaner for qualifying adware cleanup, or a fresh Microsoft Safety Scanner Full scan.",
+        "Choose an authorized on-demand scan: Malwarebytes Free Quick/Custom Scan on an eligible personal PC, AdwCleaner for qualifying adware cleanup, or a fresh Microsoft Safety Scanner Full scan. For website notification spam, first revoke suspicious Edge permissions, clear Windows alerts, then enable Edge pop-up blocking and install INTA-approved AdGuard AdBlocker; the exact commands and optional backup-first sender reset are in the linked malware playbook.",
         "Save the scan log, review remaining symptoms and persistence, then follow the guide’s cleanup or rebuild decision."
       ],
       "aliases": [
         "virus removal",
         "malware",
         "infected PC",
-        "pop-ups"
+        "pop-ups",
+        "fake virus alerts",
+        "Edge notification spam",
+        "Windows pop-ups",
+        "adware",
+        "AdGuard"
       ],
       "wikiPage": "Remove-viruses",
       "choices": [
