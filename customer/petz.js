@@ -4,11 +4,19 @@ const base = new URL('./assets/petz/', import.meta.url);
 const image = (name) => new URL(name + '.svg', base).href;
 const sprites = { idle:[image('cat-idle')], walk:[image('cat-step'), image('cat-idle')], run:[image('cat-step'),image('cat-idle')], play:[image('cat-play')], purr:[image('cat-purr')], sit:[image('cat-purr')] };
 const mounted = new WeakMap();
+const sessionKey = 'inta.petz.familiarity.v1';
+function readFamiliarity() {
+  try {
+    const value = Number(sessionStorage.getItem(sessionKey));
+    return Number.isInteger(value) && value >= 0 && value <= 100 ? value : 0;
+  } catch { return 0; }
+}
 let sequence = 0;
 
 export function mountPetz(container, { onDismiss } = {}) {
   if (!(container instanceof HTMLElement)) throw new TypeError('Choose a visible home for the pet controls.');
   if (mounted.has(container)) return mounted.get(container);
+  let familiarity = readFamiliarity();
   const panel = document.createElement('section');
   panel.className = 'inta-petz-controls';
   panel.setAttribute('aria-label', 'GameSync Petz preview');
@@ -42,18 +50,24 @@ export function mountPetz(container, { onDismiss } = {}) {
     pet = engine.create({
       layer, specId: 'inta-page-pet-' + (++sequence), floorInset, reducedMotion: reduced,
       x: Math.max(4, Math.min(position ?? innerWidth * .31, innerWidth - 62)), y: safeY(),
-      petzPack: { species:'cat', breed:'INTA garden cat', scale:.54, fps:7, sprites }
+      onPetActivity, petzPack: { species:'cat', breed:'INTA garden cat', scale:.54, fps:7, sprites }
     });
-    const mascot = pet.getElement();
-    mascot.addEventListener('click', () => { if (reduced) doPet(); }, opts);
-    mascot.addEventListener('dblclick', doPet, opts);
+    if (familiarity) pet.setMotive('social',Math.max(0,pet.getMotives().social-Math.min(42,6*familiarity)));
     if (!reduced) pet.playAnimation('walk');
     sync();
   }
+  function rememberPlay() {
+    familiarity = Math.min(100, familiarity+1);
+    try { sessionStorage.setItem(sessionKey, String(familiarity)); } catch { /* play works without storage */ }
+  }
+  function onPetActivity(activity) {
+    if (activity === 'stroke') { noToy(); rememberPlay(); status.textContent = 'Your pet is purring.'; }
+    if (activity === 'lift') { noToy(); status.textContent = 'You’ve picked up your pet. Let go to set it down.'; }
+    if (activity === 'drop') status.textContent = 'Four paws back down.';
+  }
   function doPet() {
     if (!pet || paused || document.hidden) return;
-    noToy(); pet.executeNative('pet');
-    status.textContent = 'Your pet is purring.';
+    pet.executeNative('pet');
   }
   function tossToy() {
     if (!pet || paused || document.hidden) return;
@@ -71,6 +85,7 @@ export function mountPetz(container, { onDismiss } = {}) {
     pet.chaseToy(next, () => {
       if (!toy) return;
       toy.dataset.caught = 'true';
+      rememberPlay();
       status.textContent = 'Caught it! Your pet is playing with the toy.';
       toyTimeout = setTimeout(noToy, 2400);
     });
@@ -107,7 +122,13 @@ export function mountPetz(container, { onDismiss } = {}) {
   const ready = import('./assets/petz/engine.mjs').then((mod) => {
     if (gone) return false;
     engine = mod; makeCreature();
-    status.textContent = motion.matches ? 'Your pet is here. Use Pet or Toss toy to play with reduced motion.' : 'Your pet is exploring this page. Double-click it or use Pet to say hello.';
+    status.textContent = familiarity ? 'Your pet remembers you in this tab.' : 'Your pet is here.';
+    const help = document.createElement('p'); help.className = 'inta-petz-instructions';
+    help.textContent = motion.matches ? 'Tap the pet or use Pet. Toy play stays still until you act.' : 'Click or stroke to pet. Hold right-click to carry, or hold your finger on the pet first.';
+    status.after(help);
+    motion.addEventListener('change', () => {
+      help.textContent = motion.matches ? 'Tap the pet or use Pet. Toy play stays still until you act.' : 'Click or stroke to pet. Hold right-click to carry, or hold your finger on the pet first.';
+    }, opts);
     return true;
   }).catch(() => { reportError(); return false; });
   const api = {

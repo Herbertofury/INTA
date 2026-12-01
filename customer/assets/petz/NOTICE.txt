@@ -8,7 +8,12 @@ INTA adapted this module on 2026-12-01: ES module with an explicit layer,
 original sprites, toy chase, reduced motion, and lifecycle cleanup. Extension
 listeners, runtime fetches, commercial art/audio and original-game data were
 removed. The shipped engine.mjs, ../../petz.js and ../../petz.css are the
-corresponding editable source. The four original SVGs in this folder are
+corresponding editable source. INTA added direct petting, carry and tab-local
+familiarity on 2026-12-01, drawing on Adam Frank and Andrew Stern’s 1998
+CGDC paper (design reference only):
+https://www.gamedeveloper.com/design/gdc-classic-multiple-character-interaction-in-i-petz-i-games
+
+The four original SVGs in this folder are
 also distributed under GPL-3.0-or-later.
 
 This is the GameSync browser reimplementation's on-page pet behavior,

@@ -174,6 +174,7 @@
       this.floorInset = config.floorInset || (() => 20);
       this.reduced = Boolean(config.reducedMotion);
       this._throwTarget = null;
+      this.onPetActivity = config.onPetActivity || (() => {});
       this.species = spriteConfig._species || "cat";
       this.breed = spriteConfig._breed || "unknown";
 
@@ -234,13 +235,7 @@
 
       // Drag state
       this.isDragging = false;
-      this.dragOffsetX = 0;
-      this.dragOffsetY = 0;
-      this.dragVelX = 0;
-      this.dragVelY = 0;
-      this.lastDragX = 0;
-      this.lastDragY = 0;
-      this.lastDragTime = 0;
+      this._gesture = null;
 
       // Petting
       this.isPetting = false;
@@ -258,13 +253,14 @@
       this._onPointerDown = this._handlePointerDown.bind(this);
       this._onPointerMove = this._handlePointerMove.bind(this);
       this._onPointerUp = this._handlePointerUp.bind(this);
-      this._onDblClick = this._handleDblClick.bind(this);
+      this._onContextMenu = event => { if (!this.reduced) event.preventDefault(); };
 
       this.container.addEventListener("pointerdown", this._onPointerDown);
-      document.addEventListener("pointermove", this._onPointerMove);
-      document.addEventListener("pointerup", this._onPointerUp);
-      document.addEventListener("pointercancel", this._onPointerUp);
-      this.container.addEventListener("dblclick", this._onDblClick);
+      this.container.addEventListener("pointermove", this._onPointerMove);
+      this.container.addEventListener("pointerup", this._onPointerUp);
+      this.container.addEventListener("pointercancel", this._onPointerUp);
+      this.container.addEventListener("lostpointercapture", this._onPointerUp);
+      this.container.addEventListener("contextmenu", this._onContextMenu);
 
       // Start
       this._applyPosition();
@@ -302,7 +298,7 @@
       const dt = Math.min((timestamp - this._lastTime) / 1000, 0.05); // cap at 50ms
       this._lastTime = timestamp;
 
-      if (!this.isDragging) {
+      if (!this._gesture) {
         this._tickMotives(dt);
         if (this._throwTarget) {
           const { x, caught } = this._throwTarget;
@@ -315,7 +311,7 @@
             this.vx = Math.sign(distance) * Math.min(185, Math.abs(distance) / Math.max(dt, .001));
             this.facing = distance < 0 ? "left" : "right";
           }
-        } else this._tickAction(dt);
+        } else if (!this.isPetting) this._tickAction(dt);
         this._tickPhysics(dt);
         this._tickAnimation(dt);
       } else {
@@ -554,81 +550,66 @@
       }
     }
 
-    /* ── Drag ── */
+    /* Direct care and carry. Only an intentional pointer on the pet is captured. */
     _handlePointerDown(e) {
-      if (this._destroyed || this._paused || this.reduced || !e.isPrimary || e.button !== 0) return;
+      const carry = e.pointerType === 'mouse' && e.button === 2;
+      if (this._destroyed || this._paused || this._gesture || !e.isPrimary || (!carry && e.button !== 0) || (carry && this.reduced)) return;
       e.preventDefault();
-      e.stopPropagation();
-      this.container.setPointerCapture(e.pointerId);
-
-      this.isDragging = true;
-      this.container.classList.add("dragging");
-      this.onGround = false;
-      this.vx = 0;
-      this.vy = 0;
-
       const rect = this.container.getBoundingClientRect();
-      this.dragOffsetX = e.clientX - rect.left;
-      this.dragOffsetY = e.clientY - rect.top;
-      this.lastDragX = e.clientX;
-      this.lastDragY = e.clientY;
-      this.lastDragTime = performance.now();
-      this.dragVelX = 0;
-      this.dragVelY = 0;
-
-      // Switch to drag sprite if available
-      if (this.config.drag && this.config.drag.frames) {
-        this.currentFrames = this.config.drag.frames;
-        this.frameIndex = 0;
-        this._setFrame(0);
+      const gesture = this._gesture = {
+        id:e.pointerId, mode:'stroke', x:e.clientX, y:e.clientY,
+        dx:e.clientX-rect.left, dy:e.clientY-rect.top, stroked:false, hold:null,
+      };
+      this.container.setPointerCapture(e.pointerId);
+      if (carry) this._pickUp(gesture);
+      else if (e.pointerType !== 'mouse' && !this.reduced) {
+        gesture.hold=setTimeout(() => { if (this._gesture === gesture) this._pickUp(gesture); },320);
       }
+    }
+
+    _pickUp(gesture) {
+      if (this._gesture !== gesture) return;
+      gesture.mode = 'carry';
+      this._throwTarget = null;
+      clearTimeout(this._petTimeout); this.isPetting = false;
+      this.isDragging = true; this.vx = this.vy = 0;
+      this.container.classList.add('dragging');
+      this._startAction(this.config.drag?'drag':'idle');
+      this.onPetActivity('lift');
     }
 
     _handlePointerMove(e) {
-      if (!this.isDragging) return;
-      const now = performance.now();
-      const dt = Math.max(1, now - this.lastDragTime) / 1000;
-
-      const newX = e.clientX - this.dragOffsetX;
-      const newY = e.clientY - this.dragOffsetY;
-
-      // Track drag velocity for throw
-      this.dragVelX = (e.clientX - this.lastDragX) / dt;
-      this.dragVelY = (e.clientY - this.lastDragY) / dt;
-
-      this.x = newX;
-      this.y = newY;
-      this.lastDragX = e.clientX;
-      this.lastDragY = e.clientY;
-      this.lastDragTime = now;
-
-      // Update facing based on drag direction
-      if (Math.abs(this.dragVelX) > 50) {
-        this.facing = this.dragVelX > 0 ? "right" : "left";
+      const gesture = this._gesture;
+      if (!gesture || gesture.id !== e.pointerId) return;
+      if (gesture.mode === 'carry') {
+        this.x = clamp(e.clientX-gesture.dx,0,Math.max(0,window.innerWidth-this.width));
+        this.y = clamp(e.clientY-gesture.dy,0,this._floor());
+        this._applyPosition();
+      } else if (!gesture.stroked && Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)>=6) {
+        clearTimeout(gesture.hold); gesture.stroked = true;
+        this.startPetting();
       }
-
-      this._applyPosition();
     }
 
     _handlePointerUp(e) {
-      if (!this.isDragging) return;
-      if (e.type === 'pointercancel') this.dragVelX = this.dragVelY = 0;
-      this.isDragging = false;
-      this.container.classList.remove("dragging");
-
-      // Throw: apply drag velocity
-      this.vx = clamp(this.dragVelX * PHYSICS.throwMultiplier, -800, 800);
-      this.vy = clamp(this.dragVelY * PHYSICS.throwMultiplier, -800, 800);
-      this.onGround = false;
-
-      // Resume AI after landing
-      this._startAction("idle");
+      if (this._gesture?.id === e.pointerId) this._releaseGesture(e.type!=='pointerup');
     }
 
-    _handleDblClick(e) {
-      if (this._destroyed || this._paused) return;
-      e.preventDefault();
-      this.startPetting();
+    _releaseGesture(cancelled=true) {
+      const gesture = this._gesture;
+      if (!gesture) return;
+      this._gesture = null;
+      clearTimeout(gesture.hold);
+      if (this.container.hasPointerCapture(gesture.id)) this.container.releasePointerCapture(gesture.id);
+      if (gesture.mode === 'carry') {
+        this.isDragging = false;
+        this.container.classList.remove('dragging');
+        this.vx = this.vy = 0;
+        if (cancelled) { this.y = this._floor(); this._applyPosition(); }
+        this.onGround = this.y >= this._floor();
+        this._startAction('idle');
+        if (!cancelled) this.onPetActivity('drop');
+      } else if (!cancelled && !gesture.stroked) this.startPetting();
     }
 
     /* ── Petting ── */
@@ -636,6 +617,9 @@
       if (this.isPetting) return;
       this.isPetting = true;
       this.petTimer = 0;
+      this.vx = 0;
+      this._throwTarget = null;
+      this.onPetActivity('stroke');
 
       // Play purr/happy sound
       if (this.species === "cat") {
@@ -694,6 +678,7 @@
     /* ── Lifecycle ── */
     pause() {
       this._paused = true;
+      this._releaseGesture();
       if (this._rafId !== null) cancelAnimationFrame(this._rafId);
       this._rafId = null;
     }
@@ -716,12 +701,14 @@
         cancelAnimationFrame(this._rafId);
         this._rafId = null;
       }
+      this._releaseGesture();
       this.container.removeEventListener("pointerdown", this._onPointerDown);
-      document.removeEventListener("pointermove", this._onPointerMove);
-      document.removeEventListener("pointerup", this._onPointerUp);
-      document.removeEventListener("pointercancel", this._onPointerUp);
-      this.container.removeEventListener("dblclick", this._onDblClick);
-      // Stop Ballz animator if active
+      this.container.removeEventListener("pointermove", this._onPointerMove);
+      this.container.removeEventListener("pointerup", this._onPointerUp);
+      this.container.removeEventListener("pointercancel", this._onPointerUp);
+      this.container.removeEventListener("lostpointercapture", this._onPointerUp);
+      this.container.removeEventListener("contextmenu", this._onContextMenu);
+      this.container.remove();
     }
 
     /* ── Serialization ── */
