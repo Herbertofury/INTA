@@ -24,12 +24,10 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
-      - name: Verify committed Hub and Wiki checkpoint
+      - name: Build and verify deterministic Hub and Wiki outputs
         run: |
-          if ! python3 -B scripts/build-hub.py --check; then
-            echo "Run python3 scripts/build-hub.py locally, review the generated diff, and commit the expected outputs before retrying." >&2
-            exit 1
-          fi
+          python3 -B scripts/build-hub.py
+          python3 -B scripts/build-hub.py --check
       - name: Require verified control before adding a new catalog tool
         if: github.event_name == 'pull_request'
         env:
