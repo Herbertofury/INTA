@@ -439,8 +439,8 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
   on(document, 'focusin', event => { if (actionMenuOpen && !root.contains(event.target)) closeMenu(); });
   on(actor, 'click', () => {
     if (dragged) { dragged = false; return; }
-    const name = CHARACTERS.find(c => c.id === settings.character).name;
-    speak(`${characterPersona(settings.character).greeting} Use “More” for quick contact and settings.`, 'Wave');
+    const name = settings.character==='custom'?(customModel?.info?.name||'Your Agent'):CHARACTERS.find(c => c.id === settings.character)?.name||'Clippy';
+    speak(settings.character==='custom'?`Hello from ${name}! I’m ready to help you explore INTA.`:`${characterPersona(settings.character).greeting} Use “More” for quick contact and settings.`, 'Wave');
   });
   on(wave, 'click', () => { speak('Hello! Make yourself at home.', 'Wave'); });
   on(select, 'change', () => setSettings({ character: select.value }, true));
@@ -491,6 +491,6 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
     hasAnimation(name) { return Boolean(data?.animations[name]); },
     getSettings() { return { ...settings }; },
     getState() { return { context: currentContext, requestState: REQUEST_STATES[requestState], runtime, loaded: Boolean(data), character: settings.character, animating: Boolean(current), paused, enabled: settings.enabled, reducedMotion: reduced.matches }; },
-    destroy() { if (dead) return; dead = true; generation++; stop(); abort.abort(); observer?.disconnect(); removers.forEach(remove => remove()); root.remove(); },
+    destroy() { if (dead) return; dead = true; generation++; stop(); for(const url of customSoundUrls)URL.revokeObjectURL(url);customSoundUrls=[];abort.abort(); observer?.disconnect(); removers.forEach(remove => remove()); root.remove(); },
   });
 }
