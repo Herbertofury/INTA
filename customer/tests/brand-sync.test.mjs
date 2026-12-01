@@ -15,9 +15,10 @@ test('customer scene uses the unified midnight and cream palette, not the retire
 
 test('customer website and GitHub Pages workspace load the same mascot runtime and assets', () => {
   const customer = read('../index.html');
+  const customerApp = read('../app.js');
   const hub = read('../../portal/index.template.html');
   const mascot = read('../mascot.js');
-  assert.match(customer, /mountMascot/);
+  assert.match(customerApp, /import\s*\{mountMascot\}\s*from\s*['\"]\.\/mascot\.js['\"]/);
   assert.match(customer, /mascot\.css/);
   assert.match(hub, /\.\/customer\/mascot\.css/);
   assert.match(hub, /import\('\.\/customer\/mascot\.js'\)/);
