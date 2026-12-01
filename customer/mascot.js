@@ -166,6 +166,19 @@ export function companionExitMode(animation) {
     Boolean(animation?.frames?.some(frame=>Number.isInteger(frame.exitBranch)&&frame.exitBranch!==-1));
 }
 
+/** Follow only authored exit edges from the last visible frame. */
+export function heldCompanionExitPath(frames, fromIndex) {
+  if(!Array.isArray(frames)||!Number.isInteger(fromIndex)||fromIndex<0||fromIndex>=frames.length)return [];
+  const path=[], visited=new Set([fromIndex]);
+  let frameIndex=fromIndex;
+  while(path.length<400) {
+    const next=frames[frameIndex]?.exitBranch;
+    if(!Number.isInteger(next)||next<0||next>=frames.length||visited.has(next))break;
+    path.push(next);visited.add(next);frameIndex=next;
+  }
+  return path;
+}
+
 function element(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -199,6 +212,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   let speechTimer=null,finishSpeech=null;
   let data = null, current = null, currentAtlas = null, frameIndex = 0, frameSteps = 0, started = 0;
   let exitRequested = false, exitMode = false, currentName = '', visitedClips = new Set(), clipTail = [], currentPlayback = null, returning = false, introPending = false, introTask = null, nextPlayback = 0;
+  let heldExit=null, fixedExitPath=null, exitStarted=false, lastVisibleFrame=-1;
   let animationKeys=new Map(), stateKeys=new Map(), rest=null;
   let inView = true, userInteracted = false, lastHint = '', hintTimer = null;
   let currentContext = 'home', finishAnimation = null, actionMenuOpen = false;
@@ -339,11 +353,12 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     if (audio) { audio.pause(); audio = null; }
     stopSpeech();
   }
-  function stopPlayback(cancelMove=true, preserveSpeech=false) {
+  function stopPlayback(cancelMove=true, preserveSpeech=false, preserveHeld=false) {
     playbackEpoch++;
     clearTimers();
     if(preserveSpeech){if(audio){audio.pause();audio=null;}}else stopAudio();
-    current = null; clipTail = []; currentPlayback = null; returning = false; exitRequested=false; exitMode=false;
+    current = null; clipTail = []; currentPlayback = null; returning = false; exitRequested=false; exitMode=false; fixedExitPath=null; exitStarted=false; lastVisibleFrame=-1;
+    if(!preserveHeld)heldExit=null;
     if(cancelMove){moveAnimation?.cancel();moveAnimation=null;}
     if (finishAnimation) { const done = finishAnimation; finishAnimation = null; done(false); }
     root.dataset.animating = 'false';
@@ -352,7 +367,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     actionQueue.cancel(); nextPlayback++;
     if (mode === 'explicit') introPending = false;
     if (mode !== 'context' || !playableTransition()) {
-      introTask = null; stopPlayback();
+      introTask = null; stopPlayback(true,false,mode==='context'&&active());
     } else stopSpeech();
     root.dataset.queued = '0';
   }
@@ -376,6 +391,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   }
   function animationKey(name){return typeof name==='string'?animationKeys.get(name.toLowerCase()):undefined;}
   function restingFrame() {
+    heldExit=null;
     if (rest) draw(rest);
   }
   function suspendAtVisiblePose() {
@@ -401,7 +417,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   function beginClip(name) {
     currentName=name; current=data.animations[name]; frameIndex=0; frameSteps=0;
     started=performance.now(); visitedClips.add(name);
-    exitRequested=false;exitMode=companionExitMode(current);
+    exitRequested=false;exitMode=companionExitMode(current);exitStarted=false;lastVisibleFrame=-1;
     root.dataset.transition=returning?'return':'play';
     root.dataset.animation=name; root.dataset.animating='true';
   }
@@ -417,8 +433,14 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
       if(visitedClips.has(next)) continue;
       returning=false;visitedClips.clear();beginClip(next);step();return;
     }
+    // Metadata-only tail frames can hold the previous actual artwork. Keep the
+    // exit of the frame the visitor sees, not the terminal marker's index.
+    if(exitMode&&!exitStarted&&!returning&&actor.dataset.frameVisible==='true') {
+      const path=heldCompanionExitPath(current.frames,lastVisibleFrame);
+      if(path.length)heldExit={name:currentName,path,generation};
+    }
     playbackEpoch++;
-    clearTimeout(animationTimer); animationTimer = null; current = null; currentPlayback = null; returning = false;
+    clearTimeout(animationTimer); animationTimer = null; current = null; currentPlayback = null; returning = false;fixedExitPath=null;
     root.dataset.animating = 'false'; root.dataset.transition='held';
     // The last source image, not a manufactured RestPose, is the boundary
     // between clips. Blank Hide/Disappear edges retain their authored result.
@@ -430,22 +452,31 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     if (!active() || !current) { suspendAtVisiblePose(); return; }
     if (frameIndex < 0 || !core.inta_companion_continue_frame(frameIndex, current.frames.length, frameSteps, Math.floor(performance.now() - started))) { finish(); return; }
     const frame = current.frames[frameIndex];
-    draw(frame); playSound(frame.sound); frameSteps++;
+    draw(frame);
+    if(frame.images?.length&&actor.dataset.frameVisible==='true')lastVisibleFrame=frameIndex;
+    playSound(frame.sound); frameSteps++;
     const duration = Math.max(0, Math.floor(Number(frame.duration) || 0));
     const invisibleEnd = duration===0 && !frame.images?.length && !frame.sound &&
       frameIndex===current.frames.length-1 && !frame.branching?.branches?.length;
     // Decide at the frame boundary, not when the frame is first painted.
     // A replacement requested during this visible frame can take its exit.
     animationTimer = setTimeout(() => {
-      const exiting = exitMode && (exitRequested || frameSteps > current.frames.length * 2 || performance.now() - started > 6000);
-      if(exiting)root.dataset.transition='exit';
-      frameIndex = nextFrameIndex(frame, frameIndex, Math.random(), exiting);
+      if(fixedExitPath)frameIndex=fixedExitPath[frameSteps]??-1;
+      else {
+        const exiting = exitMode && (exitRequested || frameSteps > current.frames.length * 2 || performance.now() - started > 6000);
+        if(exiting){exitStarted=true;root.dataset.transition='exit';}
+        frameIndex = nextFrameIndex(frame, frameIndex, Math.random(), exiting);
+      }
       step();
     }, invisibleEnd?0:core.inta_companion_frame_duration(duration));
   }
-  function runClip(selected,tail = [], preserveSpeech = false) {
+  function runClip(selected,tail = [], preserveSpeech = false, exitPath = null) {
     stopPlayback(false,preserveSpeech);
     clipTail = tail; visitedClips.clear(); beginClip(selected);
+    if(exitPath?.length) {
+      fixedExitPath=exitPath; frameIndex=exitPath[0]; returning=true; exitStarted=true;
+      root.dataset.transition='exit';
+    }
     const finished = currentPlayback = new Promise(resolve => { finishAnimation = resolve; });
     step(); return finished;
   }
@@ -473,13 +504,24 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     if(exitMode){exitRequested=true;return currentPlayback;}
     return null;
   }
+  function playHeldExit() {
+    if(!heldExit)return null;
+    const held=heldExit; heldExit=null;
+    if(held.generation!==generation||!active())return null;
+    return runClip(held.name,[],true,held.path);
+  }
   function play(name) {
     root.dataset.motion=String(settings.motion&&!reduced.matches);
     if (!data || !settings.enabled || dead) return Promise.resolve(false);
     const candidates = Array.isArray(name) ? name : [name];
     const selected = candidates.map(animationKey).find(Boolean);
-    if (!selected || !active()) { if(!current&&actor.dataset.frameVisible!=='true')restingFrame(); return Promise.resolve(false); }
-    const token = generation, ticket = ++nextPlayback, transition = ensureIntroduction() || playableTransition();
+    if (!active()) {
+      heldExit=null;
+      if(!current&&actor.dataset.frameVisible!=='true')restingFrame();
+      return Promise.resolve(false);
+    }
+    if(!selected)return Promise.resolve(false);
+    const token = generation, ticket = ++nextPlayback, transition = ensureIntroduction() || playableTransition() || playHeldExit();
     if(!transition)return runClip(selected);
     // Only the newest direct reaction follows an entrance/return already in
     // progress. The authored transition is not replaced by a hover or route cue.

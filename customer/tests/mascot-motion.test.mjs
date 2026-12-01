@@ -39,3 +39,15 @@ test('ACS exit mode and absent exit index keep types and normal branch fallback 
   assert.equal(nextFrameIndex({...frame,exitBranch:-1},2,0,true),7);
   assert.equal(nextFrameIndex({...frame,exitBranch:-2},2,0,true),-2);
 });
+
+test('settled pose follows explicit source exits only, rejecting invalid and cyclic targets',async()=>{
+  const {heldCompanionExitPath}=await import('../mascot.js');
+  const frames=[{exitBranch:3},{exitBranch:0},{exitBranch:1},{}];
+  assert.deepEqual(heldCompanionExitPath(frames,2),[1,0,3]);
+  assert.deepEqual(heldCompanionExitPath(frames,3),[]);
+  assert.deepEqual(heldCompanionExitPath(frames,-1),[]);
+  assert.deepEqual(heldCompanionExitPath([{exitBranch:1},{exitBranch:0}],0),[1]);
+  assert.deepEqual(heldCompanionExitPath([{exitBranch:4}],0),[]);
+  const huge=Array.from({length:405},(_,index)=>({exitBranch:index+1}));
+  assert.equal(heldCompanionExitPath(huge,0).length,400);
+});
