@@ -7,3 +7,12 @@ test('customer content cannot become HTML',()=>{assert.equal(escapeHTML('<img sr
 test('Mountain date handles UTC midnight and daylight saving boundary',()=>{assert.equal(mountainDate(new Date('2026-12-01T01:00:00Z')),'2026-11-30');assert.equal(mountainDate(new Date('2026-07-01T05:59:00Z')),'2026-06-30');assert.equal(mountainDate(new Date('2026-07-01T06:00:00Z')),'2026-07-01');});
 test('email draft preserves Unicode and special input without adding recipients or headers',()=>{const d={name:'Zoë & Co',email:'test@example.test',phone:'',contactMethod:'email',service:'wifi',mode:'remote',customerType:'household',preferredDate:'',preferredTime:'evening',message:'Wi-Fi & printer? #help\nA second line'};const url=new URL(emailRequestURL(d));assert.equal(url.protocol,'mailto:');assert.equal(url.pathname,'herb@intacomputerservices.com');assert.equal(url.searchParams.get('body'),requestText(d));assert.equal(url.searchParams.has('bcc'),false);assert.match(requestText(d),/not a confirmed appointment/);});
 test('saved receipt never claims a booking or delivery',()=>{const text=receiptText({reference:'INTA-TEST',createdAt:'2026-12-01T00:00:00Z',name:'Test',email:'test@example.test',phone:'',contactMethod:'email',service:'other',mode:'onsite',customerType:'household',preferredDate:'',preferredTime:'anytime',message:'A test request'});assert.match(text,/Saved to My space — appointment not yet confirmed/);assert.match(text,/INTA-TEST/);});
+
+test('website projects get an explicit subject and no hourly repair language',()=>{
+  const d={name:'Preview Tester',email:'preview@example.invalid',phone:'',contactMethod:'email',service:'web-design',mode:'remote',customerType:'business',preferredDate:'',preferredTime:'anytime',message:'A site for our shop.'};
+  const url=new URL(emailRequestURL(d)), body=url.searchParams.get('body');
+  assert.equal(url.searchParams.get('subject'),'INTA website project');
+  assert.match(body,/Service: Professional web design/);
+  assert.doesNotMatch(body,/Remote|hour|For: business/);
+  assert.match(body,/not a confirmed appointment/);
+});

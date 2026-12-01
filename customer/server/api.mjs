@@ -12,7 +12,7 @@ const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
 const UUID_PATTERN = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const SIGN_IN = '/signin-with-chatgpt?return_to=%2F%23account';
 const SIGN_OUT = '/signout-with-chatgpt?return_to=%2F%23account';
-const SERVICES = Object.freeze(['windows', 'malware', 'wifi', 'printer', 'email', 'data-recovery', 'hardware', 'business', 'other']);
+const SERVICES = Object.freeze(['windows', 'malware', 'wifi', 'printer', 'email', 'data-recovery', 'hardware', 'business', 'web-design', 'other']);
 const TIMES = Object.freeze(['morning', 'afternoon', 'evening', 'anytime']);
 const REQUEST_FIELDS = new Set(['name', 'email', 'phone', 'service', 'mode', 'customerType', 'preferredDate', 'preferredTime', 'timezone', 'contactMethod', 'message', 'consent']);
 const RECEIPT_MESSAGE = 'Your request is saved. This is not a confirmed appointment. Call or email INTA if you need a prompt response.';

@@ -97,3 +97,38 @@ export function safeOverlayOffset(boxes, controls, viewport, {gap=12,inset=6}={}
   }
   return best?{x:best.x,y:best.y}:null;
 }
+
+function rayEntry(point, direction, rect) {
+  let low=0,high=1;
+  for(const [value,delta,min,max] of [[point.x,direction.x,rect.left,rect.right],[point.y,direction.y,rect.top,rect.bottom]]){
+    if(!delta){if(value<min||value>max)return null;continue;}
+    const a=(min-value)/delta,b=(max-value)/delta;
+    low=Math.max(low,Math.min(a,b));high=Math.min(high,Math.max(a,b));
+    if(high<low)return null;
+  }
+  return low;
+}
+
+/** Only yield when recent motion points through the assistant toward a real control. */
+export function companionApproach(previous, point, controls, surfaces) {
+  const dx=point.x-previous.x,dy=point.y-previous.y, distance=Math.hypot(dx,dy);
+  if(distance<3||point.t-previous.t>130)return null;
+  const length=Math.min(94,Math.max(36,distance*6)), direction={x:dx*length/distance,y:dy*length/distance};
+  let surfaceEntry=Infinity,target=null,targetEntry=Infinity;
+  for(const box of surfaces){
+    const entry=rayEntry(point,direction,box);
+    if(entry===0)return null; // Already interacting with the companion.
+    if(entry!==null)surfaceEntry=Math.min(surfaceEntry,entry);
+  }
+  if(!Number.isFinite(surfaceEntry))return null;
+  for(const control of controls){
+    const entry=rayEntry(point,direction,control);
+    if(entry!==null&&entry<targetEntry){target=control;targetEntry=entry;}
+  }
+  if(!target||surfaceEntry>=targetEntry)return null;
+  const end={x:point.x+direction.x*targetEntry,y:point.y+direction.y*targetEntry};
+  const start={x:point.x+direction.x*surfaceEntry,y:point.y+direction.y*surfaceEntry};
+  const pad=7;
+  return {target,left:Math.min(start.x,end.x)-pad,right:Math.max(start.x,end.x)+pad,
+    top:Math.min(start.y,end.y)-pad,bottom:Math.max(start.y,end.y)+pad,weight:80};
+}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {companionViewport,companionPosition,companionBubble,companionDestination,companionCue,safeOverlayOffset} from '../companion-layout.mjs';
+import {companionViewport,companionPosition,companionBubble,companionDestination,companionCue,safeOverlayOffset,companionApproach} from '../companion-layout.mjs';
 test('page companion reaches both sides while remaining within the viewport',()=>{
   const viewport={width:1280,height:800},actor={width:124,height:108};
   assert.deepEqual(companionPosition(-500,-500,viewport,actor),{x:8,y:8});
@@ -82,4 +82,17 @@ test('placement stays fixed if clear and explicitly yields when every slot is bl
   assert.deepEqual(safeOverlayOffset([zone],[],viewport),{x:0,y:0});
   assert.equal(safeOverlayOffset([zone],[viewport],viewport),null);
   assert.equal(safeOverlayOffset([{...zone,right:700}],[],viewport),null);
+});
+
+test('a nearby mascot only yields when motion leads through it toward a control',()=>{
+  const mascot={left:50,top:20,right:110,bottom:100};
+  const button={left:118,top:55,right:145,bottom:80};
+  const from={x:12,y:60,t:20},current={x:30,y:60,t:38};
+  const move=companionApproach(from,current,[button],[mascot]);
+  assert.equal(move?.target,button);
+  assert.ok(move.left<mascot.left&&move.right>button.left);
+  assert.equal(companionApproach(from,current,[{...button,top:90,bottom:114}],[mascot]),null);
+  assert.equal(companionApproach(from,{...current,t:190},[button],[mascot]),null);
+  assert.equal(companionApproach(current,{x:60,y:61,t:60},[button],[mascot]),null);
+  assert.equal(companionApproach(from,current,[{...button,left:35,right:48}],[mascot]),null);
 });

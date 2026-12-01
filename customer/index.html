@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#f6f1e9">
-  <meta name="description" content="Friendly computer repair and IT support in Northglenn, Colorado. Windows, Wi-Fi, printers, email and data recovery. On-site in Colorado and remote across the US.">
+  <meta name="description" content="Friendly computer repair and IT support in Northglenn, Colorado. Windows, Wi-Fi, printers, email and data recovery. On-site in Colorado and remote across the US. Custom websites and interactive experiences for small businesses.">
   <title>INTA Computer Services · A little help. A lot less hassle.</title>
   <link rel="icon" href="assets/application-64.png" type="image/png">
   <link rel="apple-touch-icon" href="assets/application-192.png">
@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="dialog-tools.css">
   <link rel="stylesheet" href="emulator.css">
   <link rel="stylesheet" href="experience.css">
+  <link rel="stylesheet" href="web-design.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -30,6 +31,7 @@
       <nav class="main-nav" aria-label="Main navigation">
         <a href="#home" class="active" aria-current="page">Home</a>
         <a href="#services">How we help</a>
+        <a href="#web-design">Web design</a>
         <a href="#workstation">My computer</a>
         <a href="#discover">Discover</a>
         <a href="#about">Our story</a>
@@ -51,6 +53,7 @@
           <div class="hero-actions"><button class="button primary" data-action="schedule" data-help="Tell us what is going wrong and when works for you. We will agree on the next step together.">Let’s get it working <span aria-hidden="true">+</span></button><a class="quiet-call" href="tel:+17206219202" title="Call INTA Computer Services at 720-621-9202"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 3 3 5-3 2c2 4 3 5 7 7l2-3 5 3c-1 6-6 5-11 1S1 5 7 3Z"/></svg>720-621-9202</a></div>
           <form id="home-problem" class="hero-problem"><label for="home-problem-text">Or, let’s try a few things together.</label><div><input id="home-problem-text" name="issue" maxlength="600" placeholder="What’s giving you trouble?" autocomplete="off" required><button class="button secondary" type="submit">Find a fix</button></div><small>Step-by-step help. Official tools. A real person when you need one.</small></form>
           <a class="human-note" href="#about"><img src="assets/original/display/DSCN0591_d400.JPG" alt="" width="44" height="44"><p><strong>Hi, I’m Herbert. Happy to help.</strong><br>Your neighbor in Northglenn, Colorado.</p></a>
+          <a class="home-design-link" href="#web-design"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18m-11 3-2 2 2 2m4-4 2 2-2 2"/></svg><span>Need a website? <strong>See what we build.</strong></span></a>
         </div>
 
         <div class="discovery" aria-label="Interactive INTA desktop">
@@ -76,10 +79,39 @@
 
       <section id="view-services" class="view content-view" aria-labelledby="services-title" hidden>
         <div class="section-heading"><div><p class="eyebrow">LESS FRUSTRATION. MORE GETTING ON WITH LIFE.</p><h1 id="services-title">What’s giving you trouble?</h1></div><button class="button primary" data-action="schedule">Ask for help <span aria-hidden="true">+</span></button></div>
-        <div class="original-services" aria-label="Our original service specialties"><button data-service="hardware"><img src="assets/original/display/photo-1516865563749-6c3bc99e9cf7_w400.jpg" alt="Computer motherboard and components" loading="lazy"><span>Hardware</span></button><button data-service="email"><img src="assets/original/display/photo-1532289608746-8aaaa40620f8_w400.jpg" alt="Laptop and everyday devices" loading="lazy"><span>Software</span></button><button data-service="wifi"><img src="assets/original/display/photo-1520869562399-e772f042f422_w400.jpg" alt="Network equipment and cables" loading="lazy"><span>Networks</span></button><button data-service="business"><img src="assets/original/display/photo-1508921340878-ba53e1f016ec_w400.jpg" alt="Working with a website" loading="lazy"><span>Web & business</span></button></div>
+        <div class="original-services" aria-label="Our original service specialties"><button data-service="hardware"><img src="assets/original/display/photo-1516865563749-6c3bc99e9cf7_w400.jpg" alt="Computer motherboard and components" loading="lazy"><span>Hardware</span></button><button data-service="email"><img src="assets/original/display/photo-1532289608746-8aaaa40620f8_w400.jpg" alt="Laptop and everyday devices" loading="lazy"><span>Software</span></button><button data-service="wifi"><img src="assets/original/display/photo-1520869562399-e772f042f422_w400.jpg" alt="Network equipment and cables" loading="lazy"><span>Networks</span></button><button data-action="web-design"><img src="assets/original/display/photo-1508921340878-ba53e1f016ec_w400.jpg" alt="" loading="lazy"><span>Professional web design</span></button></div>
         <div class="service-directory" id="service-directory"></div>
         <aside class="familiar-feeling"><img src="assets/original/display/Smashed-computer_d400.jpg" alt="The famously frustrated computer from the original INTA website" loading="lazy" width="150" height="116"><div><p class="eyebrow">A FAMILIAR FEELING?</p><h2>Before you do any damage…</h2><p>Take a breath. Tell us what’s happening. We’ll help make it work for you.</p></div><button class="button secondary" data-action="schedule">Let’s get it sorted</button></aside>
         <div class="rates-strip"><div><span>REMOTE · HOUSEHOLDS</span><strong>From $20 <small>/ hour</small></strong></div><div><span>REMOTE · BUSINESSES</span><strong>From $30 <small>/ hour</small></strong></div><p>We’ll agree on the work and price first.<br>On-site visits and hardware quoted individually.</p></div>
+      </section>
+
+      <section id="view-web-design" class="view content-view design-view" aria-labelledby="web-design-title" hidden>
+        <div class="design-hero">
+          <div class="design-intro">
+            <p class="eyebrow">INTA WEB DESIGN · NORTHGLENN, COLORADO</p>
+            <h1 id="web-design-title">A website only <em>you</em> could have.</h1>
+            <p class="lead">Custom websites for small businesses. Make a strong first impression, help customers find answers, and give them a clear way to reach you.</p>
+            <div class="design-actions"><button class="button primary" data-action="request-web-design" data-help="Describe your website project. We’ll agree on the scope and price before work starts.">Discuss your project</button><a class="button secondary" href="#workstation">Try the interactive computer</a></div>
+            <p class="design-note">New websites, redesigns, and custom interactive features. Projects are quoted individually.</p>
+          </div>
+          <fieldset class="design-demo">
+            <legend>Try a responsive layout</legend>
+            <input class="sr-only" type="radio" name="design-device" id="design-wide" checked><label for="design-wide">Desktop</label>
+            <input class="sr-only" type="radio" name="design-device" id="design-narrow"><label for="design-narrow">Phone</label>
+            <div class="design-stage">
+              <div class="design-window" aria-hidden="true">
+                <div class="design-window-bar"><span></span><span></span><span></span><b>INTA / DESIGN STUDY</b></div>
+                <div class="design-window-content"><div class="design-window-copy"><small>NORTHGLENN, CO</small><strong>Good work.<br>Easy to find.</strong><span>Services, hours and a clear next step.</span></div><div class="design-window-art"><i></i><i></i><i></i></div><div class="design-window-tiles"><span>Explore services</span><span>Get in touch</span></div></div>
+              </div>
+            </div>
+            <p class="design-note">Resize the same design. Nothing reloads, and the important details stay easy to reach.</p>
+          </fieldset>
+        </div>
+        <div class="design-proof" aria-label="See the work on this site">
+          <article><h2>Find an answer</h2><p>Type a computer problem in your own words and see relevant steps and official tools.</p><button class="text-button" data-action="guide">Try the guided help</button></article>
+          <article><h2>Make it yours</h2><p>Change the look, motion, and desktop companion without leaving the page.</p><button class="text-button" data-action="settings">Open personalization</button></article>
+          <article><h2>Make the next step clear</h2><p>Review a project request before sending anything. You don’t need an account to email INTA.</p><button class="text-button" data-action="request-web-design">Start a project request</button></article>
+        </div>
       </section>
 
       <section id="view-about" class="view content-view" aria-labelledby="about-title" hidden>
@@ -103,7 +135,7 @@
 
   <dialog id="request-dialog" class="request-dialog" aria-labelledby="request-title"><div class="dialog-top"><span class="eyebrow">A LITTLE HELP STARTS HERE</span><button class="icon-button" data-close-dialog aria-label="Close service request">×</button></div><h2 id="request-title">Let’s get it sorted.</h2><p class="dialog-subtitle">Tell us what’s happening. We’ll take it from there.</p><ol class="form-progress" aria-label="Request steps"><li class="current">Your issue</li><li>A good time</li><li>Review</li></ol>
     <form id="request-form" novalidate>
-      <section class="form-step" data-step="0"><label for="request-service">What can we help with?</label><select id="request-service" name="service" required></select><fieldset class="segment-field"><legend>How would you like help?</legend><div class="choice-row"><label><input type="radio" name="mode" value="remote" checked><span>Remote session<small>Anywhere in the US</small></span></label><label><input type="radio" name="mode" value="onsite"><span>On-site visit<small>Colorado · by arrangement</small></span></label></div></fieldset><label for="request-message">What’s going on?</label><textarea id="request-message" name="message" rows="3" maxlength="3000" placeholder="In your own words is perfect." required></textarea><p class="field-note">Please leave passwords, recovery keys and private files out of your request.</p><aside id="request-issue-tip" class="issue-tip" aria-label="Suggested next step" role="status" hidden></aside><fieldset class="segment-field"><legend>Who’s this for?</legend><div class="choice-row small"><label><input type="radio" name="customerType" value="household" checked><span>My household</span></label><label><input type="radio" name="customerType" value="business"><span>My business</span></label></div></fieldset></section>
+      <section class="form-step" data-step="0"><label for="request-service">What can we help with?</label><select id="request-service" name="service" required></select><fieldset class="segment-field" id="request-mode-field"><legend>How would you like help?</legend><div class="choice-row"><label><input type="radio" name="mode" value="remote" checked><span>Remote session<small>Anywhere in the US</small></span></label><label><input type="radio" name="mode" value="onsite"><span>On-site visit<small>Colorado · by arrangement</small></span></label></div></fieldset><label id="request-message-label" for="request-message">What’s going on?</label><textarea id="request-message" name="message" rows="3" maxlength="3000" placeholder="In your own words is perfect." required></textarea><p class="field-note">Please leave passwords, recovery keys and private files out of your request.</p><aside id="request-issue-tip" class="issue-tip" aria-label="Suggested next step" role="status" hidden></aside><fieldset class="segment-field" id="request-customer-field"><legend>Who’s this for?</legend><div class="choice-row small"><label><input type="radio" name="customerType" value="household" checked><span>My household</span></label><label><input type="radio" name="customerType" value="business"><span>My business</span></label></div></fieldset></section>
       <section class="form-step" data-step="1" hidden><div class="form-grid"><div><label for="request-name">Your name</label><input id="request-name" name="name" autocomplete="name" maxlength="100" required></div><div><label for="request-email">Email</label><input id="request-email" name="email" type="email" autocomplete="email" maxlength="254" required></div><div><label for="request-phone">Phone <span class="optional">(optional)</span></label><input id="request-phone" name="phone" type="tel" autocomplete="tel" maxlength="40"></div><div><label for="request-contact">Contact me by</label><select id="request-contact" name="contactMethod"><option value="email">Email</option><option value="phone">Phone</option></select></div><div><label for="request-date">Preferred date <span class="optional">(optional)</span></label><input id="request-date" name="preferredDate" type="date"></div><div><label for="request-time">Best time to reach you</label><select id="request-time" name="preferredTime"><option value="anytime">Any time</option><option value="morning">Morning</option><option value="afternoon">Afternoon</option><option value="evening">Evening</option></select></div></div><p class="field-note">Times are in Mountain Time. Your preferred time is a request; we’ll confirm an appointment together.</p></section>
       <section class="form-step" data-step="2" hidden><div id="request-review" class="request-review"></div><label class="check-label"><input type="checkbox" name="consent" required><span>I’m happy for INTA to contact me about this request. I’ve read the <button type="button" class="inline-link" data-action="privacy">privacy notice</button>.</span></label><div id="request-route-note" class="route-note"></div></section>
       <p id="form-error" class="form-error" role="alert" hidden></p><div class="form-bottom"><button type="button" class="button secondary" id="request-back" hidden>Back</button><span id="request-step-label">Step 1 of 3</span><button type="button" class="button primary" id="request-next">A good time <span aria-hidden="true">+</span></button><button type="submit" class="button primary" id="request-submit" hidden>Send request</button></div>

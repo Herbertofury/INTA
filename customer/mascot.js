@@ -1,4 +1,4 @@
-import {companionViewport,companionPosition,companionBubble,companionDestination,companionCue,safeOverlayOffset} from './companion-layout.mjs';
+import {companionViewport,companionPosition,companionBubble,companionDestination,companionCue,safeOverlayOffset,companionApproach} from './companion-layout.mjs';
 import {prepareMascotAtlas,mascotAtlasFrame} from './mascot-atlas.mjs';
 import {safeHelpURL} from './help-data.mjs';
 /* INTA companion — a dependency-free browser adapter for the shared Agent actions.
@@ -220,7 +220,8 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   let soundData = null, soundPromise = null, offset = { x: 0, y: 0 }, drag = null, dragged = false;
   let idleTimer = null, idleBudget = 2, tipIndex = 0, imported = null, importWorker = null, importCancel = null, studioOpen = false;
   let moveAnimation = null, hintTarget=null, hintCueVersion=0, bubbleTimer=null, bubbleExpanded=false;
-  let intended={x:0,y:0};
+  let intended={x:0,y:0},manualPlacement=false,homeManual=false;
+  let pointerSample=null,travel=null,hitControls=[],hitSurfaces=[];
   let popup=null,popupDock=null,homeOffset=null,homeFocus=null,popupReturnFocus=null,issueGuidance=null,dismissedIssueKey='',popupFrame=null;
   const actionQueue = createCompanionQueue();
   const removers = [], abort = new AbortController();
@@ -788,11 +789,11 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   function enterPopup(dialog) {
     if(dead||!roaming||!dialog?.open||!dialog.isConnected||dialog.tagName!=='DIALOG')return false;
     if(popup===dialog&&popupDock?.contains(root))return true;
-    if(!popup){homeOffset={...intended};popupReturnFocus=homeFocus;}
+    if(!popup){homeOffset={...intended};homeManual=manualPlacement;popupReturnFocus=homeFocus;}
     closeMenu();closeStudio();dismiss();drag=null;
     moveAnimation?.cancel();moveAnimation=null;
     popupDock?.remove();
-    popup=dialog;issueGuidance=null;dismissedIssueKey='';
+    popup=dialog;manualPlacement=false;travel=null;pointerSample=null;issueGuidance=null;dismissedIssueKey='';
     // A fixed, pointer-transparent top-layer child inherits the modal's
     // interactivity without occupying any row or affecting its scroll height.
     popupDock=element('div','companion-popup-portal');
@@ -815,7 +816,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     moveAnimation?.cancel();moveAnimation=null;
     const returnFocus=popupReturnFocus, restoreOffset=homeOffset||{x:0,y:0};
     container.append(root); popupDock?.remove();
-    popup=null;popupDock=null;popupReturnFocus=null;homeOffset=null;issueGuidance=null;dismissedIssueKey='';
+    popup=null;popupDock=null;popupReturnFocus=null;homeOffset=null;manualPlacement=homeManual;travel=null;pointerSample=null;issueGuidance=null;dismissedIssueKey='';
     if(popupFrame!==null){cancelAnimationFrame(popupFrame);popupFrame=null;}
     root.classList.remove('popup-companion');
     delete root.dataset.surface;
@@ -849,20 +850,36 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     actor.style.translate = `${offset.x}px ${offset.y}px`;
   }
   const actionSelector='button,a[href],input:not([type=hidden]),textarea,select,summary,label,[contenteditable=true],[tabindex]:not([tabindex="-1"]),[role=button],[role=menuitem],[role=option],canvas,.emulator-display';
-  function visibleControlRects(viewport) {
+  function visibleControlRects(viewport, includeText=false) {
     const scope=popup?.open?popup:document.querySelector('dialog:modal')||document;
-    const items=[];
+    const items=[],text=[];
     const clipped=scope===document?viewport:scope.getBoundingClientRect();
-    for(const node of scope.querySelectorAll(actionSelector)){
-      if(root.contains(node)||node.closest('[hidden],[inert],details:not([open]) > :not(summary)')||
-         (node.tagName==='LABEL'&&!node.control)||getComputedStyle(node).visibility!=='visible') continue;
-      const r=node.getBoundingClientRect();
-      if(!r.width||!r.height)continue;
+    function box(r,weight){
       const top=Math.max(r.top,viewport.top,clipped.top),left=Math.max(r.left,viewport.left,clipped.left);
       const bottom=Math.min(r.bottom,viewport.bottom,clipped.bottom),right=Math.min(r.right,viewport.right,clipped.right);
-      if(left<right&&top<bottom)items.push({left,top,right,bottom,weight:node===document.activeElement?100:1});
+      return left<right&&top<bottom?{left,top,right,bottom,weight}:null;
     }
-    return items;
+    const invisible=node=>root.contains(node)||node.closest('[hidden],[inert],details:not([open]) > :not(summary)');
+    for(const node of scope.querySelectorAll(actionSelector)){
+      if(invisible(node)||(node.tagName==='LABEL'&&!node.control))continue;
+      const r=box(node.getBoundingClientRect(),node===document.activeElement?100:1);
+      if(r&&getComputedStyle(node).visibility==='visible')items.push(r);
+    }
+    if(includeText){
+      const range=document.createRange();
+      for(const node of scope.querySelectorAll('h1,h2,h3,h4,h5,h6,p,small,span,caption,figcaption,li,dt,dd,legend,strong,em,pre,blockquote')){
+        if(invisible(node)||node.closest(actionSelector)||!box(node.getBoundingClientRect(),1)||getComputedStyle(node).visibility!=='visible')continue;
+        for(const child of node.childNodes){
+          if(child.nodeType!==3||!child.textContent.trim())continue;
+          range.selectNodeContents(child);
+          for(const rect of range.getClientRects()){
+            const part=box(rect,3);
+            if(part)text.push(part);
+          }
+        }
+      }
+    }
+    return includeText?{items,text}:items;
   }
   function scheduleLayout(){
     if(!roaming||popupFrame!==null||dead)return;
@@ -873,7 +890,11 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     const viewport=visibleViewport(),size={width:actor.offsetWidth||124,height:actor.offsetHeight||108};
     offset={...intended};
     actor.style.translate=`${offset.x}px ${offset.y}px`;
-    const avoid=visibleControlRects(viewport);
+    const measured=visibleControlRects(viewport,!manualPlacement);
+    const controls=manualPlacement?measured:measured.items;
+    const text=manualPlacement?[]:measured.text;
+    const avoid=[...controls,...text,...(travel?[travel]:[])];
+    hitControls=controls;
     const compact=popup&&viewport.width<650;
     const desiredWidth=Math.min(compact?(bubbleExpanded?260:224):bubbleExpanded?330:300,Math.max(1,viewport.width-24));
     const maxBubble=compact?Math.min(220,Math.floor(viewport.height*.36)):Math.min(420,viewport.height-24);
@@ -889,8 +910,8 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     const actorBoxes=[box(offset.x,offset.y,size.width,size.height),box(headerLeft,headerTop,headerWidth,headerHeight)];
     const baseBubble=speechBubble.getBoundingClientRect();
     const bubbleBoxes=speechBubble.hidden?[]:[baseBubble];
-    const full=drag?{x:0,y:0}:safeOverlayOffset([...actorBoxes,...bubbleBoxes],avoid,viewport);
-    const actorPlacement=full||safeOverlayOffset(actorBoxes,avoid,viewport);
+    const full=drag?{x:0,y:0}:safeOverlayOffset([...actorBoxes,...bubbleBoxes],avoid,viewport,{gap:2});
+    const actorPlacement=full||safeOverlayOffset(actorBoxes,avoid,viewport,{gap:2});
     root.toggleAttribute('data-yield-actor',!actorPlacement);
     const placement=actorPlacement||{x:0,y:0};
     offset={x:offset.x+placement.x,y:offset.y+placement.y};
@@ -919,7 +940,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
           for(const [edge,region] of regions){
             const left=edge==='right'?region.left+4:edge==='left'?region.right-realWidth-4:ax+(size.width-realWidth)/2;
             const top=edge==='above'?region.bottom-realHeight-4:edge==='below'?region.top+4:ay+(size.height-realHeight)/2;
-            const result=safeOverlayOffset([box(left,top,realWidth,realHeight)],avoid,region,{gap:8,inset:4});
+            const result=safeOverlayOffset([box(left,top,realWidth,realHeight)],avoid,region,{gap:2,inset:4});
             if(result)candidates.push({edge,left:left+result.x,top:top+result.y,score:result.x**2+result.y**2});
           }
           const chosen=candidates.reduce((best,item)=>!best||item.score<best.score?item:best,null);
@@ -932,6 +953,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     }
     root.toggleAttribute('data-yield-bubble',!hasBubble&&!speechBubble.hidden);
     const cue=hasBubble?companionCue(side,{left:offset.x,top:offset.y,...size},speechBubble.getBoundingClientRect()):null;
+    hitSurfaces=[...(actorPlacement?[actor.getBoundingClientRect(),header.getBoundingClientRect()]:[]),...(hasBubble?[speechBubble.getBoundingClientRect()]:[])];
     bubblePointer.hidden=!cue;
     if(cue){
       bubblePointer.style.left=`${cue.left}px`;bubblePointer.style.top=`${cue.top}px`;
@@ -946,7 +968,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     if(!roaming||!settings.enabled||popup)return;
     const ticket=++hintCueVersion;
     hintTarget=target;
-    if(target?.getBoundingClientRect&&settings.roam&&!drag&&!actionMenuOpen&&!studioOpen){
+    if(target?.getBoundingClientRect&&settings.roam&&!manualPlacement&&!travel&&!drag&&!actionMenuOpen&&!studioOpen){
       const rect=target.getBoundingClientRect(),viewport=visibleViewport();
       if(rect.width&&rect.height&&rect.bottom>viewport.top&&rect.top<viewport.bottom){
         const next=companionDestination(rect,viewport,{width:actor.offsetWidth||124,height:actor.offsetHeight||108});
@@ -968,7 +990,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
       const x=actor.offsetWidth,y=actor.offsetHeight;
       const sweep={left:Math.min(origin.x,offset.x),top:Math.min(origin.y,offset.y),
         right:Math.max(origin.x,offset.x)+x,bottom:Math.max(origin.y,offset.y)+y};
-      return !visibleControlRects(visibleViewport()).some(r=>sweep.left<r.right+12&&sweep.right>r.left-12&&sweep.top<r.bottom+12&&sweep.bottom>r.top-12);
+      return !visibleControlRects(visibleViewport()).some(r=>sweep.left<r.right+2&&sweep.right>r.left-2&&sweep.top<r.bottom+2&&sweep.bottom>r.top-2);
     };
     if(active()&&animate&&typeof actor.animate==='function'&&Math.hypot(offset.x-origin.x,offset.y-origin.y)>2&&safeTravel()) {
       const movement=actor.animate([{translate:`${origin.x}px ${origin.y}px`},{translate:`${offset.x}px ${offset.y}px`}],{duration:playClip?650:280,easing:'ease-in-out'});moveAnimation=movement;
@@ -1012,6 +1034,24 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     // the bubble. An explicit click can still play the character's gesture.
 
   }
+  if(roaming)on(document,'pointermove',event=>{
+    if(event.pointerType!=='mouse'||event.buttons||!settings.enabled||drag||actionMenuOpen||studioOpen)return;
+    const point={x:event.clientX,y:event.clientY,t:event.timeStamp};
+    const previous=pointerSample;pointerSample=point;
+    if(root.contains(event.target))return;
+    if(travel){
+      const inside=r=>point.x>=r.left-12&&point.x<=r.right+12&&point.y>=r.top-12&&point.y<=r.bottom+12;
+      if(inside(travel)||inside(travel.target))return;
+      travel=null;scheduleLayout();
+    }
+    if(!previous)return;
+    const likely=companionApproach(previous,point,hitControls,hitSurfaces);
+    if(likely){
+      moveAnimation?.cancel();moveAnimation=null;
+      travel=likely;layoutOverlays();
+    }
+  },{capture:true,passive:true});
+  if(roaming)on(document,'pointerleave',()=>{pointerSample=null;if(travel){travel=null;scheduleLayout();}},{passive:true});
   on(document,'focusin',event=>{if(!root.contains(event.target))scheduleLayout();});
   on(document,'input',event=>{if(!root.contains(event.target))scheduleLayout();});
   on(document,'scroll',event=>{if(!root.contains(event.target))scheduleLayout();},{capture:true,passive:true});
@@ -1046,8 +1086,8 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
       else if(command==='speak')enqueue({type:'speak',text:messageInput.value});
       else if(command==='think')enqueue({type:'think',text:messageInput.value});
       else if(command==='gesture')enqueue({type:'gesture',x:scene.getBoundingClientRect().left,y:scene.getBoundingClientRect().top});
-      else if(command==='reset') {stop();const viewport=visibleViewport();positionAt(roaming?viewport.right-155:0,roaming?viewport.bottom-190:0);setSettings({size:'normal'},true);restingFrame();studioStatus.textContent='Original size and position restored.';}
-      else if(['left','right','up','down'].includes(command)) {stop();moveTo(offset.x+(command==='left'?-45:command==='right'?45:0),offset.y+(command==='up'?-35:command==='down'?35:0));}
+      else if(command==='reset') {stop();manualPlacement=false;travel=null;const viewport=visibleViewport();positionAt(roaming?viewport.right-155:0,roaming?viewport.bottom-190:0);setSettings({size:'normal'},true);restingFrame();studioStatus.textContent='Original size and position restored.';}
+      else if(['left','right','up','down'].includes(command)) {stop();manualPlacement=true;travel=null;moveTo(offset.x+(command==='left'?-45:command==='right'?45:0),offset.y+(command==='up'?-35:command==='down'?35:0));}
       return;
     }
     const control = event.target.closest('[data-action]');
@@ -1065,7 +1105,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   on(root, 'contextmenu', event => { if (event.target.closest('.companion-actor')) { event.preventDefault(); openMenu(); } });
   on(actor, 'keydown', event => {
     if ((event.shiftKey && event.key === 'F10') || event.key === 'ContextMenu') { event.preventDefault(); openMenu(); }
-    if(roaming&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();stop();positionAt(offset.x+(event.key==='ArrowLeft'?-35:event.key==='ArrowRight'?35:0),offset.y+(event.key==='ArrowUp'?-35:event.key==='ArrowDown'?35:0));}
+    if(roaming&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();stop();manualPlacement=true;travel=null;positionAt(offset.x+(event.key==='ArrowLeft'?-35:event.key==='ArrowRight'?35:0),offset.y+(event.key==='ArrowUp'?-35:event.key==='ArrowDown'?35:0));}
     if(event.key==='Escape'&&!speechBubble.hidden){event.preventDefault();event.stopPropagation();dismiss(true);}
   });
   on(menu, 'keydown', event => {
@@ -1103,7 +1143,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   on(actor, 'pointermove', event => {
     if (!drag || drag.pointer !== event.pointerId) return;
     const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
-    if (Math.abs(dx) + Math.abs(dy) > 5) { dragged = true; stop(); positionAt(drag.start.x + dx, drag.start.y + dy); }
+    if (Math.abs(dx) + Math.abs(dy) > 5) { dragged = true; manualPlacement=true; travel=null; stop(); positionAt(drag.start.x + dx, drag.start.y + dy); }
   });
   on(actor, 'pointerup', () => { drag = null; if(dragged&&!current)restingFrame();scheduleLayout(); });
   on(actor, 'pointercancel', () => { drag = null; dragged = false; restingFrame();scheduleLayout(); });

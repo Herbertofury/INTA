@@ -142,6 +142,8 @@ function action(name){
     syncCompanionLifecycle();
   }
   if(name==='schedule')openRequest();
+  else if(name==='web-design')location.hash='web-design';
+  else if(name==='request-web-design')openRequest('web-design');
   else if(name==='discover')location.hash='discover';
   else if(name==='workstation'||name==='build-pc'){pendingPart=name==='build-pc'?'cpu':null;location.hash='workstation';if(currentView==='workstation'&&pendingPart){workstation?.selectPart(pendingPart);pendingPart=null;}}
   else if(name==='computer-settings'){pendingComputerApp='environment';if(settingsDialog.open)hideDialog(settingsDialog);location.hash='workstation';if(currentView==='workstation')ensureWorkstation();}
@@ -192,7 +194,7 @@ document.addEventListener('inta:arcade-settings',event=>{
 $('.skip-link').addEventListener('click',event=>{event.preventDefault();$('#main').focus({preventScroll:true});$('#main').scrollIntoView({block:'start',behavior:'instant'});});
 
 async function route(){
-  const hash=location.hash.slice(1).split('?')[0];const view=['home','services','workstation','discover','about','arcade','account'].includes(hash)?hash:'home';
+  const hash=location.hash.slice(1).split('?')[0];const view=['home','services','web-design','workstation','discover','about','arcade','account'].includes(hash)?hash:'home';
   if(view==='arcade'&&!settings.games){location.hash='home';return;}
   if(currentView==='arcade'&&view!=='arcade'){arcade?.pause?.();}if(currentView==='discover'&&view!=='discover')discovery?.pause?.();
   if(currentView==='workstation'&&view!=='workstation')workstation?.pause?.();if(view!=='home')homeSaver?.pause?.();
@@ -201,7 +203,7 @@ async function route(){
   document.documentElement.dataset.view=view;
   $('#companion-travel-dock').hidden=true;
   $$('.view').forEach(el=>el.hidden=el.id!==`view-${view}`);
-  $('#quick-help').hidden=['arcade','account','discover','workstation'].includes(view);
+  $('#quick-help').hidden=['arcade','account','discover','workstation','web-design'].includes(view);
   $$('.main-nav a').forEach(link=>{const active=link.hash===`#${view}`;link.classList.toggle('active',active);active?link.setAttribute('aria-current','page'):link.removeAttribute('aria-current');});
   const accountLink=$('.account-link');if(view==='account')accountLink.setAttribute('aria-current','page');else accountLink.removeAttribute('aria-current');
   companion?.setContext(view==='arcade'?'games':view,settings.hints?(view==='discover'?'A world to understand. Pick a chapter and let’s explore it together.':view==='about'?'Familiar faces, good stories and a little INTA history.':undefined):undefined);
@@ -216,17 +218,17 @@ async function route(){
   if(view==='home')ensureHomeSaver();
   if(view==='account')renderAccount();
   if(view==='about')renderTestimonials();
-  document.title=`${{home:'A little help. A lot less hassle.',services:'How we help',workstation:'Your interactive computer',discover:'The Discovery room',about:'Meet INTA',arcade:'The arcade',account:'My space'}[view]} · INTA Computer Services`;
+  document.title=`${{home:'A little help. A lot less hassle.',services:'How we help','web-design':'Professional web design',workstation:'Your interactive computer',discover:'The Discovery room',about:'Meet INTA',arcade:'The arcade',account:'My space'}[view]} · INTA Computer Services`;
 }
 window.addEventListener('hashchange',()=>{route();$('#main').focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});});
 
 $('#home-problem').addEventListener('submit',event=>{event.preventDefault();openGuide({issue:$('#home-problem-text').value});});
 
-$('#service-directory').innerHTML=SERVICES.map(service=>`<article class="service-card"><span aria-hidden="true">${service.symbol}</span><div><h2>${service.name}</h2><p>${service.description}</p><button class="text-button" data-service="${service.id}">Get help with this</button></div></article>`).join('');
+$('#service-directory').innerHTML=SERVICES.map(service=>`<article class="service-card"><span aria-hidden="true">${service.symbol}</span><div><h2>${service.name}</h2><p>${service.description}</p>${service.id==='web-design'?'<a class="text-button" href="#web-design">See what we build</a>':`<button class="text-button" data-service="${service.id}">Get help with this</button>`}</div></article>`).join('');
 $('#request-service').innerHTML=SERVICES.map(s=>`<option value="${s.id}">${s.name}</option>`).join('');
 const requestPicker=enhanceChoice($('#request-service'),markedOptions(SERVICES.map(s=>({...s,label:s.name,aliases:s.description}))),{label:'What can we help with?'});
 requestTip=mountInlineGuidance($('#request-issue-tip'),{read:()=>({issue:form.elements.message.value}),onOpen:context=>openGuide(context)});
-function renderRequestTip(active=requestDialog.open&&formStep===0&&!form.hidden){requestTip?.(active);}
+function renderRequestTip(active=requestDialog.open&&formStep===0&&!form.hidden){requestTip?.(active&&form.elements.service.value!=='web-design');}
 $('#year').textContent=new Date().getFullYear();$('#request-date').min=mountainDate();
 let localClockTimer=null;
 function updateLocalClock(){clearTimeout(localClockTimer);localClockTimer=null;if(document.hidden)return;const clock=$('#local-clock');if(clock)clock.textContent=new Intl.DateTimeFormat('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/Denver',timeZoneName:'short'}).format(new Date()).toUpperCase();localClockTimer=setTimeout(updateLocalClock,60000-Date.now()%60000+30);}
@@ -367,12 +369,12 @@ async function renderAccount(){
   $('#account-content').innerHTML=`<div class="account-panel"><p class="eyebrow">YOUR CORNER OF INTA</p><h1 id="account-title">Welcome, ${esc(session.user.name.split(' ')[0].split('@')[0])}.</h1><p>Your service requests stay private to your account.</p><div class="account-actions"><button class="button primary" data-action="schedule">Request a little help <span aria-hidden="true">+</span></button><button class="button secondary" id="account-refresh">Refresh requests</button><a class="text-button" href="${esc(session.signOutUrl)}" target="_top">Sign out</a></div><div id="request-list" class="request-list" aria-live="polite"><p>Loading your requests…</p></div><p class="account-disclosure">This private release lets you test saving and managing requests. It does not send a technician notification. For service, <button class="inline-link" data-action="contact">call or email INTA</button>. Direct Google and Microsoft sign-in are not connected.</p></div>`;
   $('#account-refresh').addEventListener('click',loadRequests);await loadRequests();
 }
-async function loadRequests(){const list=$('#request-list');if(!list||currentView!=='account')return;const attempt=++requestReadSequence;const current=()=>attempt===requestReadSequence&&currentView==='account'&&list===$('#request-list');list.innerHTML='<p role="status">Checking your requests…</p>';try{const response=await fetch('./api/requests',{credentials:'same-origin',signal:AbortSignal.timeout(7000)});const data=await response.json();if(!current())return;if(!response.ok)throw new Error(data.error?.message||'We couldn’t load your requests.');list.innerHTML=data.requests.length?data.requests.map(r=>`<article class="request-item"><div><small>${esc(r.reference)}</small><h3>${esc(SERVICES.find(s=>s.id===r.service)?.name||'Computer help')}</h3><p>${r.mode==='onsite'?'On-site visit':'Remote help'} · ${esc(formatDate(r.preferredDate))} · ${esc(r.preferredTime)} (MT)</p></div><div><span class="request-status">Saved to My space</span><button class="text-button" data-delete-request="${esc(r.id)}" data-reference="${esc(r.reference)}" title="Delete this request and its personal details">Delete</button></div><div class="request-detail"><p>${esc(r.message)}</p><p>Appointment not yet confirmed.</p></div></article>`).join(''):'<div class="empty-requests"><h3>Nothing to worry about here.</h3><p>Your requests will appear here when you save one.</p></div>';
+async function loadRequests(){const list=$('#request-list');if(!list||currentView!=='account')return;const attempt=++requestReadSequence;const current=()=>attempt===requestReadSequence&&currentView==='account'&&list===$('#request-list');list.innerHTML='<p role="status">Checking your requests…</p>';try{const response=await fetch('./api/requests',{credentials:'same-origin',signal:AbortSignal.timeout(7000)});const data=await response.json();if(!current())return;if(!response.ok)throw new Error(data.error?.message||'We couldn’t load your requests.');list.innerHTML=data.requests.length?data.requests.map(r=>`<article class="request-item"><div><small>${esc(r.reference)}</small><h3>${esc(SERVICES.find(s=>s.id===r.service)?.name||'Computer help')}</h3><p>${r.service==='web-design'?'Website project':r.mode==='onsite'?'On-site visit':'Remote help'} · ${esc(formatDate(r.preferredDate))} · ${esc(r.preferredTime)} (MT)</p></div><div><span class="request-status">Saved to My space</span><button class="text-button" data-delete-request="${esc(r.id)}" data-reference="${esc(r.reference)}" title="Delete this request and its personal details">Delete</button></div><div class="request-detail"><p>${esc(r.message)}</p><p>Appointment not yet confirmed.</p></div></article>`).join(''):'<div class="empty-requests"><h3>Nothing to worry about here.</h3><p>Your requests will appear here when you save one.</p></div>';
     $$('[data-delete-request]',list).forEach(button=>button.addEventListener('click',()=>confirmDelete(button.dataset.deleteRequest,button.dataset.reference)));
   }catch(error){if(current())list.innerHTML=`<p role="alert">${esc(error.message)} Your saved requests have not been changed.</p>`;}}
 function confirmDelete(id,reference){openInfo('Remove this request?',`<p>Delete <strong>${esc(reference)}</strong> and the personal details you submitted. This cannot be undone. If you already arranged an appointment by phone or email, contact INTA to cancel that appointment.</p><div class="account-actions"><button class="button secondary" id="delete-cancel">Keep it</button><button class="button primary" id="delete-confirm">Delete request</button></div>`,'YOUR INFORMATION');$('#delete-cancel').addEventListener('click',()=>hideDialog(infoDialog));$('#delete-confirm').addEventListener('click',async event=>{const button=event.currentTarget;button.disabled=true;try{const response=await fetch(`./api/requests/${encodeURIComponent(id)}`,{method:'DELETE',credentials:'same-origin',headers:{'Content-Type':'application/json','X-INTA-CSRF':session.csrfToken},body:'{}',signal:AbortSignal.timeout(10000)});if(!response.ok){const data=await response.json();throw new Error(data.error?.message||'The request could not be deleted.');}hideDialog(infoDialog);toast('Request deleted.');loadRequests();}catch(error){toast(error.message);button.disabled=false;}});}
 
-function formData(){const values=new FormData(form);return {name:String(values.get('name')||'').trim(),email:String(values.get('email')||'').trim(),phone:String(values.get('phone')||'').trim(),service:values.get('service'),mode:values.get('mode'),customerType:values.get('customerType'),preferredDate:values.get('preferredDate')||'',preferredTime:values.get('preferredTime'),timezone:'America/Denver',contactMethod:values.get('contactMethod'),message:String(values.get('message')||'').trim(),consent:values.get('consent')==='on'};}
+function formData(){const values=new FormData(form);return {name:String(values.get('name')||'').trim(),email:String(values.get('email')||'').trim(),phone:String(values.get('phone')||'').trim(),service:values.get('service'),mode:values.get('service')==='web-design'?'remote':values.get('mode'),customerType:values.get('service')==='web-design'?'business':values.get('customerType'),preferredDate:values.get('preferredDate')||'',preferredTime:values.get('preferredTime'),timezone:'America/Denver',contactMethod:values.get('contactMethod'),message:String(values.get('message')||'').trim(),consent:values.get('consent')==='on'};}
 function openRequest(service){
   if(submitting){showDialog(requestDialog);return;}
   if(infoDialog.open)hideDialog(infoDialog);if(helpDialog.open)hideDialog(helpDialog);
@@ -385,11 +387,23 @@ function openRequest(service){
   requestPicker?.sync();renderRequestTip();
   if(!apiAttempted)refreshApi().then(()=>{if(requestDialog.open){if(session?.authenticated){if(!form.elements.name.value)form.elements.name.value=session.user.name;if(!form.elements.email.value)form.elements.email.value=session.user.email;}renderRouteNote();}});
 }
+function renderRequestKind(){
+  const design=form.elements.service.value==='web-design';
+  $('#request-title').textContent=design?'Let’s talk about your website.':'Let’s get it sorted.';
+  $('#request-dialog .dialog-subtitle').textContent=design?'Tell us what you want your website to do. We’ll discuss scope and pricing before work starts.':'Tell us what’s happening. We’ll take it from there.';
+  $('#request-message-label').textContent=design?'What would you like to build?':'What’s going on?';
+  $('#request-message').placeholder=design?'Tell us your goal, existing website (if any), and preferred launch date.':'In your own words is perfect.';
+  $('#request-mode-field').hidden=design;
+  $('#request-customer-field').hidden=design;
+  $('.form-progress li').textContent=design?'Your project':'Your issue';
+}
 function renderFormStep(){
+  renderRequestKind();
+
   $$('.form-step').forEach(el=>el.hidden=Number(el.dataset.step)!==formStep);$$('.form-progress li').forEach((el,index)=>{el.classList.toggle('current',index===formStep);index===formStep?el.setAttribute('aria-current','step'):el.removeAttribute('aria-current');});
   $('#request-back').hidden=formStep===0;$('#request-next').hidden=formStep===2;$('#request-submit').hidden=formStep!==2;$('#request-step-label').textContent=`Step ${formStep+1} of 3`;$('#request-next').innerHTML=formStep===0?'A good time <span aria-hidden="true">+</span>':'Review request <span aria-hidden="true">+</span>';$('#form-error').hidden=true;
   renderRequestTip();
-  if(formStep===2){companion?.setRequestState?.('review');const d=formData();$('#request-review').innerHTML=`<dl><dt>Your issue</dt><dd>${esc(SERVICES.find(s=>s.id===d.service)?.name)}</dd><dt>Help</dt><dd>${d.mode==='onsite'?'On-site in Colorado':'Remote session'} · ${esc(d.customerType)}</dd><dt>Your name</dt><dd>${esc(d.name)}</dd><dt>Contact</dt><dd>${esc(d.contactMethod==='phone'?d.phone:d.email)}</dd><dt>Best time</dt><dd>${esc(formatDate(d.preferredDate))}, ${esc(d.preferredTime)} (Mountain Time)</dd><dt>Starting rate</dt><dd>${d.mode==='onsite'?'Quoted individually':`From $${d.customerType==='business'?30:20}/hour · agreed before work`}</dd></dl><p>${esc(d.message)}</p>`;renderRouteNote();}
+  if(formStep===2){companion?.setRequestState?.('review');const d=formData();$('#request-review').innerHTML=`<dl><dt>${d.service==='web-design'?'Your project':'Your issue'}</dt><dd>${esc(SERVICES.find(s=>s.id===d.service)?.name)}</dd>${d.service==='web-design'?'':`<dt>Help</dt><dd>${d.mode==='onsite'?'On-site in Colorado':'Remote session'} · ${esc(d.customerType)}</dd>`}<dt>Your name</dt><dd>${esc(d.name)}</dd><dt>Contact</dt><dd>${esc(d.contactMethod==='phone'?d.phone:d.email)}</dd><dt>Best time</dt><dd>${esc(formatDate(d.preferredDate))}, ${esc(d.preferredTime)} (Mountain Time)</dd><dt>${d.service==='web-design'?'Pricing':'Starting rate'}</dt><dd>${d.service==='web-design'||d.mode==='onsite'?'Quoted individually':`From $${d.customerType==='business'?30:20}/hour · agreed before work`}</dd></dl><p>${esc(d.message)}</p>`;renderRouteNote();}
 }
 function renderRouteNote(){const live=onlineAvailable();$('#request-submit').textContent=live?'Save request':'Prepare email request';$('#request-route-note').innerHTML=live?'This private preview saves your request to My space. It does not notify a technician. For service, call or email INTA.':`Next, open your email app with this request ready to review. <strong>You choose when to send.</strong> Preparing a draft does not book an appointment.${apiConfig&&!session?.authenticated?` You can also <a href="${esc(session.signInUrl)}" target="_top">sign in</a> to save it to My space.`:''}`;}
 function validateStep(step){const visible=$(`.form-step[data-step="${step}"]`);for(const control of $$('input,select,textarea',visible)){if(control.required&&!String(control.value).trim()&&control.type!=='checkbox'){control.focus();return 'Please fill in the highlighted field.';}if(!control.checkValidity()){control.reportValidity();return 'Please check the highlighted field.';}}
@@ -397,7 +411,15 @@ function validateStep(step){const visible=$(`.form-step[data-step="${step}"]`);f
 function formError(message){$('#form-error').textContent=message;$('#form-error').hidden=false;}
 $('#request-next').addEventListener('click',()=>{const error=validateStep(formStep);if(error){formError(error);return;}formStep++;renderFormStep();$('.form-step:not([hidden]) input,.form-step:not([hidden]) select,.form-step:not([hidden]) textarea')?.focus({preventScroll:true});});
 $('#request-back').addEventListener('click',()=>{if(formStep>0){companion?.setRequestState?.('edit');formStep--;renderFormStep();}});
-form.addEventListener('input',event=>{if(!submitting){companion?.setRequestState?.('edit');requestKey=crypto.randomUUID();$('#form-error').hidden=true;if(event.target.name==='message')renderRequestTip();}});
+form.addEventListener('input',event=>{if(!submitting){companion?.setRequestState?.('edit');requestKey=crypto.randomUUID();$('#form-error').hidden=true;if(event.target.name==='service')renderRequestKind();if(['message','service'].includes(event.target.name))renderRequestTip();}});
+$('#request-service').addEventListener('change',()=>{
+  if(submitting)return;
+  companion?.setRequestState?.('edit');
+  requestKey=crypto.randomUUID();
+  $('#form-error').hidden=true;
+  renderRequestKind();
+  renderRequestTip();
+});
 form.addEventListener('submit',async event=>{
   event.preventDefault();if(submitting)return;
   if(formStep!==2){$('#request-next').click();return;}
