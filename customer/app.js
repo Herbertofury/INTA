@@ -180,6 +180,7 @@ async function route(){
   if(view==='arcade'&&!settings.games){location.hash='home';return;}
   if(currentView==='arcade'&&view!=='arcade'){arcade?.pause?.();}if(currentView==='discover'&&view!=='discover')discovery?.pause?.();
   if(currentView==='workstation'&&view!=='workstation')workstation?.pause?.();if(view!=='home')homeSaver?.pause?.();
+  if(currentView==='account'&&view!=='account'){accountRenderSequence++;requestReadSequence++;$('#account-content').replaceChildren();}
   currentView=view;
   document.documentElement.dataset.view=view;
   $('#companion-travel-dock').hidden=true;
@@ -314,25 +315,40 @@ $('#settings-reset').addEventListener('click',()=>{
 $('#settings-cancel').addEventListener('click',()=>hideDialog(settingsDialog));
 
 
+let apiRefreshSequence=0, accountRenderSequence=0, requestReadSequence=0;
 async function refreshApi(){
+  const attempt=++apiRefreshSequence;
   apiAttempted=true;
-  try{const response=await fetch('./api/config',{credentials:'same-origin',headers:{Accept:'application/json'},signal:AbortSignal.timeout(7000)});if(!response.ok||!response.headers.get('content-type')?.includes('application/json'))throw new Error('No request service');apiConfig=await response.json();if(apiConfig.apiVersion!==1)throw new Error('Unsupported service');
-    const sessionResponse=await fetch('./api/session',{credentials:'same-origin',headers:{Accept:'application/json'},signal:AbortSignal.timeout(7000)});if(!sessionResponse.ok)throw new Error('Session unavailable');session=await sessionResponse.json();
-  }catch{apiConfig=null;session=null;}
+  try{
+    const response=await fetch('./api/config',{credentials:'same-origin',headers:{Accept:'application/json'},signal:AbortSignal.timeout(7000)});
+    if(!response.ok||!response.headers.get('content-type')?.includes('application/json'))throw Error('No request service');
+    const config=await response.json();
+    if(config.apiVersion!==1)throw Error('Unsupported service');
+    if(attempt!==apiRefreshSequence)return false;
+    const sessionResponse=await fetch('./api/session',{credentials:'same-origin',headers:{Accept:'application/json'},signal:AbortSignal.timeout(7000)});
+    if(!sessionResponse.ok)throw Error('Session unavailable');
+    const updated=await sessionResponse.json();
+    if(attempt!==apiRefreshSequence)return false;
+    apiConfig=config;session=updated;
+  }catch{
+    if(attempt!==apiRefreshSequence)return false;
+    apiConfig=null;session=null;
+  }
   return !!apiConfig;
 }
 function onlineAvailable(){return !!(apiConfig?.booking?.available&&session?.authenticated);}
 async function renderAccount(){
+  const attempt=++accountRenderSequence;
   $('#account-content').innerHTML='<div class="account-panel"><p class="eyebrow">YOUR CORNER OF INTA</p><h1 id="account-title">My space</h1><p role="status">Checking your account…</p></div>';
-  await refreshApi();if(currentView!=='account')return;
+  await refreshApi();if(currentView!=='account'||attempt!==accountRenderSequence)return;
   if(!apiConfig){$('#account-content').innerHTML=`<div class="account-panel"><p class="eyebrow">YOUR CORNER OF INTA</p><h1 id="account-title">A little space for you.</h1><p>Keep your requests together in the private customer preview. You can also contact INTA directly, with no account needed.</p><div class="account-actions"><a class="button primary" href="${hostedOrigin}/#account" target="_top">Open private preview</a><button class="button secondary" data-action="contact">Call or email</button></div><p class="account-disclosure">Direct Google and Microsoft sign-in are not connected on this release. The private preview uses Sign in with ChatGPT. Your local appearance preferences and game scores are separate from an account.</p></div>`;return;}
   if(!session?.authenticated){$('#account-content').innerHTML=`<div class="account-panel"><p class="eyebrow">YOUR CORNER OF INTA</p><h1 id="account-title">Your help, all together.</h1><p>Sign in to save a service request and find it again later. Or call and email without creating an account.</p><div class="account-actions"><a class="button primary" href="${esc(session.signInUrl)}" target="_top">Sign in with ChatGPT</a><button class="button secondary" data-action="schedule">Get help without signing in</button></div><p class="account-disclosure">Google and Microsoft sign-in are not connected yet. No account is needed to call or email INTA.</p></div>`;return;}
   $('#account-content').innerHTML=`<div class="account-panel"><p class="eyebrow">YOUR CORNER OF INTA</p><h1 id="account-title">Welcome, ${esc(session.user.name.split(' ')[0].split('@')[0])}.</h1><p>Your service requests stay private to your account.</p><div class="account-actions"><button class="button primary" data-action="schedule">Request a little help <span aria-hidden="true">+</span></button><button class="button secondary" id="account-refresh">Refresh requests</button><a class="text-button" href="${esc(session.signOutUrl)}" target="_top">Sign out</a></div><div id="request-list" class="request-list" aria-live="polite"><p>Loading your requests…</p></div><p class="account-disclosure">This private release lets you test saving and managing requests. It does not send a technician notification. For service, <button class="inline-link" data-action="contact">call or email INTA</button>. Direct Google and Microsoft sign-in are not connected.</p></div>`;
   $('#account-refresh').addEventListener('click',loadRequests);await loadRequests();
 }
-async function loadRequests(){const list=$('#request-list');if(!list)return;list.innerHTML='<p role="status">Checking your requests…</p>';try{const response=await fetch('./api/requests',{credentials:'same-origin',signal:AbortSignal.timeout(7000)});const data=await response.json();if(!response.ok)throw new Error(data.error?.message||'We couldn’t load your requests.');list.innerHTML=data.requests.length?data.requests.map(r=>`<article class="request-item"><div><small>${esc(r.reference)}</small><h3>${esc(SERVICES.find(s=>s.id===r.service)?.name||'Computer help')}</h3><p>${r.mode==='onsite'?'On-site visit':'Remote help'} · ${esc(formatDate(r.preferredDate))} · ${esc(r.preferredTime)} (MT)</p></div><div><span class="request-status">Saved to My space</span><button class="text-button" data-delete-request="${esc(r.id)}" data-reference="${esc(r.reference)}" title="Delete this request and its personal details">Delete</button></div><div class="request-detail"><p>${esc(r.message)}</p><p>Appointment not yet confirmed.</p></div></article>`).join(''):'<div class="empty-requests"><h3>Nothing to worry about here.</h3><p>Your requests will appear here when you save one.</p></div>';
+async function loadRequests(){const list=$('#request-list');if(!list||currentView!=='account')return;const attempt=++requestReadSequence;const current=()=>attempt===requestReadSequence&&currentView==='account'&&list===$('#request-list');list.innerHTML='<p role="status">Checking your requests…</p>';try{const response=await fetch('./api/requests',{credentials:'same-origin',signal:AbortSignal.timeout(7000)});const data=await response.json();if(!current())return;if(!response.ok)throw new Error(data.error?.message||'We couldn’t load your requests.');list.innerHTML=data.requests.length?data.requests.map(r=>`<article class="request-item"><div><small>${esc(r.reference)}</small><h3>${esc(SERVICES.find(s=>s.id===r.service)?.name||'Computer help')}</h3><p>${r.mode==='onsite'?'On-site visit':'Remote help'} · ${esc(formatDate(r.preferredDate))} · ${esc(r.preferredTime)} (MT)</p></div><div><span class="request-status">Saved to My space</span><button class="text-button" data-delete-request="${esc(r.id)}" data-reference="${esc(r.reference)}" title="Delete this request and its personal details">Delete</button></div><div class="request-detail"><p>${esc(r.message)}</p><p>Appointment not yet confirmed.</p></div></article>`).join(''):'<div class="empty-requests"><h3>Nothing to worry about here.</h3><p>Your requests will appear here when you save one.</p></div>';
     $$('[data-delete-request]',list).forEach(button=>button.addEventListener('click',()=>confirmDelete(button.dataset.deleteRequest,button.dataset.reference)));
-  }catch(error){list.innerHTML=`<p role="alert">${esc(error.message)} Your saved requests have not been changed.</p>`;}}
+  }catch(error){if(current())list.innerHTML=`<p role="alert">${esc(error.message)} Your saved requests have not been changed.</p>`;}}
 function confirmDelete(id,reference){openInfo('Remove this request?',`<p>Delete <strong>${esc(reference)}</strong> and the personal details you submitted. This cannot be undone. If you already arranged an appointment by phone or email, contact INTA to cancel that appointment.</p><div class="account-actions"><button class="button secondary" id="delete-cancel">Keep it</button><button class="button primary" id="delete-confirm">Delete request</button></div>`,'YOUR INFORMATION');$('#delete-cancel').addEventListener('click',()=>hideDialog(infoDialog));$('#delete-confirm').addEventListener('click',async event=>{const button=event.currentTarget;button.disabled=true;try{const response=await fetch(`./api/requests/${encodeURIComponent(id)}`,{method:'DELETE',credentials:'same-origin',headers:{'Content-Type':'application/json','X-INTA-CSRF':session.csrfToken},body:'{}',signal:AbortSignal.timeout(10000)});if(!response.ok){const data=await response.json();throw new Error(data.error?.message||'The request could not be deleted.');}hideDialog(infoDialog);toast('Request deleted.');loadRequests();}catch(error){toast(error.message);button.disabled=false;}});}
 
 function formData(){const values=new FormData(form);return {name:String(values.get('name')||'').trim(),email:String(values.get('email')||'').trim(),phone:String(values.get('phone')||'').trim(),service:values.get('service'),mode:values.get('mode'),customerType:values.get('customerType'),preferredDate:values.get('preferredDate')||'',preferredTime:values.get('preferredTime'),timezone:'America/Denver',contactMethod:values.get('contactMethod'),message:String(values.get('message')||'').trim(),consent:values.get('consent')==='on'};}
