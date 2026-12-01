@@ -287,7 +287,27 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
     stop();
     if (!data || !settings.enabled || dead) return Promise.resolve(false);
     const candidates = Array.isArray(name) ? name : [name];
-    const selected = candidates.find(candidate => data.animations[candidate]);
+    let selected = candidates.find(candidate => data.animations[candidate]);
+    if (!selected && settings.character === 'custom' && customModel) {
+      const aliases = {
+        Greeting: ['Greeting','Greet','Wave','GestureRight'],
+        Wave: ['Greet','Greeting','Wave','GestureRight'],
+        Explain: ['Speaking','Explain','Speak'],
+        Acknowledge: ['Acknowledge','Greet','GestureRight'],
+        Idle: ['IdlingLevel1','IdlingLevel2','IdlingLevel3','Idle','RestPose'],
+        RestPose: ['IdlingLevel1','IdlingLevel2','RestPose','Idle'],
+        Show: ['Showing','Show'],
+        Hide: ['Hiding','Hide'],
+        Look: ['LookLeft','LookRight','LookUp','LookDown'],
+        Gesture: ['GestureRight','GestureLeft','GestureUp','GestureDown']
+      };
+      const stateNames = candidates.flatMap(candidate => aliases[candidate] || [candidate]);
+      const stateKey = Object.keys(customModel.states || {}).find(key => stateNames.some(name => key.toLowerCase() === name.toLowerCase()));
+      const stateAnimations = stateKey ? customModel.states[stateKey] : [];
+      selected = stateAnimations.find(candidate => data.animations[candidate]) ||
+        Object.keys(data.animations).find(candidate => stateNames.some(name => candidate.toLowerCase() === name.toLowerCase())) ||
+        Object.keys(data.animations).find(candidate => /idle|rest/i.test(candidate));
+    }
     if (!selected || !active()) { restingFrame(); return Promise.resolve(false); }
     current = data.animations[selected]; frameIndex = 0; frameSteps = 0; started = performance.now();
     root.dataset.animation = selected; root.dataset.animating = 'true';
@@ -369,7 +389,7 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
       }
       loading.hidden = true; restingFrame();
       root.dataset.loaded = 'true'; root.dataset.animations = String(Object.keys(data.animations).length);
-      speak(characterPersona(character).greeting, 'Greeting');
+      speak(character==='custom'?`Hello from ${name}! I’m ready to help you explore INTA.`:characterPersona(character).greeting, 'Greeting');
     } catch {
       if (dead || token !== generation) return;
       root.dataset.loaded = 'false'; loading.hidden = false; loading.textContent = 'Companion is taking a break';
