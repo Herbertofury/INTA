@@ -42,6 +42,7 @@ export function convertAcs(input) {
   const mapWidth = Math.min(columns, cells.length) * width, mapHeight = rows * height;
   if (mapWidth * mapHeight > 32 * 1024 * 1024) throw new Error('The character needs more texture memory than the website allows.');
   const rgba = new Uint8ClampedArray(mapWidth * mapHeight * 4);
+  const painted = new Uint8Array(cells.length);
   cells.forEach((refs, index) => {
     const ox = (index % columns) * width, oy = Math.floor(index / columns) * height;
     for (const ref of refs) {
@@ -52,12 +53,15 @@ export function convertAcs(input) {
         if (dx < 0 || dy < 0 || dx >= width || dy >= height) continue;
         const src = (y * image.width + x) * 4;
         if (!image.rgba[src + 3]) continue;
+        painted[index] = 1;
         const dst = ((oy + dy) * mapWidth + ox + dx) * 4;
         rgba.set(image.rgba.subarray(src, src + 4), dst);
       }
     }
   });
   for (const animation of Object.values(animations)) for (const frame of animation.frames) {
+    // A referenced but fully transparent cell is also a hold, not a blink.
+    if (!painted[frame.cell]) frame.holdPrevious = true;
     frame.images = frame.holdPrevious ? [] : [[(frame.cell % columns) * width, Math.floor(frame.cell / columns) * height]];
     delete frame.cell;
   }

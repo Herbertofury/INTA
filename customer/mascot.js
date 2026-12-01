@@ -140,6 +140,16 @@ export function nextFrameIndex(frame, index, random = Math.random(), exiting = f
   return index + 1;
 }
 
+/** Agent clips are named for the character's left/right, not the visitor's. */
+export function sourceGestureSide(screenSide) {
+  return screenSide==='Left'?'Right':screenSide==='Right'?'Left':screenSide;
+}
+/** Legacy empty non-entrance frames are holds, like imported ACS holdPrevious. */
+export function shouldHoldSprite(frame,animation) {
+  return !frame?.images?.length && (frame?.holdPrevious===true ||
+    (frame?.holdPrevious!==false&&!/^(show|hide|appear|disappear)$/i.test(animation||'')));
+}
+
 function element(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -172,12 +182,12 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   let dead = false, paused = false, generation = 0, playbackEpoch = 0, animationTimer = null, audio = null, speech = null;
   let speechTimer=null,finishSpeech=null;
   let data = null, current = null, frameIndex = 0, frameSteps = 0, started = 0;
-  let returnDepth = 0;
+  let returnDepth = 0, animationKeys=new Map(), stateKeys=new Map(), rest=null;
   let inView = true, userInteracted = false, lastHint = '', hintTimer = null;
   let currentContext = 'home', finishAnimation = null, actionMenuOpen = false;
   let soundData = null, soundPromise = null, offset = { x: 0, y: 0 }, drag = null, dragged = false;
   let idleTimer = null, idleBudget = 2, tipIndex = 0, imported = null, importWorker = null, importCancel = null, studioOpen = false;
-  let moveAnimation = null, hintTarget=null, bubbleTimer=null, bubbleExpanded=false;
+  let moveAnimation = null, hintTarget=null, hintCueVersion=0, bubbleTimer=null, bubbleExpanded=false;
   const actionQueue = createCompanionQueue();
   const removers = [], abort = new AbortController();
   const reduced = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
@@ -312,29 +322,30 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     if (audio) { audio.pause(); audio = null; }
     stopSpeech();
   }
-  function stopPlayback() {
+  function stopPlayback(cancelMove=true) {
     playbackEpoch++;
     clearTimers(); stopAudio(); current = null;
-    moveAnimation?.cancel(); moveAnimation = null;
+    if(cancelMove){moveAnimation?.cancel();moveAnimation=null;}
     if (finishAnimation) { const done = finishAnimation; finishAnimation = null; done(false); }
     root.dataset.animating = 'false';
   }
   function stop() { actionQueue.cancel(); stopPlayback(); root.dataset.queued = '0'; }
   function draw(frame) {
-    if (frame?.holdPrevious && !frame.images?.length) return;
+    root.dataset.frame = `${frameIndex}`;
+    if (shouldHoldSprite(frame,root.dataset.animating==='true'?root.dataset.animation:'')) {
+      if(actor.dataset.frameVisible!=='true')restingFrame();
+      return;
+    }
     const images = frame?.images || [];
     actor.dataset.frameVisible=String(images.length>0);
     for(const target of [sprite,previewSprite]) for (let i = 0; i < target.children.length; i++) {
       const layer = target.children[i], image = images[i];layer.style.display = image ? 'block' : 'none';
       if (image) layer.style.backgroundPosition = `${-image[0]}px ${-image[1]}px`;
     }
-    root.dataset.frame = `${frameIndex}`;
   }
+  function animationKey(name){return typeof name==='string'?animationKeys.get(name.toLowerCase()):undefined;}
   function restingFrame() {
-    if (!data) return;
-    const resting = data.animations.RestPose?.frames || data.animations.Show?.frames || [];
-    const frame = [...resting].reverse().find(item => item.images?.length) || Object.values(data.animations).flatMap(a => a.frames).find(item => item.images?.length);
-    if (frame) draw(frame);
+    if (rest) draw(rest);
   }
   async function playSound(sound) {
     if (!settings.sounds || !userInteracted || !active() || !current || !sound) return;
@@ -353,7 +364,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     audio.play().catch(() => {});
   }
   function finish() {
-    const returnName=current?.returnAnimation;
+    const returnName=animationKey(current?.returnAnimation);
     if(returnName&&returnDepth<2&&data?.animations[returnName]&&active()&&performance.now()-started<12000) {
       returnDepth++;current=data.animations[returnName];frameIndex=0;root.dataset.animation=returnName;step();return;
     }
@@ -374,10 +385,10 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     animationTimer = setTimeout(() => { frameIndex = next; step(); }, core.inta_companion_frame_duration(Math.max(0, Math.floor(Number(frame.duration) || 0))));
   }
   function play(name) {
-    stopPlayback();
+    stopPlayback(false);
     if (!data || !settings.enabled || dead) return Promise.resolve(false);
     const candidates = Array.isArray(name) ? name : [name];
-    const selected = candidates.find(candidate => Object.hasOwn(data.animations,candidate));
+    const selected = candidates.map(animationKey).find(Boolean);
     if (!selected || !active()) { restingFrame(); return Promise.resolve(false); }
     current = data.animations[selected]; frameIndex = 0; frameSteps = 0; returnDepth=0; started = performance.now();
     root.dataset.animation = selected; root.dataset.animating = 'true';
@@ -391,7 +402,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     bubbleText.textContent = message; speechBubble.hidden = false;
     const direction=roaming?layoutOverlays():null;
     tuckBubbleSoon();
-    const gestures=options.pointToBubble&&direction?stateAnimations(`Gesturing${direction}`,[`Gesture${direction}`]):[];
+    const gestures=options.pointToBubble&&direction?directionalGestures(direction):[];
     const completion = animation ? play([...gestures,animation, 'Explain', 'Acknowledge', 'Process', 'RestPose']) : Promise.resolve(true);
     let spoken=Promise.resolve(true);
     if (settings.voice && userInteracted && !paused && inView && !document.hidden && typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined') {
@@ -415,7 +426,12 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     return play(['Think', 'Thinking', 'Processing', 'Process', 'RestPose']);
   }
   function characterName() { return imported?.name || CHARACTERS.find(c => c.id === settings.character)?.name || 'Companion'; }
-  function stateAnimations(state, fallbacks = []) { return [...(data?.states?.[state] || []), ...fallbacks]; }
+  function stateAnimations(state, fallbacks = []) { return [...(stateKeys.get(state.toLowerCase()) || []), ...fallbacks]; }
+  function directionalGestures(direction) {
+    const side=sourceGestureSide(direction);
+    return [`Gesture${side}`,...stateAnimations(`Gesturing${side}`)];
+  }
+
   function planIdle(reset = false) {
     clearTimeout(idleTimer); idleTimer = null;
     if (reset) idleBudget = 2;
@@ -424,7 +440,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
       idleTimer = null;
       if (!active() || current || speech || actionQueue.busy || !settings.idleReactions) return;
       idleBudget--;
-      const choices = stateAnimations('IdlingLevel1', ['Idle1_1', 'Idle', 'IdleHeadScratch', 'IdleEyeBrowRaise', 'LookUp', 'RestPose']).filter(name => data?.animations[name]);
+      const choices = stateAnimations('IdlingLevel1', ['Idle1_1', 'Idle', 'IdleHeadScratch', 'IdleEyeBrowRaise', 'LookUp', 'RestPose']).filter(animationKey);
       if (choices.length) await play(choices[(tipIndex + idleBudget) % choices.length]);
       planIdle();
     }, idleBudget === 2 ? 16000 : 28000);
@@ -462,7 +478,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     stop(); closeMenu(); closeStudio();
     const token = generation;
     const candidates=stateAnimations('Hiding',['Hide','GoodBye','Goodbye']);
-    if (active()&&data&&candidates.some(name=>Object.hasOwn(data.animations,name))) {const completed=await play(candidates);if(!completed)return false;}
+    if (active()&&data&&candidates.some(animationKey)) {const completed=await play(candidates);if(!completed)return false;}
     if (!dead && token === generation) setSettings({ enabled:false }, emit);
   }
   async function showCompanion(emit = true) {
@@ -502,7 +518,13 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   async function installCharacter(result, imageURL, name, token) {
     const image = new Image(); image.src = imageURL; await image.decode();
     if (dead || token !== generation || !settings.enabled) return false;
-    data = result; sprite.replaceChildren();previewSprite.replaceChildren();
+    data = result;
+    animationKeys=new Map(Object.keys(data.animations).map(key=>[key.toLowerCase(),key]));
+    stateKeys=new Map(Object.entries(data.states||{}).map(([key,value])=>[key.toLowerCase(),value]));
+    const resting=data.animations[animationKey('RestPose')]?.frames||data.animations[animationKey('Show')]?.frames||[];
+    rest=[...resting].reverse().find(frame=>frame.images?.length)||
+      Object.values(data.animations).find(animation=>animation.frames.some(frame=>frame.images?.length))?.frames.find(frame=>frame.images?.length);
+    sprite.replaceChildren();previewSprite.replaceChildren();
     actor.setAttribute('aria-label', `Talk with ${name}`);
     for (let i=0;i<Math.max(1,data.overlayCount);i++) {
       const layer=element('span','companion-sprite-layer');layer.style.width=`${data.framesize[0]}px`;layer.style.height=`${data.framesize[1]}px`;layer.style.backgroundImage=`url("${image.src}")`;sprite.append(layer);previewSprite.append(layer.cloneNode());
@@ -512,7 +534,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     loading.hidden=true; restingFrame(); root.dataset.loaded='true';root.dataset.animations=String(Object.keys(data.animations).length);
     studioStatus.textContent=`${name}: ${Object.keys(data.animations).length} original animations${data.acs ? `, ${data.acs.sourceFrames} source frames` : ''}.`;
     idleBudget=2;
-    sequence([{type:'show'},{type:'speak',text:`Hi, I’m ${name}. Need a hand with your computer?`,animation:'Greeting'}]);
+    enqueue({type:'show'});
     return true;
   }
   async function loadCharacter() {
@@ -521,7 +543,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     importCancel?.(); importCancel=null; importWorker?.terminate(); importWorker=null;
     const character = settings.character, name = CHARACTERS.find(c => c.id === character).name;
     select.value = character; studioSelect.value = character; root.dataset.character = character; root.dataset.imported='false'; root.dataset.loaded='false'; loading.hidden = false; loading.textContent = 'Waking up…';
-    actor.setAttribute('aria-label', `Talk with ${name}`); sprite.replaceChildren();previewSprite.replaceChildren(); data = null;
+    actor.setAttribute('aria-label', `Talk with ${name}`);data=null;rest=null;animationKeys.clear();stateKeys.clear();
     if (!settings.enabled) return;
     loadBehaviorCore().then(result => { if (!dead) { core = result.core; runtime = result.runtime; root.dataset.runtime = runtime; } });
     try {
@@ -588,7 +610,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     return { ...settings };
   }
   function setContext(context, message) {
-    clearTimeout(hintTimer);hintTimer=null;hintTarget=null;lastHint='';
+    clearTimeout(hintTimer);hintTimer=null;hintTarget=null;lastHint='';hintCueVersion++;
     stop(); idleBudget=2;
     setBubbleExpanded(false);
     currentContext = String(context || 'home');
@@ -641,28 +663,38 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     if(studioOpen){studio.style.width=`${Math.min(340,viewport.width-24)}px`;studio.style.maxHeight=`${Math.max(80,viewport.height-24)}px`;studio.style.right='auto';studio.style.bottom='auto';studio.style.left=`${viewport.right-(studio.offsetWidth||340)-12}px`;studio.style.top=`${Math.max(viewport.top+12,viewport.bottom-(studio.offsetHeight||400)-12)}px`;}
     return cue?.direction;
   }
-  function visit(target,message){
+  async function visit(target,message){
     if(!roaming||!settings.enabled)return;
+    const ticket=++hintCueVersion;
     hintTarget=target;
-    if(target?.getBoundingClientRect&&settings.roam&&!drag&&!actionMenuOpen&&!studioOpen){const rect=target.getBoundingClientRect(),viewport=visibleViewport();if(rect.width&&rect.height&&rect.bottom>viewport.top&&rect.top<viewport.bottom){const next=companionDestination(rect,viewport,{width:actor.offsetWidth||124,height:actor.offsetHeight||108});moveTo(next.x,next.y);}}
-    if(message)speak(message,'Explain',{pointToBubble:true});
+    if(target?.getBoundingClientRect&&settings.roam&&!drag&&!actionMenuOpen&&!studioOpen){
+      const rect=target.getBoundingClientRect(),viewport=visibleViewport();
+      if(rect.width&&rect.height&&rect.bottom>viewport.top&&rect.top<viewport.bottom){
+        const next=companionDestination(rect,viewport,{width:actor.offsetWidth||124,height:actor.offsetHeight||108});
+        if(!await moveTo(next.x,next.y,true,false))return;
+      }
+    }
+    if(message&&ticket===hintCueVersion&&target?.isConnected&&!paused&&settings.hints)speak(message,'Explain',{pointToBubble:true});
   }
-  function dismiss(){clearTimeout(bubbleTimer);bubbleTimer=null;speechBubble.hidden=true;bubblePointer.hidden=true;setBubbleExpanded(false);}
-  async function moveTo(x,y,animate=true) {
-    const origin={...offset};
+  function dismiss(){hintCueVersion++;hintTarget=null;clearTimeout(bubbleTimer);bubbleTimer=null;speechBubble.hidden=true;bubblePointer.hidden=true;setBubbleExpanded(false);}
+  async function moveTo(x,y,animate=true,playClip=true) {
+    const visible=roaming?actor.getBoundingClientRect():null;
+    const origin=moveAnimation&&visible?{x:visible.left,y:visible.top}:{...offset};
+    moveAnimation?.cancel();moveAnimation=null;
     const direction=Math.abs(x-origin.x)>Math.abs(y-origin.y)?(x<origin.x?'Left':'Right'):(y<origin.y?'Up':'Down');
-    const playback=active()&&animate?play(stateAnimations(`Moving${direction}`,[`Move${direction}`,`Gesture${direction}`])):Promise.resolve(true);
+    const playback=active()&&animate&&playClip?play(stateAnimations(`Moving${direction}`,[`Move${direction}`,...directionalGestures(direction)])):Promise.resolve(true);
     positionAt(x,y);
-    if(active()&&animate&&typeof actor.animate==='function') {
-      const movement=actor.animate([{translate:`${origin.x}px ${origin.y}px`},{translate:`${offset.x}px ${offset.y}px`}],{duration:650,easing:'ease-in-out'});moveAnimation=movement;
-      await movement.finished.catch(()=>{});if(moveAnimation===movement)moveAnimation=null;
+    if(active()&&animate&&typeof actor.animate==='function'&&Math.hypot(offset.x-origin.x,offset.y-origin.y)>2) {
+      const movement=actor.animate([{translate:`${origin.x}px ${origin.y}px`},{translate:`${offset.x}px ${offset.y}px`}],{duration:playClip?650:280,easing:'ease-in-out'});moveAnimation=movement;
+      try{await movement.finished;}catch{return false;}
+      if(moveAnimation===movement)moveAnimation=null;
     }
     await playback;return true;
   }
   function gestureAt(x,y) {
     const rect=actor.getBoundingClientRect(), dx=(Number(x)||0)-(rect.left+rect.width/2),dy=(Number(y)||0)-(rect.top+rect.height/2);
     const direction=Math.abs(dx)>Math.abs(dy)?(dx<0?'Left':'Right'):(dy<0?'Up':'Down');
-    return play(stateAnimations(`Gesturing${direction}`,[`Gesture${direction}`,'Explain','Process']));
+    return play([...directionalGestures(direction),'Explain','Process']);
   }
   function visibility() { if (!active()) { stop(); restingFrame(); } }
 
@@ -743,7 +775,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
     if (Math.abs(dx) + Math.abs(dy) > 5) { dragged = true; stop(); positionAt(drag.start.x + dx, drag.start.y + dy); }
   });
-  on(actor, 'pointerup', () => { drag = null; restingFrame(); });
+  on(actor, 'pointerup', () => { drag = null; if(dragged&&!current)restingFrame(); });
   on(actor, 'pointercancel', () => { drag = null; dragged = false; restingFrame(); });
   on(actor, 'lostpointercapture', () => { drag = null; });
   on(document, 'visibilitychange', visibility);
@@ -777,10 +809,10 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     ready, element: root, setSettings, setContext, setRequestState, speak, think, play, moveTo, gestureAt, visit, dismiss, stop,
     enqueue, sequence, show:showCompanion, hide:hideCompanion, importCharacter,
     openStudio,
-    pause() { paused = true; clearTimeout(bubbleTimer);bubbleTimer=null;stop(); restingFrame(); },
-    resume() { paused = false; restingFrame(); planIdle();tuckBubbleSoon();if(roaming)layoutOverlays(); },
+    pause() { if(paused)return; paused = true; clearTimeout(bubbleTimer);bubbleTimer=null;stop(); restingFrame(); },
+    resume() { if(!paused)return; paused = false; restingFrame(); planIdle();tuckBubbleSoon();if(roaming)layoutOverlays(); },
     animations() { return data ? Object.keys(data.animations) : []; },
-    hasAnimation(name) { return Boolean(data&&Object.hasOwn(data.animations,name)); },
+    hasAnimation(name) { return Boolean(data&&animationKey(name)); },
     getSettings() { return { ...settings }; },
     getState() { return { context: currentContext, requestState: REQUEST_STATES[requestState], runtime, loaded: Boolean(data), character: settings.character, imported:Boolean(imported), importedName:imported?.name||'', animating: Boolean(current), queued:actionQueue.length, paused, enabled: settings.enabled, reducedMotion: reduced.matches, position:{...offset} }; },
     destroy() { if (dead) return; dead = true; generation++;clearTimeout(bubbleTimer); stop(); importCancel?.(); importWorker?.terminate(); if(imported)URL.revokeObjectURL(imported.url); abort.abort(); observer?.disconnect(); removers.forEach(remove => remove()); root.remove(); },

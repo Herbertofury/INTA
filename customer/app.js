@@ -136,7 +136,6 @@ function syncHintTitles(){
 
 document.body.append($('#mascot-root'));$('#mascot-root').classList.add('page-companion-host');
 companion=mountMascot({container:$('#mascot-root'),onAction:action,onQuestion:issue=>openGuide({issue}),roaming:true,settings:{enabled:settings.companion,character:settings.character,motion:settings.motion!=='off',hints:settings.hints,idleReactions:settings.idleReactions,roam:settings.roam,size:settings.size,voice:settings.voice,sounds:settings.characterSounds}});
-companion.ready.then(()=>{companion.setContext(currentView==='arcade'?'games':currentView);}).catch(()=>{});
 document.addEventListener('inta:companion-settings',event=>{
   const next=event.detail;
   const change={companion:next.enabled,voice:next.voice,characterSounds:next.sounds,hints:next.hints,idleReactions:next.idleReactions,roam:next.roam,size:next.size};
