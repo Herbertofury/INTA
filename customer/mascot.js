@@ -16,6 +16,24 @@ export const CHARACTERS = Object.freeze([
   { id: 'bonzi', name: 'Bonzi', description: 'The classic purple character' },
 ]);
 
+// Distinct delivery profiles for the browser's installed, on-device speech voices.
+// These tune pacing and voice selection; they never upload text to a speech provider.
+export const CHARACTER_PERSONAS = Object.freeze({
+  clippy: Object.freeze({ greeting: 'Oh! Hello. I was just about to suggest a little help. What are we working on?', rate: 0.98, pitch: 1.12, voiceHints: ['zira', 'samantha', 'aria', 'jenny'] }),
+  merlin: Object.freeze({ greeting: 'Ah, welcome. Shall we make a little computer trouble disappear?', rate: 0.88, pitch: 0.92, voiceHints: ['david', 'daniel', 'guy', 'alex'] }),
+  rover: Object.freeze({ greeting: 'Woof! Ready to sniff out what is going wrong?', rate: 0.94, pitch: 1.08, voiceHints: ['david', 'mark', 'alex'] }),
+  links: Object.freeze({ greeting: 'Well hello there. Shall we have a look around?', rate: 0.9, pitch: 1.16, voiceHints: ['samantha', 'zira', 'aria'] }),
+  peedy: Object.freeze({ greeting: 'Hey there, friend! Let’s get that computer flying again!', rate: 1.08, pitch: 1.2, voiceHints: ['zira', 'aria', 'jenny'] }),
+  rocky: Object.freeze({ greeting: 'Good to see you. I am here whenever you need a hand.', rate: 0.9, pitch: 0.84, voiceHints: ['david', 'guy', 'mark'] }),
+  genie: Object.freeze({ greeting: 'Your wish for a little less computer trouble is my command.', rate: 0.94, pitch: 1.02, voiceHints: ['samantha', 'daniel', 'alex'] }),
+  genius: Object.freeze({ greeting: 'Excellent. Let us investigate this properly, one step at a time.', rate: 0.92, pitch: 0.96, voiceHints: ['daniel', 'david', 'alex'] }),
+  f1: Object.freeze({ greeting: 'Systems ready! Tell me what needs attention.', rate: 1.04, pitch: 1.04, voiceHints: ['guy', 'david', 'aria'] }),
+  bonzi: Object.freeze({ greeting: 'Hey hey! Your friendly purple helper reporting for duty.', rate: 1.02, pitch: 1.1, voiceHints: ['david', 'mark', 'alex'] })
+});
+export function characterPersona(character) {
+  return CHARACTER_PERSONAS[String(character || '').toLowerCase()] || CHARACTER_PERSONAS.clippy;
+}
+
 const DEFAULTS = Object.freeze({ enabled: true, character: 'clippy', motion: true, voice: false, sounds: false, hints: true });
 const ACTIONS = Object.freeze([
   ['schedule', 'Schedule a visit', 'Choose remote help or an on-site visit.'],
@@ -322,7 +340,7 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
       }
       loading.hidden = true; restingFrame();
       root.dataset.loaded = 'true'; root.dataset.animations = String(Object.keys(data.animations).length);
-      speak(`Hi, I’m ${name}. Need a hand? I can help you book, explore, or take a little play break.`, 'Greeting');
+      speak(characterPersona(character).greeting, 'Greeting');
     } catch {
       if (dead || token !== generation) return;
       root.dataset.loaded = 'false'; loading.hidden = false; loading.textContent = 'Companion is taking a break';
@@ -400,7 +418,7 @@ export function mountMascot({ container, onAction, settings: initial = {} } = {}
   on(actor, 'click', () => {
     if (dragged) { dragged = false; return; }
     const name = CHARACTERS.find(c => c.id === settings.character).name;
-    speak(`Hello from ${name}! What can I help you with? Use “More” for quick contact and settings.`, 'Wave');
+    speak(`${characterPersona(settings.character).greeting} Use “More” for quick contact and settings.`, 'Wave');
   });
   on(wave, 'click', () => { speak('Hello! Make yourself at home.', 'Wave'); });
   on(select, 'change', () => setSettings({ character: select.value }, true));
