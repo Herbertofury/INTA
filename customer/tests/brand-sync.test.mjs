@@ -10,7 +10,7 @@ test('customer scene uses the unified midnight and cream palette, not the retire
   assert.match(css, /\.desktop-scene\{[^}]*#172438/s);
   assert.match(css, /html\[data-theme=home\] \.discovery\{[^}]*#f0e3d4/s);
   assert.match(css, /html\[data-theme=home\] \.desktop-scene\{[^}]*#e4d2be/s);
-  assert.match(css, /\\.primary:hover\\{background:#d1e2ff\\}/);
+  assert.match(css, /\.primary:hover\{background:#d1e2ff\}/);
 });
 
 test('customer website and GitHub Pages workspace load the same mascot runtime and assets', () => {
