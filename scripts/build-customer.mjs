@@ -100,6 +100,7 @@ function buildClient(destination, version) {
   copyTree(join(SOURCE, 'core'), join(destination, 'core'), CORE_EXTENSIONS);
   ensureDirectory(join(destination, 'acs'));
   for (const name of ['binary-reader','rle','image','parse']) { const source=join(SOURCE,'acs-src',name+'.ts'); if(!regularFile(source)) throw Error('Missing reviewed ACS parser source: '+name); writeFileSync(join(destination,'acs',name+'.js'),stripTypeScriptTypes(readFileSync(source,'utf8'),{mode:'strip'})); }
+  copy(join(SOURCE,'acs-src','LICENSE-vivify.txt'),join(destination,'acs','LICENSE-vivify.txt'));
   for (const name of BRAND_FILES) copy(join(ROOT, 'assets/inta-brand', name), join(destination, 'assets', name));
   for (const name of ENGINE_FILES) copy(join(ROOT, 'portal', name), join(destination, 'game-engines', name));
   writeJson(join(destination, 'game-engines/card-tools.json'), cardToolCatalog());
