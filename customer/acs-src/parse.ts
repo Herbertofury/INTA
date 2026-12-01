@@ -197,6 +197,7 @@ function readImage(
   r.u8(); // unknown1 (0 => empty image)
   const width = r.u16();
   const height = r.u16();
+  if (width > 2048 || height > 2048 || width * height > 2048 * 2048) throw new Error('ACS image dimensions exceed the safe preview limit.');
   const compressed = r.u8();
   const dataLen = r.u32();
   const data = r.take(dataLen);
