@@ -68,7 +68,7 @@ export function mountInlineGuidance(node,{read,onOpen,relay=true}={}) {
       if(onOpen){const btn=host.createElement('button');btn.type='button';btn.className='inline-link';btn.textContent='See all steps';btn.onclick=()=>onOpen(read());linkset.append(btn);}
       if(linkset.childNodes.length)node.append(linkset);
     }
-    if(relay)host.dispatchEvent(new CustomEvent('inta:issue-guidance',{ detail:model?{key:model.key,title:model.title,hint:model.hint,active:true,dialog:node.closest('dialog')}:{key:'',title:'',hint:'',active:false,dialog:node.closest('dialog')} }));
+    if(relay)host.dispatchEvent(new CustomEvent('inta:issue-guidance',{ detail:model?{key:model.key,title:model.title,hint:model.hint,tool:model.tool,active:true,dialog:node.closest('dialog')}:{key:'',title:'',hint:'',active:false,dialog:node.closest('dialog')} }));
   }
   return show;
 }
