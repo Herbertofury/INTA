@@ -7,7 +7,7 @@ const settingsKey='inta.customer.preferences.v1';
 let settings=readSettings(), savedSettings={...settings}, currentView='home',arcade=null,arcadePending=null,companion=null,apiConfig=null,session=null,apiAttempted=false,toastTimer=null,formStep=0,requestKey=null,submitting=false,lastReceipt=null;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const form=$('#request-form'), requestDialog=$('#request-dialog'), settingsDialog=$('#settings-dialog'), infoDialog=$('#info-dialog');
-const acsStudio=mountAcsStudio($('#acs-studio'));
+
 const requestFields=['service','mode','message','customerType','name','email','phone','contactMethod','preferredDate','preferredTime'];
 const hostedOrigin='https://inta-computer-services.workspace-902914.chatgpt.site';
 
@@ -61,6 +61,7 @@ $$('[data-help]').forEach(el=>{el.dataset.mascotHint=el.dataset.help;if(!el.titl
 
 $('.discovery').append($('#mascot-root'));
 companion=mountMascot({container:$('#mascot-root'),onAction:action,settings:{enabled:settings.companion,character:settings.character,motion:settings.motion!=='off',hints:settings.hints,voice:settings.voice,sounds:settings.characterSounds}});
+const acsStudio=mountAcsStudio($('#acs-studio'),{onCharacter:model=>companion.setCustomCharacter(model)});
 companion.ready.then(()=>{companion.setContext(currentView==='arcade'?'games':currentView);}).catch(()=>{});
 document.addEventListener('inta:companion-settings',event=>{
   const next=event.detail;settings.companion=next.enabled;settings.character=CHARACTERS.find(c=>c.toLowerCase()===next.character)||'Clippy';settings.voice=next.voice;settings.characterSounds=next.sounds;settings.hints=next.hints;if(!next.motion)settings.motion='off';else if(settings.motion==='off')settings.motion='calm';persistSettings();applySettings();syncSettingsForm();
