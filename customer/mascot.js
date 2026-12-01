@@ -219,6 +219,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   let soundData = null, soundPromise = null, offset = { x: 0, y: 0 }, drag = null, dragged = false;
   let idleTimer = null, idleBudget = 2, tipIndex = 0, imported = null, importWorker = null, importCancel = null, studioOpen = false;
   let moveAnimation = null, hintTarget=null, hintCueVersion=0, bubbleTimer=null, bubbleExpanded=false;
+  let popup=null,popupDock=null,homeOffset=null,homeFocus=null,popupReturnFocus=null,issueGuidance=null;
   const actionQueue = createCompanionQueue();
   const removers = [], abort = new AbortController();
   const reduced = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
@@ -259,6 +260,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   const loading = element('span', 'companion-loading', 'Waking up…'); actor.append(loading);
   const floor = element('span', 'companion-floor'); floor.setAttribute('aria-hidden', 'true');
   scene.append(floor, actor, bubblePointer, speechBubble);
+  const popupStage=element('div','companion-popup-stage');popupStage.hidden=true;
   const footer = element('div', 'companion-footer');
   const label = element('label', 'companion-character-label', 'Your companion');
   const select = element('select', 'companion-character'); select.setAttribute('aria-label', 'Choose your companion');
@@ -318,7 +320,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   const importNote = element('small', '', 'Read on this device only. Nothing is uploaded. Your imported character lasts until reload. Maximum 16 MB.');
   const studioStatus = element('p', 'companion-studio-status', 'Pick an animation, then press Play. Requests play in order.'); studioStatus.setAttribute('role','status');
   studio.append(studioHeading, studioLabel, previewStage, animationLabel, performanceControls, sizeLabel, messageLabel, speechControls, movementControls, fileLabel, importNote, studioStatus);
-  root.append(header, scene, footer, menu, studio); container.append(root);
+  root.append(popupStage,header, scene, footer, menu, studio); container.append(root);
 
   function on(target, event, handler, options) {
     target.addEventListener(event, handler, options);
@@ -643,7 +645,9 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   function closeStudio(returnFocus = false) { studio.hidden = true; studioOpen = false; if (returnFocus) menuButton.focus(); }
   function resizeCharacter() {
     if (!data) return;
-    const [width,height] = data.framesize, scale = Math.min(1.5,150/width,142/height) * SIZES[settings.size] * (roaming&&visibleViewport().width<=600?.85:1);
+    const [width,height] = data.framesize;
+    const scale = popup ? Math.min(1.2,78/width,63/height)*SIZES[settings.size] :
+      Math.min(1.5,150/width,142/height) * SIZES[settings.size] * (roaming&&visibleViewport().width<=600?.85:1);
     actor.style.width = `${width*scale}px`; actor.style.height = `${height*scale}px`; actor.style.marginLeft = roaming?'0px':`${-width*scale/2}px`;
     sprite.style.width = `${width}px`; sprite.style.height = `${height}px`; sprite.style.transform = `scale(${scale})`;
     const previewScale=Math.min(1.25,160/width,108/height);previewBox.style.width=`${width*previewScale}px`;previewBox.style.height=`${height*previewScale}px`;
@@ -765,11 +769,67 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     root.dataset.requestState = REQUEST_STATES[requestState];
     return REQUEST_STATES[requestState];
   }
+  function clearOverlayGeometry() {
+    for(const node of [speechBubble,header,menu,studio,bubblePointer]) {
+      for(const property of ['height','width','max-height','left','right','top','bottom'])node.style.removeProperty(property);
+    }
+  }
+  function enterPopup(dialog) {
+    if(dead||!roaming||!dialog?.open||!dialog.isConnected||dialog.tagName!=='DIALOG')return false;
+    if(popup===dialog&&popupDock?.contains(root))return true;
+    if(!popup){homeOffset={...offset};popupReturnFocus=homeFocus;}
+    closeMenu();closeStudio();dismiss();drag=null;
+    moveAnimation?.cancel();moveAnimation=null;
+    popupDock?.remove();
+    popup=dialog;issueGuidance=null;
+    popupDock=element('div','companion-popup-host');
+    const subtitle=dialog.querySelector(':scope > .dialog-subtitle');
+    if(subtitle)subtitle.before(popupDock);
+    else {
+      const dialogTop=dialog.querySelector(':scope > .dialog-top');
+      if(dialogTop)dialogTop.after(popupDock);else dialog.prepend(popupDock);
+    }
+    popupDock.append(root);
+    root.classList.replace('page-companion','popup-companion');
+    root.dataset.surface='popup';
+    popupStage.hidden=false;popupStage.append(actor);clearOverlayGeometry();
+    if(data)resizeCharacter();
+    positionAt(12,2);
+    ensureIntroduction();
+    return true;
+  }
+  function leavePopup() {
+    if(!popup)return false;
+    closeMenu();closeStudio();dismiss();drag=null;
+    moveAnimation?.cancel();moveAnimation=null;
+    const returnFocus=popupReturnFocus, restoreOffset=homeOffset||{x:0,y:0};
+    container.append(root); popupDock?.remove();
+    popup=null;popupDock=null;popupReturnFocus=null;homeOffset=null;issueGuidance=null;
+    scene.insertBefore(actor,bubblePointer);popupStage.hidden=true;
+    root.classList.replace('popup-companion','page-companion');
+    delete root.dataset.surface;
+    clearOverlayGeometry();
+    if(data)resizeCharacter();
+    positionAt(restoreOffset.x,restoreOffset.y);
+    // Closing a native dialog normally restores its invoker. If it was the
+    // companion, that node may only be focusable again after it moves home.
+    if((!document.activeElement||document.activeElement===document.body)&&returnFocus?.isConnected){
+      const target=returnFocus.getClientRects().length?returnFocus:actor;
+      if(target.getClientRects().length)target.focus({preventScroll:true});
+    }
+    return true;
+  }
   function visibleViewport() {
     const visual=window.visualViewport;
     return companionViewport({left:visual?.offsetLeft||0,top:visual?.offsetTop||0,width:Math.min(document.documentElement.clientWidth||innerWidth,visual?.width||innerWidth),height:visual?.height||innerHeight});
   }
   function positionAt(x, y) {
+    if(popup){
+      const stage={left:0,top:0,width:popupStage.clientWidth||98,height:popupStage.clientHeight||76};
+      offset=companionPosition(x,y,companionViewport(stage),{width:actor.offsetWidth||76,height:actor.offsetHeight||64});
+      actor.style.translate=`${offset.x}px ${offset.y}px`;
+      return;
+    }
     if(roaming){offset=companionPosition(x,y,visibleViewport(),{width:actor.offsetWidth||124,height:actor.offsetHeight||108});actor.style.translate=`${offset.x}px ${offset.y}px`;layoutOverlays();return;}
     const bounds=scene.getBoundingClientRect(), rect=actor.getBoundingClientRect();
     const baseLeft=rect.left-offset.x, baseTop=rect.top-offset.y;
@@ -779,6 +839,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     actor.style.translate = `${offset.x}px ${offset.y}px`;
   }
   function layoutOverlays(){
+    if(popup)return speechBubble.hidden?undefined:'Right';
     if(!roaming)return;
     const viewport=visibleViewport(),size={width:actor.offsetWidth||124,height:actor.offsetHeight||108};
     const avoid=[...document.querySelectorAll('input,textarea,select,button,a[href],canvas,.emulator-display')].filter(node=>!root.contains(node)&&node.getClientRects().length).slice(0,220).map(node=>{const rect=node.getBoundingClientRect();return {...rect.toJSON(),weight:node===document.activeElement?20:node.matches('input,textarea,select,canvas,.emulator-display')?6:1};}).filter(rect=>rect.width&&rect.height&&rect.bottom>viewport.top&&rect.top<viewport.bottom);
@@ -802,7 +863,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     return cue?.direction;
   }
   async function visit(target,message){
-    if(!roaming||!settings.enabled)return;
+    if(!roaming||!settings.enabled||popup)return;
     const ticket=++hintCueVersion;
     hintTarget=target;
     if(target?.getBoundingClientRect&&settings.roam&&!drag&&!actionMenuOpen&&!studioOpen){
@@ -816,8 +877,8 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   }
   function dismiss(){hintCueVersion++;hintTarget=null;clearTimeout(bubbleTimer);bubbleTimer=null;speechBubble.hidden=true;bubblePointer.hidden=true;setBubbleExpanded(false);}
   async function moveTo(x,y,animate=true,playClip=true) {
-    const visible=roaming?actor.getBoundingClientRect():null;
-    const origin=moveAnimation&&visible?{x:visible.left,y:visible.top}:{...offset};
+    const visible=roaming?actor.getBoundingClientRect():null, stage=popup?popupStage.getBoundingClientRect():null;
+    const origin=moveAnimation&&visible?{x:visible.left-(stage?.left||0),y:visible.top-(stage?.top||0)}:{...offset};
     moveAnimation?.cancel();moveAnimation=null;
     const direction=Math.abs(x-origin.x)>Math.abs(y-origin.y)?(x<origin.x?'Left':'Right'):(y<origin.y?'Up':'Down');
     const playback=active()&&animate&&playClip?play(stateAnimations(`Moving${direction}`,[`Move${direction}`,...directionalGestures(direction)])):Promise.resolve(true);
@@ -842,6 +903,17 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   on(speechBubble,'pointerleave',tuckBubbleSoon);
   on(speechBubble,'focusin',()=>{clearTimeout(bubbleTimer);bubbleTimer=null;});
   on(speechBubble,'focusout',()=>queueMicrotask(tuckBubbleSoon));
+  on(speechBubble,'keydown',event=>{
+    if(event.key==='Escape'){event.preventDefault();event.stopPropagation();dismiss();actor.focus({preventScroll:true});}
+  });
+  on(document,'focusin',event=>{if(!popup&&root.contains(event.target))homeFocus=event.target;else if(!popup&&!event.target.closest?.('dialog[open]'))homeFocus=null;});
+  on(document,'inta:issue-guidance',event=>{
+    const detail=event.detail;
+    if(!popup||!detail||detail.dialog&&detail.dialog!==popup)return;
+    if(!detail.active){issueGuidance=null;return;}
+    if(!popup.matches('#help-dialog,#request-dialog')||typeof detail.hint!=='string')return;
+    issueGuidance={hint:detail.hint.trim().slice(0,380)};
+  });
   on(questionForm,'submit',event=>{event.preventDefault();const issue=questionInput.value.trim();if(!issue)return;if(onQuestion)onQuestion(issue);else root.dispatchEvent(new CustomEvent('inta:question',{bubbles:true,detail:{issue}}));});
   on(root, 'keydown', () => { userInteracted = true; });
   on(root, 'click', event => {
@@ -855,7 +927,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
       else if(command==='speak')enqueue({type:'speak',text:messageInput.value});
       else if(command==='think')enqueue({type:'think',text:messageInput.value});
       else if(command==='gesture')enqueue({type:'gesture',x:scene.getBoundingClientRect().left,y:scene.getBoundingClientRect().top});
-      else if(command==='reset') {stop();const viewport=visibleViewport();positionAt(roaming?viewport.right-155:0,roaming?viewport.bottom-190:0);setSettings({size:'normal'},true);restingFrame();studioStatus.textContent='Original size and position restored.';}
+      else if(command==='reset') {stop();const viewport=visibleViewport();positionAt(popup?12:roaming?viewport.right-155:0,popup?2:roaming?viewport.bottom-190:0);setSettings({size:'normal'},true);restingFrame();studioStatus.textContent='Original size and position restored.';}
       else if(['left','right','up','down'].includes(command)) {stop();moveTo(offset.x+(command==='left'?-45:command==='right'?45:0),offset.y+(command==='up'?-35:command==='down'?35:0));}
       return;
     }
@@ -875,7 +947,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   on(actor, 'keydown', event => {
     if ((event.shiftKey && event.key === 'F10') || event.key === 'ContextMenu') { event.preventDefault(); openMenu(); }
     if(roaming&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();stop();positionAt(offset.x+(event.key==='ArrowLeft'?-35:event.key==='ArrowRight'?35:0),offset.y+(event.key==='ArrowUp'?-35:event.key==='ArrowDown'?35:0));}
-    if(event.key==='Escape')dismiss();
+    if(event.key==='Escape'&&!speechBubble.hidden){event.preventDefault();event.stopPropagation();dismiss();}
   });
   on(menu, 'keydown', event => {
     const items = [...menu.querySelectorAll('[role^="menuitem"]')];
@@ -886,10 +958,10 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
       items[next]?.focus();
     }
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenu(true); }
-    if (event.key === 'Tab') closeMenu();
+    if (event.key === 'Tab'&&!popup) closeMenu();
   });
-  on(document, 'pointerdown', event => { if(!root.contains(event.target)){if(actionMenuOpen)closeMenu();if(roaming)dismiss();} });
-  on(document, 'focusin', event => { if (!root.contains(event.target)) {closeMenu();if(studioOpen)closeStudio();if(roaming&&event.target.matches?.('input,textarea,select,button,a,[tabindex]'))dismiss();} });
+  on(document, 'pointerdown', event => { if(!popup&&!root.contains(event.target)){if(actionMenuOpen)closeMenu();if(roaming)dismiss();} });
+  on(document, 'focusin', event => { if (!popup&&!root.contains(event.target)) {closeMenu();if(studioOpen)closeStudio();if(roaming&&event.target.matches?.('input,textarea,select,button,a,[tabindex]'))dismiss();} });
   on(studioClose,'click',()=>closeStudio(true));
   on(studio,'keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeStudio(true);}});
   on(studioSelect,'change',()=>setSettings({character:studioSelect.value},true));
@@ -898,7 +970,8 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   on(actor, 'click', () => {
     if (dragged) { dragged = false; return; }
     const name = characterName();stop('context');idleBudget=2;
-    speak(`Hello from ${name}. What’s happening with your computer?`, 'Wave',{expanded:true});
+    const hint=popup&&settings.hints?issueGuidance?.hint:'';
+    speak(hint||`Hello from ${name}. What’s happening with your computer?`,hint?'Explain':'Wave',{expanded:true});
   });
   on(wave, 'click', () => { speak('Hello! Make yourself at home.', 'Wave'); });
   on(select, 'change', () => setSettings({ character: select.value }, true));
@@ -946,13 +1019,13 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   return Object.freeze({
     ready, element: root, setSettings, setContext, setRequestState, speak, think, play, moveTo, gestureAt, visit, dismiss, stop,
     enqueue, sequence, show:showCompanion, hide:hideCompanion, importCharacter,
-    openStudio,
+    openStudio, enterPopup, leavePopup,
     pause() { if(paused)return; paused = true; clearTimeout(bubbleTimer);bubbleTimer=null;suspendAtVisiblePose(); },
     resume() { if(!paused)return; paused = false; ensureIntroduction(); planIdle();tuckBubbleSoon();if(roaming)layoutOverlays(); },
     animations() { return data ? Object.keys(data.animations) : []; },
     hasAnimation(name) { return Boolean(data&&animationKey(name)); },
     getSettings() { return { ...settings }; },
     getState() { return { context: currentContext, requestState: REQUEST_STATES[requestState], runtime, loaded: Boolean(data), character: settings.character, imported:Boolean(imported), importedName:imported?.name||'', animating: Boolean(current), queued:actionQueue.length, paused, enabled: settings.enabled, reducedMotion: reduced.matches, position:{...offset} }; },
-    destroy() { if (dead) return; dead = true; generation++;clearTimeout(bubbleTimer); stop(); importCancel?.(); importWorker?.terminate(); if(imported)URL.revokeObjectURL(imported.url); abort.abort(); observer?.disconnect(); removers.forEach(remove => remove()); root.remove(); },
+    destroy() { if (dead) return; dead = true; generation++;clearTimeout(bubbleTimer); stop(); importCancel?.(); importWorker?.terminate(); if(imported)URL.revokeObjectURL(imported.url); abort.abort(); observer?.disconnect(); removers.forEach(remove => remove()); root.remove();popupDock?.remove();popup=null;popupDock=null; },
   });
 }

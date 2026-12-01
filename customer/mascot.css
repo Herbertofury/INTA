@@ -91,3 +91,24 @@
 /* This separate tail is not clipped by the bubble's scroll container. */
 .companion-bubble-pointer{display:none}
 .page-companion .companion-bubble-pointer:not([hidden]){display:block;position:fixed;z-index:2;width:12px;height:12px;transform:translate(-50%,-50%) rotate(45deg);background:var(--companion-panel);border:1px solid var(--companion-line);pointer-events:none}
+
+/* A native modal makes page content inert. Move the same live actor into a
+   bounded, in-flow dock that cannot block the wizard or its focused input. */
+.companion-popup-host:has(>.inta-companion[hidden]){display:none}
+.inta-companion.popup-companion{--companion-dock-width:96px;position:relative;isolation:isolate;width:100%;max-width:none;min-height:82px;margin:0 0 12px;padding:8px 8px 8px var(--companion-dock-width);border:1px solid var(--companion-line);border-radius:10px;box-sizing:border-box;text-align:left}
+.popup-companion .companion-popup-stage{position:absolute;left:0;top:0;width:var(--companion-dock-width);height:80px;pointer-events:none}
+.popup-companion .companion-actor{left:0!important;top:0!important;bottom:auto!important;margin:0!important;outline-offset:2px}
+.popup-companion .companion-heading{position:relative;justify-content:flex-start;gap:8px;min-height:30px;padding:0;flex-wrap:wrap}
+.popup-companion .companion-menu-toggle{min-height:38px;border:1px solid var(--companion-line)!important;border-radius:7px;background:var(--companion-panel)!important;padding:0 12px!important}
+.popup-companion .companion-scene{min-height:0;position:relative}
+.popup-companion .companion-floor,.popup-companion .companion-footer,.popup-companion .companion-bubble:after{display:none}
+.popup-companion .companion-bubble{width:100%;margin:5px 0 0;padding:11px 12px 10px;max-height:min(300px,50dvh);overflow:auto;overscroll-behavior:contain;box-shadow:none}
+.popup-companion .companion-bubble-close{position:static;float:right;min-height:32px;margin:-6px -6px 3px 6px}
+.popup-companion .companion-bubble-actions{gap:3px 9px}
+.popup-companion .companion-bubble-actions button{margin:0!important;min-height:34px}
+.popup-companion .companion-menu,.popup-companion .companion-studio{position:relative;inset:auto;width:100%;margin:6px 0 0;max-height:min(460px,56dvh);box-shadow:none}
+@media(max-width:600px){
+  .inta-companion.popup-companion{padding:6px;min-height:80px}
+  .popup-companion .companion-heading{margin-left:var(--companion-dock-width);min-height:66px}
+  .popup-companion .companion-bubble{padding:8px}
+}
