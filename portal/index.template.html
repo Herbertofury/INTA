@@ -14,6 +14,7 @@
   <meta name="description" content="The INTA Computer Services technician workspace. Find the right tools, follow a clear playbook, and verify every fix.">
   <title>INTA | Technician workspace</title>
   <style id="inta-styles">{{STYLES}}</style>
+  <link rel="stylesheet" href="./customer/mascot.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -70,6 +71,56 @@
   </div>
   <button id="nav-backdrop" class="nav-backdrop" aria-label="Close navigation" hidden></button>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <style id="inta-public-companion">
+    .inta-public-companion{position:fixed;right:22px;bottom:22px;z-index:80;width:min(360px,calc(100vw - 28px));font-family:inherit}
+    .inta-public-companion-toggle{display:flex;align-items:center;gap:10px;margin-left:auto;min-height:48px;padding:8px 16px;border:1px solid #50627b;border-radius:999px;background:#172438;color:#edf4ff;box-shadow:0 8px 28px #0005;font:600 14px/1.2 inherit;cursor:pointer}
+    .inta-public-companion-toggle img{width:27px;height:27px;object-fit:contain}
+    .inta-public-companion-toggle:hover{background:#20334d;border-color:#8bb8ff}
+    .inta-public-companion-panel{margin-bottom:10px;padding:12px;border:1px solid #405775;border-radius:14px;background:#111b2a;color:#f0f4fa;box-shadow:0 18px 56px #0007}
+    .inta-public-companion-panel[hidden]{display:none}
+    .inta-public-companion-panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px;font-size:12px;color:#bdcbe0}
+    .inta-public-companion-close{border:0;background:transparent;color:inherit;font-size:22px;cursor:pointer}
+    .inta-public-companion .inta-companion{max-width:none}
+    .inta-public-companion .companion-scene{min-height:205px}
+    @media(max-width:600px){.inta-public-companion{right:12px;bottom:12px}.inta-public-companion-panel{max-height:min(72vh,520px);overflow:auto}}
+    @media(prefers-reduced-motion:reduce){.inta-public-companion *{animation:none!important;transition:none!important}}
+  </style>
+  <aside class="inta-public-companion" aria-label="INTA website companion">
+    <section class="inta-public-companion-panel" id="inta-public-companion-panel" aria-label="Clippy help" hidden>
+      <div class="inta-public-companion-panel-head"><span>YOUR FRIENDLY INTA GUIDE</span><button class="inta-public-companion-close" id="inta-public-companion-close" type="button" aria-label="Close companion">×</button></div>
+      <div id="inta-public-companion-root"></div>
+    </section>
+    <button class="inta-public-companion-toggle" id="inta-public-companion-toggle" type="button" aria-expanded="false" aria-controls="inta-public-companion-panel">
+      <img src="./customer/assets/mascots/clippy/map.png" alt="" width="27" height="27"><span>Ask Clippy</span>
+    </button>
+  </aside>
+  <script type="module">
+    const toggle=document.getElementById('inta-public-companion-toggle');
+    const panel=document.getElementById('inta-public-companion-panel');
+    const close=document.getElementById('inta-public-companion-close');
+    let companion=null;
+    async function openCompanion(){
+      panel.hidden=false;toggle.setAttribute('aria-expanded','true');
+      if(!companion){
+        try{
+          const {mountMascot}=await import('./customer/mascot.js');
+          companion=mountMascot({container:document.getElementById('inta-public-companion-root'),settings:{enabled:true,character:'clippy',motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,voice:false,sounds:false,hints:true},onAction(action){
+            if(action==='schedule')location.href='./customer/#services';
+            else if(action==='call')location.href='tel:+17206219202';
+            else if(action==='email')location.href='mailto:herb@intacomputerservices.com';
+            else if(action==='games')location.href='./customer/#arcade';
+            else if(action==='tour'){location.hash='home';document.getElementById('main')?.focus({preventScroll:true});}
+          }});
+          await companion.ready;
+          companion.setContext('home');
+        }catch{document.getElementById('inta-public-companion-root').textContent='Your INTA guide could not load. Visit the customer website for help.';}
+      }
+    }
+    toggle.addEventListener('click',()=>panel.hidden?openCompanion():(panel.hidden=true,toggle.setAttribute('aria-expanded','false')));
+    close.addEventListener('click',()=>{panel.hidden=true;toggle.setAttribute('aria-expanded','false');toggle.focus();});
+    document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!panel.hidden){panel.hidden=true;toggle.setAttribute('aria-expanded','false');toggle.focus();}});
+  </script>
   <noscript><div class="noscript">This interactive workspace needs JavaScript. The complete guides are also available in the <a href="https://github.com/Herbertofury/INTA/wiki">INTA GitHub wiki</a>.</div></noscript>
   <template id="inta-home-brand"><img class="home-heritage-mark" src="{{HERITAGE}}" alt="" width="64" height="64"></template>
   <script id="inta-data">{{DATA}}</script>
