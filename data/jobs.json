@@ -169,6 +169,55 @@
         "anchor": "step-05"
       },
       {
+        "title": "Quick pop-up removal: revoke Edge website permissions",
+        "detail": "1. Identify the sender. Do not click fake virus warnings, call advertised support numbers, pay, or grant remote access. If credentials were entered, malware ran, or compromise extends beyond browser alerts, use the malware incident route instead. 2. Press Win + R and enter msedge.exe edge://settings/content/notifications. In the affected Edge profile remove suspicious sites from Allow and block repeat offenders; disable new notification requests if the customer agrees. Preserve legitimate site permissions. Repeat for other affected profiles.",
+        "anchor": "step-edge-notification-cleanup",
+        "command": "msedge.exe edge://settings/content/notifications",
+        "commandShell": "CMD or PowerShell",
+        "commandPurpose": "Open Edge notification permissions in the affected profile.",
+        "commandSafety": "Settings shortcut; preserve legitimate site permissions.",
+        "commandUrl": "https://support.microsoft.com/en-us/edge/manage-website-notifications-in-microsoft-edge",
+        "commandName": "Microsoft Edge notification permissions"
+      },
+      {
+        "title": "Clear Windows notifications and inspect senders",
+        "detail": "3. Press Win + N (Windows 11) or Win + A (Windows 10), then clear the affected sender's alerts or Clear all. Win + R > ms-settings:notifications opens Windows sender settings. Keep essential security and legitimate app notifications enabled.",
+        "anchor": "step-windows-notification-cleanup",
+        "command": "Start-Process 'ms-settings:notifications'",
+        "commandShell": "PowerShell",
+        "commandPurpose": "Open Windows notification settings.",
+        "commandSafety": "Settings shortcut; do not disable security notifications.",
+        "commandUrl": "https://support.microsoft.com/en-us/windows/experience/notifications-and-do-not-disturb-in-windows",
+        "commandName": "Microsoft Windows notifications"
+      },
+      {
+        "title": "Optional: back up and reset persistent stale sender preferences",
+        "detail": "4. Optional technician-only stale sender cleanup: if the unwanted entry persists after revoking website permission, close Edge and Settings, record existing preferences, export the affected user's notification Settings registry key and only then reset it using the command below. This is not a documented Microsoft notification-reset procedure; it resets ALL sender preferences, not malware or Edge site permissions, and does not guarantee stale entries disappear. Run under the affected Windows account, never a different administrator. Sign out/in or restart and recheck; if needed restore the exported .reg file after reviewing it.",
+        "anchor": "step-stale-notification-sender-reset",
+        "command": "$key = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings'\n$backup = Join-Path $env:LOCALAPPDATA ('INTA-notification-settings-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.reg')\nreg.exe export $key $backup\nif ($LASTEXITCODE -ne 0) { throw 'Registry backup failed; no changes made.' }\nreg delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings\" /f\nif ($LASTEXITCODE -ne 0) { throw 'Registry reset failed; retain the backup.' }\nWrite-Output \"Backup: $backup\"",
+        "commandShell": "PowerShell",
+        "commandPurpose": "Back up and attempt to reset the affected user's Windows notification sender preferences.",
+        "commandSafety": "Explicit approval required. This resets all sender preferences, not malware or Edge permissions; the precise registry path is implementation-specific and not a documented Microsoft reset procedure. Do not execute from another account.",
+        "commandUrl": "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/reg-delete",
+        "commandName": "Microsoft reg delete syntax"
+      },
+      {
+        "title": "Block pop-ups and install INTA-approved AdGuard AdBlocker",
+        "detail": "5. Press Win + R and enter msedge.exe edge://settings/content/popups. Keep pop-ups and redirects blocked; remove suspicious exceptions, preserving known work sites. 6. Install INTA-approved AdGuard AdBlocker (free) from the official Microsoft Edge Add-ons link. Click Get > Add extension; enable appropriate ad, tracking, annoyance and security filters. Do not substitute uBlock Origin Lite. Edge's Manifest V3 limits extension filtering; for optional full system-wide filtering use the paid AdGuard for Windows only with permission. Check approved business sites still work.",
+        "anchor": "step-approved-adguard-edge",
+        "command": "msedge.exe edge://settings/content/popups",
+        "commandShell": "CMD or PowerShell",
+        "commandPurpose": "Open Edge pop-up and redirect settings.",
+        "commandSafety": "Settings shortcut; preserve necessary work-site exceptions.",
+        "commandUrl": "https://support.microsoft.com/en-us/edge/block-pop-ups-in-microsoft-edge",
+        "commandName": "Microsoft Edge pop-up blocker"
+      },
+      {
+        "title": "Run AdwCleaner and verify after restart",
+        "detail": "7. Download Malwarebytes AdwCleaner from its official publisher link. Check servicing rights and the download's signature. Click Scan Now, review findings, quarantine only unwanted detections, save work, restart when prompted and choose Skip Basic Repair unless support directs otherwise. Retain the scan log. 8. Restart Edge and verify the suspicious sites are absent from Allow, old alerts are cleared, the unwanted sender no longer produces alerts, AdGuard is active, legitimate browsing and essential notifications still work. If alerts return, identify the real sender and inspect extensions, startup and primary security scan results; do not repeat registry resets as a substitute for investigation.",
+        "anchor": "step-popup-adware-verification"
+      },
+      {
         "title": "Close the entry point and retest",
         "detail": "Patch the affected software, restore the intended browser/search settings, and remove unwanted software. From a known-clean device, rotate affected credentials and revoke suspect sessions as appropriate. If you cannot establish system integrity, rebuild from trusted media and restore validated data.",
         "anchor": "step-06"
@@ -186,7 +235,8 @@
       "Any account exposure has a documented response, not only a clean scan.",
       "Each scan has a completion state, scope, findings and explicit coverage limits; incomplete work is not recorded as clean.",
       "If rebuilt, the target, preserved data/evidence, trusted media, restored applications, endpoint health and customer task test are recorded.",
-      "Reconnection and restored data have been assessed against the original entry point; credentials and cloud sessions have a separate resolution owner."
+      "Reconnection and restored data have been assessed against the original entry point; credentials and cloud sessions have a separate resolution owner.",
+      "For browser notification spam, offending site permissions, queued alerts, AdGuard protection, legitimate browsing and essential Windows alerts are checked after restart."
     ],
     "stopIf": [
       "Ransomware, privileged account compromise, or lateral spread is suspected.",
@@ -224,6 +274,46 @@
       {
         "title": "INTA: Service Evidence",
         "url": "https://github.com/Herbertofury/INTA/wiki/Service-Evidence"
+      },
+      {
+        "title": "Microsoft Edge website notification permissions",
+        "url": "https://support.microsoft.com/en-us/edge/manage-website-notifications-in-microsoft-edge"
+      },
+      {
+        "title": "Microsoft Edge pop-up blocker",
+        "url": "https://support.microsoft.com/en-us/edge/block-pop-ups-in-microsoft-edge"
+      },
+      {
+        "title": "Microsoft Windows notification center",
+        "url": "https://support.microsoft.com/en-us/windows/experience/notifications-and-do-not-disturb-in-windows"
+      },
+      {
+        "title": "Microsoft reg delete syntax (not a documented notification reset)",
+        "url": "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/reg-delete"
+      },
+      {
+        "title": "Microsoft reg export backup syntax",
+        "url": "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/reg-export"
+      },
+      {
+        "title": "INTA-approved AdGuard AdBlocker for Edge (official extension)",
+        "url": "https://microsoftedge.microsoft.com/addons/detail/pdffkfellgipmhklpdmokmckkkfcopbh"
+      },
+      {
+        "title": "AdGuard browser extension and MV3 limitations",
+        "url": "https://adguard.com/en/adguard-browser-extension/overview.html"
+      },
+      {
+        "title": "Optional standalone AdGuard for Windows",
+        "url": "https://adguard.com/en/adguard-windows/overview.html"
+      },
+      {
+        "title": "Malwarebytes AdwCleaner scan and clean",
+        "url": "https://help.malwarebytes.com/hc/en-us/articles/31589231147035-Scan-and-clean-a-device-with-AdwCleaner"
+      },
+      {
+        "title": "Malwarebytes AdwCleaner direct download",
+        "url": "https://downloads.malwarebytes.com/file/adwcleaner"
       }
     ],
     "related": [
@@ -231,7 +321,7 @@
       "boot-usb",
       "client-handoff"
     ],
-    "reviewedAt": "2026-11-26"
+    "reviewedAt": "2026-12-01"
   },
   {
     "id": "ransomware-response",

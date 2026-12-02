@@ -22,16 +22,47 @@ async function loadBinary(name,signal){
   if(!bytes.byteLength)throw new Error(`A computer file is empty (${name}). Try Start again.`);
   return bytes;
 }
-export function validateDisk(file){
-  if(!file||!Number.isFinite(file.size)||file.size<512||file.size>128*1024*1024)return 'Choose a disk image from 512 bytes up to 128 MB.';
-  if(!/\.(img|iso|bin)$/i.test(file.name||''))return 'Choose an .img, .iso or .bin disk image.';
+export function validateDisk(file,type='boot'){
+  if(!file||!Number.isSafeInteger(file.size)||file.size<512||file.size>4*1024**3)return 'Choose an image from 512 bytes up to 4 GB.';
+  const formats=type==='disc'?/\.iso$/i:type==='petz'?/\.(img|bin)$/i:/\.(img|iso|bin)$/i;
+  if(!formats.test(file.name||''))return type==='disc'?'Choose an .iso disc image.':type==='petz'?'Choose a raw Windows disk image (.img or .bin).':'Choose an .img, .iso or .bin disk image.';
+  if(file.size%(file.name.toLowerCase().endsWith('.iso')?2048:512))return 'The image is missing a complete disk sector. Choose a raw disk or ISO image.';
   return '';
 }
-export function mountEmulator(container,{settings={}}={}){
+export function mountEmulator(container,{settings={},mode='computer'}={}){
+  const isPetz=mode==='petz';
   const root=document.createElement('section');root.className='inta-emulator';
   root.innerHTML=`<div class="emulator-intro"><strong>A real computer, inside your browser.</strong><p>Boot a tiny graphical desktop or visit the DOS prompt. This vintage machine runs locally, with its own memory and disk.</p></div><div class="emulator-toolbar"><label>System <select aria-label="Vintage computer operating system"><option value="kolibri">KolibriOS · graphical desktop</option><option value="freedos">FreeDOS · command line</option><option value="local">My own disk image</option></select></label><label class="emulator-disk" hidden>Disk image <input type="file" accept=".img,.iso,.bin" aria-label="Choose a local boot disk image"></label><button type="button" data-emulator="start">Start computer</button><button type="button" data-emulator="pause" disabled>Pause</button><button type="button" data-emulator="fullscreen">Full screen</button><button type="button" data-emulator="exit-expanded" hidden>Return to workstation</button><button type="button" data-emulator="release" disabled>Release keyboard</button></div><p class="emulator-status" role="status" aria-live="polite">Powered off. Nothing runs until you press Start.</p><div class="emulator-display" tabindex="0" role="group" aria-label="Vintage computer screen. Click to control it. Escape releases the keyboard."><div class="emulator-text"></div><canvas style="display:none"></canvas></div><div class="emulator-controls" hidden><form><label>Type into the guest <input type="text" maxlength="240" autocomplete="off" spellcheck="false" placeholder="Try VER or DIR in FreeDOS" aria-label="Text to type into the vintage computer"></label><button>Type & Enter</button></form><div><button type="button" data-key="enter">Enter</button><button type="button" data-key="escape">Escape</button><button type="button" data-key="up">Up</button><button type="button" data-key="down">Down</button><button type="button" data-key="left">Left</button><button type="button" data-key="right">Right</button><button type="button" data-key="tab">Tab</button></div></div><details class="emulator-diagnostics emulator-checkpoint"><summary>Session checkpoint</summary><p>Keep one restore point for this running computer. Restarting, closing the window or reloading clears it. It stays in this tab and is not a disk backup.</p><button type="button" data-emulator="save-checkpoint" disabled>Save checkpoint</button> <button type="button" data-emulator="restore-checkpoint" disabled>Restore checkpoint</button><p data-emulator="checkpoint-status" role="status">Start the computer first.</p><div class="emulator-portable"><strong>Take a checkpoint with you</strong><p>FreeDOS and KolibriOS only. Save a session checkpoint, then download it. To reopen it later, first start the same guest and choose the file. A checkpoint can contain guest memory and private data. It is not a backup of your computer or its files. Open only files you created. Nothing is uploaded or saved here automatically.</p><button type="button" data-emulator="download-checkpoint" disabled>Download checkpoint</button> <label>Restore from checkpoint file <input type="file" accept=".inta-vm,application/octet-stream" data-emulator="import-checkpoint" disabled></label><p data-emulator="portable-status" role="status"></p></div></details><details class="emulator-diagnostics"><summary>Computer status</summary><p data-emulator="diagnostics" role="status">Powered off.</p><button type="button" data-emulator="check">Check computer</button></details><p class="emulator-footnote">Click the screen to use its keyboard and mouse; press Escape to return to INTA. Leaving this activity pauses the computer. Guest changes last for this session. <a href="https://github.com/copy/v86" target="_blank" rel="noopener">Powered by v86</a> · <a href="emulator-sources.html" target="_blank" rel="noopener">Software & sources</a></p>`;
+  const media=document.createElement('div');media.className='emulator-media';
+  media.innerHTML=`<p class="emulator-local-note">${isPetz?'Choose a bootable guest disk with a compatible Windows installation. If needed, mount your original Petz CD image, install inside Windows, and open Petz from its Start menu.':'Use a raw boot disk (IMG or BIN) or a bootable CD (ISO). To attach a separate disc, choose a boot disk first.'} Your files stay on this device.</p><label>Optional CD image <input type="file" accept=".iso" aria-label="Choose an optional local CD image"></label><label><input type="checkbox" name="sound"> Enable guest audio</label>`;
+  const systemLabel=root.querySelector('.emulator-toolbar > label');
+  const diskLabel=root.querySelector('.emulator-disk');
+  const diskInput=root.querySelector('.emulator-disk input');
+  const toolbar=root.querySelector('.emulator-toolbar');
+  toolbar?.after(media);
+  if(isPetz){
+    root.querySelector('.emulator-intro').remove();
+    systemLabel.hidden=true;
+    root.querySelector('select').value='local';
+    diskInput.accept='.img,.bin';
+    diskInput.setAttribute('aria-label','Choose a local Windows disk image');
+    root.querySelector('[data-emulator=start]').textContent='Start Petz computer';
+    root.querySelector('[data-emulator=exit-expanded]').textContent='Return to Petz';
+  }
+  const saveDisk=document.createElement('button');saveDisk.type='button';saveDisk.textContent='Download updated disk';saveDisk.disabled=true;
+  const diskStatus=document.createElement('p');diskStatus.setAttribute?.('role','status');
+  media.insertAdjacentElement?.('afterend',saveDisk);
+  saveDisk.after?.(diskStatus);
   container.append(root);
   const $=s=>root.querySelector(s),system=$('select'),disk=$('.emulator-disk input'),screen=$('.emulator-display'),status=$('.emulator-status'),start=$('[data-emulator=start]'),pauseButton=$('[data-emulator=pause]'),releaseButton=$('[data-emulator=release]');
+  const cd=media.querySelector?.('input[type=file]'),sound=media.querySelector?.('input[name=sound]');
+  const startLabel=isPetz?'Start Petz computer':'Start computer';
+  function syncLocalMedia(){
+    const local=system.value==='local';
+    diskLabel.hidden=!local;media.hidden=!local;saveDisk.hidden=!local;diskStatus.hidden=!local;
+    if(cd)cd.disabled=!local||!!disk.files?.[0]?.name.toLowerCase().endsWith('.iso');
+  }
+  syncLocalMedia();
   let emulator=null,dead=false,paused=false,running=false,loading=false,ready=false,epoch=0,controlled=false,expanded=false,placeholder=null,startupTimer=null,diagnosticsTimer=null,videoWrites=0,graphical=false,bootController=null,stopTask=Promise.resolve(),operation=0,typing=false,checkpoint=null,checkpointBusy=false,guestProfile=null,portableBusy=false;
   const fileDownloads=new Map();
   const controller=new AbortController(),on=(el,event,fn,options={})=>el.addEventListener(event,fn,{...options,signal:controller.signal});
@@ -40,6 +71,30 @@ export function mountEmulator(container,{settings={}}={}){
   function release(){
     controlled=false;emulator?.keyboard_set_status?.(false);emulator?.mouse_set_status?.(false);releaseButton.disabled=true;screen.classList.remove('controlling');
     if(document.pointerLockElement&&screen.contains(document.pointerLockElement))document.exitPointerLock?.();
+  }
+  // The pinned v86 build exposes hard disks through its IDE device. A local
+  // File source uses copy-on-write sectors and can produce an updated File.
+  const hardDisk=()=>emulator?.v86?.cpu?.devices?.ide?.primary?.master?.buffer;
+  function updateDiskExport(){saveDisk.disabled=!ready||typeof hardDisk()?.get_as_file!=='function'||loading||checkpointBusy||portableBusy;}
+  async function exportDisk(){
+    if(saveDisk.disabled)return;
+    const instance=emulator,token=epoch;
+    saveDisk.disabled=true;
+    diskStatus.textContent='Preparing a copy of the guest disk…';
+    await stop();
+    if(!current(instance,token))return;
+    try{
+      if(instance.is_running?.())throw Error();
+      const name='inta-guest-saved.img';
+      const file=hardDisk().get_as_file(name);
+      if(!(file instanceof Blob)||!file.size)throw Error();
+      const url=URL.createObjectURL(file),link=document.createElement('a');
+      fileDownloads.set(url,setTimeout(()=>discardDownload(url),60000));
+      link.href=url;link.download=name;link.hidden=true;root.append(link);link.click();link.remove();
+      diskStatus.textContent='Download requested. Start from the downloaded disk next time.';
+      message('Paused after export. Choose Resume to continue.');
+    }catch{diskStatus.textContent='The disk could not be copied. Your session is still open.';}
+    finally{updateDiskExport();}
   }
   const saveCheckpoint=$('[data-emulator=save-checkpoint]'),restoreCheckpoint=$('[data-emulator=restore-checkpoint]'),checkpointStatus=$('[data-emulator=checkpoint-status]');
   const downloadCheckpoint=$('[data-emulator=download-checkpoint]'),importCheckpoint=$('[data-emulator=import-checkpoint]'),portableStatus=$('[data-emulator=portable-status]');
@@ -50,6 +105,7 @@ export function mountEmulator(container,{settings={}}={}){
     const portable=saveCheckpoint.disabled||!supportsPortableCheckpoint(guestProfile);
     downloadCheckpoint.disabled=portable||!checkpoint;
     importCheckpoint.disabled=portable;
+    updateDiskExport();
   }
   async function changeCheckpoint(restore, fromFile=null){
     if(!ready||!supported()||checkpointBusy||restore&&!checkpoint&&!fromFile)return false;
@@ -138,7 +194,7 @@ export function mountEmulator(container,{settings={}}={}){
   }
   function setExpanded(value){
     if(expanded===value)return;expanded=value;
-    if(value){placeholder=document.createElement('span');placeholder.hidden=true;root.parentNode?.insertBefore(placeholder,root);document.body.append(root);}
+    if(value){placeholder=document.createElement('span');placeholder.hidden=true;root.parentNode?.insertBefore(placeholder,root);(root.closest?.('dialog')||document.body).append(root);}
     else{if(placeholder?.parentNode)placeholder.parentNode.insertBefore(root,placeholder);else container.append(root);placeholder?.remove();placeholder=null;}
     root.classList.toggle('emulator-expanded',value);document.body.classList.toggle('inta-emulator-expanded',value);$('[data-emulator=exit-expanded]').hidden=!value;$('[data-emulator=fullscreen]').textContent=value?'Exit full screen':'Full screen';
     if(!dead)$('[data-emulator=fullscreen]').focus();
@@ -167,16 +223,17 @@ export function mountEmulator(container,{settings={}}={}){
     if(dead||token!==epoch)return;
     epoch++;operation++;clearStartup();clearDiagnostics();loading=false;running=false;ready=false;guestProfile=null;portableBusy=false;portableStatus.textContent='';release();
     const failed=emulator;emulator=null;void dispose(failed);
-    start.disabled=false;start.textContent='Start computer';system.disabled=false;disk.disabled=false;pauseButton.disabled=true;pauseButton.textContent='Pause';$('.emulator-controls').hidden=true;
+    start.disabled=false;start.textContent=startLabel;system.disabled=false;disk.disabled=false;syncLocalMedia();pauseButton.disabled=true;pauseButton.textContent='Pause';$('.emulator-controls').hidden=true;
     checkpointStatus.textContent='Start the computer first.';updateCheckpoint();message(error?.message||'The computer could not start. Try Start again.');
   }
   async function boot(){
     if(loading||dead)return;
     const chosenSystem=system.value,file=disk.files?.[0];
-    if(chosenSystem==='local'){const error=validateDisk(file);if(error){message(error);return;}}
+    const local=chosenSystem==='local',disc=local&&!cd?.disabled?cd?.files?.[0]:null;
+    if(local){const error=validateDisk(file,isPetz?'petz':'boot')||(disc?validateDisk(disc,'disc'):'');if(error){message(error);return;}}
     // Claim this boot before awaiting teardown so two restart clicks cannot create two CPUs.
     const token=++epoch;operation++;checkpoint=null;checkpointBusy=false;guestProfile=null;portableBusy=false;portableStatus.textContent='';importCheckpoint.value='';checkpointStatus.textContent='Checking checkpoint support…';loading=true;running=false;ready=false;videoWrites=0;graphical=false;clearDiagnostics();release();clearStartup();updateCheckpoint();
-    start.disabled=true;system.disabled=true;disk.disabled=true;pauseButton.disabled=true;$('.emulator-controls').hidden=true;
+    start.disabled=true;system.disabled=true;disk.disabled=true;if(cd)cd.disabled=true;diskStatus.textContent='';pauseButton.disabled=true;$('.emulator-controls').hidden=true;
     bootController=new AbortController();const signal=bootController.signal;
     startupTimer=setTimeout(()=>fail(token,new Error('The computer took too long to start. Check your connection and press Start to retry.')),STARTUP_TIMEOUT);
     const previous=emulator;emulator=null;message('Preparing the vintage computer…');
@@ -186,7 +243,7 @@ export function mountEmulator(container,{settings={}}={}){
       // indefinitely; buffer inputs make timeout, cancellation and retries predictable.
       const [V86,wasm,bios,vga,diskBytes]=await Promise.all([
         loadRuntime(),loadBinary('v86.wasm',signal),loadBinary('seabios.bin',signal),loadBinary('vgabios.bin',signal),
-        chosenSystem==='local'?file.arrayBuffer():loadBinary(CHECKPOINT_PROFILE_FILES[chosenSystem],signal)
+        local?null:loadBinary(CHECKPOINT_PROFILE_FILES[chosenSystem],signal)
       ]);
       if(dead||token!==epoch)return;
       const wasmModule=await WebAssembly.compile(wasm);if(dead||token!==epoch)return;
@@ -198,13 +255,18 @@ export function mountEmulator(container,{settings={}}={}){
         try{return Promise.resolve(new WebAssembly.Instance(wasmModule,imports).exports);}
         catch(error){queueMicrotask(()=>fail(token,error));return new Promise(()=>{});}
       };
-      config[chosenSystem==='local'?(/\.iso$/i.test(file.name)?'cdrom':file.size<=2880*1024?'fda':'hda'):CHECKPOINT_DISK_SLOT]={buffer:diskBytes};
+      if(local){
+        const drive=/\.iso$/i.test(file.name)?'cdrom':!isPetz&&file.size<=2880*1024?'fda':'hda';
+        config[drive]={buffer:file,async:drive!=='fda'};
+        if(disc)config.cdrom={buffer:disc,async:true};
+        config.disable_speaker=!sound?.checked;
+      }else config[CHECKPOINT_DISK_SLOT]={buffer:diskBytes};
       const instance=emulator=new V86(config);
       instance.add_listener('emulator-ready',()=>{
         if(!current(instance,token)){void dispose(instance);return;}
         // Input adapters are created asynchronously. Disabling them immediately
         // after new V86() is ineffective, so release again when they actually exist.
-        release();clearStartup();loading=false;ready=true;guestProfile=chosenSystem;start.disabled=false;system.disabled=false;disk.disabled=false;start.textContent='Restart computer';pauseButton.disabled=false;$('.emulator-controls').hidden=false;updateCheckpoint();checkpointStatus.textContent=supported()?'No checkpoint saved for this session.':'This computer runtime cannot make a checkpoint.';
+        release();clearStartup();loading=false;ready=true;guestProfile=chosenSystem;start.disabled=false;system.disabled=false;disk.disabled=false;syncLocalMedia();start.textContent='Restart computer';pauseButton.disabled=false;$('.emulator-controls').hidden=false;updateCheckpoint();checkpointStatus.textContent=supported()?'No checkpoint saved for this session.':'This computer runtime cannot make a checkpoint.';
         if(!paused&&!document.hidden)void runGuest(instance,token);else{pauseButton.textContent='Resume';message('Ready and paused. Resume when you return.');}
       });
       instance.add_listener('screen-put-char',()=>{if(current(instance,token))videoWrites++;});
@@ -213,7 +275,9 @@ export function mountEmulator(container,{settings={}}={}){
       instance.add_listener('download-error',()=>fail(token,new Error('A computer file could not load. Check your connection and press Start to retry.')));
     }catch(error){fail(token,error);}
   }
-  on(system,'change',()=>{$('.emulator-disk').hidden=system.value!=='local';});
+  on(system,'change',syncLocalMedia);
+  on(disk,'change',syncLocalMedia);
+  on(saveDisk,'click',exportDisk);
   on(start,'click',async()=>{if(loading||dead)return;if(emulator&&!window.confirm('Restart this vintage computer? Its current session and any checkpoint will be lost.'))return;await boot();});
   on(pauseButton,'click',async()=>{if(!emulator||loading||!ready)return;if(running){const token=epoch;await stop();if(!dead&&token===epoch)message('Paused. Your vintage computer will wait here.');}else if(!paused&&!document.hidden)await runGuest(emulator,epoch);});
   on($('[data-emulator=fullscreen]'),'click',async()=>{

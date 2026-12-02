@@ -50,7 +50,7 @@ for (const character of CHARACTERS) {
   }
   totalBytes += map.byteLength;
 }
-assert.deepEqual(normalizeCompanionSettings({ character: 'MERLIN', enabled: false, motion: false }), { enabled: false, character: 'merlin', motion: false, voice: false, sounds: true, hints: true, idleReactions:true, roam:true, size:'normal' });
+assert.deepEqual(normalizeCompanionSettings({ character: 'MERLIN', enabled: false, motion: false }), { enabled: false, character: 'merlin', motion: false, voice: false, sounds: true, hints: true, idleReactions:true, roam:true, followStyle:'classic', size:'normal' });
 assert.equal(normalizeCompanionSettings({ roam: false }).roam, false);
 assert.equal(normalizeCompanionSettings({character:'Mother Nature'}).character,'mother-nature');
 assert.equal(normalizeCompanionSettings({size:'huge',idleReactions:false}).size,'normal');

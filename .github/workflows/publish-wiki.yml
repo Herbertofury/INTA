@@ -4,6 +4,12 @@ on:
     branches: [main]
     paths:
       - 'wiki/**'
+      - 'data/**'
+      - 'docs/**'
+      - 'scripts/build-hub.py'
+      - 'scripts/wiki_links.py'
+      - 'scripts/brand*.py'
+      - 'portal/**'
       - 'scripts/publish-wiki.py'
       - '.github/workflows/publish-wiki.yml'
   workflow_dispatch:
@@ -23,6 +29,11 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Rebuild canonical Wiki from shared sources
+        run: |
+          python3 -B scripts/build-hub.py
+          python3 -B scripts/build-hub.py --check
+          python3 -B scripts/check-wiki.py
       - name: Publish canonical pages and verify a fresh readback
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}

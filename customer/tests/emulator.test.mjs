@@ -2,7 +2,11 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {mountEmulator,validateDisk} from '../emulator.js';
 test('local guest images are size and extension bounded before reading',()=>{
   assert.equal(validateDisk({name:'boot.img',size:1474560}),'');assert.equal(validateDisk({name:'LIVE.ISO',size:20*1024*1024}),'');
-  for(const file of [null,{name:'empty.img',size:0},{name:'huge.iso',size:129*1024*1024},{name:'setup.exe',size:1000},{name:'index.html',size:1024}])assert.ok(validateDisk(file));
+  assert.equal(validateDisk({name:'disc.iso',size:314587136},'disc'),'');
+  assert.equal(validateDisk({name:'windows.img',size:2*1024**3},'petz'),'');
+  assert.ok(validateDisk({name:'disc.iso',size:2048},'petz'));
+  assert.ok(validateDisk({name:'disk.img',size:2048},'disc'));
+  for(const file of [null,{name:'empty.img',size:0},{name:'huge.iso',size:5*1024**3},{name:'setup.exe',size:1000},{name:'index.html',size:1024},{name:'truncated.iso',size:3000}])assert.ok(validateDisk(file));
 });
 
 const flush=async()=>{for(let i=0;i<18;i++)await Promise.resolve();};

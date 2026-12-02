@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "asOf": "2026-11-27",
+  "asOf": "2026-12-01",
   "structuralStatus": "passed",
   "counts": {
     "serviceAreas": 8,
@@ -10,7 +10,7 @@
     "fieldNotes": 95,
     "researchItems": 58,
     "scenarioToolChoices": 72,
-    "reviewedRecords": 1018,
+    "reviewedRecords": 1024,
     "dueReviews": 0
   },
   "coverage": [
@@ -23,8 +23,8 @@
     {
       "jobId": "malware-removal",
       "fieldNotes": 6,
-      "resources": 8,
-      "decisions": 4
+      "resources": 14,
+      "decisions": 5
     },
     {
       "jobId": "ransomware-response",
@@ -7283,8 +7283,8 @@
       "kind": "guide",
       "id": "malware-removal",
       "title": "Remove malware and browser hijackers",
-      "reviewedAt": "2026-11-26",
-      "dueAt": "2027-01-25",
+      "reviewedAt": "2026-12-01",
+      "dueAt": "2027-01-30",
       "status": "current",
       "daysOverdue": 0,
       "url": "https://github.com/Herbertofury/INTA/wiki/Job-malware-removal"
@@ -7532,9 +7532,9 @@
     {
       "kind": "field-note",
       "id": "malware-browser-notification-popups",
-      "title": "Stop website notification popups",
-      "reviewedAt": "2026-11-26",
-      "dueAt": "2027-01-25",
+      "title": "Remove Edge scam notifications, Windows pop-ups and adware",
+      "reviewedAt": "2026-12-01",
+      "dueAt": "2027-01-30",
       "status": "current",
       "daysOverdue": 0,
       "url": "https://support.microsoft.com/en-us/edge/manage-website-notifications-in-microsoft-edge"
@@ -8478,6 +8478,66 @@
       "status": "current",
       "daysOverdue": 0,
       "url": "https://github.com/gchq/CyberChef"
+    },
+    {
+      "kind": "resource",
+      "id": "malware-removal/approved-adguard-edge",
+      "title": "Install INTA-approved AdGuard AdBlocker for Edge",
+      "reviewedAt": "2026-12-01",
+      "dueAt": "2027-01-30",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://adguard.com/en/adguard-browser-extension/overview.html"
+    },
+    {
+      "kind": "resource",
+      "id": "malware-removal/edge-notification-permissions",
+      "title": "Remove unwanted Edge website notifications",
+      "reviewedAt": "2026-12-01",
+      "dueAt": "2027-01-30",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://support.microsoft.com/en-us/edge/manage-website-notifications-in-microsoft-edge"
+    },
+    {
+      "kind": "resource",
+      "id": "malware-removal/windows-notification-center",
+      "title": "Clear Windows alerts and sender preferences",
+      "reviewedAt": "2026-12-01",
+      "dueAt": "2027-01-30",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://support.microsoft.com/en-us/windows/experience/notifications-and-do-not-disturb-in-windows"
+    },
+    {
+      "kind": "resource",
+      "id": "malware-removal/edge-popup-blocker",
+      "title": "Block Edge pop-ups and redirects",
+      "reviewedAt": "2026-12-01",
+      "dueAt": "2027-01-30",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://support.microsoft.com/en-us/edge/block-pop-ups-in-microsoft-edge"
+    },
+    {
+      "kind": "resource",
+      "id": "malware-removal/adwcleaner-direct-download",
+      "title": "Download Malwarebytes AdwCleaner",
+      "reviewedAt": "2026-12-01",
+      "dueAt": "2027-01-30",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://help.malwarebytes.com/hc/en-us/articles/31589231147035-Scan-and-clean-a-device-with-AdwCleaner"
+    },
+    {
+      "kind": "resource",
+      "id": "malware-removal/adguard-windows-optional",
+      "title": "Optional system-wide AdGuard for Windows",
+      "reviewedAt": "2026-12-01",
+      "dueAt": "2027-01-30",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://adguard.com/en/adguard-windows/overview.html"
     },
     {
       "kind": "resource",

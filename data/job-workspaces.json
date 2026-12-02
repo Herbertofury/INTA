@@ -188,6 +188,66 @@
       ],
       "resources": [
         {
+          "id": "approved-adguard-edge",
+          "label": "Install INTA-approved AdGuard AdBlocker for Edge",
+          "url": "https://microsoftedge.microsoft.com/addons/detail/pdffkfellgipmhklpdmokmckkkfcopbh",
+          "kind": "guide",
+          "group": "Quick pop-up and adware removal",
+          "description": "Free official browser extension. Enable ad blocking, tracking protection and annoyance filters; Edge Manifest V3 limits apply. Do not substitute uBlock Origin Lite.",
+          "sourceUrl": "https://adguard.com/en/adguard-browser-extension/overview.html",
+          "checkedAt": "2026-12-01"
+        },
+        {
+          "id": "edge-notification-permissions",
+          "label": "Remove unwanted Edge website notifications",
+          "url": "https://support.microsoft.com/en-us/edge/manage-website-notifications-in-microsoft-edge",
+          "kind": "guide",
+          "group": "Quick pop-up and adware removal",
+          "description": "Use Win + R and msedge.exe edge://settings/content/notifications; remove unwanted Allow entries and block repeat offenders.",
+          "sourceUrl": "https://support.microsoft.com/en-us/edge/manage-website-notifications-in-microsoft-edge",
+          "checkedAt": "2026-12-01"
+        },
+        {
+          "id": "windows-notification-center",
+          "label": "Clear Windows alerts and sender preferences",
+          "url": "https://support.microsoft.com/en-us/windows/experience/notifications-and-do-not-disturb-in-windows",
+          "kind": "guide",
+          "group": "Quick pop-up and adware removal",
+          "description": "Clear queued alerts, inspect sender settings and use the optional backed-up registry command only for persistent stale entries.",
+          "sourceUrl": "https://support.microsoft.com/en-us/windows/experience/notifications-and-do-not-disturb-in-windows",
+          "checkedAt": "2026-12-01"
+        },
+        {
+          "id": "edge-popup-blocker",
+          "label": "Block Edge pop-ups and redirects",
+          "url": "https://support.microsoft.com/en-us/edge/block-pop-ups-in-microsoft-edge",
+          "kind": "guide",
+          "group": "Quick pop-up and adware removal",
+          "description": "Use Win + R and msedge.exe edge://settings/content/popups; enable Blocked and review exceptions.",
+          "sourceUrl": "https://support.microsoft.com/en-us/edge/block-pop-ups-in-microsoft-edge",
+          "checkedAt": "2026-12-01"
+        },
+        {
+          "id": "adwcleaner-direct-download",
+          "label": "Download Malwarebytes AdwCleaner",
+          "url": "https://downloads.malwarebytes.com/file/adwcleaner",
+          "kind": "guide",
+          "group": "Quick pop-up and adware removal",
+          "description": "Official portable scanner; review eligibility, signature and detections, quarantine unwanted items, restart and retain the log.",
+          "sourceUrl": "https://help.malwarebytes.com/hc/en-us/articles/31589231147035-Scan-and-clean-a-device-with-AdwCleaner",
+          "checkedAt": "2026-12-01"
+        },
+        {
+          "id": "adguard-windows-optional",
+          "label": "Optional system-wide AdGuard for Windows",
+          "url": "https://adguard.com/en/adguard-windows/overview.html",
+          "kind": "guide",
+          "group": "Quick pop-up and adware removal",
+          "description": "Paid standalone alternative for filtering beyond browser MV3 limits; install only with approval.",
+          "sourceUrl": "https://adguard.com/en/adguard-windows/overview.html",
+          "checkedAt": "2026-12-01"
+        },
+        {
           "id": "scanner-log",
           "label": "Safety Scanner results and expiry",
           "url": "https://learn.microsoft.com/en-us/defender-endpoint/safety-scanner-download",
@@ -270,6 +330,11 @@
       ],
       "decisions": [
         {
+          "symptom": "Fake antivirus alerts, unwanted Edge site permissions or stale Windows notification senders",
+          "action": "Follow the specific pop-up cleanup fix: revoke website permission, clear Windows alerts, inspect sender settings, optionally back up and reset a stale sender registry entry, block browser pop-ups, install INTA-approved AdGuard AdBlocker and run AdwCleaner where appropriate.",
+          "expected": "No unwanted notifications recur after restart; original browsing and essential notifications work."
+        },
+        {
           "symptom": "The installed protection reports a threat",
           "action": "Update through an approved channel, run its full scan and quarantine identified detections; retain the report.",
           "expected": "The run has a completion state and a recorded action for every detection."
@@ -293,7 +358,8 @@
       "doneWhen": [
         "Protection is healthy after reboot and there are no unresolved detections.",
         "The original task and browser behavior remain correct.",
-        "Compromised accounts and sessions have a separate documented resolution."
+        "Compromised accounts and sessions have a separate documented resolution.",
+        "For notification spam, offending Allow permissions are gone, Windows alerts are cleared, AdGuard is active and normal browsing remains functional."
       ],
       "escalateWhen": [
         "Ransomware, lateral spread or privileged access is suspected.",

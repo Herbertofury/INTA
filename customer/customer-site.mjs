@@ -127,7 +127,45 @@ $$('dialog').forEach(dialog=>{
   dialog.addEventListener('close',()=>{if(dialog===settingsDialog&&!dialog.open){previewEdits.clear();refreshSavedSettings();settings={...savedSettings};applySettings();}syncCompanionLifecycle();});
 });
 
-const petzLaunch=$('#petz-launch'),petzHost=$('#petz-host'),petzStatus=$('#petz-load-status');
+const petzDialog=$('#original-petz-dialog'),petzSlot=$('#original-petz-computer');
+let petzComputer=null,petzComputerLoading=null;
+$('#petz-launch').addEventListener('click',async()=>{
+  showDialog(petzDialog);
+  if(petzComputer){petzComputer.resume();return;}
+  if(petzComputerLoading)return;
+  petzSlot.textContent='Opening the Petz computer…';
+  petzComputerLoading=import('./emulator.js').then(({mountEmulator})=>{
+    if(!petzDialog.open)return;
+    petzSlot.replaceChildren();
+    petzComputer=mountEmulator(petzSlot,{mode:'petz'});
+  }).catch(()=>{petzSlot.textContent='The Petz computer could not load. Close this window and try again.';})
+    .finally(()=>{petzComputerLoading=null;});
+  await petzComputerLoading;
+});
+petzDialog.addEventListener('close',()=>{if(!petzDialog.open)petzComputer?.pause();});
+window.addEventListener('pagehide',()=>petzComputer?.pause());
+const saverDialog=$('#screensaver-library');
+let libraryReady=false,libraryLoad=null;
+$('#open-screensaver-library').addEventListener('click',async()=>{
+  showDialog(saverDialog);
+  if(libraryReady||libraryLoad)return;
+  const status=saverDialog.querySelector('.runtime-results');
+  status.textContent='Loading screensavers…';
+  libraryLoad=import('./runtime-library.js').then(({mountScreensaverLibrary})=>{
+    mountScreensaverLibrary(saverDialog);
+    libraryReady=true;
+  }).catch(()=>{status.textContent='Close the studio and open it again to retry.';})
+    .finally(()=>{libraryLoad=null;});
+  await libraryLoad;
+});
+function openComputerLab(){
+  for(const dialog of [...modalOrder].reverse())if(dialog.open)dialog.close();
+  pendingComputerApp='emulator';
+  if(currentView==='workstation')ensureWorkstation();
+  else location.hash='workstation';
+}
+$$('[data-open-computer-lab]').forEach(button=>button.addEventListener('click',openComputerLab));
+const petzLaunch=$('#petz-companion-launch'),petzHost=$('#petz-host'),petzStatus=$('#petz-load-status');
 function dismissPetz(){petz?.destroy();petz=null;petzHost.hidden=true;petzLaunch.setAttribute('aria-expanded','false');petzLaunch.focus({preventScroll:true});}
 petzLaunch.addEventListener('click',async()=>{
   if(petzPending)return;
@@ -143,7 +181,7 @@ petzLaunch.addEventListener('click',async()=>{
     if(document.hidden||document.querySelector('dialog[open]'))petz?.pause?.();
   }catch{
     petz?.destroy();petz=null;petzHost.hidden=true;petzLaunch.setAttribute('aria-expanded','false');
-    petzStatus.textContent='The pet could not load. Click Play with a pet to try again.';toast(petzStatus.textContent);
+    petzStatus.textContent='The website pet could not load. Try Website pet again.';toast(petzStatus.textContent);
   }finally{petzPending=false;petzLaunch.removeAttribute('aria-busy');}
 });
 
@@ -238,7 +276,8 @@ window.addEventListener('hashchange',()=>{route();$('#main').focus({preventScrol
 
 $('#home-problem').addEventListener('submit',event=>{event.preventDefault();openGuide({issue:$('#home-problem-text').value});});
 
-$('#service-directory').innerHTML=SERVICES.map(service=>`<article class="service-card"><span aria-hidden="true">${service.symbol}</span><div><h2>${service.name}</h2><p>${service.description}</p>${service.id==='web-design'?'<a class="text-button" href="#web-design">See what we build</a>':`<button class="text-button" data-service="${service.id}">Get help with this</button>`}</div></article>`).join('');
+$('#service-directory').innerHTML=SERVICES.map(service=>`<article class="service-card"><span aria-hidden="true">${service.symbol}</span><div><h2>${service.name}</h2><p>${service.description}</p>${service.id==='web-design'?'<a class="text-button" href="#web-design">See what we build</a>':`<button class="text-button" data-service="${service.id}">Get help with this</button>`}${service.id==='malware'?'<button class="text-button" data-guide-service="malware">Quick pop-up removal guide</button>':''}</div></article>`).join('');
+$('#service-directory').querySelector('[data-guide-service="malware"]')?.addEventListener('click',()=>openGuide({category:'popup',issue:'Unwanted pop-ups'}));
 $('#request-service').innerHTML=SERVICES.map(s=>`<option value="${s.id}">${s.name}</option>`).join('');
 const requestPicker=enhanceChoice($('#request-service'),markedOptions(SERVICES.map(s=>({...s,label:s.name,aliases:s.description}))),{label:'What can we help with?'});
 requestTip=mountInlineGuidance($('#request-issue-tip'),{read:()=>({issue:form.elements.message.value}),onOpen:context=>openGuide(context)});

@@ -30,7 +30,7 @@ def main():
                 page.on('request',lambda req: requests.append(req.url))
                 page.on('pageerror',lambda error: errors.append(str(error)))
                 page.goto(url,wait_until='networkidle')
-                spawn=page.get_by_role('button',name='Play with a pet')
+                spawn=page.get_by_role('button',name='Website pet')
                 expect(spawn).to_be_visible()
                 assert not any('/assets/petz/' in req or req.endswith('/petz.js') or req.endswith('/petz.css') for req in requests),requests
                 assert page.locator('.gs-petz-container').count()==0
@@ -128,4 +128,3 @@ def main():
         server.shutdown(); server.server_close()
 
 if __name__=='__main__': main()
-

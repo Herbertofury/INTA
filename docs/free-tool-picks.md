@@ -95,7 +95,7 @@ Those are resident-antivirus protection results. They do not rate the standalone
 
 1. Record the symptoms and isolate affected connections; keep the existing real-time protection in place.
 2. On a trusted PC, download a fresh <a href="https://learn.microsoft.com/en-us/defender-endpoint/safety-scanner-download" title="Open Microsoft Safety Scanner official download or service page" aria-label="Open Microsoft Safety Scanner official download or service page" data-inta-brand="safety-scanner"><img src="https://raw.githubusercontent.com/Herbertofury/INTA/main/assets/brand-icons/4538691198fe0ea7526e.png" alt="Microsoft Safety Scanner official page" width="18" height="18" valign="middle" /></a> [Microsoft Safety Scanner](https://learn.microsoft.com/en-us/defender-endpoint/safety-scanner-download); transfer it safely and run a Full scan.
-3. Save the scan log, review remaining symptoms and persistence, then follow the guide’s cleanup or rebuild decision.
+3. Open `%SYSTEMROOT%\debug\msert.log` and match the detailed result to this scan’s start and finish times. Record completion, detections and action taken, or mark the scan incomplete if it did not finish. Keep the unredacted log in the authorized case record, then review remaining symptoms and follow the guide’s cleanup or rebuild decision.
 
 Run a portable, on-demand malware scan without replacing the client’s existing protection.
 

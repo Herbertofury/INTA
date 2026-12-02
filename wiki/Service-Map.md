@@ -55,9 +55,9 @@ Separate a routine cleanup from a wider compromise.
 
 **First move:** If encryption, privileged-account compromise or multiple affected devices are present, isolate and use the incident route. Otherwise record detections and keep one real-time protection product.
 
-**[Working view](https://herbertofury.github.io/INTA/#job/malware-removal)** · **[Full guide](https://github.com/Herbertofury/INTA/wiki/Job-malware-removal)** · 6 specific fixes · 8 official resources
+**[Working view](https://herbertofury.github.io/INTA/#job/malware-removal)** · **[Full guide](https://github.com/Herbertofury/INTA/wiki/Job-malware-removal)** · 6 specific fixes · 14 official resources
 
-- **[Stop website notification popups](https://herbertofury.github.io/INTA/#job/malware-removal?section=fix-malware-browser-notification-popups)** — Desktop alerts claim the PC is infected, but the alerts identify a browser or website sender.
+- **[Remove Edge scam notifications, Windows pop-ups and adware](https://herbertofury.github.io/INTA/#job/malware-removal?section=fix-malware-browser-notification-popups)** — Fake antivirus or scam alerts in [Windows](https://www.microsoft.com/windows) or Edge, unwanted website notification permissions, lingering notification senders, or browser pop-up advertisements.
 - **[Undo an accidental allowed-threat decision](https://herbertofury.github.io/INTA/#job/malware-removal?section=fix-malware-allowed-threat-keeps-returning)** — A known detection was allowed earlier and the same item remains present.
 - **[Find why the offline scan never runs](https://herbertofury.github.io/INTA/#job/malware-removal?section=fix-malware-offline-scan-does-not-start)** — The offline-scan request returns to [Windows](https://www.microsoft.com/windows) without a documented completed scan.
 - **[Route a reverting antivirus setting to its policy owner](https://herbertofury.github.io/INTA/#job/malware-removal?section=fix-malware-managed-protection-change-reverts)** — A local antivirus setting appears to change but immediately reverts or has no effect on a managed endpoint.

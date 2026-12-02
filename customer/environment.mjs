@@ -43,4 +43,3 @@ export function resolveEnvironment(settings={},detected={}){
   return {os,browser,device,osLabel:OS[os],browserLabel:BROWSERS[browser],deviceLabel:DEVICES[device],timeZone,locale:s.regionMode==="off"?"":cleanLabel(detected.locale,48),region:s.regionMode==="manual"?s.region:s.regionMode==="auto"?timeZone.replaceAll("_"," "):"",regionMode:s.regionMode,automatic:{os:s.os==="auto",browser:s.browser==="auto",device:s.device==="auto"}};
 }
 export function localEnvironment(nav=globalThis.navigator){let system={};try{system=Intl.DateTimeFormat().resolvedOptions();}catch{}return detectEnvironment(nav||{},system);}
-

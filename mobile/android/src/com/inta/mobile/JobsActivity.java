@@ -52,6 +52,7 @@ public final class JobsActivity extends Activity {
         banner.addView(mark, markSize);
         banner.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
         body.addView(banner);
+        button(body, "Remove Edge / Windows pop-ups · quick guide", unused -> PopupCleanupGuide.show(this));
         name = new EditText(this);
         name.setSingleLine();
         name.setHint("New job name");
