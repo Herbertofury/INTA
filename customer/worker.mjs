@@ -13,7 +13,7 @@ export function catzArtifactPath(pathname) {
 async function fetchCatzArtifact(filename, request, assets) {
   let asset = await assets?.fetch(request);
   if (!asset?.ok || asset.headers.get('Content-Type')?.includes('text/html')) {
-    const release = /^catz-(?:game|image)-/u.test(filename) ? 'catz-1996-r1' : 'catz-1996-r3';
+    const release = /^catz-(?:game|image)-/u.test(filename) ? 'catz-1996-r1' : 'catz-1996-r4';
     asset = await fetch(`${CATZ_RELEASES}${release}/${filename}`, {method: request.method});
   }
   if (!asset.ok) return new Response('The original Catz download is temporarily unavailable.', {status: 503});

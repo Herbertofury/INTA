@@ -4,8 +4,15 @@ const label = document.getElementById('petz-launch-label');
 const status = document.getElementById('petz-status');
 const dock = document.getElementById('petz-dock');
 const adopt = document.getElementById('petz-adopt');
+const openPlaypen = document.getElementById('petz-open-playpen');
+const playpen = document.getElementById('petz-playpen');
+const playpenStage = document.getElementById('petz-playpen-stage');
+const returnToSite = document.getElementById('petz-return-to-site');
+const fullscreen = document.getElementById('petz-fullscreen');
+const stopFromPlaypen = document.getElementById('petz-stop-from-playpen');
 let session;
 let loading = false;
+let scene = true;
 
 function tell(message) {
   status.textContent = message;
@@ -19,11 +26,30 @@ function reset(message = '') {
   launch.setAttribute('aria-pressed', 'false');
   label.textContent = 'Play with Pet';
   dock.hidden = true;
+  adopt.hidden = true;
+  playpen.hidden = true;
+  scene = true;
+  if (document.fullscreenElement === playpen) void document.exitFullscreen().catch(() => {});
   tell(message);
 }
 
 adopt.addEventListener('click', () => {
-  if (!session?.adopt()) dock.hidden = true;
+  if (!session?.adopt()) adopt.hidden = true;
+});
+openPlaypen.addEventListener('click', () => session?.setScene(false));
+returnToSite.addEventListener('click', () => session?.setScene(true));
+stopFromPlaypen.addEventListener('click', () => session?.stop());
+fullscreen.hidden = !document.fullscreenEnabled || !playpen.requestFullscreen;
+fullscreen.addEventListener('click', async () => {
+  try {
+    if (document.fullscreenElement === playpen) await document.exitFullscreen();
+    else await playpen.requestFullscreen();
+  } catch {
+    tell('Fullscreen is unavailable in this browser.');
+  }
+});
+document.addEventListener('fullscreenchange', () => {
+  fullscreen.textContent = document.fullscreenElement === playpen ? 'Exit fullscreen' : 'Fullscreen';
 });
 
 launch.addEventListener('click', async () => {
@@ -42,6 +68,7 @@ launch.addEventListener('click', async () => {
     const [{startCatz}, manifest] = await Promise.all([import('./petz-session.mjs'), response.json()]);
     session = await startCatz({
       source: {manifest, baseUrl},
+      playpenStage,
       onReady() {
         loading = false;
         launch.disabled = false;
@@ -49,7 +76,18 @@ launch.addEventListener('click', async () => {
         label.textContent = 'Put Pet Away';
         tell('');
       },
-      onAdoption: available => { dock.hidden = !available; },
+      onScene(desktop) {
+        const moved = desktop !== scene;
+        scene = desktop;
+        dock.hidden = !desktop;
+        playpen.hidden = desktop;
+        if (!moved) return;
+        if (desktop) {
+          if (document.fullscreenElement === playpen) void document.exitFullscreen().catch(() => {});
+          openPlaypen.focus({preventScroll: true});
+        } else returnToSite.focus({preventScroll: true});
+      },
+      onAdoption: available => { adopt.hidden = !available; },
       onSaveError: () => tell('Your browser could not save Catz progress.'),
       onFailure: error => reset(error instanceof Error ? error.message : 'Catz closed unexpectedly.'),
       onStopped: () => reset(),

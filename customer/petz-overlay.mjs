@@ -27,6 +27,7 @@ export function mountPetzOverlay({sendInput, root = document.body}) {
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
+      canvas.style.setProperty('--petz-aspect', String(width / height));
     }
     spareFrame = currentFrame;
     currentFrame = readyFrame;
@@ -108,6 +109,15 @@ export function mountPetzOverlay({sendInput, root = document.body}) {
   }
 
   return {
+    setStage(stage) {
+      if (stage) {
+        stage.append(canvas);
+        Object.assign(canvas.style, {position: 'static', width: '', height: ''});
+      } else {
+        root.append(canvas);
+        Object.assign(canvas.style, {position: 'fixed', width: '100%', height: '100%'});
+      }
+    },
     present(bytes, width, height) {
       if (!enabled || !width || !height || bytes.length !== width * height * 4) return;
       if (readyFrame?.width !== width || readyFrame?.height !== height) {
