@@ -1,6 +1,7 @@
 /* Private Win16 browser host for the original Oddballz AOT translation. */
 #define seg001_0000 seg001_3BF6
 #define inta_catz_load_dll unused_catz_loader
+#define inta_catz_post_input unused_catz_input
 #define recomp_module_of_hinst recomp_exact_module_of_hinst
 #define KERNEL_LOADLIBRARY load_flat_library
 #define KERNEL_FINDRESOURCE find_win16_resource
@@ -13,6 +14,7 @@
 #undef KERNEL_LOADLIBRARY
 #undef recomp_module_of_hinst
 #undef inta_catz_load_dll
+#undef inta_catz_post_input
 #undef seg001_0000
 #include "wave-output.h"
 #include "wave-riff.h"
@@ -26,6 +28,59 @@ const RecompGame recomp_game = {
     .resource_tags = 1,
     .resource_fallback = 0
 };
+
+static int input_window_origin(uint16_t handle, int *x, int *y) {
+    *x = *y = 0;
+    for (uint16_t depth = 0; handle && handle <= window_count && depth < window_count; depth++) {
+        const Window *window = &windows[handle - 1];
+        if (!window->window_class || !window->visible) return 0;
+        *x += window->x;
+        *y += window->y;
+        if (!(window->style & 0x40000000u)) return 1; /* WS_CHILD */
+        handle = window->parent;
+    }
+    return 0;
+}
+
+void inta_catz_post_input(uint16_t message, uint16_t keys, uint32_t point) {
+    if (!loaded || !application_window) return;
+    if (message == 0x001c) {
+        enqueue_message(application_window, message, keys != 0, 0);
+        return;
+    }
+    if (message >= 0x0100 && message <= 0x0102) {
+        enqueue_message(application_window, message, keys, point);
+        return;
+    }
+    if (message < 0x0200 || message > 0x0205) return;
+    pointer_x = (int16_t)point;
+    pointer_y = (int16_t)(point >> 16);
+    if (swapped_buttons) {
+        if (message >= 0x0201 && message <= 0x0202) message += 3;
+        else if (message >= 0x0204 && message <= 0x0205) message -= 3;
+        keys = (keys & ~3u) | ((keys & 1u) << 1) | ((keys & 2u) >> 1);
+    }
+    inta_catz_set_key(1, keys & 1);
+    inta_catz_set_key(2, keys & 2);
+    inta_catz_set_key(4, keys & 16);
+
+    int x, y;
+    uint16_t destination = capture_window;
+    if (!input_window_origin(destination, &x, &y)) {
+        destination = 0;
+        for (uint16_t handle = window_count; handle > 0; handle--) {
+            if (!input_window_origin(handle, &x, &y)) continue;
+            const Window *window = &windows[handle - 1];
+            if ((window->style & 0x08000000u) || pointer_x < x || pointer_y < y ||
+                pointer_x >= x + window->width || pointer_y >= y + window->height) continue;
+            destination = handle;
+            break;
+        }
+    }
+    if (!destination) return;
+    uint32_t client_point = (uint16_t)(pointer_x - x) | ((uint32_t)(uint16_t)(pointer_y - y) << 16);
+    enqueue_message(destination, message, keys, client_point);
+}
 
 void recomp_fn_hit(const char *name) {
     if (strcmp(name, "seg072_12E1") || !trace_cpu) return;

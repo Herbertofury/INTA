@@ -41,6 +41,7 @@ try {
         'seg001.c' = 'prepare-wave-exports.py'
         'seg023.c' = 'prepare-tail-calls.py'
         'seg024.c' = 'prepare-tail-calls.py'
+        'seg028.c' = 'prepare-tail-calls.py'
     }
     $preparedInputs = foreach ($name in $segmentPreparations.Keys) {
         $preparation = Get-Item -LiteralPath (Join-Path $PSScriptRoot $segmentPreparations[$name])

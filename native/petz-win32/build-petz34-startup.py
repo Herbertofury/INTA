@@ -67,7 +67,7 @@ def build(stage, executable, pcrecomp, emsdk, jobs, native_content):
     startup = Path(__file__).with_name('petz34-startup.c')
     helpers = runpy.run_path(str(Path(__file__).with_name('lift-petz2.py')))
     exceptions = helpers['prepare_exception_host'](pcrecomp, stage)
-    user = prepare_menu_host(host, stage)
+    user = prepare_menu_host(helpers['prepare_user_host'](host, stage), stage)
     module = prepare_module_host(host, stage)
     content, content_metadata = [], []
     petz4 = int(evidence['entry'], 16) == 0x005852c6
@@ -105,8 +105,8 @@ def build(stage, executable, pcrecomp, emsdk, jobs, native_content):
     print(wasm_loader, flush=True)
 
 
-def prepare_menu_host(host, stage):
-    source = (host / 'user32.c').read_text(encoding='utf-8')
+def prepare_menu_host(user_host, stage):
+    source = user_host.read_text(encoding='utf-8')
     start = source.index('static uint32_t parse_menu(')
     end = source.index('static void u_CreateMenu(', start)
     parser = Path(__file__).with_name('petz34-menu.inc').read_text(encoding='utf-8')
