@@ -1,6 +1,6 @@
-const foregroundControls = '.site-header, .petz-dock, [aria-label="INTA website companion"], dialog';
+const foregroundControls = '.site-header, .petz-footer, .petz-dock, .petz-shelf, [aria-label="INTA website companion"], dialog';
 
-export function mountPetzOverlay({sendInput, root = document.body}) {
+export function mountPetzOverlay({sendInput, shelfPointer, onLayout, root = document.body}) {
   const canvas = document.createElement('canvas');
   canvas.hidden = true;
   canvas.setAttribute('aria-hidden', 'true');
@@ -24,7 +24,9 @@ export function mountPetzOverlay({sendInput, root = document.body}) {
     scheduled = 0;
     if (!enabled || !readyFrame) return;
     const {width, height} = readyFrame;
-    if (canvas.width !== width || canvas.height !== height) {
+    const resized = canvas.width !== width || canvas.height !== height;
+    const wasHidden = canvas.hidden;
+    if (resized) {
       canvas.width = width;
       canvas.height = height;
       canvas.style.setProperty('--petz-aspect', String(width / height));
@@ -34,6 +36,7 @@ export function mountPetzOverlay({sendInput, root = document.body}) {
     readyFrame = null;
     drawing.putImageData(currentFrame, 0, 0);
     canvas.hidden = false;
+    if (resized || wasHidden) onLayout?.();
   }
 
   function point(event, clamp = false) {
@@ -52,12 +55,29 @@ export function mountPetzOverlay({sendInput, root = document.body}) {
     sendInput(message, state, (y << 16) | x);
   }
 
+  function opaque(position) {
+    const [x, y] = position;
+    return currentFrame.data[(y * canvas.width + x) * 4 + 3] !== 0;
+  }
+
+  function dragPoint(position) {
+    const {start, offset} = heldPointer;
+    if (!offset) return position;
+    const distance = Math.hypot(position[0] - start[0], position[1] - start[1]);
+    const weight = Math.max(0, 1 - distance / (2 * Math.hypot(...offset) + 18));
+    return position.map((value, axis) => {
+      const bound = axis ? canvas.height : canvas.width;
+      return Math.max(0, Math.min(bound - 1, Math.round(value + offset[axis] * weight)));
+    });
+  }
+
   function move(event) {
     if (!enabled || !currentFrame || !event.isPrimary) return;
     const held = event.pointerId === heldPointer?.id;
     const position = point(event, held);
     if (!position) return;
-    send(0x0200, event, position, held ? event.buttons : 0);
+    const target = held ? dragPoint(position) : opaque(position) ? position : shelfPointer?.(event) ?? position;
+    send(0x0200, event, target, held ? event.buttons : 0);
     if (held) event.preventDefault();
   }
 
@@ -65,13 +85,15 @@ export function mountPetzOverlay({sendInput, root = document.body}) {
     if (!enabled || !currentFrame || !event.isPrimary || heldPointer || ![0, 2].includes(event.button)) return;
     handledClick = undefined;
     if (event.target instanceof Element && event.target.closest(foregroundControls)) return;
-    const position = point(event);
-    if (!position) return;
-    const [x, y] = position;
-    if (!currentFrame.data[(y * canvas.width + x) * 4 + 3]) return;
-    heldPointer = {id: event.pointerId, button: event.button};
+    const start = point(event);
+    if (!start) return;
+    const onScene = opaque(start);
+    const shelfPosition = onScene ? undefined : shelfPointer?.(event);
+    if (!shelfPosition && !onScene) return;
+    const offset = shelfPosition?.map((value, axis) => value - start[axis]);
+    heldPointer = {id: event.pointerId, button: event.button, start, offset};
     handledClick = event.pointerId;
-    send(event.button === 2 ? 0x0204 : 0x0201, event, position);
+    send(event.button === 2 ? 0x0204 : 0x0201, event, shelfPosition ?? start);
     event.preventDefault();
   }
 
@@ -84,7 +106,8 @@ export function mountPetzOverlay({sendInput, root = document.body}) {
 
   function release(event) {
     if (heldPointer?.id !== event.pointerId) return;
-    const position = point(event, true);
+    const raw = point(event, true);
+    const position = raw && (shelfPointer?.(event) ?? raw);
     if (position) send(heldPointer.button === 2 ? 0x0205 : 0x0202, event, position, 0);
     heldPointer = undefined;
     event.preventDefault();
@@ -109,6 +132,7 @@ export function mountPetzOverlay({sendInput, root = document.body}) {
   }
 
   return {
+    canvas,
     setStage(stage) {
       if (stage) {
         stage.append(canvas);
