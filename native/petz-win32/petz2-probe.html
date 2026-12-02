@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Petz II local startup test</title>
+</head>
+<body>
+  <pre id="result">Opening the original Petz II executable</pre>
+  <canvas id="canvas" width="640" height="480"></canvas>
+  <script type="module">
+    import createPetz2 from './hle-browser.js';
+
+    const output = document.querySelector('#result');
+    const append = line => { output.textContent += `\n${line}`; };
+    try {
+      const response = await fetch('/manifest.json');
+      if (!response.ok) throw new Error(`Resource manifest HTTP ${response.status}`);
+      const index = await response.json();
+      const files = await Promise.all(['/original-petz-ii.exe', ...index].map(async name => {
+        const asset = await fetch(name);
+        if (!asset.ok) throw new Error(`${name} HTTP ${asset.status}`);
+        return [name, new Uint8Array(await asset.arrayBuffer())];
+      }));
+      await createPetz2({
+        canvas: document.querySelector('#canvas'),
+        print: append,
+        printErr: append,
+        preRun: [engine => {
+          for (const directory of ['/Adopted Petz', '/Resource/Catz', '/Resource/Dogz', '/Resource/Toyz', '/Resource/Wallpaper']) {
+            engine.FS.mkdirTree(directory);
+          }
+          for (const [name, bytes] of files) {
+            engine.FS.writeFile(name === '/original-petz-ii.exe' ? '/Petz II.exe' : name, bytes);
+          }
+        }],
+      });
+    } catch (error) {
+      append(error.message);
+    }
+  </script>
+</body>
+</html>

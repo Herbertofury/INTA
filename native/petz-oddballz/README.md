@@ -1,0 +1,25 @@
+# Original Oddballz 1.0 lift
+
+`lift.py` translates eight original Win16 modules into C with pcrecomp and builds their relocated memory image. It reads the original media in place and verifies each module against its SHA-256 digest before staging it. The relocated image and lifted code contain original game material. Keep them in the ignored private build directory.
+
+Use Python 3.11 or later, the existing pcrecomp checkout and the existing Catz ordinal map. This lift was verified against [pcrecomp c15bbe6](https://github.com/sp00nznet/pcrecomp/tree/c15bbe6280b61a04baa62157c71962578f8f2827) with the INTA relocation patch in [the Catz host](../petz-catz/pcrecomp.patch) and [catz-recomp 0b8c8aa](https://github.com/sp00nznet/catz-recomp/tree/0b8c8aa05f1087d388d4f09ac431f3263efdc34e). The disc directory is the original `Petz 1/Oddballz` media.
+
+```powershell
+python -B native/petz-oddballz/lift.py --disc <original-disc-directory> --pcrecomp <pcrecomp-directory> --win16-imports <catz-recomp-directory>/analysis/win16_imports.json --stage-media --combined-disc <original-1997-PETZ.mdf>
+```
+
+The combined `Your Computer Petz` disc contains `ODDZDEMO/ODDLINGZ.1` and `ODDZDEMO/ODDLINGZ.2`. The lift verifies their original WAD and stages it as `ODDZDEMO.WAD` for the retail game to read the original state table 1000. Both editions' tables 2000, 3000 and 4000 are byte-identical. The table 1000 payload has SHA-256 `032bab9202e3ecbcd5309271519d4d7ff02ac1d175170ca8e6d1e81d32abdcc2`. Only the retail game code executes. Optional stock-media staging reads art, eggs, and songs directly from the retail installation archives.
+
+The output is `build/oddballz-1996/work` inside the existing pcrecomp checkout. It includes `src`, `runtime` and `mem_image.bin`. The verified disc produces 23,765 lifted functions across 65 code segments. Both intro modules have the same internal name and different resource files. The browser adapter preserves their original filenames when looking up resources.
+
+Build the private browser prototype with the existing Emscripten 7.0.1 SDK.
+
+```powershell
+./native/petz-oddballz/build.ps1 -Pcrecomp <pcrecomp-directory> -Emscripten <emscripten-sdk-directory>/upstream/emscripten
+```
+
+The loader and binary go into `build/oddballz-1996/work/wasm`. The browser host shares INTA's Catz Win16 implementation and runs the lifted C routines through WebAssembly with JSPI. Mount the staged game files at `/game` and expose `/game/ODDBALLZ` to that directory for the original guest path.
+
+The game displays its original splash and loads seven base and seven expanded egg modules. The startup preset uses the stock `PLAIN.BMP` background when the game has no saved playpen setting. Its original resource search resolves `OUT/PAL` in the base bank. With the verified earlier state table, a local Chrome run accepted input through the original Welcome, Oddballz Characters, Oddballz Toys, Catz and Dogz, and How To Order dialogs. The game then issued the playpen draw calls and displayed original dialog 603, **Enter Serial Number**. The playpen canvas showed a single color in that run. The retail game asks for its 12-digit license number before hatching. Playpen presentation, WaveMix output and saving still require verification.
+
+The lift emits two fail-fast direct-call stubs at global segment 67 offsets `02FE` and `1922`. The fixups next to their call sites suggest that the decoder read exception metadata as code. Neither was reached in the startup run.
