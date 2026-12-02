@@ -101,9 +101,9 @@ cmake --build "$probe/kit-web-config" --target recomp_app --parallel 6
 py -B "$source/optimize-web-tail.py" --wasm "$probe/web/recomp/Catz5Recomp.wasm" --emsdk "$refs/emsdk"
 ```
 
-The original names and full-edition guest addresses are retained. The translated module binaries still need to be staged beside `Petz 5.exe` for the upstream loader. Other editions and original content require their own qualification and gameplay tests.
+The original names and full-edition guest addresses are retained. The browser loader accepts staged auxiliary modules beside `Petz 5.exe` and under the original installer directories `Resource/{Area,Catz,Clothes,Dogz,Toyz}`. Both paths use the expected rebased SHA-256 for each module.
 
-The inspected installer matches 392 code-bearing stock modules across breeds, toys, clothing and playscenes. All passed translation. In the Wild West playscene, the preparation step uses a SHA-qualified entry for the original imported JMP. A relocation byte inside that instruction had been misidentified as a separate function. The full content set still needs a linked browser build and gameplay verification.
+The inspected installer matches 392 code-bearing stock modules across breeds, toys, clothing and playscenes. All passed translation and linked into one native WebAssembly build. In the Wild West playscene, the preparation step uses a SHA-qualified entry for the original imported JMP. A relocation byte inside that instruction had been misidentified as a separate function. After the documented WebAssembly tail-call pass, private Chromium opened the full-stock original Adoption Center and played original sound. Full-library gameplay still needs verification.
 
 ## Verify original startup in Chromium
 

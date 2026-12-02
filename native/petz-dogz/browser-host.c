@@ -835,24 +835,6 @@ void USER_DISPATCHMESSAGE(CPU *cpu) {
         dogz_controls_dirty[handle - 1] = 1;
 }
 
-void USER_GETWINDOWPLACEMENT(CPU *cpu) {
-    const uint16_t handle = argument(cpu, 4), seg = argument(cpu, 2), off = argument(cpu, 0);
-    cpu->ax = 0;
-    if (handle && handle <= window_count && windows[handle - 1].window_class &&
-        seg && mem_read16(cpu, seg, off) == 22) {
-        const Window *window = &windows[handle - 1];
-        mem_write16(cpu, seg, off + 2, 0);
-        mem_write16(cpu, seg, off + 4, window->visible ? (window->style & 0x20000000u ? 2 : 1) : 0);
-        for (uint16_t i = 6; i <= 12; i += 2) mem_write16(cpu, seg, off + i, UINT16_MAX);
-        mem_write16(cpu, seg, off + 14, window->x);
-        mem_write16(cpu, seg, off + 16, window->y);
-        mem_write16(cpu, seg, off + 18, window->x + window->width);
-        mem_write16(cpu, seg, off + 20, window->y + window->height);
-        cpu->ax = 1;
-    }
-    cpu->sp += 10;
-}
-
 void USER_ENUMTASKWINDOWS(CPU *cpu) {
     /* All top-level game windows belong to this isolated Win16 task. */
     if (argument(cpu, 8) == 0x00FF && argument(cpu, 6)) {

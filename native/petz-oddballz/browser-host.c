@@ -324,8 +324,35 @@ void USER_FINDWINDOW(CPU *cpu) {
     cpu->sp += 12;
 }
 
+enum { ODDBALLZ_MENU_BASE = 0x1D00 };
+static uint16_t loaded_menu_resources[64];
+
 void USER_LOADMENU(CPU *cpu) {
     load_graphic(cpu, 4, 4); /* Win16 RT_MENU */
+    const uint16_t resource = cpu->ax;
+    cpu->ax = 0;
+    if (!resource) return;
+    for (uint16_t index = 0; index < sizeof loaded_menu_resources / sizeof loaded_menu_resources[0]; index++) {
+        if (loaded_menu_resources[index]) continue;
+        loaded_menu_resources[index] = resource;
+        cpu->ax = ODDBALLZ_MENU_BASE + index;
+        break;
+    }
+}
+
+void USER_DESTROYMENU(CPU *cpu) {
+    const uint16_t handle = argument(cpu, 0);
+    const unsigned index = (unsigned)handle - ODDBALLZ_MENU_BASE;
+    cpu->ax = index < sizeof loaded_menu_resources / sizeof loaded_menu_resources[0] && loaded_menu_resources[index];
+    if (cpu->ax) loaded_menu_resources[index] = 0;
+    cpu->sp += 6;
+}
+
+void USER_WINHELP(CPU *cpu) {
+    enum { HELP_QUIT = 0x0002 };
+    /* The browser has no open WinHelp session to close. */
+    cpu->ax = argument(cpu, 4) == HELP_QUIT;
+    cpu->sp += 16;
 }
 
 void USER_GETCLASSNAME(CPU *cpu) {
@@ -348,6 +375,13 @@ void USER_ISWINDOWVISIBLE(CPU *cpu) {
         handle = window->parent;
         if (!handle) cpu->ax = 1;
     }
+    cpu->sp += 6;
+}
+
+void USER_ISZOOMED(CPU *cpu) {
+    const uint16_t handle = argument(cpu, 0);
+    const uint32_t maximized = 0x01000000u; /* WS_MAXIMIZE */
+    cpu->ax = handle && handle <= window_count && (windows[handle - 1].style & maximized);
     cpu->sp += 6;
 }
 

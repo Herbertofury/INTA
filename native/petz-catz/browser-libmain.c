@@ -312,7 +312,7 @@ void KERNEL_GETPRIVATEPROFILEINT(CPU *cpu) {
 
 void dispatch_far(CPU *cpu, uint16_t segment, uint16_t offset);
 
-typedef struct { char name[64]; uint16_t segment, offset, icon, cursor; } WindowClass;
+typedef struct { char name[64]; uint16_t segment, offset, icon, cursor, instance; } WindowClass;
 typedef struct { char label[96]; uint16_t id, flags; } MenuItem;
 typedef struct {
     char class_name[24], text[96];
@@ -1979,12 +1979,33 @@ void USER_REGISTERCLASS(CPU *cpu) {
         guest_string(cpu, name_seg, name_off, window_class->name, sizeof window_class->name);
         window_class->segment = mem_read16(cpu, seg, off + 4);
         window_class->offset = mem_read16(cpu, seg, off + 2);
+        window_class->instance = mem_read16(cpu, seg, off + 10);
         window_class->icon = mem_read16(cpu, seg, off + 12);
         window_class->cursor = mem_read16(cpu, seg, off + 14);
         if (window_class->name[0] && window_class->segment)
             cpu->ax = 0xC000 + ++class_count;
     }
     cpu->sp += 8;
+}
+
+void USER_UNREGISTERCLASS(CPU *cpu) {
+    const uint16_t instance = argument(cpu, 0), name_off = argument(cpu, 2), name_seg = argument(cpu, 4);
+    char name[64] = "";
+    if (name_seg) guest_string(cpu, name_seg, name_off, name, sizeof name);
+    cpu->ax = 0;
+    for (uint16_t index = 0; index < class_count; index++) {
+        WindowClass *window_class = &window_classes[index];
+        if (!window_class->name[0] || window_class->instance != instance) continue;
+        if (name_seg ? strcasecmp(window_class->name, name) != 0 : name_off != 0xC001u + index) continue;
+        uint16_t window = 0;
+        while (window < window_count && windows[window].window_class != window_class) window++;
+        if (window != window_count) break;
+        memset(window_class, 0, sizeof *window_class);
+        while (class_count && !window_classes[class_count - 1].name[0]) class_count--;
+        cpu->ax = 1;
+        break;
+    }
+    cpu->sp += 10;
 }
 
 void USER_SETCLASSWORD(CPU *cpu) {
@@ -2120,6 +2141,28 @@ void USER_SHOWWINDOW(CPU *cpu) {
         window->visible = mode != 0;
     }
     cpu->sp += 8;
+}
+
+void USER_GETWINDOWPLACEMENT(CPU *cpu) {
+    const uint16_t handle = argument(cpu, 4), seg = argument(cpu, 2), off = argument(cpu, 0);
+    cpu->ax = 0;
+    if (handle && handle <= window_count && windows[handle - 1].window_class &&
+        seg && mem_read16(cpu, seg, off) == 22) {
+        const Window *window = &windows[handle - 1];
+        enum { WS_MINIMIZE = 0x20000000u, WS_MAXIMIZE = 0x01000000u };
+        uint16_t show = window->visible ? 1 : 0;
+        if (show && (window->style & WS_MINIMIZE)) show = 2;
+        if (show && (window->style & WS_MAXIMIZE)) show = 3;
+        mem_write16(cpu, seg, off + 2, 0);
+        mem_write16(cpu, seg, off + 4, show);
+        for (uint16_t i = 6; i <= 12; i += 2) mem_write16(cpu, seg, off + i, UINT16_MAX);
+        mem_write16(cpu, seg, off + 14, window->x);
+        mem_write16(cpu, seg, off + 16, window->y);
+        mem_write16(cpu, seg, off + 18, window->x + window->width);
+        mem_write16(cpu, seg, off + 20, window->y + window->height);
+        cpu->ax = 1;
+    }
+    cpu->sp += 10;
 }
 
 void USER_UPDATEWINDOW(CPU *cpu) {

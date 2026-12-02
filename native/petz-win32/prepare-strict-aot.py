@@ -69,6 +69,33 @@ def browser_platform(source):
     )
 
 
+def browser_loader(source):
+    source = replace_exact(source, '#include "../platform/os.h"\n', '#include "platform/os.h"\n')
+    return replace_exact(
+        source,
+        "        bool found = false;\n"
+        "        if (configured.compare(0, root.size(), root) == 0) {\n",
+        """        // Browser installs follow the stock installer paths even when the
+        // exact same PE files were staged in a flat directory at build time.
+        const std::string name = spec.name;
+        const size_t dot = name.rfind('.');
+        const std::string extension = dot == std::string::npos ? "" : name.substr(dot);
+        const char *folder = nullptr;
+        if (extension == ".cat") folder = "Catz";
+        else if (extension == ".dog") folder = "Dogz";
+        else if (extension == ".clo") folder = "Clothes";
+        else if (extension == ".toy") folder = "Toyz";
+        else if (extension == ".env") folder = "Area";
+
+        bool found = false;
+        if (folder) {
+            m.path = dirname_of(g_exe_path) + "/Resource/" + folder + "/" + name;
+            found = read_file(m.path.c_str(), file);
+        }
+        if (!found && configured.compare(0, root.size(), root) == 0) {
+""",
+    )
+
 
 def browser_input(source):
     return replace_exact(
@@ -158,6 +185,8 @@ def main():
     (args.out / "table.c").write_text(table, encoding="utf-8")
     platform = browser_platform((args.kit / "platform" / "os_posix.cpp").read_text(encoding="utf-8"))
     (args.out / "os_posix.cpp").write_text(platform, encoding="utf-8")
+    loader = browser_loader((args.kit / "runtime" / "loader.cpp").read_text(encoding="utf-8"))
+    (args.out / "loader.cpp").write_text(loader, encoding="utf-8")
     input_source = browser_input((args.kit / "host" / "input.cpp").read_text(encoding="utf-8"))
     (args.out / "input.cpp").write_text(input_source, encoding="utf-8")
     present = browser_present((args.kit / "host" / "present.cpp").read_text(encoding="utf-8"))
