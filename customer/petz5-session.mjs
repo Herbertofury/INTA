@@ -48,6 +48,11 @@ async function playPetz5({source, canvas, signal, onProgress, onStatus, onReady,
     if (finish()) onFailure?.(error instanceof Error ? error : new Error(error));
   }
 
+  function stopped(code) {
+    if (code !== 0) failed(`The original Petz 5 engine closed with code ${code}.`);
+    else if (finish()) onStopped?.(code);
+  }
+
   void device.lost.then(info => failed(`Petz 5 lost its graphics device: ${info.message}`));
   device.addEventListener('uncapturederror', event => log?.(event.error.message));
   const module = {
@@ -57,10 +62,15 @@ async function playPetz5({source, canvas, signal, onProgress, onStatus, onReady,
     locateFile: name => name.endsWith('.wasm') ? wasmUrl : new URL(name, release.loader).href,
     getPreloadedPackage: (name, size) => name.endsWith('.data') && size === data.byteLength ? data.buffer : undefined,
     print: message => log?.(message),
-    printErr: message => log?.(message),
+    printErr(message) {
+      log?.(message);
+      // Browser presenter teardown can outlive the original guest's ExitProcess.
+      const exit = /^\[recomp\] guest process exited with code (\d+)$/u.exec(message.trim());
+      if (exit) stopped(Number(exit[1]));
+    },
     setStatus: text => onStatus?.(text),
     onAbort: reason => failed(`The original Petz 5 engine stopped: ${reason}`),
-    intaPetz5Closed: code => { if (finish()) onStopped?.(code); },
+    intaPetz5Closed: stopped,
     preRun: [() => {
       module.ENV.RECOMP_PROFILE_DIR = `/opfs/${storageId}/profile`;
       module.ENV.RECOMP_PETZ5_DESKTOP_ALPHA = '1';
