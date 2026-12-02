@@ -1,4 +1,4 @@
-import {mountDeskLamp} from './desk-lamp.mjs';
+import {mountDeskLamp} from './interactive-desk-lamp.mjs';
 import {createActivityHistory} from './activity-bubbles.mjs';
 import {mountSharedActivity} from './shared-activity.mjs';
 import {mountMascot,CHARACTERS as COMPANION_CATALOG} from './mascot.js';

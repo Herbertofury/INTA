@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {limitLampAngle,solveDeskLamp,lampStops} from '../desk-lamp.mjs';
+import {limitLampAngle,solveDeskLamp,lampStops} from '../interactive-desk-lamp.mjs';
 
 test('swing-arm geometry keeps both metal links attached through every stop combination',()=>{
   for(const lower of [...lampStops.lower,0])for(const upper of [...lampStops.upper,0])for(const shade of [...lampStops.shade,0]){
