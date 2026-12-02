@@ -27,3 +27,12 @@ test('classic is the default only without a recognized saved choice',()=>{
   assert.equal(saved.motion,'off');
   assert.equal(saved.roam,false);
 });
+
+test('Stay put is a saved follow style independent of helpful hints',()=>{
+  for(const hints of [true,false]){
+    const settings=normalizeSettings({followStyle:'stay',hints,roam:true});
+    assert.equal(settings.followStyle,'stay');
+    assert.equal(settings.hints,hints);
+    assert.equal(settings.roam,true);
+  }
+});

@@ -59,7 +59,7 @@ export function companionCue(side, actor, card) {
 }
 
 /** Find the closest unblocked position for disjoint anchored hit regions. */
-export function safeOverlayOffset(boxes, controls, viewport, {gap=12,inset=6}={}) {
+export function safeOverlayOffset(boxes, controls, viewport, {gap=12,inset=6,fixed=false}={}) {
   if (!boxes.length) return {x:0,y:0};
   const xLow=Math.max(...boxes.map(box=>viewport.left+inset-box.left));
   const xHigh=Math.min(...boxes.map(box=>viewport.right-inset-box.right));
@@ -73,6 +73,7 @@ export function safeOverlayOffset(boxes, controls, viewport, {gap=12,inset=6}={}
       top:control.top-gap-box.bottom,bottom:control.bottom+gap-box.top};
     if (b.left<xHigh && b.right>xLow && b.top<yHigh && b.bottom>yLow) blocked.push(b);
   }
+  if(fixed)return xLow<=0&&xHigh>=0&&yLow<=0&&yHigh>=0&&!blocked.some(b=>b.left<0&&b.right>0&&b.top<0&&b.bottom>0)?{x:0,y:0}:null;
   const ys=[clamp(0,yLow,yHigh),yLow,yHigh];
   for(const b of blocked) {
     if (b.top>=yLow && b.top<=yHigh) ys.push(b.top);

@@ -1,4 +1,4 @@
-import {DEFAULT_FOLLOW_STYLE} from './domain.mjs';
+import {DEFAULT_FOLLOW_STYLE,FOLLOW_STYLES} from './domain.mjs';
 import {companionViewport,companionPosition,companionBubble,companionDestination,companionCue,safeOverlayOffset,companionApproach} from './companion-layout.mjs';
 import {prepareMascotAtlas,mascotAtlasFrame} from './mascot-atlas.mjs';
 import {safeHelpURL} from './help-data.mjs';
@@ -106,7 +106,7 @@ export function normalizeCompanionSettings(value = {}) {
   settings.character = CHARACTERS.find(c => c.id === requested || c.name.toLowerCase() === requested)?.id || 'clippy';
   for (const key of ['enabled', 'motion', 'voice', 'sounds', 'hints', 'idleReactions', 'roam']) settings[key] = settings[key] !== false;
   settings.voice = value.voice === true;
-  settings.followStyle = settings.followStyle==='smart'||settings.followStyle==='classic'?settings.followStyle:DEFAULT_FOLLOW_STYLE;
+  settings.followStyle = FOLLOW_STYLES.includes(settings.followStyle)?settings.followStyle:DEFAULT_FOLLOW_STYLE;
   settings.sounds = typeof value.sounds === 'boolean' ? value.sounds : DEFAULTS.sounds;
   settings.size = Object.hasOwn(SIZES, settings.size) ? settings.size : 'normal';
   return settings;
@@ -981,8 +981,10 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     const actorBoxes=[box(offset.x,offset.y,size.width,size.height),box(headerLeft,headerTop,headerWidth,headerHeight)];
     const baseBubble=speechBubble.getBoundingClientRect();
     const bubbleBoxes=speechBubble.hidden?[]:[baseBubble];
-    const full=drag?{x:0,y:0}:safeOverlayOffset([...actorBoxes,...bubbleBoxes],avoid,viewport,{gap:2});
-    const actorPlacement=full||safeOverlayOffset(actorBoxes,avoid,viewport,{gap:2});
+    const stay=settings.followStyle==='stay';
+    const safePlace=boxes=>safeOverlayOffset(boxes,avoid,viewport,{gap:2,fixed:stay});
+    const full=drag?{x:0,y:0}:safePlace([...actorBoxes,...bubbleBoxes]);
+    const actorPlacement=full||safePlace(actorBoxes);
     root.toggleAttribute('data-yield-actor',!actorPlacement);
     const placement=actorPlacement||{x:0,y:0};
     offset={x:offset.x+placement.x,y:offset.y+placement.y};
@@ -992,7 +994,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
       speechBubble.style.left=`${baseBubble.left+placement.x}px`;speechBubble.style.top=`${baseBubble.top+placement.y}px`;
     }
     let side=place.side, hasBubble=Boolean(full&&!speechBubble.hidden);
-    if(!hasBubble&&actorPlacement&&!speechBubble.hidden){
+    if(!hasBubble&&(actorPlacement||stay)&&!speechBubble.hidden){
       // The anchored pair can be impossible even when another side of the
       // actor has room. Try each side, then a smaller scrollable card.
       const ax=offset.x,ay=offset.y,gap=6;
@@ -1023,7 +1025,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
       }
     }
     root.toggleAttribute('data-yield-bubble',!hasBubble&&!speechBubble.hidden);
-    const cue=hasBubble?companionCue(side,{left:offset.x,top:offset.y,...size},speechBubble.getBoundingClientRect()):null;
+    const cue=hasBubble&&actorPlacement?companionCue(side,{left:offset.x,top:offset.y,...size},speechBubble.getBoundingClientRect()):null;
     hitSurfaces=[...(actorPlacement?[actor.getBoundingClientRect(),header.getBoundingClientRect()]:[]),...(hasBubble?[speechBubble.getBoundingClientRect()]:[])];
     bubblePointer.hidden=!cue;
     if(cue){
@@ -1039,7 +1041,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     if(!roaming||!settings.enabled||popup)return;
     const ticket=++hintCueVersion;
     hintTarget=target;
-    if(target?.getBoundingClientRect&&settings.roam&&(settings.followStyle==='classic'||(!manualPlacement&&!travel))&&!drag&&!actionMenuOpen&&!studioOpen){
+    if(target?.getBoundingClientRect&&settings.roam&&settings.followStyle!=='stay'&&(settings.followStyle==='classic'||(!manualPlacement&&!travel))&&!drag&&!actionMenuOpen&&!studioOpen){
       const rect=target.getBoundingClientRect(),viewport=visibleViewport();
       if(rect.width&&rect.height&&rect.bottom>viewport.top&&rect.top<viewport.bottom){
         const next=companionDestination(rect,viewport,{width:actor.offsetWidth||124,height:actor.offsetHeight||108});
@@ -1106,7 +1108,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
 
   }
   if(roaming)on(document,'pointermove',event=>{
-    if(event.pointerType!=='mouse'||event.buttons||!settings.enabled||!settings.roam||settings.followStyle==='classic'||drag||actionMenuOpen||studioOpen)return;
+    if(event.pointerType!=='mouse'||event.buttons||!settings.enabled||!settings.roam||settings.followStyle!=='smart'||drag||actionMenuOpen||studioOpen)return;
     const point={x:event.clientX,y:event.clientY,t:event.timeStamp};
     const previous=pointerSample;pointerSample=point;
     if(root.contains(event.target))return;

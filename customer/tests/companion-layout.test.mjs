@@ -96,3 +96,12 @@ test('a nearby mascot only yields when motion leads through it toward a control'
   assert.equal(companionApproach(current,{x:60,y:61,t:60},[button],[mascot]),null);
   assert.equal(companionApproach(from,current,[{...button,left:35,right:48}],[mascot]),null);
 });
+
+test('Stay put never repositions an overlapping actor',()=>{
+  const viewport={left:0,top:0,right:400,bottom:400};
+  const actor={left:220,top:180,right:340,bottom:280};
+  assert.deepEqual(safeOverlayOffset([actor],[],viewport,{fixed:true}),{x:0,y:0});
+  const control={left:230,top:200,right:260,bottom:228};
+  assert.equal(safeOverlayOffset([actor],[control],viewport,{fixed:true}),null);
+  assert.ok(safeOverlayOffset([actor],[control],viewport));
+});

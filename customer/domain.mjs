@@ -1,4 +1,5 @@
 export const DEFAULT_FOLLOW_STYLE='classic';
+export const FOLLOW_STYLES=Object.freeze(['classic','smart','stay']);
 export const DEFAULT_SETTINGS = Object.freeze({background:'original',motion:'calm',character:'Clippy',size:'normal',companion:true,hints:true,idleReactions:true,roam:true,followStyle:DEFAULT_FOLLOW_STYLE,screensavers:true,sound:false,characterSounds:true,voice:false,games:true});
 export const SERVICES = Object.freeze([
   {id:'windows',name:'Computers & Windows',short:'A slow computer',symbol:'▤',description:'Slow starts, freezing, update trouble, new computers and everyday Windows help.',steps:['Write down what you were doing when the issue started.','Save your work before restarting.','Tell us any error message you see.']},
@@ -15,7 +16,7 @@ export const SERVICES = Object.freeze([
 export const CHARACTERS = ['Clippy','Merlin','Rover','Links','Peedy','Bonzi','F1','Genie','Genius','Rocky','Robby','Dot','Office Logo','Mother Nature','Earl','Courtney','Einstein','Kairu','Saeko','Monkey King'];
 export function normalizeSettings(value={}){
   const out={...DEFAULT_SETTINGS};
-  for(const [key,allowed] of Object.entries({background:['original','prism','hills','off'],motion:['off','calm','full'],character:CHARACTERS,size:['small','normal','large'],followStyle:['smart','classic']}))if(allowed.includes(value[key]))out[key]=value[key];
+  for(const [key,allowed] of Object.entries({background:['original','prism','hills','off'],motion:['off','calm','full'],character:CHARACTERS,size:['small','normal','large'],followStyle:FOLLOW_STYLES}))if(allowed.includes(value[key]))out[key]=value[key];
   for(const key of ['companion','hints','idleReactions','roam','screensavers','sound','characterSounds','voice','games'])if(typeof value[key]==='boolean')out[key]=value[key];
   return out;
 }
