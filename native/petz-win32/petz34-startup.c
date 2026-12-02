@@ -1,5 +1,6 @@
 /* Win32 startup bindings around the original ahead-of-time Petz 3/4 engine. */
 #include <ctype.h>
+#include <errno.h>
 #include <limits.h>
 #include <math.h>
 #include <stdio.h>
@@ -146,6 +147,7 @@ static void lower_character(void) {
 
 static void is_space_character(void) { RET(A32(0) <= UCHAR_MAX && isspace((int)A32(0)) ? 0x08 : 0, 0); }
 static void is_digit_character(void) { RET(A32(0) <= UCHAR_MAX && isdigit((int)A32(0)) ? 0x04 : 0, 0); }
+static void is_hexadecimal_character(void) { RET(A32(0) <= UCHAR_MAX && isxdigit((int)A32(0)) ? 0x80 : 0, 0); }
 static void is_alphanumeric_character(void) {
     const uint32_t character = A32(0);
     if (character > UCHAR_MAX) RET(0, 0);
@@ -155,6 +157,40 @@ static void is_alphanumeric_character(void) {
 }
 
 static void parse_decimal_integer(void) { RET(strtol(guest_string(A32(0), SIZE_MAX), NULL, 10), 0); }
+
+static void write_conversion_end(const char *end) {
+    const uint32_t destination = A32(1);
+    if (!destination) return;
+    if (!guest_range(destination, 4)) hle_fatal("Invalid original Petz numeric end pointer");
+    MEM32(destination) = hle_va(end);
+}
+
+static void parse_long(void) {
+    const char *string = guest_string(A32(0), SIZE_MAX);
+    char *end = (char *)string;
+    const long value = strtol(string, &end, (int)A32(2));
+    write_conversion_end(end);
+    RET(value, 0);
+}
+
+static void parse_unsigned_long(void) {
+    const char *string = guest_string(A32(0), SIZE_MAX);
+    char *end = (char *)string;
+    const unsigned long value = strtoul(string, &end, (int)A32(2));
+    write_conversion_end(end);
+    RET(value, 0);
+}
+
+static void parse_double(void) {
+    const char *string = guest_string(A32(0), SIZE_MAX);
+    char *end = (char *)string;
+    const double value = strtod(string, &end);
+    write_conversion_end(end);
+    fp_push_impl(g_st, &g_fp_top, value);
+    g_esp += 4;
+}
+
+static void crt_errno(void) { RETP(&errno, 0); }
 
 static void integer_to_string(void) {
     static const char symbols[] = "0123456789abcdefghijklmnopqrstuvwxyz";
@@ -582,7 +618,9 @@ static const win32hle_shim petz_crt[] = {
     {"strstr", search_string}, {"strspn", string_accept_span}, {"strcspn", string_reject_span},
     {"_strlwr", lower_string}, {"_strrev", reverse_string}, {"toupper", upper_character}, {"tolower", lower_character},
     {"isspace", is_space_character}, {"isdigit", is_digit_character}, {"isalnum", is_alphanumeric_character},
+    {"isxdigit", is_hexadecimal_character},
     {"atoi", parse_decimal_integer}, {"atol", parse_decimal_integer}, {"_itoa", integer_to_string},
+    {"strtol", parse_long}, {"strtoul", parse_unsigned_long}, {"strtod", parse_double}, {"_errno", crt_errno},
     {"memmove", move_memory}, {"qsort", sort_guest_array}, {"bsearch", find_guest_element},
     {"srand", seed_random}, {"rand", get_random}, {"time", get_time},
     {"localtime", get_local_time}, {"mktime", make_local_time}, {"difftime", difference_in_time},
