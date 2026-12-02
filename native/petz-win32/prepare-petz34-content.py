@@ -11,6 +11,7 @@ import runpy
 import subprocess
 import sys
 
+from capstone import CS_ARCH_X86, CS_MODE_32, Cs
 import pefile
 
 
@@ -152,22 +153,77 @@ def write_registry(stage, modules, game_imports, runtime_imports):
     )
 
 
+def clothes_closet_callbacks(binary, digest):
+    if binary.name.casefold() != 'clothes closet.env':
+        return []
+    if digest != '7be605ea3f50983c7854872ab6913f7442dad0150ec7546ca03d3357233d7d22':
+        raise SystemExit('The rebased Petz 3 Clothes Closet does not match the qualified callback image.')
+    callbacks = (
+        (0x1bc6, 0x34f4, 0x3120, b'?InitFillOnce@Host@@UAEXXZ'),
+        (0x1bd8, 0x34e8, 0x312c, b'?LoadToyz@Host@@UAEXXZ'),
+        (0x1d22, 0x3820, 0x3224, b'?ClipToPlaypen@AlpoSprite@@UAEXXZ'),
+        (0x1d34, 0x3814, 0x3230, b'?AddInHostExtraCode@AlpoSprite@@UAEXAAVHost@@@Z'),
+    )
+    with pefile.PE(str(binary)) as image:
+        base = image.OPTIONAL_HEADER.ImageBase
+        relocated = {entry.rva for block in image.DIRECTORY_ENTRY_BASERELOC
+                     for entry in block.entries if entry.type == 3}
+        imports = {entry.address: (library.dll.lower(), entry.name) for library in image.DIRECTORY_ENTRY_IMPORT
+                   for entry in library.imports}
+        for code, vtable, slot, symbol in callbacks:
+            section = image.get_section_by_rva(code)
+            instruction = b'\xff\x25' + (base + slot).to_bytes(4, 'little')
+            if (section is None or not section.IMAGE_SCN_MEM_EXECUTE or code + 2 not in relocated
+                    or vtable not in relocated or image.get_data(code, 6) != instruction
+                    or image.get_dword_at_rva(vtable) != base + code or imports.get(base + slot) != (b'*invalid*', symbol)):
+                raise SystemExit(f'The original Clothes Closet callback at RVA {code:#x} differs from the qualified thunk.')
+
+        # The stock linker emitted a contiguous table and a few isolated imports/tail calls.
+        # Decode from their real boundaries, including the two enclosing destructor bodies.
+        ranges = ((0x1870, 0x1876), (0x1a00, 0x1a0c), (0x1a40, 0x202e), (0x2030, 0x2039), (0x207b, 0x2098))
+        decoder = Cs(CS_ARCH_X86, CS_MODE_32)
+        aligned = {
+            address - base
+            for start, end in ranges
+            for address, size, mnemonic, _ in decoder.disasm_lite(image.get_data(start, end - start), base + start)
+            if size == 6 and mnemonic == 'jmp'
+        }
+        entries = []
+        for operand in sorted(relocated):
+            code = operand - 2
+            section = image.get_section_by_rva(code)
+            if section is None or not section.IMAGE_SCN_MEM_EXECUTE:
+                continue
+            instruction = image.get_data(code, 6)
+            if not instruction.startswith(b'\xff\x25') or int.from_bytes(instruction[2:], 'little') not in imports:
+                continue
+            if code not in aligned:
+                raise SystemExit(f'Unexpected original Clothes Closet import jump at RVA {code:#x}.')
+            entries.append(base + code)
+        if len(entries) != 258:
+            raise SystemExit('Expected all 258 original Clothes Closet import jumps.')
+    return entries
+
+
 def lift_module(binary, tools):
     for directory in ('lift', 'pe', 'disasm', 'cpp'):
         sys.path.insert(0, str(tools / directory))
     import drive32
 
     lift_code = runpy.run_path(str(Path(__file__).with_name('lift-petz2.py')))['lift_code']
+    digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+    extra_entries = clothes_closet_callbacks(binary, digest)
     with pefile.PE(str(binary)) as image:
         base = image.OPTIONAL_HEADER.ImageBase
         seeds = {base + symbol.address for symbol in image.DIRECTORY_ENTRY_EXPORT.symbols
                  if image.get_section_by_rva(symbol.address).IMAGE_SCN_MEM_EXECUTE}
         if image.OPTIONAL_HEADER.AddressOfEntryPoint:
             seeds.add(base + image.OPTIONAL_HEADER.AddressOfEntryPoint)
+    seeds.update(extra_entries)
     directory = binary.parent
     units, addresses, stats = lift_code(binary, tools, drive32, directory / 'aot-c', directory / 'functions.json', seeds)
     (directory / 'translation.json').write_text(json.dumps({
-        'rebased_sha256': hashlib.sha256(binary.read_bytes()).hexdigest(),
+        'rebased_sha256': digest, 'extra_entries': extra_entries,
         'units': [file.name for file in units], 'addresses': sorted(addresses), 'stats': stats,
     }), encoding='utf-8')
 
@@ -180,7 +236,9 @@ def compile_stock_content(executable, stage, tools, flags, temporary, main_addre
         directory = binary.parent
         evidence = directory / 'translation.json'
         translation = json.loads(evidence.read_text(encoding='utf-8')) if evidence.is_file() else {}
-        if translation.get('rebased_sha256') != module['rebased_sha256']:
+        extra_entries = clothes_closet_callbacks(binary, module['rebased_sha256'])
+        if (translation.get('rebased_sha256') != module['rebased_sha256']
+                or translation.get('extra_entries', []) != extra_entries):
             subprocess.run([sys.executable, '-B', __file__, str(binary), str(tools)], check=True, env=temporary)
             translation = json.loads(evidence.read_text(encoding='utf-8'))
         objects = directory / 'wasm-objects'
@@ -194,6 +252,8 @@ def compile_stock_content(executable, stage, tools, flags, temporary, main_addre
                 subprocess.run([*flags, '-c', str(source), '-o', str(target)], check=True, env=temporary)
             compiled.append(target)
         module['translation'] = translation['stats']
+        if extra_entries:
+            module['extra_entries'] = extra_entries
         return compiled, translation['addresses']
 
     compiled, addresses = [], set(main_addresses)
