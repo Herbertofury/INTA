@@ -63,11 +63,12 @@ def build(stage, executable, pcrecomp, emsdk, jobs, native_content):
     prepare_image_header(stage, executable, evidence)
     host = runtime / 'win32hle'
     sources = sorted(path for path in host.glob('*.c')
-                     if not path.name.endswith('_selftest.c') and path.name not in {'module.c', 'user32.c'})
+                     if not path.name.endswith('_selftest.c') and path.name not in {'gdidc.c', 'module.c', 'user32.c'})
     startup = Path(__file__).with_name('petz34-startup.c')
     helpers = runpy.run_path(str(Path(__file__).with_name('lift-petz2.py')))
     exceptions = helpers['prepare_exception_host'](pcrecomp, stage)
-    user = prepare_menu_host(helpers['prepare_user_host'](host, stage), stage)
+    user = helpers['prepare_popup_host'](helpers['prepare_user_host'](host, stage), stage)
+    gdi = helpers['prepare_gdi_host'](host, stage, 'petz34-gdidc.c')
     module = prepare_module_host(host, stage)
     content, content_metadata = [], []
     petz4 = int(evidence['entry'], 16) == 0x005852c6
@@ -89,12 +90,13 @@ def build(stage, executable, pcrecomp, emsdk, jobs, native_content):
     memory = 320 if native_content and not petz4 else 128
     wasm_loader = stage / 'petz34-browser.js'
     subprocess.run([
-        *flags, f'-I{host}', *content, str(startup), str(exceptions), str(user), str(module), str(dispatch),
+        *flags, f'-I{host}', *content, str(startup), str(exceptions), str(user), str(gdi), str(module), str(dispatch),
         *map(str, sources), *map(str, objects),
         '-sUSE_SDL=2', '-sUSE_SDL_TTF=2', f'-sGLOBAL_BASE={global_base}', f'-DHLE_FIXED_END={global_base}',
         '-sSTACK_SIZE=4MB', '-sPTHREAD_POOL_SIZE=4', '-sPROXY_TO_PTHREAD=1',
         f'-sINITIAL_MEMORY={memory}MB', f'-sMAXIMUM_MEMORY={memory}MB',
-        '-sMODULARIZE=1', '-sEXPORT_ES6=1', '-sEXPORTED_RUNTIME_METHODS=FS', '-Wl,--threads=1', '--profiling-funcs',
+        '-sMODULARIZE=1', '-sEXPORT_ES6=1', '-sEXPORTED_RUNTIME_METHODS=FS,HEAP32', '-Wl,--threads=1', '--profiling-funcs',
+        '-Wl,--wrap=hle_path_changed',
         '-o', str(wasm_loader),
     ], check=True, env=temporary)
     (stage / 'startup-evidence.json').write_text(json.dumps({

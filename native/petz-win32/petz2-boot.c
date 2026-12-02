@@ -1,6 +1,5 @@
 /* Petz II native Win32 bindings for the local Emscripten startup test. */
 #include <ctype.h>
-#include <dirent.h>
 #include <errno.h>
 #include <limits.h>
 #include <math.h>
@@ -336,41 +335,8 @@ static void create_dibitmap(void) {
     RET(bitmap, 6);
 }
 
-static void get_dialog_integer(void) {
-    uint32_t child = hle_dialog_item(A32(0), A32(1));
-    uint32_t translated = A32(2);
-    if (translated) MEM32(translated) = 0;
-    if (!child) RET(0, 4);
-    uint32_t scratch = hle_scratch_mark();
-    uint32_t buffer = hle_scratch(64);
-    MEM8(buffer) = 0;
-    hle_send(child, 0x000d, 64, buffer); /* WM_GETTEXT */
-    const unsigned char *text = hle_ptr(buffer);
-    while (isspace(*text)) text++;
-    bool negative = A32(3) && *text == '-';
-    if (negative) text++;
-    uint64_t value = 0;
-    uint64_t maximum = A32(3) ? (uint64_t)INT32_MAX + negative : UINT32_MAX;
-    bool valid = isdigit(*text);
-    while (isdigit(*text) && value <= maximum) value = value * 10 + (*text++ - '0');
-    hle_scratch_release(scratch);
-    if (!valid || value > maximum) RET(0, 4);
-    if (translated) MEM32(translated) = 1;
-    RET(negative ? 0u - (uint32_t)value : (uint32_t)value, 4);
-}
+#include "petz-dialog-integer.inc"
 
-static void set_dialog_integer(void) {
-    uint32_t child = hle_dialog_item(A32(0), A32(1));
-    if (!child) RET(0, 4);
-    char text[16];
-    if (A32(3)) snprintf(text, sizeof text, "%d", (int32_t)A32(2));
-    else snprintf(text, sizeof text, "%u", A32(2));
-    uint32_t scratch = hle_scratch_mark();
-    uint32_t buffer = hle_scratch_copy(text, strlen(text) + 1);
-    uint32_t result = hle_send(child, 0x000c, 0, buffer); /* WM_SETTEXT */
-    hle_scratch_release(scratch);
-    RET(result, 4);
-}
 static void find_string_char(void) {
     g_eax = hle_va(strchr(ASTR(0), A32(1)));
     g_esp += 4;
@@ -425,74 +391,7 @@ static void begin_thread(void) {
     g_esp += 4;
 }
 
-static struct directory_watch {
-    uint32_t event;
-    uint32_t signature;
-    char path[1024];
-} directory_watches[16];
-
-static bool directory_signature(const char *path, uint32_t *signature) {
-    DIR *directory = opendir(path);
-    if (!directory) return false;
-    uint32_t digest = 0;
-    for (struct dirent *entry = readdir(directory); entry; entry = readdir(directory)) {
-        const unsigned char *name = (const unsigned char *)entry->d_name;
-        if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..")) continue;
-        uint32_t hash = 2166136261u;
-        for (; *name; name++) hash = (hash ^ *name) * 16777619u;
-        digest += hash;
-    }
-    closedir(directory);
-    *signature = digest;
-    return true;
-}
-
-void __real_hle_path_changed(void);
-
-void __wrap_hle_path_changed(void) {
-    __real_hle_path_changed();
-    for (size_t i = 0; i < sizeof(directory_watches) / sizeof(*directory_watches); i++) {
-        struct directory_watch *watch = &directory_watches[i];
-        if (!watch->event) continue;
-        uint32_t signature;
-        if (!directory_signature(watch->path, &signature) || signature != watch->signature) {
-            hle_call_guest(hle_resolve("SetEvent"), 1, &watch->event);
-        }
-    }
-}
-
-static void watch_directory(void) {
-    if (!ASTR(0) || A32(1) || A32(2) != 1) { // One directory, FILE_NOTIFY_CHANGE_FILE_NAME.
-        hle_set_last_error(87);
-        RET(UINT32_MAX, 3);
-    }
-    for (size_t i = 0; i < sizeof(directory_watches) / sizeof(*directory_watches); i++) {
-        struct directory_watch *watch = &directory_watches[i];
-        if (watch->event) continue;
-        if (!hle_host_path(ASTR(0), watch->path, sizeof(watch->path)) ||
-            !directory_signature(watch->path, &watch->signature)) {
-            hle_set_last_error(3);
-            RET(UINT32_MAX, 3);
-        }
-        watch->event = hle_call_guest(hle_resolve("CreateEventA"), 4, (uint32_t[]){0, 1, 0, 0});
-        if (watch->event) RET(watch->event, 3);
-        break;
-    }
-    hle_set_last_error(4);
-    RET(UINT32_MAX, 3);
-}
-
-static void close_directory_watch(void) {
-    uint32_t event = A32(0);
-    for (size_t i = 0; event && i < sizeof(directory_watches) / sizeof(*directory_watches); i++) {
-        struct directory_watch *watch = &directory_watches[i];
-        if (watch->event != event) continue;
-        watch->event = 0;
-        RET(hle_call_guest(hle_resolve("CloseHandle"), 1, &event), 1);
-    }
-    hle_set_last_error(6);
-    RET(0, 1);
-}
+#include "petz-directory-watch.inc"
 
 static void write_clock(uint32_t target, const struct tm *clock) {
     const int32_t fields[] = {
@@ -908,6 +807,7 @@ static const win32hle_shim petz2_shims[] = {
     {"IsZoomed", is_zoomed},
     {"_beginthread", begin_thread},
     {"FindFirstChangeNotificationA", watch_directory},
+    {"FindNextChangeNotification", rearm_directory_watch},
     {"FindCloseChangeNotification", close_directory_watch},
     {"strchr", find_string_char},
     {"strrchr", find_last_string_char},

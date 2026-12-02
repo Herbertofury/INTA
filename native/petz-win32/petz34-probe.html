@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Original Petz Win32 startup probe</title>
   <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./petz-native-popup.css">
   <style>
     body { margin: 1rem; background: #20252c; color: #fff; font: 1rem system-ui; }
     canvas { display: block; max-width: 100%; }
@@ -13,13 +14,16 @@
 </head>
 <body>
   <h1 id="title">Original Petz Win32 startup probe</h1>
-  <canvas id="canvas" width="640" height="480" aria-label="Original Petz display"></canvas>
+  <canvas id="canvas" width="640" height="480" tabindex="0" aria-label="Original Petz display"></canvas>
+  <div id="popup" hidden aria-label="Petz menu"></div>
   <pre id="result" role="log">Loading the qualified game</pre>
   <script type="module">
     import createPetz from './petz34-browser.js';
+    import { nativePopup } from './petz-native-popup.mjs';
 
     const output = document.querySelector('#result');
     const canvas = document.querySelector('#canvas');
+    const popup = nativePopup(canvas, document.querySelector('#popup'));
     const lines = [];
     function append(line) {
       lines.push(line);
@@ -42,7 +46,10 @@
         print: append,
         printErr: append,
         onAbort: append,
+        petz2PopupPosition: popup.position,
+        ra2PopupMenu: popup.show,
         preRun: [engine => {
+          popup.connect(engine);
           engine.FS.mkdirTree('/Adopted Petz');
           for (const [name, bytes] of files) {
             engine.FS.mkdirTree(name.slice(0, name.lastIndexOf('/') + 1));

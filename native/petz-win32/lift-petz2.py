@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -101,6 +102,33 @@ def prepare_user_host(host, output):
     return target
 
 
+def prepare_popup_host(user_host, output):
+    shared_menu = runpy.run_path(str(Path(__file__).with_name('build-petz34-startup.py')))
+    target = shared_menu['prepare_menu_host'](user_host, output)
+    source = target.read_text(encoding='utf-8')
+    original = 'static void u_TrackPopupMenu(void)  { RET(0, 7); }       /* no selection (not drawn yet) */'
+    registry = '{ "TrackPopupMenu", u_TrackPopupMenu },'
+    if source.count(original) != 1 or source.count(registry) != 1:
+        raise SystemExit('The pinned Win32 popup stub has changed.')
+    popup = Path(__file__).with_name('petz2-popup.inc').read_text(encoding='utf-8')
+    source = source.replace(original, popup).replace(
+        registry, registry + ' { "GetMenuStringA", u_GetMenuStringA },'
+        ' { "SetMenuItemBitmaps", u_SetMenuItemBitmaps },',
+    )
+    paint = 'uint32_t dc = hle_gdi_window_dc();                   /* the window surface\'s, if the host set one */'
+    if source.count(paint) != 1:
+        raise SystemExit('The pinned Win32 BeginPaint implementation has changed.')
+    source = source.replace(paint, 'uint32_t dc = petz2_window_dc(A32(0));').replace(
+        'static void u_BeginPaint(void)',
+        'uint32_t petz2_window_dc(uint32_t hwnd);\n\nstatic void u_BeginPaint(void)',
+    )
+    text_stub = source.index('static void u_DrawTextA(void)')
+    text_end = source.index('\n}', text_stub) + 2
+    source = source[:text_stub] + 'void petz2_draw_text(void);\nstatic void u_DrawTextA(void) { petz2_draw_text(); }' + source[text_end:]
+    target.write_text(source, encoding='utf-8')
+    return target
+
+
 def prepare_module_host(host, output):
     source = (host / 'module.c').read_text(encoding='utf-8')
     limit = '#define MAX_MODULES 32\n'
@@ -111,7 +139,7 @@ def prepare_module_host(host, output):
     return target
 
 
-def prepare_gdi_host(host, output):
+def prepare_gdi_host(host, output, name='petz2-gdidc.c'):
     source = (host / 'gdidc.c').read_text(encoding='utf-8')
     resolver = 'const char *hle_font_file(const char *face, int bold, int italic) {'
     if source.count(resolver) != 1:
@@ -122,8 +150,51 @@ def prepare_gdi_host(host, output):
         mounted_font = "/Fonts/micross.ttf";
     if (!strncasecmp(face, "Times", 5)) mounted_font = "/Fonts/times.ttf";
     if (mounted_font && access(mounted_font, R_OK) == 0) return mounted_font;'''
-    target = output / 'petz2-gdidc.c'
-    target.write_text(source.replace(resolver, resolver + mounted), encoding='utf-8')
+    display_dc = 'static void g_GetDC(void)     { RET(hle_gdi_window_dc(), 1); }'
+    frame_rect = 'static void g_FrameRect(void)'
+    rect_registry = '{ "FillRect", g_FillRect },'
+    if any(source.count(marker) != 1 for marker in (display_dc, frame_rect, rect_registry)):
+        raise SystemExit('The pinned Win32 window drawing implementation has changed.')
+    popup_dc = '''/* The stock dynaSize menu paints in its own client coordinates. */
+uint32_t petz2_window_dc(uint32_t hwnd) {
+    if (strcmp(hle_window_class(hwnd), "PF. Magic dynaSize menu")) return hle_gdi_window_dc();
+    int left, top, right, bottom;
+    if (!g_win_px || !hle_window_screen_rect(hwnd, &left, &top, &right, &bottom) ||
+        left < 0 || top < 0 || left >= g_win_w || top >= g_win_h ||
+        right <= left || bottom <= top) return new_dc();
+    if (right > g_win_w) right = g_win_w;
+    if (bottom > g_win_h) bottom = g_win_h;
+    uint8_t *surface = g_win_px + (size_t)top * g_win_pitch + (size_t)left * (g_win_bpp / 8);
+    uint32_t handle = hle_gdi_surface_dc(surface, right - left, bottom - top, g_win_pitch, g_win_bpp);
+    dc_t *dc = DC(handle);
+    if (dc) dc->win = 1;
+    return handle;
+}
+
+static void g_GetDC(void)     { RET(petz2_window_dc(A32(0)), 1); }'''
+    invert_rect = '''static void g_InvertRect(void) {
+    dc_t *dc = DC(A32(0));
+    const uint32_t rect = A32(1);
+    if (!dc || !dc->px || !rect) RET(0, 2);
+    const int64_t x = (int64_t)dc->vox - dc->wox, y = (int64_t)dc->voy - dc->woy;
+    const int64_t left = (int32_t)MEM32(rect) + x, top = (int32_t)MEM32(rect + 4) + y;
+    const int64_t right = (int32_t)MEM32(rect + 8) + x, bottom = (int32_t)MEM32(rect + 12) + y;
+    const uint32_t mask = dc->bpp == 32 ? 0x00ffffffu : dc->bpp == 16 ? 0xffffu : 0xffu;
+    for (int64_t row = top < 0 ? 0 : top; row < bottom && row < dc->h; row++)
+        for (int64_t column = left < 0 ? 0 : left; column < right && column < dc->w; column++)
+            put(dc, (int)column, (int)row, get(dc, (int)column, (int)row) ^ mask);
+    if (dc->win) hle_gdi_window_touched();
+    RET(1, 2);
+}
+'''
+    target = output / name
+    source = source.replace(resolver, resolver + mounted).replace(display_dc, popup_dc)
+    source = source.replace(frame_rect, invert_rect + frame_rect).replace(
+        rect_registry, rect_registry + ' { "InvertRect", g_InvertRect },',
+    )
+    text = Path(__file__).with_name('petz2-draw-text.inc').read_text(encoding='utf-8')
+    source = source.replace('/* ---- drawing ---- */', text + '\n/* ---- drawing ---- */')
+    target.write_text(source, encoding='utf-8')
     return target
 
 
@@ -305,7 +376,7 @@ def build(executable, pcrecomp, emsdk, output, installer=None, edition=None):
     adapter = Path(__file__).with_name('petz2-boot.c').resolve()
     exceptions = prepare_exception_host(pcrecomp, output)
     host = runtime.parent / 'win32hle'
-    user_host = prepare_user_host(host, output)
+    user_host = prepare_popup_host(prepare_user_host(host, output), output)
     module_host = prepare_module_host(host, output)
     gdi_host = prepare_gdi_host(host, output)
     host_sources = sorted(path for path in host.glob('*.c')
@@ -320,7 +391,7 @@ def build(executable, pcrecomp, emsdk, output, installer=None, edition=None):
         *map(str, host_sources), *map(str, compiled), *map(str, content_objects),
         f'-sGLOBAL_BASE={fixed_end}', '-sSTACK_SIZE=4MB', '-sPTHREAD_POOL_SIZE=6', '-sPROXY_TO_PTHREAD=1',
         *memory, '-sMODULARIZE=1', '-sEXPORT_ES6=1',
-        '-sEXPORTED_RUNTIME_METHODS=FS', '-Wl,--threads=1', '-Wl,--wrap=hle_path_changed',
+        '-sEXPORTED_RUNTIME_METHODS=FS,HEAP32', '-Wl,--threads=1', '-Wl,--wrap=hle_path_changed',
         '-o', str(output / 'hle-browser.js'),
     ], check=True, env=temporary)
     shutil.copyfile(Path(__file__).with_name('petz2-probe.html'), output / 'probe.html')

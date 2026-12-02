@@ -1,0 +1,9 @@
+    #popup { position: fixed; z-index: 1; max-height: 90vh; overflow: auto; padding: 3px; color: #171717;
+      background: #ededed; border: 1px solid #767676; box-shadow: 2px 3px 7px #0008; font: 14px system-ui; }
+    #popup button, #popup summary { box-sizing: border-box; width: 100%; padding: 5px 16px 5px 8px;
+      border: 0; text-align: left; color: inherit; background: transparent; font: inherit; cursor: default; }
+    #popup button:disabled { color: #666; }
+    #popup button:not(:disabled):is(:hover,:focus-visible), #popup summary:is(:hover,:focus-visible) {
+      color: white; background: #184b86; }
+    #popup details > div { margin-left: 0.75rem; }
+    #popup hr { border: 0; border-top: 1px solid #a1a1a1; margin: 3px; }

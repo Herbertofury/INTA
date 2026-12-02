@@ -43,6 +43,8 @@ def serve(stage, executable, resource, port, fonts=None, dogz_installer=None):
 
     routes = {
         '/': stage / 'probe.html',
+        '/petz-native-popup.mjs': Path(__file__).with_name('petz-native-popup.mjs'),
+        '/petz-native-popup.css': Path(__file__).with_name('petz-native-popup.css'),
         '/hle-browser.js': stage / 'hle-browser.js',
         '/hle-browser.wasm': stage / 'hle-browser.wasm',
         '/original-petz-ii.exe': executable,
@@ -104,7 +106,7 @@ def serve(stage, executable, resource, port, fonts=None, dogz_installer=None):
                     self.send_error(404)
                     return
                 payload = file.read_bytes()
-                content_type = 'application/javascript' if file.suffix == '.js' else self.guess_type(str(file))
+                content_type = 'application/javascript' if file.suffix in {'.js', '.mjs'} else self.guess_type(str(file))
             self.send_response(200)
             self.send_header('Content-Type', content_type)
             self.send_header('Content-Length', str(len(payload)))

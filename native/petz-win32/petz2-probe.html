@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Petz II local startup test</title>
   <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./petz-native-popup.css">
   <style>
     body { margin: 0; background: #20252c; color: #fff; }
     canvas { display: block; width: min(100vw, 960px); height: min(75vw, 720px); margin: auto; }
@@ -12,13 +13,16 @@
   </style>
 </head>
 <body>
-  <canvas id="canvas" width="640" height="480" aria-label="Original Petz II display"></canvas>
+  <canvas id="canvas" width="640" height="480" tabindex="0" aria-label="Original Petz II display"></canvas>
+  <div id="popup" hidden aria-label="Petz II menu"></div>
   <pre id="result">Opening the original Petz II executable</pre>
   <script type="module">
     import createPetz2 from './hle-browser.js';
+    import { nativePopup } from './petz-native-popup.mjs';
 
     const output = document.querySelector('#result');
     const canvas = document.querySelector('#canvas');
+    const popup = nativePopup(canvas, document.querySelector('#popup'));
     const lines = [];
     const content = new Set();
     const append = line => {
@@ -46,12 +50,15 @@
         canvas,
         print: append,
         printErr: append,
-        preRun: [engine => {
+        petz2PopupPosition: popup.position,
+        ra2PopupMenu: popup.show,
+        preRun: [module => {
+          popup.connect(module);
           for (const directory of ['/Adopted Petz', '/Fonts', '/Resource/Catz', '/Resource/Dogz', '/Resource/Toyz', '/Resource/Wallpaper']) {
-            engine.FS.mkdirTree(directory);
+            module.FS.mkdirTree(directory);
           }
           for (const [name, bytes] of files) {
-            engine.FS.writeFile(name === '/original-petz-ii.exe' ? '/Petz II.exe' : name, bytes);
+            module.FS.writeFile(name === '/original-petz-ii.exe' ? '/Petz II.exe' : name, bytes);
           }
         }],
       });

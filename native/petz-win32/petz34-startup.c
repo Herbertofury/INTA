@@ -394,6 +394,24 @@ static void create_information_context(void) {
 
 static void set_map_mode(void) { RET(A32(0) && A32(1) == 1 ? 1 : 0, 2); }
 
+static void create_uuid(void) {
+    const uint32_t output = A32(0);
+    if (!guest_range(output, 16)) RET(87, 1);
+    const uint32_t result = hle_call_guest(hle_resolve("CoCreateGuid"), 1, &output);
+    RET(result == 0 ? 0 : 1726, 1); /* RPC_S_OK / RPC_S_CALL_FAILED */
+}
+
+static void equal_uuid(void) {
+    static const uint8_t nil_uuid[16];
+    const uint32_t first = A32(0), second = A32(1), status = A32(2);
+    const int invalid = (first && !guest_range(first, sizeof nil_uuid)) ||
+                        (second && !guest_range(second, sizeof nil_uuid));
+    if (guest_range(status, 4)) MEM32(status) = invalid ? 87 : 0;
+    if (invalid) RET(0, 3);
+    RET(memcmp(first ? hle_ptr(first) : nil_uuid,
+               second ? hle_ptr(second) : nil_uuid, sizeof nil_uuid) == 0, 3);
+}
+
 static void is_iconic(void) {
     const uint32_t minimized = 0x20000000u;
     RET((hle_window_style(A32(0)) & minimized) != 0, 1);
@@ -403,6 +421,8 @@ static void is_zoomed(void) {
     const uint32_t maximized = 0x01000000u;
     RET((hle_window_style(A32(0)) & maximized) != 0, 1);
 }
+
+#include "petz-dialog-integer.inc"
 
 static int placement_range(uint32_t placement) {
     return guest_range(placement, 44) && MEM32(placement) == 44;
@@ -537,6 +557,8 @@ static void seek_file(void) { RET(fseek(APTR(0), (int32_t)A32(1), A32(2)), 0); }
 static void tell_file(void) { RET(ftell(APTR(0)), 0); }
 static void read_file_line(void) { RETP(fgets(APTR(0), A32(1), APTR(2)), 0); }
 static void read_file_character(void) { RET(fgetc(APTR(0)), 0); }
+
+#include "petz-directory-watch.inc"
 
 #ifdef PETZ_NATIVE_CONTENT
 static void disable_thread_library_calls(void) {
@@ -682,11 +704,15 @@ static const win32hle_shim petz_crt[] = {
     {"__RTDynamicCast", dynamic_cast_guest},
     {"CreateICA", create_information_context}, {"SetMapMode", set_map_mode},
     {"IsIconic", is_iconic}, {"IsZoomed", is_zoomed},
+    {"UuidCreate", create_uuid}, {"UuidEqual", equal_uuid},
+    {"GetDlgItemInt", get_dialog_integer}, {"SetDlgItemInt", set_dialog_integer},
     {"GetWindowPlacement", get_window_placement}, {"SetWindowPlacement", set_window_placement},
     {"SystemParametersInfoA", system_parameters},
     {"CreateDIBitmap", create_dibitmap},
     {"fopen", open_file}, {"fclose", close_file}, {"fread", read_file}, {"fwrite", write_file},
     {"fseek", seek_file}, {"ftell", tell_file}, {"fgets", read_file_line}, {"fgetc", read_file_character},
+    {"FindFirstChangeNotificationA", watch_directory}, {"FindNextChangeNotification", rearm_directory_watch},
+    {"FindCloseChangeNotification", close_directory_watch},
 #ifdef PETZ_NATIVE_CONTENT
     {"LoadLibraryA", load_library}, {"DisableThreadLibraryCalls", disable_thread_library_calls},
     {"__dllonexit", dll_on_exit},
@@ -729,6 +755,9 @@ int main(void) {
 #ifdef PETZ4_NATIVE_RUNTIME
     if (!petz2_load_content("verbassert.dll", crt_base)) hle_fatal("Could not load the original Petz 4 diagnostics library");
 #endif
+    enum { desktop_width = 640, desktop_height = 480, desktop_stride = desktop_width * 4 };
+    static uint8_t desktop[desktop_height * desktop_stride];
+    hle_gdi_window_surface(desktop, desktop_width, desktop_height, desktop_stride, 32);
     if (hle_screen_open(PETZ_TITLE, 0, 0)) return 66;
     fprintf(stderr, "[%s] Calling original startup at %08x\n", PETZ_TITLE, recomp_host_entry());
     return recomp_host_run();

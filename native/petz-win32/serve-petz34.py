@@ -9,7 +9,7 @@ import shutil
 from urllib.parse import unquote, urlsplit
 
 
-def serve(stage, executable, port):
+def serve(stage, executable, port, fonts=None):
     evidence = json.loads((stage / 'lift-evidence.json').read_text(encoding='utf-8'))
     if hashlib.sha256(executable.read_bytes()).hexdigest() != evidence['executable_sha256']:
         raise SystemExit('The executable does not match the qualified translation.')
@@ -20,6 +20,13 @@ def serve(stage, executable, port):
                    for suffix in ('Rez', 'Snd')}
     stock_files.update({'intro retail.dll', 'petzsplash.txt', 'catzsplash.txt', 'dogzsplash.txt'})
     assets = {'/' + executable.name: executable}
+    if fonts is not None:
+        for name in ('micross.ttf', 'times.ttf'):
+            font = fonts / name
+            if not font.is_file():
+                raise SystemExit(f'The supplied font directory lacks {name}.')
+            assets[f'/Fonts/{name}'] = font
+
     for path in resource.iterdir():
         if path.is_file() and not path.is_symlink() and path.name.casefold() in stock_files:
             assets[f'/Resource/{path.name}'] = path
@@ -55,6 +62,8 @@ def serve(stage, executable, port):
 
     routes = {
         '/': Path(__file__).with_name('petz34-probe.html'),
+        '/petz-native-popup.mjs': Path(__file__).with_name('petz-native-popup.mjs'),
+        '/petz-native-popup.css': Path(__file__).with_name('petz-native-popup.css'),
         '/petz34-browser.js': stage / 'petz34-browser.js',
         '/petz34-browser.wasm': stage / 'petz34-browser.wasm',
         **assets,
@@ -88,7 +97,8 @@ def serve(stage, executable, port):
                 return
             with path.open('rb') as asset:
                 self.send_response(200)
-                self.send_header('Content-Type', self.guess_type(str(path)))
+                content_type = 'application/javascript' if path.suffix == '.mjs' else self.guess_type(str(path))
+                self.send_header('Content-Type', content_type)
                 self.send_header('Content-Length', str(path.stat().st_size))
                 self.end_headers()
                 shutil.copyfileobj(asset, self.wfile)
@@ -103,5 +113,7 @@ if __name__ == '__main__':
     parser.add_argument('--stage', required=True, type=Path)
     parser.add_argument('--executable', required=True, type=Path)
     parser.add_argument('--port', type=int, default=4283)
+    parser.add_argument('--fonts', type=Path, help='optional local Windows fonts directory')
     args = parser.parse_args()
-    serve(args.stage.resolve(strict=True), args.executable.resolve(strict=True), args.port)
+    serve(args.stage.resolve(strict=True), args.executable.resolve(strict=True), args.port,
+          args.fonts.resolve(strict=True) if args.fonts is not None else None)
