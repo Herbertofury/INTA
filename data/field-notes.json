@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-11-26",
+  "reviewedAt": "2026-12-02",
   "notes": [
     {
       "id": "triage-powershell-first-response-toolkit",
@@ -1027,25 +1027,55 @@
     {
       "id": "network-internal-names-fail-on-vpn",
       "jobId": "network-dns",
-      "title": "Restore internal name resolution on VPN",
-      "symptom": "Public websites work, but a company share or application name fails after VPN connection.",
-      "firstAction": "Compare the failing full hostname and DNS settings with a working approved client.",
+      "title": "Fix VPN-blocked Active Directory DNS and mapped network drives",
+      "symptom": "A domain-joined Windows PC is reachable from the server by IP or remote administration, but cannot open a domain share or reconnect a mapped drive. Windows reports system error 67 (the network name cannot be found), a drive letter is already in use, or Resolve-DnsName returns DNS_ERROR_RCODE_NAME_ERROR / DNS name does not exist for the internal domain and server FQDN. A consumer VPN, including Proton VPN, may have its own tunnel DNS even when Ethernet points to the correct AD DNS server.",
+      "firstAction": "Check for an active VPN on the affected workstation and compare its physical and tunnel adapter DNS settings before changing server settings, deleting a mapping or reinstalling remote-access software. Preserve an approved independent remote-control path before disconnecting a VPN.",
       "steps": [
-        "Run Resolve-DnsName for the actual service name and note the answer or error and the configured resolver.",
-        "Check whether the approved VPN installed the intended DNS server, suffix and route to that server; distinguish a short-name problem from a full-name problem.",
-        "Correct the managed DNS/VPN setting through its owner and retest the original application, not only a DNS query."
+        "Reproduce the failure in the affected user's normal session. Record the original UNC path and mapped drive letter privately; compare the full internal hostname with a working approved client. Server-to-workstation ping or SMB/RPC access does not establish workstation-to-server DNS or SMB connectivity.",
+        "On the workstation, use the adapter inventory and DNS comparison commands below. Identify the physical NIC, VPN tunnel adapter (for example, ProTUN), its separate resolver and the verified internal DNS and file-server addresses. Query the internal FQDN normally and directly against AD DNS, then test TCP 445 by IP and FQDN. Distinguish NXDOMAIN, timeout and failed TCP.",
+        "On the server, verify its LAN IP, DNS and LanmanServer services, existing shares and, if applicable, domain DFS namespace. Do not assume the domain root is a conventional file server. If Ethernet already points to the verified AD DNS server, leave it unchanged.",
+        "With the user's approval and an independent return path, disconnect the consumer VPN in its own app; do not disable a required corporate security tunnel or kill switch without the owner's approval. Flush the workstation DNS cache and repeat the same DNS and SMB checks. In the resolved case, Ethernet DNS was correct but Proton VPN supplied a separate tunnel resolver; disconnecting Proton VPN restored the affected workflow. No server DNS change, domain rejoin or server reboot was needed. Earlier remote-agent and authentication problems were observed, but their individual causes were not independently verified.",
+        "Open the original domain UNC path as the affected user. Preserve a healthy mapping; if the old letter is stale, close files on that drive, remove only that mapping and reconnect the original approved UNC path from non-elevated Command Prompt. Verify the mapped folder opens and the original work application can use its files.",
+        "If VPN is required, ask the VPN owner to configure LAN/split-DNS access. For Proton VPN on Windows: Settings > Connection > Advanced settings > Allow LAN connections > Access devices by name. Availability depends on plan/version. Apply or reconnect, then retest the AD FQDN, DNS SRV discovery and original UNC path. This vendor feature addresses LAN name handling, not a guaranteed AD/DFS fix. Escalate if it fails; leave the conflicting consumer VPN disconnected only with user/owner approval.",
+        "Remote-access fallback from the case: Advanced IP Scanner identified the workstation. RDP 3389 and WinRM 5985 were unavailable; SMB 445 and RPC 135 were reachable. Microsoft Sysinternals PsExec provided an authorized remote command prompt from the management server. Use hostname and whoami to distinguish the server prompt from the workstation prompt. Open ports do not prove credentials or service permissions.",
+        "MeshCentral was attempted before the DNS cause was known: change device sorting from Last Seen to Group to expose Add Agent; select the correct group and download its Windows x64 installer. A running Mesh Agent service did not make the device online. Inspect its MeshServer endpoint and log, then verify the dashboard; do not reinstall blindly or restart a shared server. Treat the agent as unresolved until its connection is verified.",
+        "Radmin provided the working LAN graphical access path. Obtain Radmin Viewer, Radmin Server MSI and Deployment Package from the official download page. Install Viewer and Deployment Tool on the management machine; open the exact Radmin MSI Configurator application, not its HTML Help shortcut. Select the original server MSI, leave activation server disabled unless used by the organization, configure Windows NT Security with a narrowly scoped authorized support account/group, confirm TCP 4899 and automatic startup, then save a new configured MSI. The separate Settings dialog opens from the configurator. Verify the saved file exists before deploying through the vendor deployment tool or approved software deployment process; a missing MSI caused error 1619 in the initial attempt. Verify RServer3 is Running and TCP 4899 is reachable from the management workstation only. In Advanced IP Scanner use Radmin > Full Control; enter username and domain separately when prompted. Licensing and permission requirements apply; no public port forwarding.",
+        "Chrome Remote Desktop was discussed as an alternative: use an organization-approved dedicated support account, not a personal browser profile. Use a temporary Guest session for setup if supported, close it, and verify the host remains reachable; avoid syncing or retaining personal credentials. This alternative was not independently verified in the field case.",
+        "Confirm the original share/application works in the user's normal session. Record VPN state and before/after findings privately, and remove temporary support access no longer approved. Never publish device names, account identities, IPs, passwords, screenshots or client paths."
       ],
-      "expected": "The intended internal name resolves through the correct path and the user can access the service.",
-      "ifUnresolved": "Do not replace domain DNS with a public resolver or weaken the firewall to hide a missing route.",
+      "expected": "Confirmed field outcome: disconnecting the conflicting consumer VPN restored the affected workflow. For each recurrence prove correct internal DNS, TCP 445 to the intended server, original UNC path and mapped drive in the affected user's normal session. If VPN is retained, repeat while connected. Separately verify each remote-access agent before declaring it repaired.",
+      "ifUnresolved": "If explicit AD DNS fails even with the approved VPN disconnected, investigate reachability, AD DNS service/zone records, DNS SRV records and domain secure channel; compare with a healthy client. If DNS succeeds but TCP 445 fails, investigate routing and scoped SMB rules. If 445 succeeds but the original share fails, verify share/DFS target and access rights. Check Windows Security event 4625 only if authentication fails and auditing is available. Do not replace AD DNS with public DNS, reset domain trust, delete other mappings or weaken firewall/VPN policy to hide the fault.",
       "toolIds": [
         "powershell",
-        "wireshark"
+        "wireshark",
+        "sysinternals",
+        "advanced-ip-scanner",
+        "meshcentral",
+        "chrome-remote-desktop"
       ],
       "sourceUrls": [
         "https://learn.microsoft.com/en-us/troubleshoot/windows-client/networking/troubleshoot-dns-client-resolution-issues",
-        "https://learn.microsoft.com/en-us/troubleshoot/windows-client/networking/firewall-profile-not-switch-to-domain"
+        "https://learn.microsoft.com/en-us/troubleshoot/windows-client/networking/firewall-profile-not-switch-to-domain",
+        "https://protonvpn.com/support/local-dns-devices-by-name",
+        "https://protonvpn.com/support/lan-connections",
+        "https://learn.microsoft.com/en-us/powershell/module/dnsclient/resolve-dnsname",
+        "https://learn.microsoft.com/en-us/powershell/module/nettcpip/test-netconnection",
+        "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/ipconfig",
+        "https://learn.microsoft.com/en-us/powershell/module/smbshare/get-smbshare",
+        "https://learn.microsoft.com/en-us/powershell/module/dfsn/get-dfsnroot",
+        "https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/test-computersecurechannel",
+        "https://learn.microsoft.com/en-us/sysinternals/downloads/psexec",
+        "https://download.sysinternals.com/files/PSTools.zip",
+        "https://www.advanced-ip-scanner.com/",
+        "https://docs.meshcentral.com/meshcentral/agents/",
+        "https://www.radmin.com/download/",
+        "https://helpdesk.radmin.com/kb/faq.php?id=278",
+        "https://remotedesktop.google.com/access",
+        "https://support.google.com/chrome/answer/1649523",
+        "https://learn.microsoft.com/en-us/windows/security/threat-protection/auditing/event-4625",
+        "https://learn.microsoft.com/en-us/troubleshoot/windows-client/networking/mapped-drives-not-available-from-elevated-command"
       ],
-      "reviewedAt": "2026-11-26",
+      "reviewedAt": "2026-12-02",
       "commands": [
         {
           "id": "vpn-dns",
@@ -1056,6 +1086,66 @@
           "code": "Get-DnsClientServerAddress | Format-Table InterfaceAlias,AddressFamily,ServerAddresses -AutoSize\nGet-DnsClient | Format-Table InterfaceAlias,ConnectionSpecificSuffix,RegisterThisConnectionsAddress -AutoSize\nResolve-DnsName intranet.example -ErrorAction Continue",
           "sourceUrl": "https://learn.microsoft.com/en-us/powershell/module/dnsclient/get-dnsclientserveraddress",
           "sourceTitle": "Microsoft Get-DnsClientServerAddress"
+        },
+        {
+          "id": "vpn-ad-dns-compare",
+          "label": "Workstation: compare normal and explicit AD DNS, plus SMB",
+          "shell": "PowerShell",
+          "purpose": "Enter actual approved site values. Repeat before and after controlled VPN disconnect.",
+          "safety": "Read-only. Output contains private network details.",
+          "code": "$Domain = Read-Host 'AD DNS domain (e.g. ad.example)'\n$Server = Read-Host 'Approved file server FQDN'\n$ADDns = Read-Host 'Verified internal AD DNS IPv4 address'\n$FileIP = Read-Host 'Verified file server IPv4 address'\nhostname\nGet-NetIPConfiguration\nGet-DnsClientServerAddress -AddressFamily IPv4\nResolve-DnsName $Domain -DnsOnly -ErrorAction Continue\nResolve-DnsName $Server -DnsOnly -ErrorAction Continue\nResolve-DnsName $Server -Server $ADDns -DnsOnly -ErrorAction Continue\nResolve-DnsName \"_ldap._tcp.dc._msdcs.$Domain\" -Type SRV -Server $ADDns -DnsOnly -ErrorAction Continue\nTest-NetConnection $FileIP -Port 445\nTest-NetConnection $Server -Port 445",
+          "sourceUrl": "https://learn.microsoft.com/en-us/troubleshoot/windows-client/networking/troubleshoot-dns-client-resolution-issues",
+          "sourceTitle": "Microsoft DNS client resolution troubleshooting"
+        },
+        {
+          "id": "vpn-ad-server-baseline",
+          "label": "Server: verify DNS, SMB shares and optional DFS",
+          "shell": "PowerShell",
+          "purpose": "Identify internal DNS/file-server addresses, service state and share names. DFS requires its management module.",
+          "safety": "Read-only server inventory. Keep output private.",
+          "code": "hostname\nGet-NetIPConfiguration\nGet-Service DNS,LanmanServer -ErrorAction Continue\nGet-SmbShare | Format-Table Name,Path -AutoSize\nif (Get-Command Get-DfsnRoot -ErrorAction SilentlyContinue) {\n    $Domain = Read-Host 'AD DNS domain'\n    Get-DfsnRoot -Domain $Domain\n}",
+          "sourceUrl": "https://learn.microsoft.com/en-us/powershell/module/smbshare/get-smbshare",
+          "sourceTitle": "Microsoft Get-SmbShare"
+        },
+        {
+          "id": "vpn-flush-retest",
+          "label": "Workstation: flush cached DNS and verify after VPN disconnect",
+          "shell": "PowerShell",
+          "purpose": "After approved disconnect clear cached answers and recheck the same internal name and service.",
+          "safety": "Clears local DNS cache only. No adapter reset, domain repair or server restart. Use an independent support connection.",
+          "code": "$Server = Read-Host 'Same approved file server FQDN as before'\nipconfig /flushdns\nResolve-DnsName $Server -DnsOnly\nTest-NetConnection $Server -Port 445\nTest-ComputerSecureChannel -Verbose",
+          "sourceUrl": "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/ipconfig",
+          "sourceTitle": "Microsoft ipconfig"
+        },
+        {
+          "id": "vpn-map-office-drive",
+          "label": "User session: restore only the affected drive mapping",
+          "shell": "Command Prompt",
+          "purpose": "After original UNC opens in Explorer, replace a stale O: mapping with the exact approved path.",
+          "safety": "Run non-elevated as the affected user. Replace fictional example domain/share with original path; close files on O: first. Skip deletion if mapping is healthy; stop on errors.",
+          "code": "net use\nnet use O: /delete /y\nnet use O: \\\\ad.example\\Office /persistent:yes\nexplorer.exe O:\\",
+          "sourceUrl": "https://learn.microsoft.com/en-us/troubleshoot/windows-client/networking/mapped-drives-not-available-from-elevated-command",
+          "sourceTitle": "Microsoft mapped drives and elevated sessions"
+        },
+        {
+          "id": "vpn-remote-port-check",
+          "label": "Management machine: inspect remote administration ports",
+          "shell": "PowerShell",
+          "purpose": "Distinguish inaccessible RDP/WinRM from reachable SMB/RPC or configured Radmin.",
+          "safety": "Read-only, one approved endpoint. Open ports do not prove access permissions. No forwarding or firewall changes.",
+          "code": "$PC = Read-Host 'Approved workstation FQDN or IP'\n3389,5985,445,135,4899 | ForEach-Object {\n    Test-NetConnection -ComputerName $PC -Port $_ | Select-Object RemotePort,TcpTestSucceeded\n}",
+          "sourceUrl": "https://learn.microsoft.com/en-us/powershell/module/nettcpip/test-netconnection",
+          "sourceTitle": "Microsoft Test-NetConnection"
+        },
+        {
+          "id": "vpn-meshagent-state",
+          "label": "Workstation: inspect MeshAgent service and server configuration",
+          "shell": "PowerShell",
+          "purpose": "Distinguish stopped service from a running agent that cannot connect.",
+          "safety": "Read-only. Agent configuration and logs can contain private endpoint details.",
+          "code": "Get-Service *mesh*\n$Root = Join-Path $env:ProgramFiles 'Mesh Agent'\n$Config = Join-Path $Root 'meshagent.msh'\n$Log = Join-Path $Root 'meshagent.log'\nif (Test-Path $Config) { Select-String -Path $Config -Pattern '^MeshServer=' }\nif (Test-Path $Log) { Get-Content $Log -Tail 30 }",
+          "sourceUrl": "https://docs.meshcentral.com/meshcentral/agents/",
+          "sourceTitle": "MeshCentral agent documentation"
         }
       ]
     },
