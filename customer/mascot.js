@@ -1,4 +1,4 @@
-import {companionViewport,companionPosition,companionBubble,companionDestination,companionCue,safeOverlayOffset,companionApproach,companionFollowPlan} from './companion-layout.mjs';
+import {companionViewport,companionPosition,companionBubble,companionDestination,companionCue,safeOverlayOffset,companionApproach} from './companion-layout.mjs';
 import {prepareMascotAtlas,mascotAtlasFrame} from './mascot-atlas.mjs';
 import {safeHelpURL} from './help-data.mjs';
 /* INTA companion — a dependency-free browser adapter for the shared Agent actions.
@@ -664,7 +664,8 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     sprite.style.width = `${width}px`; sprite.style.height = `${height}px`; sprite.style.transform = `scale(${scale})`;
     const previewScale=Math.min(1.25,160/width,108/height);previewBox.style.width=`${width*previewScale}px`;previewBox.style.height=`${height*previewScale}px`;
     previewSprite.style.width=`${width}px`;previewSprite.style.height=`${height}px`;previewSprite.style.transform=`scale(${previewScale})`;
-    positionAt(roaming?intended.x:offset.x, roaming?intended.y:offset.y);
+    const position=roaming&&settings.followStyle!=='classic'?intended:offset;
+    positionAt(position.x,position.y);
   }
   async function installCharacter(result, imageURL, name, token) {
     const atlas=await prepareMascotAtlas(imageURL);
@@ -752,7 +753,8 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   function setSettings(update = {}, emit = false) {
     const before = settings; settings = normalizeCompanionSettings({ ...settings, ...update }); syncSettings();
     if(before.followStyle!==settings.followStyle||before.roam!==settings.roam){
-      clearTimeout(hintTimer);hintTimer=null;pointerSample=null;travel=null;lastHint='';scheduleLayout();
+      clearTimeout(hintTimer);hintTimer=null;pointerSample=null;travel=null;lastHint='';
+      moveAnimation?.cancel();moveAnimation=null;scheduleLayout({force:true});
     }
     if (before.sounds && !settings.sounds) playbackEpoch++;
     if (!settings.enabled) { generation++;clearTimeout(bubbleTimer);bubbleTimer=null;stop(); importCancel?.(); closeMenu(); closeStudio(); }
@@ -794,7 +796,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   function enterPopup(dialog) {
     if(dead||!roaming||!dialog?.open||!dialog.isConnected||dialog.tagName!=='DIALOG')return false;
     if(popup===dialog&&popupDock?.contains(root))return true;
-    if(!popup){homeOffset={...intended};homeManual=manualPlacement;popupReturnFocus=homeFocus;}
+    if(!popup){homeOffset={...(settings.followStyle==='classic'?offset:intended)};homeManual=manualPlacement;popupReturnFocus=homeFocus;}
     closeMenu();closeStudio();dismiss();drag=null;
     moveAnimation?.cancel();moveAnimation=null;
     popupDock?.remove();
@@ -810,8 +812,9 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     // Our independent shortcut opens contact details, and says so here.
     bubbleActions.querySelector('[data-action=contact]').textContent='Contact details';
     clearOverlayGeometry();
-    positionAt(intended.x,intended.y);
-    scheduleLayout();
+    const position=settings.followStyle==='classic'?offset:intended;
+    positionAt(position.x,position.y);
+    scheduleLayout({classicPopup:true});
     ensureIntroduction();
     return true;
   }
@@ -886,15 +889,77 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     }
     return includeText?{items,text}:items;
   }
-  function scheduleLayout(){
+  function scheduleLayout(options={}){
+    const {classicPopup=false,force=false}=options;
     if(!roaming||popupFrame!==null||dead)return;
-    popupFrame=requestAnimationFrame(()=>{popupFrame=null;if(!dead&&!drag)layoutOverlays();});
+    if(settings.followStyle==='classic'&&!force&&(!classicPopup||!popup||drag))return;
+    popupFrame=requestAnimationFrame(()=>{
+      popupFrame=null;
+      if(dead||drag)return;
+      if(settings.followStyle==='classic'&&classicPopup&&popup)positionAt(offset.x,offset.y);
+      else layoutOverlays();
+    });
+  }
+  function popupControls(){
+    if(!popup)return [];
+    const candidates=[...popup.querySelectorAll('input:not([hidden]),textarea,select:not([hidden]),button,a[href]')];
+    return candidates.filter(node=>!root.contains(node)&&node.getClientRects().length)
+      .slice(0,130).map(node=>({node,rect:node.getBoundingClientRect()}));
+  }
+  function protectPopupControls(preferred,viewport,size){
+    const overlap=(position,rect,height)=>Math.max(0,Math.min(position.x+size.width,rect.right)-Math.max(position.x,rect.left))*
+      Math.max(0,Math.min(position.y+height,rect.bottom)-Math.max(position.y,rect.top));
+    const controls=popupControls().filter(({rect})=>rect.width&&rect.height&&rect.bottom>viewport.top&&rect.top<viewport.bottom);
+    const focused=controls.find(({node})=>node===document.activeElement)?.rect;
+    const box=popup.getBoundingClientRect();
+    const xs=[preferred.x,viewport.left+8,viewport.right-size.width-8,box.left-size.width-16,box.right+16];
+    const ys=[preferred.y,viewport.top+8,viewport.bottom-size.height-44];
+    if(focused){ys.push(focused.top-size.height-42,focused.bottom+10);xs.push(focused.left-size.width-10,focused.right+10);}
+    const score=p=>controls.reduce((sum,{node,rect})=>sum+overlap(p,rect,size.height+34)*(node===document.activeElement?120:1),0)+
+      Math.hypot(p.x-preferred.x,p.y-preferred.y)*2;
+    let best=preferred,bestScore=score(best);
+    for(const x of xs)for(const y of ys){
+      const pos=companionPosition(x,y,viewport,size),value=score(pos);
+      if(value<bestScore){best=pos;bestScore=value;}
+    }
+    return best;
+  }
+  function layoutClassicOverlays(){
+    if(!roaming)return;
+    const viewport=visibleViewport(),size={width:actor.offsetWidth||124,height:actor.offsetHeight||108};
+    const avoid=[...(popup||document).querySelectorAll('input,textarea,select,button,a[href],canvas,.emulator-display')].filter(node=>!root.contains(node)&&node.getClientRects().length).slice(0,220).map(node=>{const rect=node.getBoundingClientRect();return {...rect.toJSON(),weight:node===document.activeElement?(popup?220:20):node.matches('input,textarea,select,canvas,.emulator-display')?6:1};}).filter(rect=>rect.width&&rect.height&&rect.bottom>viewport.top&&rect.top<viewport.bottom);
+    if(hintTarget?.isConnected){const rect=hintTarget.getBoundingClientRect();avoid.push({...rect.toJSON(),weight:10});}
+    const compact=popup&&viewport.width<650;
+    const desiredWidth=Math.min(compact?(bubbleExpanded?260:224):bubbleExpanded?330:300,Math.max(1,viewport.width-24));
+    const maxBubble=compact?Math.min(220,Math.floor(viewport.height*.36)):Math.min(420,viewport.height-24);
+    speechBubble.style.width=`${desiredWidth}px`;speechBubble.style.maxHeight=`${maxBubble}px`;
+    const place=companionBubble(offset,viewport,size,{width:desiredWidth,height:speechBubble.offsetHeight||(bubbleExpanded?230:150)},avoid);
+    speechBubble.style.width=`${place.width}px`;speechBubble.style.maxHeight=`${Math.min(maxBubble,place.maxHeight)}px`;
+    const actualHeight=speechBubble.offsetHeight||place.height;
+    speechBubble.style.left=`${place.left}px`;speechBubble.style.top=`${Math.max(viewport.top+12,Math.min(place.top,place.regionBottom-actualHeight))}px`;
+    const cue=speechBubble.hidden?null:companionCue(place.side,{left:offset.x,top:offset.y,...size},speechBubble.getBoundingClientRect());
+    bubblePointer.hidden=!cue;
+    if(cue){
+      bubblePointer.style.left=`${cue.left}px`;bubblePointer.style.top=`${cue.top}px`;
+      speechBubble.dataset.direction=cue.direction;
+    }else delete speechBubble.dataset.direction;
+    header.style.left=`${Math.max(viewport.left+8,Math.min(viewport.right-(header.offsetWidth||90)-8,offset.x+size.width/2-(header.offsetWidth||90)/2))}px`;header.style.top=`${Math.max(viewport.top+8,Math.min(viewport.bottom-(header.offsetHeight||32)-8,offset.y+size.height+3))}px`;
+    menu.style.width=`${Math.min(270,viewport.width-24)}px`;menu.style.maxHeight=`${Math.max(80,viewport.height-24)}px`;
+    menu.style.left=`${Math.max(viewport.left+12,Math.min(viewport.right-(menu.offsetWidth||270)-12,offset.x))}px`;menu.style.top=`${Math.max(viewport.top+12,Math.min(viewport.bottom-(menu.offsetHeight||420)-12,offset.y-30))}px`;
+    if(studioOpen){studio.style.width=`${Math.min(340,viewport.width-24)}px`;studio.style.maxHeight=`${Math.max(80,viewport.height-24)}px`;studio.style.right='auto';studio.style.bottom='auto';studio.style.left=`${viewport.right-(studio.offsetWidth||340)-12}px`;studio.style.top=`${Math.max(viewport.top+12,viewport.bottom-(studio.offsetHeight||400)-12)}px`;}
+    return cue?.direction;
   }
   function layoutOverlays(){
     if(!roaming||!settings.enabled)return;
     const viewport=visibleViewport(),size={width:actor.offsetWidth||124,height:actor.offsetHeight||108};
     offset={...intended};
     actor.style.translate=`${offset.x}px ${offset.y}px`;
+    if(settings.followStyle==='classic'){
+      root.removeAttribute('data-yield-actor');root.removeAttribute('data-yield-bubble');
+      offset=popup&&!drag?protectPopupControls(intended,viewport,size):{...intended};
+      actor.style.translate=`${offset.x}px ${offset.y}px`;
+      return layoutClassicOverlays();
+    }
     const measured=visibleControlRects(viewport,!manualPlacement);
     const controls=manualPlacement?measured:measured.items;
     const text=manualPlacement?[]:measured.text;
@@ -973,7 +1038,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     if(!roaming||!settings.enabled||popup)return;
     const ticket=++hintCueVersion;
     hintTarget=target;
-    if(target?.getBoundingClientRect&&settings.roam&&!manualPlacement&&!travel&&!drag&&!actionMenuOpen&&!studioOpen){
+    if(target?.getBoundingClientRect&&settings.roam&&(settings.followStyle==='classic'||(!manualPlacement&&!travel))&&!drag&&!actionMenuOpen&&!studioOpen){
       const rect=target.getBoundingClientRect(),viewport=visibleViewport();
       if(rect.width&&rect.height&&rect.bottom>viewport.top&&rect.top<viewport.bottom){
         const next=companionDestination(rect,viewport,{width:actor.offsetWidth||124,height:actor.offsetHeight||108});
@@ -997,7 +1062,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
         right:Math.max(origin.x,offset.x)+x,bottom:Math.max(origin.y,offset.y)+y};
       return !visibleControlRects(visibleViewport()).some(r=>sweep.left<r.right+2&&sweep.right>r.left-2&&sweep.top<r.bottom+2&&sweep.bottom>r.top-2);
     };
-    if(active()&&animate&&typeof actor.animate==='function'&&Math.hypot(offset.x-origin.x,offset.y-origin.y)>2&&safeTravel()) {
+    if(active()&&animate&&typeof actor.animate==='function'&&Math.hypot(offset.x-origin.x,offset.y-origin.y)>2&&(settings.followStyle==='classic'||safeTravel())) {
       const movement=actor.animate([{translate:`${origin.x}px ${origin.y}px`},{translate:`${offset.x}px ${offset.y}px`}],{duration:playClip?650:280,easing:'ease-in-out'});moveAnimation=movement;
       try{await movement.finished;}catch{return false;}
       if(moveAnimation===movement)moveAnimation=null;
@@ -1057,9 +1122,9 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     }
   },{capture:true,passive:true});
   if(roaming)on(document,'pointerleave',()=>{pointerSample=null;if(travel){travel=null;scheduleLayout();}},{passive:true});
-  on(document,'focusin',event=>{if(!root.contains(event.target))scheduleLayout();});
+  on(document,'focusin',event=>{if(settings.followStyle==='classic')scheduleLayout({classicPopup:true});else if(!root.contains(event.target))scheduleLayout();});
   on(document,'input',event=>{if(!root.contains(event.target))scheduleLayout();});
-  on(document,'scroll',event=>{if(!root.contains(event.target))scheduleLayout();},{capture:true,passive:true});
+  on(document,'scroll',event=>{if(settings.followStyle==='classic'){if(popup?.contains(event.target))scheduleLayout({classicPopup:true});}else if(!root.contains(event.target))scheduleLayout();},{capture:true,passive:true});
   const layoutObserver=roaming&&typeof MutationObserver==='function'?new MutationObserver(records=>{
     if(records.some(record=>!root.contains(record.target)))scheduleLayout();
   }):null;
@@ -1155,34 +1220,24 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   on(actor, 'lostpointercapture', () => { drag = null; scheduleLayout(); });
   on(document, 'visibilitychange', visibility);
   if (reduced.addEventListener) on(reduced, 'change', () => { syncSettings(); visibility(); });
-  const classicTargets='button:not([disabled]),a[href],summary,[role=button]:not([aria-disabled=true])';
-  function followTarget(node){
-    return node?.closest?.(settings.followStyle==='classic'&&roaming&&settings.roam?classicTargets+', [data-mascot-hint]':'[data-mascot-hint]');
-  }
   on(document, 'pointerover', event => {
-    const target=followTarget(event.target);
-    if(!target||event.pointerType!=='mouse'||root.contains(target)||target.contains(event.relatedTarget)||popup||
-      (bubbleExpanded&&speechBubble.contains(document.activeElement)))return;
-    const message=target.dataset.mascotHint;
-    const plan=companionFollowPlan({style:settings.followStyle,roam:roaming&&settings.roam,enabled:settings.enabled,
-      hasHint:Boolean(message&&message!==lastHint&&settings.hints),control:target.matches(classicTargets)});
-    if(!plan)return;
+    const target = event.target.closest?.('[data-mascot-hint]');
+    const message = target?.dataset.mascotHint;
+    if(!message||message===lastHint||!settings.hints||!settings.enabled||root.contains(target)||target.contains(event.relatedTarget)||(bubbleExpanded&&speechBubble.contains(document.activeElement)))return;
     clearTimeout(hintTimer);
     hintTimer=setTimeout(()=>{
       hintTimer=null;
-      if(!target.isConnected||!target.matches(':hover')||!settings.enabled||paused||popup)return;
-      const hint=plan.hint&&settings.hints?message:undefined;
-      if(hint)lastHint=hint;
-      void visit(target,hint);
-    },plan.delay);
+      if(!target.isConnected||!target.matches(':hover')||!settings.enabled||!settings.hints||paused)return;
+      lastHint=message;visit(target,message);
+    },550);
   });
   on(document,'pointerout',event=>{
-    const target=followTarget(event.target);
+    const target=event.target.closest?.('[data-mascot-hint]');
     if(target&&!target.contains(event.relatedTarget)){clearTimeout(hintTimer);hintTimer=null;}
   });
-  const relayout=()=>data?resizeCharacter():positionAt(intended.x,intended.y);
+  const relayout=()=>{const position=settings.followStyle==='classic'?offset:intended;return data?resizeCharacter():positionAt(position.x,position.y);};
   on(window,'resize',relayout);
-  if(roaming){const viewport=visibleViewport();positionAt(viewport.right-155,viewport.bottom-190);if(window.visualViewport){on(window.visualViewport,'resize',relayout);on(window.visualViewport,'scroll',relayout);}document.fonts?.ready.then(()=>{if(!dead)relayout();});on(document,'focusin',event=>{const target=event.target.closest?.('[data-mascot-hint]');if(target&&settings.hints&&target.dataset.mascotHint!==lastHint){lastHint=target.dataset.mascotHint;visit(target,lastHint);}});}
+  if(roaming){const viewport=visibleViewport();positionAt(viewport.right-155,viewport.bottom-190);if(window.visualViewport){on(window.visualViewport,'resize',relayout);on(window.visualViewport,'scroll',()=>settings.followStyle==='classic'?positionAt(offset.x,offset.y):relayout());}document.fonts?.ready.then(()=>{if(!dead)relayout();});on(document,'focusin',event=>{const target=event.target.closest?.('[data-mascot-hint]');if(target&&settings.hints&&target.dataset.mascotHint!==lastHint){lastHint=target.dataset.mascotHint;visit(target,lastHint);}});}
   let observer = null;
   if (typeof IntersectionObserver !== 'undefined') {
     observer = new IntersectionObserver(entries => { inView = entries[0]?.isIntersecting ?? true; visibility(); }, { threshold: 0.05 });
