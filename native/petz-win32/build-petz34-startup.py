@@ -73,6 +73,8 @@ def build(stage, executable, pcrecomp, emsdk, jobs, native_content):
     user = helpers['prepare_popup_host'](helpers['prepare_user_host'](host, stage), stage)
     gdi = helpers['prepare_gdi_host'](host, stage, 'petz34-gdidc.c')
     petz4 = int(evidence['entry'], 16) == 0x005852c6
+    if petz4:
+        prepare_catz4_draw_state(gdi)
     module = prepare_module_host(host, stage, 512 if petz4 and native_content else 256)
     content, content_metadata = [], []
     if native_content:
@@ -158,6 +160,15 @@ def prepare_module_host(host, stage, limit):
     target = stage / 'petz34-module.c'
     write_if_changed(target, source)
     return target
+
+
+def prepare_catz4_draw_state(gdi):
+    source = gdi.read_text(encoding='utf-8')
+    registry = 'const win32hle_shim win32hle_gdidc[] = {'
+    if source.count(registry) != 1:
+        raise SystemExit('The pinned Win32 GDI registration table has changed.')
+    draw_state = Path(__file__).with_name('petz4-draw-state.inc').read_text(encoding='utf-8')
+    write_if_changed(gdi, source.replace(registry, draw_state + '\n' + registry + '\n    { "DrawStateA", g_DrawStateA },'))
 
 
 def prepare_image_header(stage, executable, evidence):
