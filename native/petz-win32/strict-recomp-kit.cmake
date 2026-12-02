@@ -37,14 +37,20 @@ function(inta_petz_static_dispatch)
   endforeach()
 
   if(EMSCRIPTEN)
-    if(NOT EXISTS "${RECOMP_STRICT_OVERLAY_DIR}/os_posix.cpp")
-      message(FATAL_ERROR "The strict overlay is missing the browser platform source.")
+    if(NOT EXISTS "${RECOMP_STRICT_OVERLAY_DIR}/os_posix.cpp" OR
+       NOT EXISTS "${RECOMP_STRICT_OVERLAY_DIR}/input.cpp")
+      message(FATAL_ERROR "The strict overlay is missing the browser platform or input source.")
     endif()
     get_target_property(platform_dir recomp_platform SOURCE_DIR)
     set_property(TARGET recomp_platform PROPERTY SOURCES
       "${RECOMP_STRICT_OVERLAY_DIR}/os_posix.cpp"
       "${platform_dir}/env.cpp")
     target_include_directories(recomp_platform PRIVATE "${platform_dir}")
+
+    get_target_property(app_sources recomp_app SOURCES)
+    list(FILTER app_sources EXCLUDE REGEX "(^|/)input\\.cpp$")
+    list(APPEND app_sources "${RECOMP_STRICT_OVERLAY_DIR}/input.cpp")
+    set_property(TARGET recomp_app PROPERTY SOURCES "${app_sources}")
   endif()
 
 endfunction()

@@ -70,6 +70,18 @@ def browser_platform(source):
 
 
 
+def browser_input(source):
+    return replace_exact(
+        source,
+        "    // GetCursorPos and MSG.pt are screen coordinates. DirectInput and the\n"
+        "    // mouse messages' lParam stay in client pixels, even for a moved window.\n"
+        "    host_set_client_cursor_pos(host_main_window(), x, y);\n",
+        "    // The Web SDL presenter already supplies guest screen coordinates.\n"
+        "    // Petz 5's first window is an off-screen helper at (-100, -100).\n"
+        "    host_set_cursor_pos(x, y);\n",
+    )
+
+
 def keep_terminal_transfers(generated):
     terminal = re.compile(r"\bCALL_FN\(([0-9a-f]{8})\); return;")
     rewritten = 0
@@ -106,6 +118,8 @@ def main():
     (args.out / "table.c").write_text(table, encoding="utf-8")
     platform = browser_platform((args.kit / "platform" / "os_posix.cpp").read_text(encoding="utf-8"))
     (args.out / "os_posix.cpp").write_text(platform, encoding="utf-8")
+    input_source = browser_input((args.kit / "host" / "input.cpp").read_text(encoding="utf-8"))
+    (args.out / "input.cpp").write_text(input_source, encoding="utf-8")
     count = keep_terminal_transfers(args.generated)
     print(f"Prepared strict runtime sources in {args.out} and {count} terminal transfers.")
 
