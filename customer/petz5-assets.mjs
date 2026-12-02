@@ -127,8 +127,12 @@ export async function openPetz5Release(base, {signal, progress} = {}) {
       const stamp = await hash(new TextEncoder().encode(JSON.stringify(manifest.files)));
       const marker = await root.getFileHandle('install-version', {create: true});
       if (await (await marker.getFile()).text() === stamp) {
-        await target.getFileHandle(EXECUTABLE);
-        return;
+        try {
+          await target.getFileHandle(EXECUTABLE);
+          return;
+        } catch (error) {
+          if (error.name !== 'NotFoundError') throw error;
+        }
       }
 
       const decoded = inflate(manifest.media, base, signal);

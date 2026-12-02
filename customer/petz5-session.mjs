@@ -17,7 +17,7 @@ async function requestGraphics() {
   return adapter.requestDevice({requiredFeatures, requiredLimits});
 }
 
-export async function startPetz5({source, canvas, signal, onProgress, onStatus, onReady, onStopped, onFailure, log}) {
+async function playPetz5({source, canvas, signal, onProgress, onStatus, onReady, onStopped, onFailure, log}) {
   if (!crossOriginIsolated) throw new Error('The Petz 5 page could not enable the browser isolation it needs.');
   if (!canvas.id || !/^[a-zA-Z][\w-]*$/u.test(canvas.id)) throw new Error('Petz 5 needs a named display canvas.');
   if (globalThis.Module) throw new Error('Petz 5 is already running on this page.');
@@ -31,6 +31,8 @@ export async function startPetz5({source, canvas, signal, onProgress, onStatus, 
   const disposeBridge = mountPetz5DesktopBridge(canvas);
   const script = document.createElement('script');
   let running = true;
+  let closed;
+  const session = new Promise(resolve => { closed = resolve; });
 
   function finish() {
     if (!running) return false;
@@ -38,6 +40,7 @@ export async function startPetz5({source, canvas, signal, onProgress, onStatus, 
     disposeBridge();
     URL.revokeObjectURL(wasmUrl);
     device.destroy();
+    closed();
     return true;
   }
 
@@ -67,9 +70,10 @@ export async function startPetz5({source, canvas, signal, onProgress, onStatus, 
     onRuntimeInitialized() {
       URL.revokeObjectURL(wasmUrl);
       try {
+        // SDL reads the displayed canvas size when its native window opens.
+        onReady?.(() => module._inta_petz5_request_quit() !== 0);
         module.callMain([`--exe=/opfs/${storageId}/game/Petz 5.exe`]);
         canvas.focus({preventScroll: true});
-        onReady?.(() => module._inta_petz5_request_quit() !== 0);
       } catch (error) {
         failed(error);
       }
@@ -84,9 +88,22 @@ export async function startPetz5({source, canvas, signal, onProgress, onStatus, 
     finish();
   }, {once: true});
   document.head.append(script);
+  return session;
+}
+
+function startPetz5(options) {
+  return navigator.locks.request('inta-petz5-active-profile', {ifAvailable: true, signal: options.signal}, lock => {
+    if (!lock) throw new Error('Petz 5 is already open in another tab.');
+    return playPetz5(options);
+  });
 }
 
 export async function openPetz5OnSite({tell, launch, label, onFailure}) {
+  if (globalThis.Module) {
+    // Reload the document before retrying an aborted SDL worker.
+    location.reload();
+    return;
+  }
   if (!crossOriginIsolated) {
     const key = 'petz5-isolation-attempt';
     if (!navigator.serviceWorker || sessionStorage.getItem(key)) {

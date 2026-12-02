@@ -554,8 +554,13 @@ static void open_file(void) {
     const char *mode = ASTR(1);
     char path[2048];
     int writing = strpbrk(mode, "wa+") != NULL;
-    int available = writing ? hle_host_path_for_write(name, path, sizeof(path), strchr(mode, 'w') == NULL)
-                            : hle_host_path(name, path, sizeof(path));
+    int available;
+    if (writing) {
+        hle_host_path_for_write(name, path, sizeof(path), strchr(mode, 'w') == NULL);
+        available = path[0] != '\0';
+    } else {
+        available = hle_host_path(name, path, sizeof(path));
+    }
     FILE *file = available ? fopen(path, mode) : NULL;
     if (file && writing) hle_path_changed();
     fprintf(stderr, "[petz2] fopen %s (%s): %s\n", name, mode, file ? "opened" : "unavailable");
