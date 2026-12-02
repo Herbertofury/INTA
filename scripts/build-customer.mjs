@@ -13,7 +13,6 @@ const CORE_EXTENSIONS = new Set(['.wasm', '.js', '.json']);
 // Only these browser modules are public. The adjacent converter, validators,
 // original TypeScript and any future tests remain source-only.
 const COMPANION_RUNTIME_FILES = Object.freeze([
-  'assets/petz/engine.mjs',
   'assets/mascots/acs-worker.js',
   'assets/mascots/acs-convert.js',
   'assets/mascots/wav-pcm.js',

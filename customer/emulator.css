@@ -5,12 +5,10 @@ body.inta-emulator-expanded{overflow:hidden;}
 .emulator-diagnostics{font-size:.8rem;margin:14px 0;border-top:1px solid var(--line,#ada18a);padding-top:8px;}
 .emulator-diagnostics summary{cursor:pointer;min-height:30px;}
 .emulator-diagnostics p{max-width:60ch;}
-.petz-computer-dialog{width:min(64rem,calc(100% - 2rem));max-height:calc(100dvh - 2rem);padding:clamp(1rem,3vw,2rem);border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--text);overflow:auto;}
-.petz-computer-dialog .dialog-top{justify-content:flex-end;}
-.petz-computer-dialog h2{margin:0;font-size:clamp(1.65rem,4vw,2.5rem);}
-.petz-computer-dialog>p{max-width:65ch;margin:.5rem 0 1rem;}
-.petz-computer-dialog .inta-emulator{padding:0;}
-.petz-computer-dialog .emulator-expanded,.petz-computer-dialog .inta-emulator:fullscreen{padding:1rem;}
+.runtime-dialog{width:min(64rem,calc(100% - 2rem));max-height:calc(100dvh - 2rem);padding:clamp(1rem,3vw,2rem);border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--text);overflow:auto;}
+.runtime-dialog .dialog-top{justify-content:flex-end;}
+.runtime-dialog h2{margin:0;font-size:clamp(1.65rem,4vw,2.5rem);}
+.runtime-dialog>p{max-width:65ch;margin:.5rem 0 1rem;}
 .emulator-media{display:flex;flex-wrap:wrap;align-items:end;gap:.5rem 1rem;margin:.7rem 0;}
 .emulator-media label{min-width:0;max-width:100%;font-size:.875rem;}
 .emulator-media input[type=file]{display:block;}

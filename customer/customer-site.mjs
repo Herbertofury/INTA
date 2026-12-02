@@ -16,7 +16,7 @@ function openSharedActivity(model){
 }
 const settingsKey='inta.customer.preferences.v1';
 const previewEdits=new Set();
-let petz=null,petzPending=false,requestTip=null;
+let requestTip=null;
 let modalOrder=[];
 let localSettings={};
 let settings=readSettings()||{...DEFAULT_SETTINGS}, savedSettings={...settings}, currentView='home',arcade=null,arcadePending=null,discovery=null,discoveryPending=null,companion=null,apiConfig=null,session=null,apiAttempted=false,toastTimer=null,workstation=null,workstationPending=null,helpGuide=null,helpPending=null,homeSaver=null,pendingPart=null,lastGuidedDraft='',earlierRequestDraft='',formStep=0,requestKey=null,submitting=false,lastReceipt=null;
@@ -108,15 +108,15 @@ window.addEventListener('storage',event=>{
   settings=normalizeSettings({...savedSettings,...edited});applySettings();syncSettingsForm();
 });
 
-function showDialog(dialog){if(dialog.open)return;petz?.pause?.();arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();companion?.dismiss();dialog.showModal();sharedActivity.pause();modalOrder.push(dialog);syncCompanionLifecycle();}
+function showDialog(dialog){if(dialog.open)return;arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();companion?.dismiss();dialog.showModal();sharedActivity.pause();modalOrder.push(dialog);syncCompanionLifecycle();}
 function syncCompanionLifecycle(){
   modalOrder=modalOrder.filter(dialog=>dialog.open);
   const topDialog=modalOrder.at(-1)||document.querySelector('dialog[open]');
   const blocked=document.hidden||!!topDialog;
   if(topDialog&&!document.hidden)companion?.enterPopup?.(topDialog);else companion?.leavePopup?.();
   if(document.hidden)companion?.pause();else companion?.resume();
-  if(blocked){petz?.pause?.();workstation?.pause?.();homeSaver?.pause?.();}
-  else{petz?.resume?.();if(currentView==='workstation')workstation?.resume?.();if(currentView==='home')homeSaver?.resume?.();}
+  if(blocked){workstation?.pause?.();homeSaver?.pause?.();}
+  else{if(currentView==='workstation')workstation?.resume?.();if(currentView==='home')homeSaver?.resume?.();}
   renderRequestTip(topDialog===requestDialog&&formStep===0&&!form.hidden);
   helpGuide?.refreshTip?.(!document.hidden&&topDialog===helpDialog);
 }
@@ -127,23 +127,6 @@ $$('dialog').forEach(dialog=>{
   dialog.addEventListener('close',()=>{if(dialog===settingsDialog&&!dialog.open){previewEdits.clear();refreshSavedSettings();settings={...savedSettings};applySettings();}syncCompanionLifecycle();});
 });
 
-const petzDialog=$('#original-petz-dialog'),petzSlot=$('#original-petz-computer');
-let petzComputer=null,petzComputerLoading=null;
-$('#petz-launch').addEventListener('click',async()=>{
-  showDialog(petzDialog);
-  if(petzComputer){petzComputer.resume();return;}
-  if(petzComputerLoading)return;
-  petzSlot.textContent='Opening the Petz computer…';
-  petzComputerLoading=import('./emulator.js').then(({mountEmulator})=>{
-    if(!petzDialog.open)return;
-    petzSlot.replaceChildren();
-    petzComputer=mountEmulator(petzSlot,{mode:'petz'});
-  }).catch(()=>{petzSlot.textContent='The Petz computer could not load. Close this window and try again.';})
-    .finally(()=>{petzComputerLoading=null;});
-  await petzComputerLoading;
-});
-petzDialog.addEventListener('close',()=>{if(!petzDialog.open)petzComputer?.pause();});
-window.addEventListener('pagehide',()=>petzComputer?.pause());
 const saverDialog=$('#screensaver-library');
 let libraryReady=false,libraryLoad=null;
 $('#open-screensaver-library').addEventListener('click',async()=>{
@@ -165,25 +148,6 @@ function openComputerLab(){
   else location.hash='workstation';
 }
 $$('[data-open-computer-lab]').forEach(button=>button.addEventListener('click',openComputerLab));
-const petzLaunch=$('#petz-companion-launch'),petzHost=$('#petz-host'),petzStatus=$('#petz-load-status');
-function dismissPetz(){petz?.destroy();petz=null;petzHost.hidden=true;petzLaunch.setAttribute('aria-expanded','false');petzLaunch.focus({preventScroll:true});}
-petzLaunch.addEventListener('click',async()=>{
-  if(petzPending)return;
-  if(petz){dismissPetz();return;}
-  petzPending=true;petzLaunch.setAttribute('aria-busy','true');petzStatus.textContent='Getting your pet ready.';
-  try{
-    const {mountPetz}=await import('./petz.js');
-    petzHost.hidden=false;
-    petz=mountPetz(petzHost,{onDismiss:dismissPetz});
-    petzLaunch.setAttribute('aria-expanded','true');
-    if(!await petz.spawn())throw new Error('Pet unavailable');
-    petzStatus.textContent='Your pet is here.';
-    if(document.hidden||document.querySelector('dialog[open]'))petz?.pause?.();
-  }catch{
-    petz?.destroy();petz=null;petzHost.hidden=true;petzLaunch.setAttribute('aria-expanded','false');
-    petzStatus.textContent='The website pet could not load. Try Website pet again.';toast(petzStatus.textContent);
-  }finally{petzPending=false;petzLaunch.removeAttribute('aria-busy');}
-});
 
 function action(name){
   if(['discover','workstation','build-pc','computer-settings','games'].includes(name)&&(name!=='games'||settings.games)){
@@ -290,7 +254,7 @@ document.addEventListener('visibilitychange',updateLocalClock);
 
 let pointerFrame=null,pointerValue=0;
 document.addEventListener('pointermove',event=>{if(settings.motion==='off'||reduced.matches||settings.background!=='prism'||document.hidden)return;pointerValue=(event.clientX/innerWidth-.5)*(settings.motion==='full'?2.5:1);if(pointerFrame===null)pointerFrame=requestAnimationFrame(()=>{document.documentElement.style.setProperty('--pointer-x',pointerValue);pointerFrame=null;});},{passive:true});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){petz?.pause?.();if(pointerFrame!==null)cancelAnimationFrame(pointerFrame);pointerFrame=null;arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();companion?.pause();}else syncCompanionLifecycle();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(pointerFrame!==null)cancelAnimationFrame(pointerFrame);pointerFrame=null;arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();companion?.pause();}else syncCompanionLifecycle();});
 mountDeskLamp($('#desk-lamp-rig'),$('#desktop-scene'),$('#scene-hint'));
 let plantClicks=0,plantTimer;
 $('#scene-plant').addEventListener('click',()=>{plantClicks++;const plant=$('#scene-plant');plant.classList.remove('growing');void plant.offsetWidth;if(settings.motion!=='off'&&!reduced.matches)plant.classList.add('growing');clearTimeout(plantTimer);plantTimer=setTimeout(()=>plant.classList.remove('growing'),1200);const text=['A little attention goes a long way.','Thriving. Unlike that printer, perhaps.','Thanks for making this corner a little greener.'][Math.min(plantClicks-1,2)];$('#scene-hint').textContent=text;companion?.speak(text,'Pleased');});
@@ -577,6 +541,6 @@ function showSavedReceipt(request){companion?.setRequestState?.('confirm');form.
 function downloadText(filename,text){const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'})),link=document.createElement('a');link.href=url;link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 async function copyText(text){try{await navigator.clipboard.writeText(text);toast('Copied.');}catch{openInfo('Copy this when you’re ready.',`<textarea readonly rows="6" aria-label="Text to copy">${esc(text)}</textarea><p class="field-note">Select the text and use your device’s Copy command.</p>`);}}
 document.addEventListener('click',event=>{const button=event.target.closest('[data-copy]');if(button)copyText(button.dataset.copy);});
-window.addEventListener('pagehide',()=>{petz?.pause?.();arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();companion?.pause();});
+window.addEventListener('pagehide',()=>{arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();companion?.pause();});
 window.addEventListener('pageshow',event=>{if(event.persisted){syncCompanionLifecycle();if(currentView==='account')renderAccount();}});
 route();
