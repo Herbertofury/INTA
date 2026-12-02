@@ -1,4 +1,5 @@
 /* Win32 startup bindings around the original ahead-of-time Petz 3/4 engine. */
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -152,6 +153,79 @@ static void truncate_float(void) {
     const int64_t result = value >= -0x1p63 && value < 0x1p63 ? (int64_t)value : INT64_MIN;
     g_edx = (uint32_t)((uint64_t)result >> 32);
     RET((uint32_t)result, 0);
+}
+
+static void guest_floor(void) {
+    double value;
+    memcpy(&value, hle_ptr(g_esp + 4), sizeof value);
+    fp_push_impl(g_st, &g_fp_top, floor(value));
+    g_esp += 4;
+}
+
+static void guest_intrinsic_asin(void) {
+    const double value = fp_pop_impl(g_st, &g_fp_top);
+    fp_push_impl(g_st, &g_fp_top, asin(value));
+    g_esp += 4;
+}
+
+static void guest_intrinsic_acos(void) {
+    const double value = fp_pop_impl(g_st, &g_fp_top);
+    fp_push_impl(g_st, &g_fp_top, acos(value));
+    g_esp += 4;
+}
+
+static void guest_intrinsic_pow(void) {
+    const double exponent = fp_pop_impl(g_st, &g_fp_top);
+    const double base = fp_pop_impl(g_st, &g_fp_top);
+    fp_push_impl(g_st, &g_fp_top, pow(base, exponent));
+    g_esp += 4;
+}
+
+static int guest_range(uint32_t address, size_t bytes) {
+    const size_t heap = emscripten_get_heap_size();
+    return address >= 0x10000 && address <= heap && bytes <= heap - address;
+}
+
+static void dynamic_cast_guest(void) {
+    const uint32_t object = A32(0), target = A32(3);
+    if (!object) RET(0, 0);
+    const uint32_t vfptr = object + A32(1);
+    if (!guest_range(vfptr, 4) || !guest_range(target, 9)) hle_fatal("Invalid original C++ RTTI object or target");
+    const uint32_t vtable = MEM32(vfptr);
+    if (!guest_range(vtable - 4, 4)) hle_fatal("Invalid original C++ RTTI virtual table");
+    const uint32_t locator = MEM32(vtable - 4);
+    // The qualified x86 VC6 image uses an absolute COL v0 with no construction displacement.
+    if (!guest_range(locator, 20) || MEM32(locator) != 0 || MEM32(locator + 8) != 0)
+        hle_fatal("Unsupported original C++ RTTI locator layout");
+    const uint32_t complete = vfptr - MEM32(locator + 4), hierarchy = MEM32(locator + 16);
+    if (!guest_range(hierarchy, 16) || MEM32(hierarchy) != 0) hle_fatal("Unsupported original C++ RTTI hierarchy");
+    const uint32_t count = MEM32(hierarchy + 8), bases = MEM32(hierarchy + 12);
+    if (count > 256 || !guest_range(bases, 4 * count)) hle_fatal("Invalid original C++ RTTI base array");
+    uint32_t cast = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        const uint32_t descriptor = MEM32(bases + 4 * i);
+        if (!guest_range(descriptor, 24)) hle_fatal("Invalid original C++ RTTI base descriptor");
+        const uint32_t type = MEM32(descriptor);
+        if (type != target) {
+            if (!guest_range(type, 9)) continue;
+            const char *source_name = hle_ptr(type + 8), *target_name = hle_ptr(target + 8);
+            if (strcmp(source_name, target_name)) continue;
+        }
+        uint32_t address = complete;
+        const int32_t virtual_base = MEM32(descriptor + 12);
+        if (virtual_base != -1) {
+            address += virtual_base;
+            if (!guest_range(address, 4)) hle_fatal("Invalid original C++ RTTI virtual base");
+            const uint32_t offset = MEM32(address) + MEM32(descriptor + 16);
+            if (!guest_range(offset, 4)) hle_fatal("Invalid original C++ RTTI virtual displacement");
+            address += MEM32(offset);
+        }
+        address += MEM32(descriptor + 8);
+        if (cast && cast != address) hle_fatal("Ambiguous original C++ dynamic cast");
+        cast = address;
+    }
+    if (!cast && A32(4)) hle_fatal("Original C++ dynamic cast requested bad_cast");
+    RET(cast, 0);
 }
 
 static void create_information_context(void) {
@@ -369,7 +443,9 @@ static const win32hle_shim petz_crt[] = {
     {"memmove", move_memory}, {"qsort", sort_guest_array},
     {"srand", seed_random}, {"rand", get_random}, {"time", get_time},
     {"localtime", get_local_time}, {"mktime", make_local_time}, {"difftime", difference_in_time},
-    {"_ftol", truncate_float},
+    {"_ftol", truncate_float}, {"floor", guest_floor}, {"_CIasin", guest_intrinsic_asin},
+    {"_CIacos", guest_intrinsic_acos}, {"_CIpow", guest_intrinsic_pow},
+    {"__RTDynamicCast", dynamic_cast_guest},
     {"CreateICA", create_information_context}, {"SetMapMode", set_map_mode},
     {"IsIconic", is_iconic}, {"IsZoomed", is_zoomed},
     {"SystemParametersInfoA", system_parameters},
