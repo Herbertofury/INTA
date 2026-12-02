@@ -1,0 +1,98 @@
+/* The scene lamp is drawn at its installed perspective. Lighting is separate
+   from the button and never participates in pointer hit testing. */
+.desktop-scene {
+  --lamp-enamel-bright: #f4cf98;
+  --lamp-enamel-light: #c58045;
+  --lamp-enamel-body: #95502a;
+  --lamp-enamel-shade: #542a1b;
+  --lamp-polish: #fae1b0;
+  --lamp-brass: #b19b67;
+  --lamp-brass-shade: #4a3725;
+  --lamp-ink: #33251b;
+  --lamp-reflector-dark: #3a271e;
+  --lamp-reflector-middle: #8e6546;
+  --lamp-reflector-rim: #5c3c29;
+  --lamp-bulb-shade: #c8ad83;
+  --lamp-light-white: #fff5c6;
+  --lamp-light-warm: #ffd57e;
+  --lamp-light-edge: #de8f3c;
+}
+.desktop-scene.lamp-lit {
+  --lamp-reflector-dark: var(--lamp-light-white);
+  --lamp-reflector-middle: var(--lamp-light-warm);
+  --lamp-reflector-rim: var(--lamp-light-edge);
+  --lamp-bulb-shade: var(--lamp-light-white);
+}
+.desktop-scene .lamp {
+  position:absolute;
+  inset:auto auto 24% 7.4%;
+  width:clamp(57px,18.5%,122px);
+  min-height:44px;
+  aspect-ratio:132 / 170;
+  padding:0;
+  z-index:3;
+  border-radius:12px;
+  transform:none;
+}
+@media(max-width:680px) {
+  .desktop-scene .lamp { left:5%; width:clamp(51px,17.5%,110px); }
+}
+.desk-lamp-art { position:absolute;display:block;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none; }
+.lamp-edge-hi { stop-color:var(--lamp-enamel-bright); }
+.lamp-enamel-hi { stop-color:var(--lamp-enamel-light); }
+.lamp-enamel { stop-color:var(--lamp-enamel-body); }
+.lamp-enamel-low { stop-color:var(--lamp-enamel-shade); }
+.lamp-steel-hi { stop-color:var(--lamp-polish); }
+.lamp-steel { stop-color:var(--lamp-brass); }
+.lamp-steel-low { stop-color:var(--lamp-brass-shade); }
+.lamp-shadow-core { stop-color:var(--lamp-ink); }
+.lamp-reflector-core { stop-color:var(--lamp-reflector-dark); }
+.lamp-reflector-mid { stop-color:var(--lamp-reflector-middle); }
+.lamp-reflector-edge { stop-color:var(--lamp-reflector-rim); }
+.lamp-base-rubber,.lamp-fastener { fill:var(--lamp-ink); }
+.lamp-bulb { fill:var(--lamp-bulb-shade); }
+.lamp-switch-light { fill:var(--lamp-bulb-shade);opacity:.5; }
+.lamp-lit .lamp-switch-light { opacity:1; }
+.lamp-cord,.lamp-specular,.lamp-arm-dark,.lamp-arm-back,.lamp-arm-metal,.lamp-spring-wire,.lamp-spring,.lamp-fastener-slot {
+  fill:none;stroke-linecap:round;stroke-linejoin:round;
+}
+.lamp-cord { stroke:var(--lamp-ink);stroke-width:1.9;opacity:.68; }
+.lamp-specular { stroke:var(--lamp-polish);stroke-width:1;opacity:.66; }
+.lamp-shell-glint { stroke-width:1.8; }
+.lamp-arm-dark { stroke:var(--lamp-ink);stroke-width:6; }
+.lamp-arm-back { stroke:var(--lamp-brass-shade);stroke-width:4.2; }
+.lamp-arm-metal { stroke:var(--lamp-brass);stroke-width:3.6; }
+.lamp-spring-wire { stroke:var(--lamp-brass-shade);stroke-width:1.35; }
+.lamp-spring,.lamp-fastener-slot { stroke:var(--lamp-polish);stroke-width:1.35; }
+.desk-lamp-light {
+  position:absolute;
+  z-index:1;
+  left:11%;bottom:19%;
+  width:32%;height:42%;
+  pointer-events:none;
+  opacity:0;
+  transition:opacity .24s ease-out;
+}
+.desk-lamp-light::before,.desk-lamp-light > span {
+  content:"";position:absolute;pointer-events:none;
+}
+.desk-lamp-light::before {
+  inset:-7% 20% 5% -4%;
+  transform:rotate(-18deg);
+  background:radial-gradient(ellipse at 52% 34%,color-mix(in srgb,var(--lamp-light-white) 65%,transparent),transparent 67%);
+}
+.desk-lamp-light > span {
+  inset:52% 0 0 -8%;
+  transform:rotate(-6deg);
+  background:radial-gradient(ellipse,color-mix(in srgb,var(--lamp-light-white) 82%,transparent) 1%,color-mix(in srgb,var(--lamp-light-warm) 48%,transparent) 34%,transparent 70%);
+}
+.lamp-lit .desk-lamp-light { opacity:1; }
+.desktop-scene .lamp:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+html[data-motion=off] .desk-lamp-light { transition:none; }
+@media(prefers-reduced-motion:reduce) { .desk-lamp-light { transition:none; } }
+/* Keep the hover/focus label off the floppy disk below the lamp. */
+.desktop-scene .lamp .hotspot-label {
+  top:auto;
+  bottom:calc(100% + 2px);
+  left:clamp(41px,50%,61px);
+}

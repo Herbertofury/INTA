@@ -36,7 +36,6 @@ html[data-theme=home] .scene-orbit{border-color:#9cbbba55}
 html[data-theme=home] .desk-surface{background:linear-gradient(10deg,#b5864d55,#e5c99488),url('assets/original/display/photo-1453928582365-b6ad33cbcf64_w1600.jpg') 85% 20%/1600px;border:1px solid #a8814a44;box-shadow:0 17px 13px #75613a17}
 html[data-theme=home] .monitor-case{box-shadow:5px 6px 0 #737357,12px 14px 18px #6d614937}
 html[data-theme=home] .plant-pot{background:linear-gradient(90deg,#b2583e,#d68a69)}
-html[data-theme=home] .lamp-glow{background:radial-gradient(ellipse,#ffd98e88 0,#ffe6af00 68%)}
 html[data-theme=home] .discovery #mascot-root{background:#eee0c3;border-color:#c9b58b}
 html[data-theme=home] .discovery #mascot-root .inta-companion{--companion-panel:#fffaf0;--companion-ink:#433525;--companion-muted:#7d684b;--companion-line:#ccb993}
 html[data-theme=home] .discovery #mascot-root .companion-bubble-actions button{color:#99452b!important}
