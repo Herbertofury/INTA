@@ -1,0 +1,71 @@
+INTA Vintage Computer — third-party software notices
+
+The website adapter is original INTA code. The actual x86 emulator is v86 by
+copy and its contributors, BSD-2-Clause; see LICENSE-v86.txt in this folder.
+Included SoftFloat, Zstandard and QEMU floppy notices are preserved in
+LICENSE-v86-components.txt.
+Project and corresponding emulator source: https://github.com/copy/v86
+API example: https://github.com/copy/v86/blob/master/examples/basic.html
+
+The locally served runtime/firmware/disk snapshots are listed with their original
+URLs, byte sizes and SHA-256 digests in provenance.json. They were retrieved or assembled on
+2026-11-30 (America/Denver). They are not claimed as original INTA software.
+The upstream demo builds are not automatically updated by a visitor's browser.
+
+Runtime modification: the browser scheduler worker is served from the same
+origin as v86-scheduler.js instead of constructing a blob URL. This lets the
+emulator obey the website's worker-src 'self' policy. The worker body retains
+v86's BSD-2-Clause terms. provenance.json records both the original upstream
+runtime digest and the modified file digest. No guest or CPU code was changed.
+
+Firmware: SeaBIOS AND SeaVGABIOS, release 1.16.2, LGPLv3, with the per-file
+copyright notices and license terms preserved in the corresponding source.
+Source commit: ea1b7a0733906b8425d948ae94fba63c32b1d425
+Both firmware binaries match v86 firmware commit:
+b8a39b11dd2076870699e6cac053556271b9bfab
+The system BIOS identifies itself as rel-1.16.2-0-gea1b7a0; the VGA BIOS is
+SeaVGABIOS built from the same SeaBIOS tree, not the separate Bochs VGABios.
+
+Copies provided alongside this notice:
+- LICENSE-SeaBIOS-LGPL3.txt: GNU Lesser General Public License version 3
+- LICENSE-SeaBIOS-GPL3.txt: incorporated GNU General Public License version 3
+- seabios-rel-1.16.2-source.tar.gz: complete corresponding SeaBIOS source tree
+- SOURCE-SeaBIOS-config.txt: exact upstream v86 firmware build configuration
+- SOURCE-SeaBIOS-build-script.txt: upstream build script at the firmware commit
+
+To build: unpack the source archive, copy SOURCE-SeaBIOS-config.txt to .config
+inside that directory, and run make using the build dependencies documented in
+the source tree. The results are out/bios.bin and out/vgabios.bin. Source and
+build files are provided without restrictions beyond their original licenses;
+you may replace the browser adapter's BIOS buffers with compatible builds.
+Version text can vary with build toolchain and source-archive metadata.
+Upstream source: https://github.com/coreboot/seabios/tree/ea1b7a0733906b8425d948ae94fba63c32b1d425
+Upstream firmware: https://github.com/copy/v86/tree/b8a39b11dd2076870699e6cac053556271b9bfab/bios
+
+Guest disks are separate software distributions with their own licenses.
+
+KolibriOS 0.7.7.0+, 13 Apr 2023, SVN revision 9913:
+The kernel and main distribution are GPLv2; components retain their per-file
+terms. No guest code was modified. See LICENSE-KolibriOS-GPL2.txt,
+SOURCE-KolibriOS.txt and the unmodified upstream build/readme files.
+Complete source archive, pinned to the image's SVN revision:
+https://codeload.github.com/KolibriOS/kolibrios/tar.gz/d23a080c9905e806ba2998de4d2bbd3d6369498b
+Project: https://kolibrios.org/
+
+FreeDOS minimal floppy:
+The INTA-assembled image contains only the unmodified official kernel 2046
+and FreeCOM 0.86, matching SYS-installed boot sector, original INTA startup
+and help text, and a GPL2 license copy. It does not contain the unrelated
+programs in the historical v86 FreeDOS demo disk.
+Complete corresponding sources are available beside this notice:
+- freedos-kernel2046-source.zip (official ke2046s.zip)
+- freedos-freecom086-source.zip (official freecom-source.zip, com086)
+See SOURCE-FreeDOS-build.txt for exact releases and assembly instructions,
+LICENSE-FreeDOS-GPL2.txt, LICENSE-FreeCOM.txt, and LICENSE-FreeCOM-SUPPL.txt.
+Projects: https://github.com/FDOS/kernel and https://github.com/FDOS/freecom
+
+No Microsoft Windows disk image is bundled. A local disk chosen by the visitor
+is read only in that browser session and is never uploaded. No network relay is
+configured. Emulated disk changes are held in memory and are discarded when the
+guest is restarted or the activity is closed. These images are for exploring
+historical computing, not for processing personal information.

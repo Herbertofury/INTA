@@ -1,0 +1,205 @@
+{
+  "themeColors": {
+    "palette": [
+      {
+        "color": "rgb(255,255,255)",
+        "variations": [
+          "#ffffff",
+          "#999999",
+          "#666666",
+          "#333333",
+          "#050505"
+        ]
+      },
+      {
+        "color": "rgb(0,0,0)",
+        "variations": [
+          "#cccccc",
+          "#999999",
+          "#666666",
+          "#333333",
+          "#000000"
+        ]
+      },
+      {
+        "color": "rgb(0,0,0)",
+        "variations": [
+          "#cccccc",
+          "#999999",
+          "#666666",
+          "#333333",
+          "#000000"
+        ]
+      },
+      {
+        "color": "rgb(251,253,255)",
+        "variations": [
+          "#fbfdff",
+          "#94c9ff",
+          "#2e96ff",
+          "#0063c7",
+          "#003061"
+        ]
+      },
+      {
+        "color": "rgb(212,77,32)",
+        "variations": [
+          "#f6d2c5",
+          "#e98c6d",
+          "#d44d20",
+          "#782b12",
+          "#1f0b05"
+        ]
+      }
+    ],
+    "variation": "light"
+  },
+  "themeFonts": {
+    "heading1": "Open Sans Semi Bold",
+    "heading2": "Open Sans Semi Bold",
+    "body1": "Open Sans",
+    "body2": "Open Sans"
+  },
+  "textStyles": {
+    "title": {
+      "fontSize": 20,
+      "fontFamily": {
+        "themeFont": "heading1"
+      },
+      "color": {
+        "mainColor": 2,
+        "variation": 2,
+        "opacity": 1,
+        "brightness": 0
+      },
+      "isBold": false,
+      "isItalic": false
+    },
+    "menu": {
+      "fontSize": 14,
+      "fontFamily": {
+        "themeFont": "body1"
+      },
+      "color": {
+        "mainColor": 2,
+        "variation": 4,
+        "opacity": 1,
+        "brightness": 0
+      },
+      "isBold": false,
+      "isItalic": false
+    },
+    "pageTitle": {
+      "fontSize": 22,
+      "fontFamily": {
+        "themeFont": "heading1"
+      },
+      "color": {
+        "mainColor": 3,
+        "variation": 3,
+        "opacity": 1,
+        "brightness": 0
+      },
+      "isBold": false,
+      "isItalic": false
+    },
+    "headingXL": {
+      "fontSize": 72,
+      "fontFamily": {
+        "themeFont": "heading1"
+      },
+      "color": {
+        "mainColor": 2,
+        "variation": 4,
+        "opacity": 1,
+        "brightness": 0
+      },
+      "isBold": false,
+      "isItalic": false
+    },
+    "headingL": {
+      "fontSize": 48,
+      "fontFamily": {
+        "themeFont": "heading2"
+      },
+      "color": "#000000",
+      "isBold": false,
+      "isItalic": false
+    },
+    "headingM": {
+      "fontSize": 36,
+      "fontFamily": {
+        "themeFont": "heading2"
+      },
+      "color": {
+        "mainColor": 2,
+        "variation": 4,
+        "opacity": 1,
+        "brightness": 0
+      },
+      "isBold": false,
+      "isItalic": false
+    },
+    "headingS": {
+      "fontSize": 22,
+      "fontFamily": {
+        "themeFont": "heading2"
+      },
+      "color": "#000000",
+      "isBold": false,
+      "isItalic": false
+    },
+    "bodyL": {
+      "fontSize": 19,
+      "fontFamily": {
+        "themeFont": "body1"
+      },
+      "color": "#000000",
+      "isBold": false,
+      "isItalic": false
+    },
+    "bodyM": {
+      "fontSize": 16,
+      "fontFamily": {
+        "themeFont": "body1"
+      },
+      "color": {
+        "mainColor": 2,
+        "variation": 4,
+        "opacity": 1,
+        "brightness": 0
+      },
+      "isBold": false,
+      "isItalic": false
+    },
+    "bodyS": {
+      "fontSize": 14,
+      "fontFamily": {
+        "themeFont": "body1"
+      },
+      "color": "#000000",
+      "isBold": false,
+      "isItalic": false
+    },
+    "bodyXS": {
+      "fontSize": 12,
+      "fontFamily": {
+        "themeFont": "body2"
+      },
+      "color": "#000000",
+      "isBold": false,
+      "isItalic": false
+    }
+  },
+  "observedPageColors": {
+    "pageBase": "#eee4d8",
+    "accent": "#d44d20",
+    "ink": "#000000",
+    "white": "#ffffff",
+    "whitePanel": "rgba(255,255,255,0.7)",
+    "lightThemeSurface": "#fbfdff"
+  },
+  "doNotTreatAsBrand": {
+    "#92C348": "Editor grid guide color, not published customer palette"
+  }
+}

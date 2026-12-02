@@ -1,0 +1,17 @@
+mail.svg https://raw.githubusercontent.com/microsoft/fluentui-system-icons/a3de63245b4fa49c30e20d9838593a105affe774/assets/Mail/SVG/ic_fluent_mail_24_filled.svg
+folder.svg https://raw.githubusercontent.com/microsoft/fluentui-system-icons/a3de63245b4fa49c30e20d9838593a105affe774/assets/Folder/SVG/ic_fluent_folder_24_filled.svg
+settings.svg https://raw.githubusercontent.com/microsoft/fluentui-system-icons/a3de63245b4fa49c30e20d9838593a105affe774/assets/Settings/SVG/ic_fluent_settings_24_filled.svg
+globe.svg https://raw.githubusercontent.com/microsoft/fluentui-system-icons/a3de63245b4fa49c30e20d9838593a105affe774/assets/Globe/SVG/ic_fluent_globe_24_filled.svg
+help.svg https://raw.githubusercontent.com/microsoft/fluentui-system-icons/a3de63245b4fa49c30e20d9838593a105affe774/assets/Question%20Circle/SVG/ic_fluent_question_circle_24_filled.svg
+print.svg https://raw.githubusercontent.com/microsoft/fluentui-system-icons/a3de63245b4fa49c30e20d9838593a105affe774/assets/Print/SVG/ic_fluent_print_24_filled.svg
+document.svg https://raw.githubusercontent.com/microsoft/fluentui-system-icons/a3de63245b4fa49c30e20d9838593a105affe774/assets/Document/SVG/ic_fluent_document_24_filled.svg
+paint.svg https://raw.githubusercontent.com/microsoft/fluentui-system-icons/a3de63245b4fa49c30e20d9838593a105affe774/assets/Paint%20Brush/SVG/ic_fluent_paint_brush_24_filled.svg
+calculator.svg https://raw.githubusercontent.com/microsoft/fluentui-system-icons/a3de63245b4fa49c30e20d9838593a105affe774/assets/Calculator/SVG/ic_fluent_calculator_24_filled.svg
+display.svg https://raw.githubusercontent.com/microsoft/fluentui-system-icons/a3de63245b4fa49c30e20d9838593a105affe774/assets/Desktop/SVG/ic_fluent_desktop_24_filled.svg
+games.svg https://raw.githubusercontent.com/microsoft/fluentui-system-icons/a3de63245b4fa49c30e20d9838593a105affe774/assets/Games/SVG/ic_fluent_games_24_filled.svg
+computer.svg https://raw.githubusercontent.com/microsoft/fluentui-system-icons/a3de63245b4fa49c30e20d9838593a105affe774/assets/Laptop/SVG/ic_fluent_laptop_24_filled.svg
+search.svg https://raw.githubusercontent.com/microsoft/fluentui-system-icons/a3de63245b4fa49c30e20d9838593a105affe774/assets/Search/SVG/ic_fluent_search_24_filled.svg
+send.svg https://raw.githubusercontent.com/microsoft/fluentui-system-icons/a3de63245b4fa49c30e20d9838593a105affe774/assets/Send/SVG/ic_fluent_send_24_filled.svg
+person.svg https://raw.githubusercontent.com/microsoft/fluentui-system-icons/a3de63245b4fa49c30e20d9838593a105affe774/assets/Person/SVG/ic_fluent_person_24_filled.svg
+apps.svg https://raw.githubusercontent.com/microsoft/fluentui-system-icons/a3de63245b4fa49c30e20d9838593a105affe774/assets/Apps/SVG/ic_fluent_apps_24_filled.svg
+wifi.svg https://raw.githubusercontent.com/microsoft/fluentui-system-icons/a3de63245b4fa49c30e20d9838593a105affe774/assets/WiFi/SVG/ic_fluent_wifi_24_color.svg

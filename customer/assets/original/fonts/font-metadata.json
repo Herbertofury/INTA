@@ -1,0 +1,116 @@
+[
+  {
+    "file": "customer/assets/original/fonts/1aJZYUlSkk6puu4aOD3swQ.woff",
+    "weight": 600,
+    "names": {
+      "0": [
+        "Digitized data copyright \u00a9 2011, Google Corporation."
+      ],
+      "1": [
+        "Open Sans Semibold"
+      ],
+      "2": [
+        "Regular"
+      ],
+      "4": [
+        "Open Sans Semibold"
+      ],
+      "5": [
+        "Version 1.10"
+      ],
+      "6": [
+        "OpenSans-Semibold"
+      ],
+      "8": [
+        "Ascender Corporation"
+      ],
+      "11": [
+        "http://www.ascendercorp.com/"
+      ],
+      "12": [
+        "http://www.ascendercorp.com/typedesigners.html"
+      ],
+      "13": [
+        "Licensed under the Apache License, Version 2.0"
+      ],
+      "14": [
+        "http://www.apache.org/licenses/LICENSE-2.0"
+      ]
+    }
+  },
+  {
+    "file": "customer/assets/original/fonts/qFokD41aVU27THVC-6RMuw.woff",
+    "weight": 700,
+    "names": {
+      "0": [
+        "Copyright (c) 2010, 2011 Brian M Zick (http://21326.info/),\nwith Reserved Font Name \"Neuton\".\n\nThis Font Software is licensed under the SIL Open Font License, Version 1.1.\nThis license is available with a FAQ at: http://scripts.sil.org/OFL"
+      ],
+      "1": [
+        "Neuton"
+      ],
+      "2": [
+        "Bold"
+      ],
+      "4": [
+        "Neuton Bold"
+      ],
+      "5": [
+        "Version 1.42 "
+      ],
+      "6": [
+        "Neuton-Bold"
+      ],
+      "9": [
+        "Brian M Zick"
+      ],
+      "12": [
+        "http://21326.info/"
+      ],
+      "13": [
+        "This Font Software is licensed under the SIL Open Font License, Version 1.1.\nThis license is available with a FAQ at: http://scripts.sil.org/OFL"
+      ],
+      "14": [
+        "http://scripts.sil.org/OFL"
+      ]
+    }
+  },
+  {
+    "file": "customer/assets/original/fonts/ALyKWGaVsEemWmMSYxY8yg.woff",
+    "weight": 400,
+    "names": {
+      "0": [
+        "Digitized data copyright \u00a9 2010-2011, Google Corporation."
+      ],
+      "1": [
+        "Open Sans"
+      ],
+      "2": [
+        "Regular"
+      ],
+      "4": [
+        "Open Sans"
+      ],
+      "5": [
+        "Version 1.10"
+      ],
+      "6": [
+        "OpenSans"
+      ],
+      "8": [
+        "Ascender Corporation"
+      ],
+      "11": [
+        "http://www.ascendercorp.com/"
+      ],
+      "12": [
+        "http://www.ascendercorp.com/typedesigners.html"
+      ],
+      "13": [
+        "Licensed under the Apache License, Version 2.0"
+      ],
+      "14": [
+        "http://www.apache.org/licenses/LICENSE-2.0"
+      ]
+    }
+  }
+]

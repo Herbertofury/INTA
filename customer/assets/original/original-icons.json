@@ -1,0 +1,176 @@
+[
+  {
+    "path": ".hierarchyInfo.structures[1].childElements[0].elementProperties.dataInfo.currentData.facebook.iconType",
+    "value": "facebook"
+  },
+  {
+    "path": ".hierarchyInfo.structures[1].childElements[0].elementProperties.dataInfo.currentData.twitter.iconType",
+    "value": "twitter"
+  },
+  {
+    "path": ".hierarchyInfo.structures[1].childElements[0].elementProperties.dataInfo.currentData.linkedin.iconType",
+    "value": "linkedin"
+  },
+  {
+    "path": ".hierarchyInfo.structures[1].childElements[0].elementProperties.dataInfo.currentData.reddit.iconType",
+    "value": "reddit"
+  },
+  {
+    "path": ".hierarchyInfo.structures[1].childElements[0].elementProperties.dataInfo.currentData.tumblr.iconType",
+    "value": "tumblr"
+  },
+  {
+    "path": ".hierarchyInfo.structures[1].childElements[0].elementProperties.dataInfo.iconsMap",
+    "value": {}
+  },
+  {
+    "path": ".hierarchyInfo.structures[1].childElements[0].elementProperties.dataInfo.iconsMap.facebook.iconDisplayed",
+    "value": true
+  },
+  {
+    "path": ".hierarchyInfo.structures[1].childElements[0].elementProperties.dataInfo.iconsMap.twitter.iconDisplayed",
+    "value": true
+  },
+  {
+    "path": ".hierarchyInfo.structures[1].childElements[0].elementProperties.dataInfo.iconsMap.linkedin.iconDisplayed",
+    "value": true
+  },
+  {
+    "path": ".hierarchyInfo.structures[1].childElements[0].elementProperties.dataInfo.iconsMap.reddit.iconDisplayed",
+    "value": true
+  },
+  {
+    "path": ".hierarchyInfo.structures[1].childElements[0].elementProperties.dataInfo.iconsMap.tumblr.iconDisplayed",
+    "value": true
+  },
+  {
+    "path": ".hierarchyInfo.structures[1].childElements[0].elementProperties.itemFields.fontIcon",
+    "value": {
+      "type": "fontIcon",
+      "title": "fontIcon",
+      "name": "fontIcon",
+      "isDefaultField": true
+    }
+  },
+  {
+    "path": ".hierarchyInfo.structures[1].childElements[0].elementProperties.fieldsTemplates.SkinSocialIconItem",
+    "value": {}
+  },
+  {
+    "path": ".hierarchyInfo.structures[1].childElements[0].elementProperties.fieldsTemplates.SkinSocialIconItem.1419701169429.hierarchy.structures[0].elementProperties.skinBinding.hierarchy.structures[0].childElements[0].elementProperties.styleBindingFields.iconColor1",
+    "value": {
+      "type": 1
+    }
+  },
+  {
+    "path": ".hierarchyInfo.structures[1].childElements[0].elementProperties.fieldsTemplates.SkinSocialIconItem.1419701169429.hierarchy.structures[0].elementProperties.skinBinding.hierarchy.structures[0].childElements[0].elementProperties.styleBindingFields.iconColor1.properties.iconColor",
+    "value": {
+      "boundToProperty": true
+    }
+  },
+  {
+    "path": ".hierarchyInfo.structures[1].childElements[0].elementProperties.fieldsTemplates.SkinSocialIconItem.1419701169429.hierarchy.structures[0].elementProperties.skinBinding.hierarchy.structures[0].childElements[0].elementProperties.iconReference",
+    "value": {
+      "collectionName": "public-font-icons",
+      "iconName": "user"
+    }
+  },
+  {
+    "path": ".hierarchyInfo.structures[1].childElements[0].elementProperties.fieldsTemplates.SkinSocialIconItem.1419701169429.hierarchy.structures[0].elementProperties.skinBinding.hierarchy.structures[0].childElements[0].elementProperties.iconReference.iconName",
+    "value": "user"
+  },
+  {
+    "path": ".hierarchyInfo.structures[1].childElements[0].elementProperties.fieldsTemplates.SkinSocialIconItem.1419701169429.hierarchy.structures[0].elementProperties.skinBinding.hierarchy.structures[0].childElements[0].elementProperties.iconSize",
+    "value": "auto"
+  },
+  {
+    "path": ".hierarchyInfo.structures[1].childElements[0].elementProperties.fieldsTemplates.SkinSocialIconItem.1419701169429.hierarchy.structures[0].elementProperties.skinBinding.hierarchy.structures[0].childElements[0].elementProperties.iconColor",
+    "value": {
+      "mainColor": 3,
+      "variation": 0,
+      "opacity": 1,
+      "brightness": 0
+    }
+  },
+  {
+    "path": ".hierarchyInfo.structures[1].childElements[0].elementProperties.fieldsTemplates.SkinSocialIconItem.1419701169429.hierarchy.structures[0].elementProperties.skinBinding.hierarchy.customStatesProperties.id1419701165129.iconColor",
+    "value": {}
+  },
+  {
+    "path": ".hierarchyInfo.structures[1].childElements[0].elementProperties.fieldsTemplates.SkinSocialIconItem.1419701169429.hierarchy.structures[0].elementProperties.skinBinding.hierarchy.fieldsToData.iconColor1",
+    "value": {
+      "name": "iconColor1",
+      "fieldType": "SolidColor",
+      "categoryId": "Colors",
+      "priority": 1,
+      "title": "Icon Color"
+    }
+  },
+  {
+    "path": ".hierarchyInfo.structures[1].childElements[0].elementProperties.fieldsTemplates.SkinSocialIconItem.1419701169429.hierarchy.structures[0].elementProperties.skinBinding.hierarchy.fieldsToValues.iconColor1",
+    "value": {}
+  },
+  {
+    "path": ".hierarchyInfo.structures[2].childElements[1].elementProperties.itemFields.icon",
+    "value": {
+      "type": "icon",
+      "title": "Icon",
+      "name": "icon",
+      "isDefaultField": true
+    }
+  },
+  {
+    "path": ".hierarchyInfo.structures[2].childElements[1].elementProperties.fieldsTemplates.SkinNavigationButton.1418717701903.hierarchy.structures[0].elementProperties.skinBinding.hierarchy.structures[0].childElements[0].elementProperties.styleBindingFields.iconColor1",
+    "value": {
+      "type": 1
+    }
+  },
+  {
+    "path": ".hierarchyInfo.structures[2].childElements[1].elementProperties.fieldsTemplates.SkinNavigationButton.1418717701903.hierarchy.structures[0].elementProperties.skinBinding.hierarchy.structures[0].childElements[0].elementProperties.styleBindingFields.iconColor1.properties.iconColor",
+    "value": {
+      "boundToProperty": true
+    }
+  },
+  {
+    "path": ".hierarchyInfo.structures[2].childElements[1].elementProperties.fieldsTemplates.SkinNavigationButton.1418717701903.hierarchy.structures[0].elementProperties.skinBinding.hierarchy.structures[0].childElements[0].elementProperties.iconReference",
+    "value": {
+      "collectionName": "public-font-icons",
+      "iconName": "navigation2"
+    }
+  },
+  {
+    "path": ".hierarchyInfo.structures[2].childElements[1].elementProperties.fieldsTemplates.SkinNavigationButton.1418717701903.hierarchy.structures[0].elementProperties.skinBinding.hierarchy.structures[0].childElements[0].elementProperties.iconReference.iconName",
+    "value": "navigation2"
+  },
+  {
+    "path": ".hierarchyInfo.structures[2].childElements[1].elementProperties.fieldsTemplates.SkinNavigationButton.1418717701903.hierarchy.structures[0].elementProperties.skinBinding.hierarchy.structures[0].childElements[0].elementProperties.iconSize",
+    "value": "auto"
+  },
+  {
+    "path": ".hierarchyInfo.structures[2].childElements[1].elementProperties.fieldsTemplates.SkinNavigationButton.1418717701903.hierarchy.structures[0].elementProperties.skinBinding.hierarchy.structures[0].childElements[0].elementProperties.iconColor",
+    "value": {
+      "mainColor": 2,
+      "variation": 3,
+      "opacity": 1,
+      "brightness": 0
+    }
+  },
+  {
+    "path": ".hierarchyInfo.structures[2].childElements[1].elementProperties.fieldsTemplates.SkinNavigationButton.1418717701903.hierarchy.structures[0].elementProperties.skinBinding.hierarchy.customStatesProperties.1418669758061.iconColor",
+    "value": {}
+  },
+  {
+    "path": ".hierarchyInfo.structures[2].childElements[1].elementProperties.fieldsTemplates.SkinNavigationButton.1418717701903.hierarchy.structures[0].elementProperties.skinBinding.hierarchy.fieldsToData.iconColor1",
+    "value": {
+      "name": "iconColor1",
+      "fieldType": "SolidColor",
+      "categoryId": "Colors",
+      "priority": 1,
+      "title": "Icon Color"
+    }
+  },
+  {
+    "path": ".hierarchyInfo.structures[2].childElements[1].elementProperties.fieldsTemplates.SkinNavigationButton.1418717701903.hierarchy.structures[0].elementProperties.skinBinding.hierarchy.fieldsToValues.iconColor1",
+    "value": {}
+  }
+]

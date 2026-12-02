@@ -1,0 +1,126 @@
+/* The scene lamp is drawn at its installed perspective. Lighting is separate
+   from the hit targets and never participates in pointer hit testing. */
+.desktop-scene {
+  --lamp-enamel-bright: #f4cf98;
+  --lamp-enamel-light: #c58045;
+  --lamp-enamel-body: #95502a;
+  --lamp-enamel-shade: #542a1b;
+  --lamp-polish: #fae1b0;
+  --lamp-brass: #b19b67;
+  --lamp-brass-shade: #4a3725;
+  --lamp-ink: #33251b;
+  --lamp-reflector-dark: #3a271e;
+  --lamp-reflector-middle: #8e6546;
+  --lamp-reflector-rim: #5c3c29;
+  --lamp-bulb-shade: #c8ad83;
+  --lamp-light-white: #fff5c6;
+  --lamp-light-warm: #ffd57e;
+  --lamp-light-edge: #de8f3c;
+}
+.desktop-scene.lamp-lit {
+  --lamp-reflector-dark: var(--lamp-light-white);
+  --lamp-reflector-middle: var(--lamp-light-warm);
+  --lamp-reflector-rim: var(--lamp-light-edge);
+  --lamp-bulb-shade: var(--lamp-light-white);
+}
+.desktop-scene .lamp {
+  position:absolute;
+  /* Sit on the rear-left of the work surface, beside (not in front of) the CRT. */
+  inset:auto auto 31% 8.5%;
+  width:clamp(57px,17%,108px);
+  min-height:44px;
+  aspect-ratio:132 / 170;
+  padding:0;
+  z-index:3;
+  border-radius:12px;
+  transform:none;
+}
+@media(max-width:680px) {
+  .desktop-scene .lamp { left:5%; width:clamp(51px,17.5%,110px); }
+}
+.desk-lamp-art { position:absolute;display:block;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none; }
+.lamp-edge-hi { stop-color:var(--lamp-enamel-bright); }
+.lamp-enamel-hi { stop-color:var(--lamp-enamel-light); }
+.lamp-enamel { stop-color:var(--lamp-enamel-body); }
+.lamp-enamel-low { stop-color:var(--lamp-enamel-shade); }
+.lamp-steel-hi { stop-color:var(--lamp-polish); }
+.lamp-steel { stop-color:var(--lamp-brass); }
+.lamp-steel-low { stop-color:var(--lamp-brass-shade); }
+.lamp-shadow-core { stop-color:var(--lamp-ink); }
+.lamp-reflector-core { stop-color:var(--lamp-reflector-dark); }
+.lamp-reflector-mid { stop-color:var(--lamp-reflector-middle); }
+.lamp-reflector-edge { stop-color:var(--lamp-reflector-rim); }
+.lamp-base-rubber,.lamp-fastener { fill:var(--lamp-ink); }
+.lamp-bulb { fill:var(--lamp-bulb-shade); }
+.lamp-switch-light { fill:var(--lamp-bulb-shade);opacity:.5; }
+.lamp-lit .lamp-switch-light { opacity:1; }
+.lamp-specular,.lamp-arm-dark,.lamp-arm-back,.lamp-arm-metal,.lamp-spring-wire,.lamp-spring,.lamp-fastener-slot {
+  fill:none;stroke-linecap:round;stroke-linejoin:round;
+}
+.lamp-specular { stroke:var(--lamp-polish);stroke-width:1;opacity:.66; }
+.lamp-shell-glint { stroke-width:1.8; }
+.lamp-arm-dark { stroke:var(--lamp-ink);stroke-width:6; }
+.lamp-arm-back { stroke:var(--lamp-brass-shade);stroke-width:4.2; }
+.lamp-arm-metal { stroke:var(--lamp-brass);stroke-width:3.6; }
+.lamp-spring-wire { stroke:var(--lamp-brass-shade);stroke-width:1.35; }
+.lamp-spring,.lamp-fastener-slot { stroke:var(--lamp-polish);stroke-width:1.35; }
+
+.lamp-beam-source { stop-color:var(--lamp-light-white); }
+.lamp-beam-warm { stop-color:var(--lamp-light-warm); }
+.desk-lamp-illumination { opacity:0;transition:opacity .22s ease-out; }
+.lamp-lit .desk-lamp-illumination { opacity:.88; }
+#lamp-directed-beam { opacity:.57; }
+#lamp-floor-light { opacity:.82; }
+html[data-motion=off] .desk-lamp-illumination { transition:none; }
+@media(prefers-reduced-motion:reduce) { .desk-lamp-illumination { transition:none; } }
+
+.desktop-scene .lamp { pointer-events:none; }
+.lamp-joint,.lamp-power {
+  position:absolute;display:grid;place-items:center;width:44px;height:44px;
+  padding:0;border:0;border-radius:50%;background:none;pointer-events:auto;
+  transform:translate(-50%,-50%);
+}
+.lamp-joint { cursor:grab;touch-action:none; }
+[data-dragging] .lamp-joint { cursor:grabbing; }
+.lamp-power { top:84.7%;left:31.8%;cursor:pointer; }
+.lamp-joint span,.lamp-power span {
+  display:block;width:13px;height:13px;border-radius:50%;
+  border:1px solid var(--lamp-polish);
+  box-shadow:0 0 0 2px var(--lamp-ink),0 0 12px var(--lamp-light-warm);
+  opacity:0;pointer-events:none;
+}
+.lamp-power span { border-radius:4px; }
+.lamp-joint:hover span,.lamp-joint:focus-visible span,.lamp-power:hover span,.lamp-power:focus-visible span,
+[data-dragging=lower] [data-lamp-joint=lower] span,[data-dragging=upper] [data-lamp-joint=upper] span,
+[data-dragging=shade] [data-lamp-joint=shade] span { opacity:1; }
+.lamp-joint:focus-visible,.lamp-power:focus-visible { outline:2px solid var(--accent);outline-offset:0; }
+@media(max-width:680px) {
+  .lamp-joint { width:30px;height:29px; }
+  .lamp-power { width:38px;height:38px; }
+}
+.sr-only {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0;}
+/* Light has soft edges, unlike the metal casing. */
+.desk-lamp-art > ellipse:first-of-type,.desk-lamp-illumination { stroke:none; }
+#lamp-directed-beam { filter:blur(2.3px); }
+/* The floppy disk occupies the front corner on narrow layouts. Keep the lamp
+   switch just behind it, not in a competing hit area. */
+@media(max-width:680px) {
+  .desktop-scene .lamp { bottom:31%; }
+}
+
+.lamp-base-grip {
+  position:absolute;display:grid;place-items:center;top:86%;left:73%;
+  width:34px;height:34px;padding:0;border:0;border-radius:50%;
+  background:none;pointer-events:auto;touch-action:none;cursor:move;
+  transform:translate(-50%,-50%);
+}
+.lamp-base-grip:focus-visible { outline:2px solid var(--accent); }
+.lamp-base-grip > span {
+  width:14px;height:9px;border-radius:50%;border:1px solid var(--lamp-polish);
+  box-shadow:0 0 0 2px var(--lamp-ink);opacity:0;pointer-events:none;
+}
+.lamp-base-grip:hover > span,.lamp-base-grip:focus-visible > span,[data-dragging=base] .lamp-base-grip > span { opacity:1; }
+@media(max-width:680px) {
+  .desktop-scene .lamp { bottom:35%; }
+  .lamp-base-grip { width:29px;height:29px;left:82%; }
+}

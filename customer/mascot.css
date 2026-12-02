@@ -33,3 +33,79 @@
 @media(max-width:600px){.companion-scene{min-height:270px}.companion-bubble{width:100%}.companion-menu{width:250px}.companion-actor{bottom:12px}}
 @media(prefers-reduced-motion:reduce){.inta-companion *{animation:none!important;transition:none!important}}
 @media print{.inta-companion{display:none!important}}
+
+/* Native Agent-style controls, scoped to the companion. All popovers are
+   keyboard reachable and their content remains scrollable on small screens. */
+.companion-menu{max-height:min(520px,calc(100dvh - 60px));overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.companion-studio{position:fixed;z-index:100;right:24px;bottom:24px;width:min(340px,calc(100vw - 32px));max-height:calc(100dvh - 48px);box-sizing:border-box;overflow:auto;overscroll-behavior:contain;padding:16px;background:var(--companion-panel);color:var(--companion-ink);border:1px solid var(--companion-line);border-radius:12px;box-shadow:0 18px 65px #0007;font-size:13px;line-height:1.5;text-align:left}
+.companion-studio-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.companion-studio-heading strong{font-size:14px}
+.companion-studio-preview{display:flex;align-items:center;justify-content:center;height:116px;margin:10px 0 4px;border:1px dashed var(--companion-line);border-radius:8px;background:rgba(128,128,128,.05);overflow:hidden;pointer-events:none}
+.companion-preview-box{position:relative;display:block}
+.companion-studio label{display:flex;flex-direction:column;gap:5px;margin:12px 0 7px;font-size:12px;color:var(--companion-muted)}
+.companion-studio select,.companion-studio input{box-sizing:border-box;width:100%;min-height:36px;border:1px solid var(--companion-line);border-radius:5px;padding:7px 9px;background:var(--companion-panel);color:var(--companion-ink);font:inherit}
+.companion-studio-controls{display:flex;gap:6px;flex-wrap:wrap;margin:7px 0 11px}
+.companion-studio button{min-height:34px;border:1px solid var(--companion-line);padding:6px 10px;border-radius:5px;background:transparent;color:var(--companion-ink);font:inherit;cursor:pointer}
+.companion-studio button:hover{background:rgba(135,168,224,.15)}
+.companion-studio small{display:block;color:var(--companion-muted);font-size:11px;line-height:1.5}
+.companion-studio input[type=file]{font-size:11px;padding:6px}
+.companion-studio-status{border-top:1px solid var(--companion-line);margin:12px 0 0;padding-top:10px;font-size:11px;color:var(--companion-muted)}
+.companion-bubble[data-kind=think]{border-radius:25px}
+.companion-bubble[data-kind=think]:after{width:8px;height:8px;border:1px solid var(--companion-line);border-radius:50%;transform:none;box-shadow:6px 7px 0 -2px var(--companion-panel),6px 7px 0 -1px var(--companion-line)}
+.companion-actor:focus-visible{outline-offset:2px}
+@media(max-width:600px){.companion-studio{right:16px;bottom:16px;max-height:calc(100dvh - 32px)}}
+
+/* A real page companion: only the actor and its controls intercept a pointer. */
+#mascot-root.page-companion-host{position:fixed;inset:0;width:auto;max-width:none;height:100dvh;margin:0;padding:0;z-index:80;pointer-events:none;background:transparent;border:0;}
+.inta-companion.page-companion{position:fixed;inset:0;width:auto;max-width:none;height:100dvh;pointer-events:none;isolation:auto;}
+.page-companion .companion-scene{position:static;min-height:0;pointer-events:none;}
+.page-companion .companion-actor{position:fixed!important;left:0!important;top:0!important;bottom:auto!important;margin:0!important;pointer-events:auto;}
+.page-companion .companion-floor,.page-companion .companion-eyebrow,.page-companion .companion-footer{display:none;}
+.page-companion .companion-heading{position:fixed;z-index:4;padding:0;pointer-events:none;}
+.page-companion .companion-menu-toggle{border:1px solid var(--companion-line)!important;background:var(--companion-panel)!important;border-radius:16px;padding:3px 13px!important;box-shadow:0 3px 12px #0002;}
+.page-companion .companion-bubble{position:fixed;margin:0;width:300px;max-height:min(420px,calc(100dvh - 28px));overflow:auto;overscroll-behavior:contain;pointer-events:auto;box-shadow:0 10px 35px #0003;padding:30px 16px 14px;}
+.page-companion .companion-bubble:after{display:none;}
+.page-companion .companion-message{font-size:1rem;line-height:1.5;margin-bottom:10px;}
+.page-companion .companion-menu{position:fixed;right:auto;width:270px;pointer-events:auto;}
+.page-companion .companion-studio{pointer-events:auto;z-index:110;}
+.companion-bubble-close{position:absolute;right:8px;top:5px;border:0;background:transparent;color:var(--companion-muted);font-size:.8rem!important;min-height:24px;cursor:pointer;}
+.companion-question{display:flex;gap:6px;margin-top:10px;}
+.companion-question input{width:0;flex:1;min-width:0;border:1px solid var(--companion-line);border-radius:5px;background:var(--companion-panel);color:var(--companion-ink);padding:7px 9px;font:inherit;font-size:1rem;}
+.companion-question button{background:var(--accent,#b74320);color:var(--button-text,#fff);border:0;border-radius:5px;padding:7px 11px;cursor:pointer;}
+.page-companion .companion-bubble-actions{gap:5px 12px;}
+.page-companion .companion-bubble-actions button{margin:0!important;}
+.page-companion .companion-question[hidden]{display:none!important;}
+.page-companion .companion-bubble[data-expanded=true]{padding-bottom:16px;}
+.page-companion .companion-bubble-actions button,.page-companion .companion-menu-toggle{font-size:.875rem!important;min-height:32px;}
+
+/* The component owns its hit-test boundary. The fixed scene and decorative
+   sprite layers are never pointer surfaces, regardless of host stylesheet order.
+   Opaque panels stay selectable/scrollable; their real controls stay interactive. */
+#mascot-root,
+#mascot-root > .inta-companion,
+.inta-companion :is(.companion-heading,.companion-scene,.companion-footer,.companion-sprite,.companion-sprite-layer,.companion-floor,.companion-loading,.companion-studio-preview,.companion-preview-box){pointer-events:none!important;}
+.inta-companion :is(button,a[href],input,select,textarea,[data-companion-surface]){pointer-events:auto!important;}
+.inta-companion .companion-actor[data-frame-visible=false]{pointer-events:none!important;}
+.inta-companion[data-loaded=false] .companion-actor{pointer-events:none!important;}
+
+/* This separate tail is not clipped by the bubble's scroll container. */
+.companion-bubble-pointer{display:none}
+.page-companion .companion-bubble-pointer:not([hidden]){display:block;position:fixed;z-index:2;width:12px;height:12px;transform:translate(-50%,-50%) rotate(45deg);background:var(--companion-panel);border:1px solid var(--companion-line);pointer-events:none}
+
+/* Native top-layer hosting keeps the familiar floating actor interactive
+   without adding a dock row or an invisible shield over page controls. */
+.companion-popup-portal{position:fixed;inset:0;z-index:80;pointer-events:none}
+.companion-guidance-title{display:block;margin-bottom:5px}
+.companion-guidance-tools{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}
+.companion-guidance-tools a{color:var(--accent);font-size:.875rem;text-decoration:underline;text-underline-offset:3px}
+.popup-companion .companion-bubble[data-kind=guidance]{padding-top:26px}
+@media(max-width:650px){
+  .popup-companion .companion-bubble{padding:26px 11px 9px}
+  .popup-companion .companion-message{font-size:.9rem}
+}
+
+/* If there is no clear placement, temporarily yield only the obstructing passive surface. */
+.page-companion[data-yield-actor] :is(.companion-actor,.companion-heading,.companion-heading *),
+.page-companion[data-yield-bubble] :is(.companion-bubble,.companion-bubble *,.companion-bubble-pointer){
+  visibility:hidden!important;pointer-events:none!important;
+}

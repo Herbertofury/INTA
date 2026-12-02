@@ -1,0 +1,16 @@
+[
+  {
+    "file": "licenses/Apache-2.0.txt",
+    "url": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+    "method": "Standard Apache-2.0 license from the runtime common-licenses package; official text checked via web retrieval.",
+    "bytes": 11358,
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  {
+    "file": "licenses/Neuton-OFL-1.1.txt",
+    "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/neuton/OFL.txt",
+    "method": "Official source text retrieved with web tool; line markers removed.",
+    "bytes": 4394,
+    "sha256": "10bfc2ba11660ad5dd9bfc6f083fb3a9220fdfa48ed8280ea16a3b227b75ec36"
+  }
+]

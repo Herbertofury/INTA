@@ -1,0 +1,200 @@
+{
+  "checked": "2026-11-30",
+  "timezone": "America/Denver",
+  "upstream": "https://github.com/copy/v86",
+  "notes": "Pinned downloaded bytes; upstream demo does not expose build commit. No claim of latest release. Guest/firmware licenses separate; see NOTICES.txt.",
+  "files": [
+    {
+      "file": "libv86.js",
+      "url": "https://copy.sh/v86/build/libv86.js",
+      "bytes": 353890,
+      "sha256": "7bdf60a96cf333248638fdeae10f39f15c7ffeb432673310cf755d723a48a0e4",
+      "upstreamSha256": "b80fba71dacb7977e5b46800b3ba194bba7fe13e52fa3d22f80cc060ff015a4e",
+      "upstreamBytes": 353762,
+      "localChanges": "Browser scheduler Worker URL changed from a blob URL to same-origin v86-scheduler.js; original script URL captured at load. No CPU or guest changes."
+    },
+    {
+      "file": "v86.wasm",
+      "url": "https://copy.sh/v86/build/v86.wasm",
+      "bytes": 1418156,
+      "sha256": "abd512988f39f5c81d4930f564bafa1a6e1e0d5210de9b20e2bdec13fbc318d9"
+    },
+    {
+      "file": "seabios.bin",
+      "url": "https://copy.sh/v86/bios/seabios.bin",
+      "bytes": 131072,
+      "sha256": "73e3f359102e3a9982c35fce98eb7cd08f18303ac7f1ba6ebfbe6cdc1c244d98"
+    },
+    {
+      "file": "vgabios.bin",
+      "url": "https://copy.sh/v86/bios/vgabios.bin",
+      "bytes": 36352,
+      "sha256": "a4bc0d80cc3ca028c73dafa8fee396b8d054ce87ebd8abfbd31b06b437607880"
+    },
+    {
+      "file": "kolibri.img",
+      "url": "https://i.copy.sh/kolibri.img",
+      "bytes": 1474560,
+      "sha256": "f3ec74d5b70e5b7a8b0d053a1ada738a75159366b50af8a427845f87e0a91be5"
+    },
+    {
+      "file": "LICENSE-v86.txt",
+      "url": "https://raw.githubusercontent.com/copy/v86/master/LICENSE",
+      "bytes": 1306,
+      "sha256": "3f61ba65e3215b09ef264ba8d777d73c19644309fbb705967634eb5147e500a0"
+    },
+    {
+      "file": "LICENSE-SeaBIOS-GPL3.txt",
+      "url": "https://raw.githubusercontent.com/coreboot/seabios/ea1b7a0733906b8425d948ae94fba63c32b1d425/COPYING",
+      "bytes": 35147,
+      "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+    },
+    {
+      "file": "LICENSE-SeaBIOS-LGPL3.txt",
+      "url": "https://raw.githubusercontent.com/coreboot/seabios/ea1b7a0733906b8425d948ae94fba63c32b1d425/COPYING.LESSER",
+      "bytes": 7639,
+      "sha256": "a853c2ffec17057872340eee242ae4d96cbf2b520ae27d903e1b2fef1a5f9d1c"
+    },
+    {
+      "file": "SOURCE-SeaBIOS-config.txt",
+      "url": "https://raw.githubusercontent.com/copy/v86/b8a39b11dd2076870699e6cac053556271b9bfab/bios/seabios.config",
+      "bytes": 2148,
+      "sha256": "0edc4229d66686e6262009db2dde7a612521f0c68c137c38baf2a1d8c539f96c"
+    },
+    {
+      "file": "SOURCE-SeaBIOS-build-script.txt",
+      "url": "https://raw.githubusercontent.com/copy/v86/b8a39b11dd2076870699e6cac053556271b9bfab/bios/fetch-and-build-seabios.sh",
+      "bytes": 371,
+      "sha256": "057856a817ae3dc85b18dc00f19274f6e877e6f28a36dce1afc5be751739e24a"
+    },
+    {
+      "file": "seabios-rel-1.16.2-source.tar.gz",
+      "url": "https://codeload.github.com/coreboot/seabios/tar.gz/ea1b7a0733906b8425d948ae94fba63c32b1d425",
+      "bytes": 635746,
+      "sha256": "394aa73d6615184f388702673af7926c1ac2581d43903561cfedc2bc2406cce8"
+    },
+    {
+      "file": "v86-scheduler.js",
+      "source": "Scheduler body extracted from the pinned libv86.js, BSD-2-Clause",
+      "bytes": 351,
+      "sha256": "3d9455b3092cead3f6317cb2e489a6a445ccaed3ac82a60dad6df8a934d43ce8"
+    },
+    {
+      "file": "freedos-kernel2046-source.zip",
+      "url": "https://github.com/FDOS/kernel/releases/download/ke2046/ke2046s.zip",
+      "bytes": 879805,
+      "sha256": "0ea71c9276aba7e1e371f42e8e17d4e9223ac4bedeacccce3ee700fc2866c5e3"
+    },
+    {
+      "file": "freedos-freecom086-source.zip",
+      "url": "https://github.com/FDOS/freecom/releases/download/com086/freecom-source.zip",
+      "bytes": 1210184,
+      "sha256": "4d9365772efc54fe5bd4bc48a27bcbb7041e71791af36dd0621ef4c8a34cc1d3"
+    },
+    {
+      "file": "freedos-minimal.img",
+      "source": "INTA FAT12 assembly using the official kernel2046/FreeCOM0.86 binaries and matching SYS-installed boot sector; see SOURCE-FreeDOS-build.txt",
+      "bytes": 737280,
+      "sha256": "bc25075c5539d2b02940a6b5cb6d27192e43b8a8571e30cf5b042da37465e368",
+      "components": [
+        {
+          "file": "kernel2046-bin.zip",
+          "url": "https://github.com/FDOS/kernel/releases/download/ke2046/ke2046_386f16.zip",
+          "bytes": 163259,
+          "sha256": "1e672ddd67fbd6158e37cf9d2682fbb224f744feaf4d9a382fca228ab81d46aa"
+        },
+        {
+          "file": "freecom086-bin.zip",
+          "url": "https://github.com/FDOS/freecom/releases/download/com086/English.zip",
+          "bytes": 242771,
+          "sha256": "42093a00286f66bf922eebd8204a3b74b429f4c6973cd960ae1ab52ce80b4bd5"
+        }
+      ],
+      "files": [
+        {
+          "name": "KERNEL.SYS",
+          "bytes": 46128,
+          "sha256": "b17aefa1d97636ee09cff3f2e326b38c65447c2dfde0e2a077a95e174aaab686"
+        },
+        {
+          "name": "COMMAND.COM",
+          "bytes": 85684,
+          "sha256": "fc74a98b51fc10119ea2e52554915d6a405eebdb58f44b03109b952f10835c21"
+        },
+        {
+          "name": "CONFIG.SYS",
+          "bytes": 79,
+          "sha256": "2559c3fd40ea44a064c2b95cdc2fafb83b370af89b76d5caaeb80727f025673c"
+        },
+        {
+          "name": "AUTOEXEC.BAT",
+          "bytes": 188,
+          "sha256": "6c2090d8b465094857f09c214ecc293b9ecd1c8974dded6c708a4ce4b7dec60d"
+        },
+        {
+          "name": "README.TXT",
+          "bytes": 944,
+          "sha256": "a65e570ba5196cc45323e0a02ff7a7522205ff466346d38fe378a45d24a9d04f"
+        },
+        {
+          "name": "SOURCE.TXT",
+          "bytes": 634,
+          "sha256": "bc562fbfa714b960f792e485dd9af2f10df828fdd6e0ebc7118fd176365a4adb"
+        },
+        {
+          "name": "COPYING.TXT",
+          "bytes": 18330,
+          "sha256": "2ec21c4f10e9fc6bafbc619cf905424162a0b6443e482d599a6d0d7718e9ae58"
+        }
+      ],
+      "bootSectorSha256": "0e318f93e3e23235b321b2498a8e8edd855ccd247a8dcd84ede2ade5b066c52c"
+    },
+    {
+      "file": "LICENSE-KolibriOS-GPL2.txt",
+      "url": "https://raw.githubusercontent.com/KolibriOS/kolibrios/d23a080c9905e806ba2998de4d2bbd3d6369498b/kernel/trunk/COPYING.TXT",
+      "bytes": 18395,
+      "sha256": "72f9d18f5c52592f8a735e96ea7eb68ba2fc581fa511c14eb45370857717db81"
+    },
+    {
+      "file": "SOURCE-KolibriOS-build.txt",
+      "url": "https://raw.githubusercontent.com/KolibriOS/kolibrios/d23a080c9905e806ba2998de4d2bbd3d6369498b/build.txt",
+      "bytes": 15079,
+      "sha256": "ed54305d541a3b8143bf050b12d1febe5cbce571b2f773d78ce994119e7b18c3"
+    },
+    {
+      "file": "SOURCE-KolibriOS-readme.txt",
+      "url": "https://raw.githubusercontent.com/KolibriOS/kolibrios/d23a080c9905e806ba2998de4d2bbd3d6369498b/data/eng/docs/README.TXT",
+      "bytes": 4795,
+      "sha256": "582045ec50d0fa76fe6e6cc1f32390b8257369795580530e345430b889e430fd"
+    },
+    {
+      "file": "LICENSE-v86-components.txt",
+      "sources": [
+        "https://raw.githubusercontent.com/copy/v86/master/lib/softfloat/softfloat.c",
+        "https://raw.githubusercontent.com/copy/v86/master/lib/zstd/zstddeclib.c",
+        "https://raw.githubusercontent.com/facebook/zstd/v1.4.5/LICENSE",
+        "https://raw.githubusercontent.com/copy/v86/master/LICENSE.MIT"
+      ],
+      "bytes": 37509,
+      "sha256": "08746f0c43c6f5d374a43d592843f9ef7940de827067854ab25d495c22208e67"
+    }
+  ],
+  "firmware": {
+    "project": "SeaBIOS and SeaVGABIOS",
+    "tag": "rel-1.16.2",
+    "sourceCommit": "ea1b7a0733906b8425d948ae94fba63c32b1d425",
+    "v86FirmwareCommit": "b8a39b11dd2076870699e6cac053556271b9bfab",
+    "license": "LGPL-3.0 with per-file terms",
+    "sourceArchive": "seabios-rel-1.16.2-source.tar.gz",
+    "evidence": "Embedded SeaBIOS version rel-1.16.2-0-gea1b7a0; system and VGA hashes match upstream v86 firmware snapshots at stated commit."
+  },
+  "kolibriSource": {
+    "sourceCommit": "d23a080c9905e806ba2998de4d2bbd3d6369498b",
+    "svnRevision": 9913,
+    "imageBuild": "0.7.7.0+ 13 Apr 2023 19:17 r9913",
+    "kernelRevision": 9911,
+    "archiveUrl": "https://codeload.github.com/KolibriOS/kolibrios/tar.gz/d23a080c9905e806ba2998de4d2bbd3d6369498b",
+    "license": "GPL-2.0 and component-specific notices in source tree",
+    "delivery": "Pinned full upstream source archive linked beside the guest image; local copies of GPL and upstream build/readme files"
+  }
+}

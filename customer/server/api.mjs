@@ -12,7 +12,7 @@ const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
 const UUID_PATTERN = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const SIGN_IN = '/signin-with-chatgpt?return_to=%2F%23account';
 const SIGN_OUT = '/signout-with-chatgpt?return_to=%2F%23account';
-const SERVICES = Object.freeze(['windows', 'malware', 'wifi', 'printer', 'email', 'data-recovery', 'hardware', 'business', 'other']);
+const SERVICES = Object.freeze(['windows', 'malware', 'wifi', 'printer', 'email', 'data-recovery', 'hardware', 'business', 'web-design', 'feedback', 'other']);
 const TIMES = Object.freeze(['morning', 'afternoon', 'evening', 'anytime']);
 const REQUEST_FIELDS = new Set(['name', 'email', 'phone', 'service', 'mode', 'customerType', 'preferredDate', 'preferredTime', 'timezone', 'contactMethod', 'message', 'consent']);
 const RECEIPT_MESSAGE = 'Your request is saved. This is not a confirmed appointment. Call or email INTA if you need a prompt response.';
@@ -222,6 +222,7 @@ async function createRequest(request, env, identity) {
   if (row.status === 'deleted') throw new ApiError(410, 'request_deleted', 'This request was deleted. Start a new request if you still need help.');
   if (row.request_hash !== hash) throw new ApiError(409, 'idempotency_conflict', 'This request key was already used for different details. Review the existing request or start a new one.');
   const replayed = batch[0]?.meta?.changes === 0;
+  if (!replayed) await recordActivity(database, payload.service === 'feedback' ? 'feedback' : 'request');
   return json({request: publicRequest(row), replayed, message: RECEIPT_MESSAGE, notificationsSent: false}, replayed ? 200 : 201);
 }
 
@@ -247,11 +248,63 @@ async function storageAvailable(env) {
   catch { return false; }
 }
 
+const BUCKET_MS = 15 * 60 * 1000;
+const ACTIVITY_TOPICS = new Set(['general', 'printer', 'wifi', 'email', 'computer']);
+const bucketNow = () => Math.floor(Date.now() / BUCKET_MS);
+const insertActivity = 'INSERT INTO inta_public_activity (bucket, kind, topic) VALUES (?, ?, ?) ON CONFLICT DO NOTHING';
+
+async function recordActivity(db, kind) {
+  const bucket = bucketNow();
+  try {
+    await db.batch([
+      db.prepare(insertActivity).bind(bucket, kind, 'general'),
+      db.prepare('DELETE FROM inta_public_activity WHERE bucket < ?').bind(bucket - 96),
+    ]);
+  } catch { /* Decorative activity must not invalidate a saved private record. */ }
+}
+
+async function readActivity(env) {
+  const db = requireDatabase(env), bucket = bucketNow();
+  // Release only closed buckets after one further full bucket. Publish no timestamp,
+  // counts, IDs, links, actor keys, exact issue wording or contact information.
+  const result = await db.prepare('SELECT kind, topic FROM inta_public_activity WHERE bucket BETWEEN ? AND ? ORDER BY bucket DESC, kind, topic LIMIT 64').bind(bucket - 96, bucket - 2).all();
+  const unique = new Map();
+  for (const {kind, topic} of result.results) unique.set(kind + ':' + topic, {kind, topic});
+  return json({items: [...unique.values()].slice(0, 12)}, 200, {
+    'Cache-Control': 'public, max-age=60', 'Pragma': '', 'Vary': '',
+  });
+}
+
+async function reportGuideActivity(request, env) {
+  const identity = requireIdentity(request);
+  requireMutationProtection(request);
+  const input = await readJsonBody(request);
+  if (!input || typeof input !== 'object' || Array.isArray(input) ||
+      Object.keys(input).length !== 2 || !['fixed', 'helped'].includes(input.kind) || !ACTIVITY_TOPICS.has(input.topic)) {
+    throw new ApiError(422, 'invalid_activity', 'Only a general troubleshooting result may be shared.');
+  }
+  const db = requireDatabase(env), bucket = bucketNow(), quotaBucket = Math.floor(bucket / 2);
+  const actorKey = await digest('inta-guide-quota:' + quotaBucket + ':' + identity.id);
+  const results=await db.batch([
+    db.prepare('DELETE FROM inta_guide_activity_quota WHERE bucket < ?').bind(quotaBucket),
+    db.prepare('DELETE FROM inta_public_activity WHERE bucket < ?').bind(bucket - 96),
+    db.prepare('INSERT INTO inta_guide_activity_quota (bucket, actor_key) VALUES (?, ?) ON CONFLICT DO NOTHING').bind(quotaBucket, actorKey),
+    db.prepare('INSERT INTO inta_public_activity (bucket, kind, topic) SELECT ?, ?, ? WHERE changes() = 1 ON CONFLICT DO NOTHING').bind(bucket, input.kind, input.topic),
+  ]);
+  if(results[2]?.meta?.changes===0)throw new ApiError(429,'activity_limit','You already shared a result recently.');
+  return new Response(null, {status: 204, headers: {'Cache-Control': 'no-store'}});
+}
+
 /** Return null for a non-API route so the owning Worker can serve assets. */
 export async function handleCustomerApi(request, env = {}) {
   const url = new URL(request.url);
   if (!url.pathname.startsWith('/api/')) return null;
   try {
+    if (url.pathname === '/api/activity') {
+      if (request.method === 'GET') return await readActivity(env);
+      if (request.method === 'POST') return await reportGuideActivity(request, env);
+      return json({error:{code:'method_not_allowed',message:'Use GET or POST.'}},405,{'Allow':'GET, POST'});
+    }
     if (url.pathname === '/api/config' && request.method === 'GET') {
       const identity = getRequestIdentity(request);
       const ready = await storageAvailable(env);
@@ -272,6 +325,22 @@ export async function handleCustomerApi(request, env = {}) {
       const token = TOKEN_PATTERN.test(old) ? old : randomToken();
       const headers = {'Set-Cookie': `${CSRF_COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=3600`};
       return json({authenticated: Boolean(user), user, csrfToken: user ? token : null, signInUrl: SIGN_IN, signOutUrl: SIGN_OUT}, 200, headers);
+    }
+    if (url.pathname === '/api/profile') {
+      if (!['GET', 'POST'].includes(request.method)) return json({error:{code:'method_not_allowed',message:'Use GET or POST.'}},405,{'Allow':'GET, POST'});
+      const identity=requireIdentity(request), database=requireDatabase(env);
+      if(request.method==='GET'){
+        const row=await database.prepare('SELECT created_at FROM inta_customer_profiles WHERE owner_id = ?').bind(identity.id).first();
+        return json({ready:Boolean(row)});
+      }
+      requireMutationProtection(request);
+      const input=await readJsonBody(request);
+      if(!input||Object.keys(input).length)throw new ApiError(400,'invalid_profile','No profile details are needed.');
+      const result=await database.prepare('INSERT INTO inta_customer_profiles (owner_id, created_at) VALUES (?, ?) ON CONFLICT(owner_id) DO NOTHING').bind(identity.id,new Date().toISOString()).run();
+      if(![0,1].includes(result?.meta?.changes))throw new ApiError(503,'profile_unavailable','Profile setup could not be confirmed.');
+      const created=result.meta.changes===1;
+      if(created)await recordActivity(database,'account');
+      return json({ready:true,created},created?201:200);
     }
     if (url.pathname === '/api/requests') {
       if (!['GET', 'POST'].includes(request.method)) return json({error: {code: 'method_not_allowed', message: 'Use GET or POST.'}}, 405, {'Allow': 'GET, POST'});

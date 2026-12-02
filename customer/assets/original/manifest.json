@@ -1,0 +1,367 @@
+{
+  "schemaVersion": 1,
+  "retrievedAt": "2026-12-01",
+  "sourceSite": "https://intacomputerservices.com/",
+  "coverage": {
+    "pages": [
+      "Home",
+      "Services",
+      "About",
+      "Testimonials",
+      "Contact"
+    ],
+    "contentImages": 16,
+    "sitePreviewImages": 1,
+    "displayVariants": 15,
+    "fonts": 3,
+    "audioVideoAssetsFound": 0
+  },
+  "images": [
+    {
+      "file": "DSCN0591.JPG",
+      "displayFile": "display/DSCN0591_d400.JPG",
+      "originalFilename": "DSCN0591.JPG",
+      "sourceUrl": "https://storage.googleapis.com/wzukusers/user-34798504/images/5cb4ddfd49173VPPvrw2/DSCN0591.JPG",
+      "sourcePage": "Home",
+      "role": "Owner/family photo in the owner introduction",
+      "rightsClass": "business-upload",
+      "sha256": "280d53ebed38068ff64f84f576fcf321f486695dbb62cd7220e2c49937a9e289",
+      "bytes": 1118926,
+      "width": 1920,
+      "height": 1440,
+      "sourceDocuments": [
+        "page-id1428410845931"
+      ]
+    },
+    {
+      "file": "Smashed-computer.jpg",
+      "displayFile": "display/Smashed-computer_d400.jpg",
+      "originalFilename": "Smashed-computer.jpg",
+      "sourceUrl": "https://storage.googleapis.com/wzukusers/user-34798504/images/5cb4cc2c5abbe5ledqeu/Smashed-computer.jpg",
+      "sourcePage": "Home",
+      "role": "Playful smashed-computer illustration",
+      "rightsClass": "business-upload",
+      "sha256": "21018a9beff2f3f9c02c2a40431f355bd9d2d3db42e1a33110b1d760e6accf3f",
+      "bytes": 100668,
+      "width": 667,
+      "height": 518,
+      "sourceDocuments": [
+        "page-id1428410845931"
+      ]
+    },
+    {
+      "file": "photo-1453928582365-b6ad33cbcf64.jpg",
+      "displayFile": "display/photo-1453928582365-b6ad33cbcf64_w1600.jpg",
+      "originalFilename": "photo-1453928582365-b6ad33cbcf64",
+      "sourceUrl": "https://images.unsplash.com/photo-1453928582365-b6ad33cbcf64?ixlib=rb-1.2.1&q=85&fm=jpg&crop=entropy&cs=srgb",
+      "sourcePage": "All pages",
+      "role": "Wood tabletop and laptop page backdrop",
+      "rightsClass": "unsplash",
+      "sha256": "84b49f7f1f347ebf92023d8a61453f81716aae69bec41b14668b8addf4a7c858",
+      "bytes": 1483073,
+      "width": 4000,
+      "height": 2660,
+      "sourceDocuments": [
+        "master-1343569893636",
+        "page-id1428410845931",
+        "page-id1428411019839",
+        "page-id1428411020641",
+        "page-id1428411021187",
+        "page-id1555445084635"
+      ],
+      "licenseUrl": "https://unsplash.com/license"
+    },
+    {
+      "file": "photo-1516865563749-6c3bc99e9cf7.jpg",
+      "displayFile": "display/photo-1516865563749-6c3bc99e9cf7_w400.jpg",
+      "originalFilename": "photo-1516865563749-6c3bc99e9cf7",
+      "sourceUrl": "https://images.unsplash.com/photo-1516865563749-6c3bc99e9cf7?ixlib=rb-1.2.1&q=85&fm=jpg&crop=entropy&cs=srgb",
+      "sourcePage": "Home",
+      "role": "Hardware service card",
+      "rightsClass": "unsplash",
+      "sha256": "f9fb3c77b62e9b0d4defce6f3589e9e63e39776949276a58aed017cdfdc374ae",
+      "bytes": 2920229,
+      "width": 5472,
+      "height": 3648,
+      "sourceDocuments": [
+        "page-id1428410845931"
+      ],
+      "creditAsPublished": "Fancycrave",
+      "creditUrlAsPublished": "https://unsplash.com/photos/DOAVYR7qPb4?utm_source=HostGator&utm_medium=referral&utm_campaign=api-credit",
+      "licenseUrl": "https://unsplash.com/license"
+    },
+    {
+      "file": "photo-1532289608746-8aaaa40620f8.jpg",
+      "displayFile": "display/photo-1532289608746-8aaaa40620f8_w400.jpg",
+      "originalFilename": "photo-1532289608746-8aaaa40620f8",
+      "sourceUrl": "https://images.unsplash.com/photo-1532289608746-8aaaa40620f8?ixlib=rb-1.2.1&q=85&fm=jpg&crop=entropy&cs=srgb",
+      "sourcePage": "Home",
+      "role": "Software service card",
+      "rightsClass": "unsplash",
+      "sha256": "c4665d3bf970da5f25d92c5cef17b1dd6cfd79f917e3a8514f2cda01f31df5ab",
+      "bytes": 1406796,
+      "width": 6000,
+      "height": 4000,
+      "sourceDocuments": [
+        "page-id1428410845931"
+      ],
+      "creditAsPublished": "Max Nelson",
+      "creditUrlAsPublished": "https://unsplash.com/photos/VJeAZr-Bu9E?utm_source=HostGator&utm_medium=referral&utm_campaign=api-credit",
+      "licenseUrl": "https://unsplash.com/license"
+    },
+    {
+      "file": "photo-1520869562399-e772f042f422.jpg",
+      "displayFile": "display/photo-1520869562399-e772f042f422_w400.jpg",
+      "originalFilename": "photo-1520869562399-e772f042f422",
+      "sourceUrl": "https://images.unsplash.com/photo-1520869562399-e772f042f422?ixlib=rb-1.2.1&q=85&fm=jpg&crop=entropy&cs=srgb",
+      "sourcePage": "Home",
+      "role": "Network service card",
+      "rightsClass": "unsplash",
+      "sha256": "a640fa885daea62c917ca1a89c386841d8537c8d2bbc39f3451f703e265cb32f",
+      "bytes": 4045833,
+      "width": 6016,
+      "height": 4000,
+      "sourceDocuments": [
+        "page-id1428410845931"
+      ],
+      "creditAsPublished": "Thomas Jensen",
+      "creditUrlAsPublished": "https://unsplash.com/photos/ISG-rUel0Uw?utm_source=HostGator&utm_medium=referral&utm_campaign=api-credit",
+      "licenseUrl": "https://unsplash.com/license"
+    },
+    {
+      "file": "photo-1508921340878-ba53e1f016ec.jpg",
+      "displayFile": "display/photo-1508921340878-ba53e1f016ec_w400.jpg",
+      "originalFilename": "photo-1508921340878-ba53e1f016ec",
+      "sourceUrl": "https://images.unsplash.com/photo-1508921340878-ba53e1f016ec?ixlib=rb-1.2.1&q=85&fm=jpg&crop=entropy&cs=srgb",
+      "sourcePage": "Home",
+      "role": "Web service card",
+      "rightsClass": "unsplash",
+      "sha256": "9c5b17f90d776662440103bce18675857adaa78985c5c859148bb836cffdc549",
+      "bytes": 1923663,
+      "width": 5184,
+      "height": 3456,
+      "sourceDocuments": [
+        "page-id1428410845931"
+      ],
+      "creditAsPublished": "Taras Shypka",
+      "creditUrlAsPublished": "https://unsplash.com/photos/iFSvn82XfGo?utm_source=HostGator&utm_medium=referral&utm_campaign=api-credit",
+      "licenseUrl": "https://unsplash.com/license"
+    },
+    {
+      "file": "photo-1519389950473-47ba0277781c.jpg",
+      "displayFile": "display/photo-1519389950473-47ba0277781c_w400.jpg",
+      "originalFilename": "photo-1519389950473-47ba0277781c",
+      "sourceUrl": "https://images.unsplash.com/photo-1519389950473-47ba0277781c?ixlib=rb-1.2.1&q=85&fm=jpg&crop=entropy&cs=srgb",
+      "sourcePage": "Services",
+      "role": "Collaboration/workspace service image",
+      "rightsClass": "unsplash",
+      "sha256": "96627fe5dfaff7ccd239b637c140adc83e9015f9b4c3ad9f28640b377fb26285",
+      "bytes": 4014399,
+      "width": 6000,
+      "height": 4000,
+      "sourceDocuments": [
+        "page-id1428411019839"
+      ],
+      "licenseUrl": "https://unsplash.com/license"
+    },
+    {
+      "file": "Apt-Business-fliers-5.jpg",
+      "displayFile": "Apt-Business-fliers-5.jpg",
+      "originalFilename": "Apt-Business-fliers-5.jpg",
+      "sourceUrl": "https://storage.googleapis.com/wzukusers/user-34798504/images/5cbbdd1f21cb4kQisSrn/Apt-Business-fliers-5.jpg",
+      "sourcePage": "Contact",
+      "role": "Archived illustrated coffee-cup flyer; historical $15/hour text",
+      "rightsClass": "business-upload",
+      "sha256": "32ab9119252d8966aaa1e0dd8c9b4ed93f6e93f546f45618f474adb437880990",
+      "bytes": 41715,
+      "width": 528,
+      "height": 387,
+      "sourceDocuments": [
+        "page-id1428411021187"
+      ],
+      "displayNote": "Archive artwork: baked-in $15/hour rate is historical and conflicts with later published service rates."
+    },
+    {
+      "file": "lIZrwvbeRuuzqOoWJUEn_Photoaday_CSD-1-of-1-5.jpg",
+      "displayFile": "display/lIZrwvbeRuuzqOoWJUEn_Photoaday_CSD-1-of-1-5_w400.jpg",
+      "originalFilename": "lIZrwvbeRuuzqOoWJUEn_Photoaday_CSD (1 of 1)-5.jpg",
+      "sourceUrl": "https://images.unsplash.com/39/lIZrwvbeRuuzqOoWJUEn_Photoaday_CSD%20(1%20of%201)-5.jpg?ixlib=rb-1.2.1&q=85&fm=jpg&crop=entropy&cs=srgb",
+      "sourcePage": "Testimonials",
+      "role": "Monochrome office/window section backdrop",
+      "rightsClass": "unsplash",
+      "sha256": "730f2df32db18237c4e8861350c283cb67f8caa1dd9c8a82706e639e4018b491",
+      "bytes": 2461801,
+      "width": 5184,
+      "height": 3456,
+      "sourceDocuments": [
+        "page-id1555445084635"
+      ],
+      "licenseUrl": "https://unsplash.com/license"
+    },
+    {
+      "file": "IMG_0741.JPG",
+      "displayFile": "display/IMG_0741_d400.JPG",
+      "originalFilename": "IMG_0741.JPG",
+      "sourceUrl": "https://storage.googleapis.com/wzukusers/user-34798504/images/5cc22ed631fd6fKpEy4F/IMG_0741.JPG",
+      "sourcePage": "Testimonials",
+      "role": "Mary Hartman / Kerr Panel Manufacturing photo",
+      "rightsClass": "business-upload",
+      "sha256": "c2b5895a7fd2ee641a048f8ed714a43b1c72c553b060512d6739b010c638e82f",
+      "bytes": 969143,
+      "width": 1440,
+      "height": 1920,
+      "sourceDocuments": [
+        "page-id1555445084635"
+      ]
+    },
+    {
+      "file": "IMG_0725-2.jpg",
+      "displayFile": "display/IMG_0725-2_d400.jpg",
+      "originalFilename": "IMG_0725-2.jpg",
+      "sourceUrl": "https://storage.googleapis.com/wzukusers/user-34798504/images/5cbf4ad805640UnvHiSC/IMG_0725-2.jpg",
+      "sourcePage": "Testimonials",
+      "role": "Dr. Daniels & Christy / Daniels Chiropractic photo",
+      "rightsClass": "business-upload",
+      "sha256": "75ee473ccb4aa8d6e09a0bbefd4d118c914043ebf0dcc258abe2655e0390d0b1",
+      "bytes": 648205,
+      "width": 1425,
+      "height": 1920,
+      "sourceDocuments": [
+        "page-id1555445084635"
+      ]
+    },
+    {
+      "file": "36512455_1840847805971594_5214367713576615936_o.jpg",
+      "displayFile": "display/36512455_1840847805971594_5214367713576615936_o_d400.jpg",
+      "originalFilename": "36512455_1840847805971594_5214367713576615936_o.jpg",
+      "sourceUrl": "https://storage.googleapis.com/wzukusers/user-34798504/images/5cbbe1d41ad5a3vsq0SM/36512455_1840847805971594_5214367713576615936_o.jpg",
+      "sourcePage": "Testimonials",
+      "role": "Alice Adamek photo",
+      "rightsClass": "business-upload",
+      "sha256": "47479d721065525f2132cd1ea3ee9cba3a5316286ab171657b36bb3a5235ae7c",
+      "bytes": 83897,
+      "width": 1020,
+      "height": 1380,
+      "sourceDocuments": [
+        "page-id1555445084635"
+      ]
+    },
+    {
+      "file": "fb22.PNG",
+      "displayFile": "display/fb22_d400.PNG",
+      "originalFilename": "fb22.PNG",
+      "sourceUrl": "https://storage.googleapis.com/wzukusers/user-34798504/images/5cc9e8e1281abKBIvb7S/fb22.PNG",
+      "sourcePage": "Testimonials",
+      "role": "Dr. Kerry & Erin C.A. / Iselin Chiropractic photo",
+      "rightsClass": "business-upload",
+      "sha256": "f911cfab31d78abb6dd71cd80ae4b029f103c313df83e0f623dee273eb760eab",
+      "bytes": 804177,
+      "width": 555,
+      "height": 1041,
+      "sourceDocuments": [
+        "page-id1555445084635"
+      ]
+    },
+    {
+      "file": "IMG_3215.JPG",
+      "displayFile": "display/IMG_3215_d400.JPG",
+      "originalFilename": "IMG_3215.JPG",
+      "sourceUrl": "https://storage.googleapis.com/wzukusers/user-34798504/images/5d2386ba2fd52mZiJSJL/IMG_3215.JPG",
+      "sourcePage": "Testimonials",
+      "role": "The Nelson Family photo",
+      "rightsClass": "business-upload",
+      "sha256": "8f6fdbe37d38d76fd41ae75391f1ba2059f95208f808ec4288c1f4fe4e48f742",
+      "bytes": 82522,
+      "width": 480,
+      "height": 640,
+      "sourceDocuments": [
+        "page-id1555445084635"
+      ]
+    },
+    {
+      "file": "DSCN2515.JPG",
+      "displayFile": "display/DSCN2515_d400.JPG",
+      "originalFilename": "DSCN2515.JPG",
+      "sourceUrl": "https://storage.googleapis.com/wzukusers/user-34798504/images/5cb4e9b4b780chSlxdhP/DSCN2515.JPG",
+      "sourcePage": "About",
+      "role": "Outdoor mountain scene with a person and a mountain goat",
+      "rightsClass": "business-upload",
+      "sha256": "57a70dbbb5c4203e801f2355a5afd8b26052011d438a66ee5abfc62cc6146cdb",
+      "bytes": 2108574,
+      "width": 1920,
+      "height": 1440,
+      "sourceDocuments": [
+        "page-id1428411020641"
+      ]
+    },
+    {
+      "file": "800x500.jpg",
+      "displayFile": "800x500.jpg",
+      "originalFilename": "800x500.jpg",
+      "sourceUrl": "https://storage.googleapis.com/wzsitethumbnails/site-49539295/800x500.jpg",
+      "sourcePage": "Social metadata",
+      "role": "Generated preview of the original website",
+      "rightsClass": "site-preview",
+      "sha256": "4e265d6b7e544e31d8e5158aefbcc6776bc768a281378cc6fc632f6b7036f097",
+      "bytes": 67411,
+      "width": 800,
+      "height": 500
+    }
+  ],
+  "fonts": [
+    {
+      "file": "fonts/ALyKWGaVsEemWmMSYxY8yg.woff",
+      "family": "Open Sans",
+      "weight": 400,
+      "sourceUrl": "https://wzuk.blob.core.windows.net/assets/fonts/ALyKWGaVsEemWmMSYxY8yg.woff",
+      "sha256": "df7de1f609f36bc4f0b8c56c23ffd2dfaa78f3341e479b0a3a8a4c802f6acc80",
+      "bytes": 20544,
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "fonts/1aJZYUlSkk6puu4aOD3swQ.woff",
+      "family": "Open Sans Semi Bold",
+      "weight": 600,
+      "sourceUrl": "https://wzuk.blob.core.windows.net/assets/fonts/1aJZYUlSkk6puu4aOD3swQ.woff",
+      "sha256": "2a354649f57a81405daccfd6b5785da5f73ba638f2db591992cb7b739dac3135",
+      "bytes": 21704,
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "fonts/qFokD41aVU27THVC-6RMuw.woff",
+      "family": "Neuton Bold",
+      "weight": 700,
+      "sourceUrl": "https://wzuk.blob.core.windows.net/assets/fonts/qFokD41aVU27THVC-6RMuw.woff",
+      "sha256": "e862fa1cc60b6cace20119342e9ab14321047b2581366630d5226095dfabff8e",
+      "bytes": 15076,
+      "license": "SIL-OFL-1.1"
+    }
+  ],
+  "excluded": [
+    {
+      "asset": "circle-ball.gif",
+      "reason": "Shared website-builder loading spinner; not INTA imagery."
+    },
+    {
+      "asset": "548eca9301a5aQJGn83T/180460730.jpg",
+      "reason": "Unused image-template placeholder overridden by each service card currentData; no business rights established."
+    },
+    {
+      "asset": "HostGator viewer CSS/JS, tracking script, generated social/menu icon framework",
+      "reason": "Website-builder runtime or generic platform UI, not business-owned brand content."
+    },
+    {
+      "asset": "Other font-catalog entries",
+      "reason": "Editor catalog exposes 83 font choices; only the three observed display fonts are used by the published site."
+    }
+  ],
+  "verification": {
+    "allDownloadsSha256Checked": true,
+    "allImagesDecoded": true,
+    "fontsInspected": true,
+    "downloadedImageFiles": 32,
+    "fontFiles": 3,
+    "uniqueBinaryFiles": 35,
+    "totalBinaryBytes": 25451099
+  }
+}

@@ -1525,7 +1525,8 @@ def build_outputs() -> dict[str, str]:
     validate_quick_start(quick_start, tools, jobs, tool_access["tools"])
     validate_job_workspaces(job_workspaces, jobs, tools, tool_access["tools"])
     health_report = knowledge_module().knowledge_report(knowledge_policy, research_queue, tools, jobs, layout,
-                                                       field_notes, job_workspaces, tool_access["tools"], meta["reviewedAt"], quick_start)
+                                                       field_notes, job_workspaces, tool_access["tools"],
+                                                       meta.get("knowledgeSnapshotAt", meta["reviewedAt"]), quick_start)
     if not (ROOT / "docs/free-tool-picks.md").is_file():
         raise ValueError("Quick-start selections require docs/free-tool-picks.md for their evidence and limits")
     linker = link_module()
@@ -1721,7 +1722,7 @@ self.addEventListener("fetch", event => {
     authored = [ROOT / name for name in ("README.md", "AGENTS.md", "CONTRIBUTING.md")]
     authored += sorted((ROOT / "docs").rglob("*.md"))
     for source in authored:
-        path = str(source.relative_to(ROOT))
+        path = source.relative_to(ROOT).as_posix()
         if path not in outputs and source.is_file():
             outputs[path] = source.read_text(encoding="utf-8")
     for path, content in list(outputs.items()):

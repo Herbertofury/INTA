@@ -81,5 +81,5 @@ Run `python3 -m unittest discover -s tests -p test_rescue_smoke_runner.py` to
 exercise the actual host script against synthetic QEMU outcomes independently
 of a full image build. This is a regression test of the host gate, not proof
 that an ISO booted. The test-first approach is informed by the pinned
-[ECC eval harness](https://github.com/affaan-m/ECC/blob/4adeee6732a12d1540f49a4d50a38ce8c97f9a53/skills/eval-harness/SKILL.md).
+<a href="https://github.com/" title="Open GitHub official download or service page" aria-label="Open GitHub official download or service page" data-inta-brand="app-github"><img src="https://raw.githubusercontent.com/Herbertofury/INTA/main/assets/brand-icons/99f4edb33272b70febb8.png" alt="GitHub official page" width="18" height="18" valign="middle" /></a> [ECC eval harness](https://github.com/affaan-m/ECC/blob/4adeee6732a12d1540f49a4d50a38ce8c97f9a53/skills/eval-harness/SKILL.md).
 ECC is not installed or bundled in the image.

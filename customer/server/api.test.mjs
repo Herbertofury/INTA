@@ -5,7 +5,7 @@ import {handleCustomerApi, validateRequest, getRequestIdentity} from './api.mjs'
 import {createSqliteD1} from './sqlite-d1.mjs';
 
 const ORIGIN = 'https://inta.example';
-const SCHEMA = readFileSync(new URL('./migrations/0001_service_requests.sql', import.meta.url), 'utf8');
+const SCHEMA = ['0001_service_requests.sql','0002_customer_profiles.sql','0003_shared_activity.sql'].map(name=>readFileSync(new URL('./migrations/'+name,import.meta.url),'utf8')).join('\n');
 const example = () => ({name: 'Test Customer', email: 'customer@example.com', phone: '', service: 'printer', mode: 'remote', customerType: 'household', preferredDate: '', preferredTime: 'anytime', timezone: 'America/Denver', contactMethod: 'email', message: 'My test printer is not printing.', consent: true});
 
 function fixture(t) {
@@ -211,4 +211,60 @@ test('API routing cannot fall through to HTML for unknown routes or wrong method
   assert.equal(response.status, 405);
   assert.equal(response.headers.get('allow'), 'GET, POST');
   assert.equal((await f.call('/api/config', {method: 'POST'})).status, 405);
+});
+
+test('My space profile creation is explicit, owner-scoped, and only returns created once',async t=>{
+  const f=fixture(t);
+  assert.equal((await f.call('/api/profile',{user:null})).status,401);
+  assert.deepEqual(await (await f.call('/api/profile')).json(),{ready:false});
+  const a=await f.session();
+  const post=()=>f.call('/api/profile',{method:'POST',headers:{Origin:ORIGIN,'Content-Type':'application/json',Cookie:a.cookie,'X-INTA-CSRF':a.token},body:'{}'});
+  const unauth=await f.call('/api/profile',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  assert.equal(unauth.status,403);
+  const created=await post();assert.equal(created.status,201);assert.deepEqual(await created.json(),{ready:true,created:true});
+  const repeated=await post();assert.equal(repeated.status,200);assert.deepEqual(await repeated.json(),{ready:true,created:false});
+  assert.deepEqual(await (await f.call('/api/profile',{user:'bob'})).json(),{ready:false});
+  assert.equal(f.DB.sqlite.prepare('SELECT COUNT(*) AS n FROM inta_customer_profiles').get().n,1);
+});
+
+test('a complaint saved privately never claims it was sent to staff',async t=>{
+  const f=fixture(t), result=await f.submit({payload:{...example(),service:'feedback',message:'A synthetic complaint about the service.'}});
+  assert.equal(result.status,201);
+  const receipt=await result.json();
+  assert.equal(receipt.request.service,'feedback');
+  assert.equal(receipt.notificationsSent,false);
+  const other=await (await f.call('/api/requests',{user:'bob'})).json();
+  assert.deepEqual(other.requests,[]);
+});
+
+test('real account, help request, feedback and chosen guide outcomes cross sessions without exposing private details', async t=>{
+  const f=fixture(t),alice=await f.session(),bob=await f.session('bob');
+  const post=(path,state,body,user='alice')=>f.call(path,{user,method:'POST',body:JSON.stringify(body),headers:{
+    'Origin':ORIGIN,'Content-Type':'application/json','Cookie':state.cookie,'X-INTA-CSRF':state.token||'',
+  }});
+  assert.equal((await post('/api/profile',alice,{})).status,201);
+  assert.equal((await post('/api/profile',alice,{})).status,200);
+  const rKey=crypto.randomUUID();
+  assert.equal((await f.submit({key:rKey})).status,201);
+  assert.equal((await f.submit({key:rKey})).status,200);
+  assert.equal((await f.submit({payload:{...example(),service:'feedback'}})).status,201);
+  assert.equal((await post('/api/activity',alice,{kind:'fixed',topic:'printer',message:'private detail'})).status,422);
+  assert.equal((await post('/api/activity',alice,{kind:'account',topic:'general'})).status,422);
+  assert.equal((await post('/api/activity',alice,{kind:'fixed',topic:'printer'},null)).status,401);
+  assert.equal((await post('/api/activity',alice,{kind:'fixed',topic:'printer'})).status,204);
+  assert.equal((await post('/api/activity',alice,{kind:'helped',topic:'wifi'})).status,429);
+  assert.equal((await post('/api/activity',bob,{kind:'helped',topic:'email'},'bob')).status,204);
+  assert.deepEqual(await (await f.call('/api/activity',{user:null})).json(),{items:[]});
+  f.DB.sqlite.exec('UPDATE inta_public_activity SET bucket=bucket-2');
+  for(const user of [null,'alice','bob','unrelated']){
+    const output=await f.call('/api/activity',{user}),json=await output.json();
+    assert.equal(output.status,200);
+    assert.equal(output.headers.has('set-cookie'),false);
+    assert.deepEqual(json,{items:[
+      {kind:'account',topic:'general'},{kind:'feedback',topic:'general'},{kind:'fixed',topic:'printer'},{kind:'helped',topic:'email'},{kind:'request',topic:'general'},
+    ]});
+    assert.doesNotMatch(JSON.stringify(json),/alice|bob|example|email@|Test Customer|bucket|owner|reference|private/);
+  }
+  f.DB.sqlite.exec('UPDATE inta_public_activity SET bucket=bucket-96');
+  assert.deepEqual(await (await f.call('/api/activity',{user:null})).json(),{items:[]});
 });

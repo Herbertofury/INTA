@@ -3,14 +3,28 @@
 import {cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync} from 'node:fs';
 import {dirname, extname, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import {stripTypeScriptTypes} from 'node:module';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SOURCE = join(ROOT, 'customer');
 const OWNER = 'inta-customer-build-v1';
 const TOP_EXTENSIONS = new Set(['.html', '.css', '.js', '.mjs', '.json', '.webmanifest', '.wasm']);
-const ASSET_EXTENSIONS = new Set(['.png', '.gif', '.jpg', '.jpeg', '.svg', '.webp', '.avif', '.ico', '.woff', '.woff2', '.json', '.txt', '.wasm']);
+const ASSET_EXTENSIONS = new Set(['.png', '.gif', '.jpg', '.jpeg', '.svg', '.webp', '.avif', '.ico', '.woff', '.woff2', '.json', '.txt', '.wasm', '.wav', '.pcm']);
 const CORE_EXTENSIONS = new Set(['.wasm', '.js', '.json']);
+// Only these browser modules are public. The adjacent converter, validators,
+// original TypeScript and any future tests remain source-only.
+const COMPANION_RUNTIME_FILES = Object.freeze([
+  'assets/petz/engine.mjs',
+  'assets/mascots/acs-worker.js',
+  'assets/mascots/acs-convert.js',
+  'assets/mascots/wav-pcm.js',
+  'assets/mascots/vendor/vivify/parse.js',
+  'assets/mascots/vendor/vivify/binary-reader.js',
+  'assets/mascots/vendor/vivify/rle.js',
+  'assets/mascots/vendor/vivify/image.js',
+]);
+const COMPANION_RUNTIME = new Set(COMPANION_RUNTIME_FILES);
+const EMULATOR_RUNTIME = new Set(['assets/emulator/libv86.js','assets/emulator/v86-scheduler.js','assets/emulator/seabios-rel-1.16.2-source.tar.gz','assets/emulator/seabios.bin','assets/emulator/vgabios.bin','assets/emulator/freedos-minimal.img','assets/emulator/freedos-kernel2046-source.zip','assets/emulator/freedos-freecom086-source.zip','assets/emulator/kolibri.img']);
+const PRIVATE_DIRECTORIES = new Set(['server', 'private', 'test', 'tests', '__tests__', '__fixtures__', 'scripts', 'node_modules']);
 export const CARD_TOOL_IDS = Object.freeze(['autoruns', 'process-explorer', 'crystaldiskinfo', 'osquery', 'sysmon', 'wireshark', 'testdisk', 'system-informer', 'clamav', 'ventoy', '7zip', 'restic', 'gparted', 'clonezilla', 'defender-offline', 'adwcleaner', 'malwarebytes', 'rclone', 'winmerge', 'winscp']);
 const ENGINE_FILES = Object.freeze(['threat-catalog.js', 'cyber-survivors.js', 'card-game.js', 'card-game.css']);
 const BRAND_FILES = Object.freeze(['application-64.png', 'application-192.png', 'application-512.png', 'heritage-192.png']);
@@ -30,14 +44,42 @@ function copy(source, destination) {
   ensureDirectory(dirname(destination));
   cpSync(source, destination, {dereference: false});
 }
-function copyTree(source, destination, extensions) {
+function privateSourcePath(route) {
+  const parts = route.split('/');
+  return parts.some(part => part.startsWith('.') || PRIVATE_DIRECTORIES.has(part.toLowerCase()))
+    || /(?:^|[._-])(?:test|spec|fixture)(?:[._-]|$)/iu.test(parts.at(-1));
+}
+function companionSourceFiles() {
+  const path = join(SOURCE, 'assets/mascots/provenance.json');
+  if (!regularFile(path)) return [];
+  const provenance = JSON.parse(readFileSync(path, 'utf8'));
+  return Object.values(provenance.characters || {}).flatMap(character => {
+    const local = character['source.acs']?.local;
+    if (!local) return [];
+    if (!/^[a-z0-9-]+\/source\.acs$/u.test(local)) throw Error('An ACS source must identify one catalog character and its source.acs file.');
+    return [`assets/mascots/${local}`];
+  });
+}
+function publicSourcePath(route) {
+  if (privateSourcePath(route) || /^assets\/mascots\/(?:dot|saeko)\/map\.png$/u.test(route)) return false;
+  const extension = extname(route).toLowerCase();
+  if (!route.includes('/')) return route !== 'worker.mjs' && TOP_EXTENSIONS.has(extension);
+  if (COMPANION_RUNTIME.has(route)) return true;
+  if (EMULATOR_RUNTIME.has(route)) return true;
+  if (extension === '.acs') return companionSourceFiles().includes(route);
+  if (route.startsWith('assets/')) return ASSET_EXTENSIONS.has(extension);
+  if (route.startsWith('core/')) return CORE_EXTENSIONS.has(extension);
+  return false;
+}
+function copyTree(source, destination) {
   if (!existsSync(source)) return;
   assertRegularTree(source);
   for (const item of readdirSync(source, {withFileTypes: true})) {
-    if (item.name.startsWith('.')) continue;
     const input = join(source, item.name), output = join(destination, item.name);
-    if (item.isDirectory()) copyTree(input, output, extensions);
-    else if (extensions.has(extname(item.name).toLowerCase())) copy(input, output);
+    const route = relative(SOURCE, input).split(sep).join('/');
+    if (privateSourcePath(route)) continue;
+    if (item.isDirectory()) copyTree(input, output);
+    else if (publicSourcePath(route)) copy(input, output);
   }
 }
 function writeJson(path, value) { ensureDirectory(dirname(path)); writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`); }
@@ -60,17 +102,12 @@ export function customerAsset(pathname) {
   if (!decoded.startsWith('/') || decoded.includes('\\') || decoded.includes('\0') || decoded.split('/').some(part => part === '..' || part.startsWith('.'))) return null;
   const route = decoded === '/' ? 'index.html' : decoded.slice(1);
   if (route === 'game-engines/card-tools.json') return {data: Buffer.from(`${JSON.stringify(cardToolCatalog())}\n`), extension: '.json'};
-  if (route.startsWith('acs/') && /^[a-z-]+\.js$/u.test(route.slice(4))) { const source = join(SOURCE, 'acs-src', route.slice(4, -3) + '.ts'); return regularFile(source) ? {data: Buffer.from(stripTypeScriptTypes(readFileSync(source, 'utf8'), {mode: 'strip'})), extension: '.js'} : null; }
   if (route.startsWith('game-engines/')) {
     const name = route.slice('game-engines/'.length);
     return ENGINE_FILES.includes(name) ? {path: join(ROOT, 'portal', name), extension: extname(name)} : null;
   }
   if (route.startsWith('assets/') && BRAND_FILES.includes(route.slice(7))) return {path: join(ROOT, 'assets/inta-brand', route.slice(7)), extension: '.png'};
-  let allowed = false;
-  if (!route.includes('/')) allowed = route !== 'worker.mjs' && TOP_EXTENSIONS.has(extname(route).toLowerCase());
-  else if (route.startsWith('assets/')) allowed = ASSET_EXTENSIONS.has(extname(route).toLowerCase());
-  else if (route.startsWith('core/')) allowed = CORE_EXTENSIONS.has(extname(route).toLowerCase());
-  if (!allowed) return null;
+  if (!publicSourcePath(route)) return null;
   const filename = resolve(SOURCE, route);
   if (!regularFile(filename)) return null;
   const realSource = realpathSync(SOURCE), actual = realpathSync(filename);
@@ -94,13 +131,22 @@ function resetOwnedOutput(directory, markerRelative) {
 function buildClient(destination, version) {
   ensureDirectory(destination);
   for (const item of readdirSync(SOURCE, {withFileTypes: true})) {
-    if (item.isFile() && item.name !== 'worker.mjs' && TOP_EXTENSIONS.has(extname(item.name).toLowerCase())) copy(join(SOURCE, item.name), join(destination, item.name));
+    if (item.isFile() && publicSourcePath(item.name)) copy(join(SOURCE, item.name), join(destination, item.name));
   }
-  copyTree(join(SOURCE, 'assets'), join(destination, 'assets'), ASSET_EXTENSIONS);
-  copyTree(join(SOURCE, 'core'), join(destination, 'core'), CORE_EXTENSIONS);
-  ensureDirectory(join(destination, 'acs'));
-  for (const name of ['binary-reader','rle','image','parse']) { const source=join(SOURCE,'acs-src',name+'.ts'); if(!regularFile(source)) throw Error('Missing reviewed ACS parser source: '+name); writeFileSync(join(destination,'acs',name+'.js'),stripTypeScriptTypes(readFileSync(source,'utf8'),{mode:'strip'})); }
-  copy(join(SOURCE,'acs-src','LICENSE-vivify.txt'),join(destination,'acs','LICENSE-vivify.txt'));
+  copyTree(join(SOURCE, 'assets'), join(destination, 'assets'));
+  copyTree(join(SOURCE, 'core'), join(destination, 'core'));
+  // Exercise the actual worker dependency graph during every build. A newly
+  // added parser import must be deliberately made public before publication.
+  for (const route of COMPANION_RUNTIME_FILES) {
+    const file = join(destination, route);
+    if (!regularFile(file)) throw Error(`Missing companion runtime module: ${route}`);
+    const source = readFileSync(file, 'utf8');
+    for (const match of source.matchAll(/\b(?:import|export)\s+(?:[^'";]*?\s+from\s*)?['"](\.[^'"]+)['"]/gu)) {
+      const dependency = resolve(dirname(file), match[1]);
+      if (!dependency.startsWith(`${resolve(destination)}${sep}`) || !regularFile(dependency)) throw Error(`Companion module ${route} imports an unavailable public file: ${match[1]}`);
+    }
+  }
+  for (const route of companionSourceFiles()) if (!regularFile(join(destination, route))) throw Error(`Missing provenance-listed ACS sample: ${route}`);
   for (const name of BRAND_FILES) copy(join(ROOT, 'assets/inta-brand', name), join(destination, 'assets', name));
   for (const name of ENGINE_FILES) copy(join(ROOT, 'portal', name), join(destination, 'game-engines', name));
   writeJson(join(destination, 'game-engines/card-tools.json'), cardToolCatalog());

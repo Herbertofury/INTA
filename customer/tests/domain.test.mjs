@@ -2,16 +2,37 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {normalizeSettings,DEFAULT_SETTINGS,escapeHTML,mountainDate,emailRequestURL,requestText,receiptText} from '../domain.mjs';
 test('settings reject injected keys and invalid enums while preserving explicit disabled choices',()=>{assert.deepEqual(normalizeSettings({theme:'javascript:alert(1)',motion:'off',companion:false,voice:true,admin:true}),{...DEFAULT_SETTINGS,motion:'off',companion:false,voice:true});});
+test('legacy themes never survive settings normalization',()=>{for(const theme of ['home','light','dark','black','system'])assert.deepEqual(normalizeSettings({theme,games:false,character:'Merlin'}),{...DEFAULT_SETTINGS,games:false,character:'Merlin'});assert.equal('theme' in DEFAULT_SETTINGS,false);});
 test('customer content cannot become HTML',()=>{assert.equal(escapeHTML('<img src=x onerror="oops"> & \'\''),'&lt;img src=x onerror=&quot;oops&quot;&gt; &amp; &#39;&#39;');});
 test('Mountain date handles UTC midnight and daylight saving boundary',()=>{assert.equal(mountainDate(new Date('2026-12-01T01:00:00Z')),'2026-11-30');assert.equal(mountainDate(new Date('2026-07-01T05:59:00Z')),'2026-06-30');assert.equal(mountainDate(new Date('2026-07-01T06:00:00Z')),'2026-07-01');});
 test('email draft preserves Unicode and special input without adding recipients or headers',()=>{const d={name:'Zoë & Co',email:'test@example.test',phone:'',contactMethod:'email',service:'wifi',mode:'remote',customerType:'household',preferredDate:'',preferredTime:'evening',message:'Wi-Fi & printer? #help\nA second line'};const url=new URL(emailRequestURL(d));assert.equal(url.protocol,'mailto:');assert.equal(url.pathname,'herb@intacomputerservices.com');assert.equal(url.searchParams.get('body'),requestText(d));assert.equal(url.searchParams.has('bcc'),false);assert.match(requestText(d),/not a confirmed appointment/);});
-test('saved receipt never claims a booking or delivery',()=>{const text=receiptText({reference:'INTA-TEST',createdAt:'2026-12-01T00:00:00Z',name:'Test',email:'test@example.test',phone:'',contactMethod:'email',service:'other',mode:'onsite',customerType:'household',preferredDate:'',preferredTime:'anytime',message:'A test request'});assert.match(text,/Received — appointment not yet confirmed/);assert.match(text,/INTA-TEST/);});
+test('saved receipt never claims a booking or delivery',()=>{const text=receiptText({reference:'INTA-TEST',createdAt:'2026-12-01T00:00:00Z',name:'Test',email:'test@example.test',phone:'',contactMethod:'email',service:'other',mode:'onsite',customerType:'household',preferredDate:'',preferredTime:'anytime',message:'A test request'});assert.match(text,/Saved to My space — appointment not yet confirmed/);assert.match(text,/INTA-TEST/);});
 
-test('appearance is restricted to the two approved palettes and migrates old preferences safely',()=>{
-  assert.equal(DEFAULT_SETTINGS.theme,'dark');
-  assert.equal(normalizeSettings({theme:'dark'}).theme,'dark');
-  assert.equal(normalizeSettings({theme:'home'}).theme,'home');
-  assert.equal(normalizeSettings({theme:'light'}).theme,'home');
-  assert.equal(normalizeSettings({theme:'system'}).theme,'dark');
-  assert.equal(normalizeSettings({theme:'green'}).theme,'dark');
+test('website projects get an explicit subject and no hourly repair language',()=>{
+  const d={name:'Preview Tester',email:'preview@example.invalid',phone:'',contactMethod:'email',service:'web-design',mode:'remote',customerType:'business',preferredDate:'',preferredTime:'anytime',message:'A site for our shop.'};
+  const url=new URL(emailRequestURL(d)), body=url.searchParams.get('body');
+  assert.equal(url.searchParams.get('subject'),'INTA website project');
+  assert.match(body,/Service: Professional web design/);
+  assert.doesNotMatch(body,/Remote|hour|For: business/);
+  assert.match(body,/not a confirmed appointment/);
+});
+
+test('classic is the default only without a recognized saved choice',()=>{
+  assert.equal(normalizeSettings().followStyle,'classic');
+  assert.equal(normalizeSettings({followStyle:'unknown'}).followStyle,'classic');
+  assert.equal(normalizeSettings({followStyle:'smart'}).followStyle,'smart');
+  assert.equal(normalizeSettings({background:'prism'}).followStyle,'classic');
+  const saved=normalizeSettings({followStyle:'classic',motion:'off',roam:false});
+  assert.equal(saved.followStyle,'classic');
+  assert.equal(saved.motion,'off');
+  assert.equal(saved.roam,false);
+});
+
+test('Stay put is a saved follow style independent of helpful hints',()=>{
+  for(const hints of [true,false]){
+    const settings=normalizeSettings({followStyle:'stay',hints,roam:true});
+    assert.equal(settings.followStyle,'stay');
+    assert.equal(settings.hints,hints);
+    assert.equal(settings.roam,true);
+  }
 });

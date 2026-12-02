@@ -1,0 +1,19 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+.inta-petz-controls { display:grid; gap:.35rem; padding:.45rem 0; font:inherit; }
+.inta-petz-heading,.inta-petz-actions { display:flex; align-items:center; flex-wrap:wrap; gap:.45rem .65rem; }
+.inta-petz-heading a { font-size:.8em; text-underline-offset:.16em; }
+.inta-petz-actions button { cursor:pointer; min-height:36px; border:1px solid currentColor; border-radius:.42rem; background:Canvas; color:CanvasText; padding:.28rem .62rem; font:inherit; }
+.inta-petz-actions button:disabled { opacity:.58; cursor:default; }
+.inta-petz-actions button:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+.inta-petz-status,.inta-petz-instructions { margin:0; font-size:.84em; }
+.inta-petz-instructions { color:var(--muted,CanvasText); }
+.inta-petz-layer { position:fixed; inset:0; z-index:12; pointer-events:none; }
+.inta-petz-layer[hidden] { display:none; }
+.inta-petz-layer .gs-petz-container { position:fixed; touch-action:none; pointer-events:auto; user-select:none; cursor:pointer; }
+.inta-petz-layer .gs-petz-container.dragging { cursor:grabbing; }
+.inta-petz-layer .gs-petz-container img { width:100%; height:100%; pointer-events:none; }
+.inta-petz-layer .petz-motive-bar { display:none; }
+.inta-petz-toy { position:fixed; width:15px; height:15px; border:2px solid #582c30; border-radius:50%; background:conic-gradient(#ff8d8d 0 120deg,#ffd687 120deg 250deg,#8dc0ff 250deg); box-shadow:0 1px 3px #2c211f9e; animation:inta-petz-toy-roll .48s ease-out both; }
+.inta-petz-toy[data-caught="true"] { border-color:#437446; outline:2px solid #d4edbe; outline-offset:2px; }
+@keyframes inta-petz-toy-roll { from { transform:translateX(var(--toy-roll-from)) rotate(-340deg); } to { transform:none; } }
+@media (prefers-reduced-motion:reduce) { .inta-petz-toy { animation:none; } }
