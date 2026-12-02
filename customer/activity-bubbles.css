@@ -1,13 +1,30 @@
-.activity-bubbles{position:fixed;inset-inline-end:clamp(.75rem,2vw,2rem);inset-block-start:clamp(4.4rem,11vh,6.5rem);z-index:125;display:grid;gap:.55rem;justify-items:end;pointer-events:none;max-width:calc(100vw - 1.5rem)}
-.activity-bubble{display:flex;align-items:center;gap:.55rem;max-width:100%;animation:inta-activity-arrive .24s ease-out both}
-.activity-orb{width:2.3rem;height:2.3rem;display:grid;place-items:center;flex:0 0 auto;border:1px solid var(--accent);border-radius:50%;background:var(--accent);color:var(--accent-text);box-shadow:var(--shadow);font-weight:750}
-.activity-caption{padding:.44rem .8rem;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:.875rem;font-weight:650}
-.activity-bubble[data-tone=record] .activity-orb{background:var(--panel-2);color:var(--text)}
+.activity-bubbles{position:fixed;inset:auto clamp(1.1rem,7vw,7rem) 2vh auto;z-index:125;display:grid;gap:.45rem;justify-items:center;pointer-events:none;max-width:calc(100vw - 1.5rem)}
+.activity-bubbles:empty{display:none}
+.activity-bubble{--glow:#77a5ff;--drift:18px;--lift:clamp(-300px,-25vh,-125px);position:relative;display:grid;justify-items:center;gap:7px;width:146px;max-width:100%;animation:inta-orb-drift 9.6s linear both}
+.activity-bubble[data-tone=success]{--glow:#f6a35d}
+.activity-bubble[data-tone=welcome]{--glow:#cba6fb}
+.activity-bubble[data-lane="1"]{--drift:-15px}
+.activity-bubble[data-lane="2"]{--drift:8px}
+.activity-bubble:hover,.activity-bubble:focus-within,.activity-bubble:hover :is(.activity-orb,.activity-pop),.activity-bubble:focus-within :is(.activity-orb,.activity-pop){animation-play-state:paused}
+.activity-bubble:hover .activity-caption,.activity-bubble:focus-within .activity-pop{position:absolute;inset-block-start:0;inset-inline-start:50%;width:64px;height:64px;border:2px solid var(--glow);border-radius:50%;pointer-events:none;opacity:0;animation:inta-orb-pop 9.6s linear both}
+.activity-caption{opacity:1;animation:none}
+.activity-orb{width:64px;height:64px;display:block;position:relative;overflow:hidden;border:0;border-radius:50%;padding:0;background:var(--panel);cursor:pointer;pointer-events:auto;box-shadow:0 0 0 1.5px color-mix(in srgb,var(--glow) 82%,white),0 0 16px 3px color-mix(in srgb,var(--glow) 54%,transparent),0 8px 23px #0004;animation:inta-orb-bob 2.1s ease-in-out 5 both,inta-orb-shell 9.6s linear both}
+.activity-orb img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.activity-sheen{position:absolute;inset:0;border-radius:inherit;background:radial-gradient(ellipse at 29% 21%,#fffc,transparent 26%),radial-gradient(ellipse at 73% 78%,#fff7,transparent 13%),radial-gradient(circle,transparent 50%,color-mix(in srgb,var(--glow) 33%,transparent));pointer-events:none}
+.activity-caption{padding:.36rem .53rem;border:1px solid color-mix(in srgb,var(--glow) 52%,var(--line));border-radius:.58rem;background:color-mix(in srgb,var(--panel) 96%,transparent);color:var(--text);text-align:center;font-size:.78rem;line-height:1.25;font-weight:650;box-shadow:0 6px 18px #0003;animation:inta-orb-caption 9.6s linear both}
 .activity-history{list-style:none;margin:1rem 0 0;padding:0;display:grid;gap:.7rem}
 .activity-history li{border-block-end:1px solid var(--line);padding-block-end:.55rem}
 .activity-history p{margin:.12rem 0 .28rem}
-@keyframes inta-activity-arrive{from{opacity:0;transform:translateY(.55rem) scale(.92)}to{opacity:1;transform:none}}
-@media(prefers-reduced-motion:reduce){.activity-bubble{animation:none}}
-html[data-motion=off] .activity-bubble{animation:none}
-dialog .activity-bubbles{position:relative;inset:auto;justify-items:start;margin:.45rem 0}
-dialog .activity-bubbles:empty{display:none}
+dialog .activity-bubbles:not([data-lane]){position:relative;inset:auto;justify-items:start;margin:.4rem 0;padding-block-start:1rem}
+dialog .activity-bubbles:not([data-lane]) .activity-bubble{--lift:-16px;--drift:3px;width:min(146px,100%)}
+dialog .activity-bubbles:not([data-lane]) :is(.activity-orb,.activity-pop){width:54px;height:54px}
+dialog .activity-bubbles[data-lane]{position:fixed;inset:auto;left:var(--orb-x);top:var(--orb-y);transform:translate(-50%,-50%);width:146px}
+@keyframes inta-orb-drift{0%{opacity:0;transform:translate(0,17px) scale(.72)}12%{opacity:1;transform:translate(0,0) scale(1)}40%{transform:translate(var(--drift),calc(var(--lift) * .35))}75%{opacity:1;transform:translate(calc(var(--drift) * -.36),calc(var(--lift) * .7))}96%{opacity:1}100%{opacity:0;transform:translate(var(--drift),var(--lift)) scale(.87)}}
+@keyframes inta-orb-bob{0%,100%{transform:scale(1,1) rotate(-1deg)}50%{transform:scale(1.045,.974) rotate(2deg)}}
+@keyframes inta-orb-caption{0%,8%{opacity:0}16%,84%{opacity:1}100%{opacity:0}}
+@keyframes inta-orb-shell{0%,90%{opacity:1}94%,100%{opacity:0}}
+@keyframes inta-orb-pop{0%,89%{opacity:0;transform:translateX(-50%) scale(.72)}92%{opacity:.92;transform:translateX(-50%) scale(1.12);box-shadow:0 0 10px var(--glow)}97%,100%{opacity:0;transform:translateX(-50%) scale(1.55)}}
+@media(prefers-reduced-motion:reduce){.activity-bubble,.activity-orb,.activity-caption,.activity-pop{animation:none}}
+html[data-motion=off] :is(.activity-bubble,.activity-orb,.activity-caption,.activity-pop){animation:none}
+.settings-information{display:flex;flex-wrap:wrap;gap:1rem;padding-block:.55rem}
+.settings-information .text-button{min-height:2.75rem}

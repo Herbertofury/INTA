@@ -5,7 +5,7 @@ import {DEFAULT_SETTINGS,SERVICES,CHARACTERS,normalizeSettings,escapeHTML as esc
 import {localEnvironment,resolveEnvironment} from './environment.mjs';
 
 const $=(s,p=document)=>p.querySelector(s), $$=(s,p=document)=>[...p.querySelectorAll(s)];
-const activityHost=$('#activity-bubbles'),activityHome=activityHost.parentElement,activity=mountActivityBubbles(activityHost);
+const activityHost=$('#activity-bubbles'),activityHome=activityHost.parentElement,activity=mountActivityBubbles(activityHost,{onOpen:openBubbleDestination});
 let activityAnchor=null;
 const settingsKey='inta.customer.preferences.v1';
 const previewEdits=new Set();
@@ -101,6 +101,26 @@ window.addEventListener('storage',event=>{
   settings=normalizeSettings({...savedSettings,...edited});applySettings();syncSettingsForm();
 });
 
+function openBubbleDestination(model){
+  const modal=activityHost.closest('dialog[open]');
+  if(model.action==='guide'){
+    const resolved=modal?.querySelector('.help-success');
+    if(resolved){resolved.tabIndex=-1;resolved.focus();return;}
+    openGuide();return;
+  }
+  if(model.action==='email'){
+    modal?.querySelector('#email-open')?.focus();
+    return;
+  }
+  if(model.action==='account'){
+    if(modal===requestDialog&&lastReceipt)hideDialog(requestDialog);
+    if(currentView!=='account')location.hash='account';
+    else{
+      const target=$('#account-title');
+      if(target){target.tabIndex=-1;target.focus();}
+    }
+  }
+}
 function showActivityBubble(kind,anchor){
   const dialog=anchor?.closest('dialog[open]');
   if(dialog&&anchor.isConnected){
@@ -110,7 +130,7 @@ function showActivityBubble(kind,anchor){
   }
   if(!activity.show(kind))return;
   const bubble=activityHost.lastElementChild;
-  if(dialog&&bubble){
+  if(dialog&&bubble&&!activityHost.hasAttribute('data-lane')){
     const box=bubble.getBoundingClientRect(), bounds=dialog.getBoundingClientRect();
     const visual=window.visualViewport;
     const viewportTop=visual?.offsetTop||0, viewportBottom=viewportTop+(visual?.height||innerHeight);
@@ -124,10 +144,12 @@ function syncCompanionLifecycle(){
   modalOrder=modalOrder.filter(dialog=>dialog.open);
   const topDialog=modalOrder.at(-1)||document.querySelector('dialog[open]');
   const blocked=document.hidden||!!topDialog;
+  if(topDialog!==activityHost.closest('dialog[open]')&&activityHost.closest('dialog'))activity.clearVisual();
   if(!activityAnchor?.isConnected||activityAnchor.closest('dialog[open]')!==topDialog){
     activityAnchor=null;
     const destination=topDialog||activityHome;
     if(activityHost.parentElement!==destination)destination.append(activityHost);
+    activity.relayout();
   }
   if(topDialog&&!document.hidden)companion?.enterPopup?.(topDialog);else companion?.leavePopup?.();
   if(document.hidden)companion?.pause();else companion?.resume();
@@ -275,11 +297,12 @@ $('#scene-guide').addEventListener('click',openTour);
 function openInfo(title,html,eyebrow='A FRIENDLY WORD'){infoGeneration++;$('#info-eyebrow').textContent=eyebrow;$('#info-content').innerHTML=`<h2 id="info-title">${title}</h2>${html}`;showDialog(infoDialog);}
 function openActivity(){
   const entries=activity.list();
-  const items=entries.map(row=>`<li><strong>${esc(row.title)}</strong><p>${esc(row.message)}</p>${row.action?`<button type="button" class="text-button" data-activity-go="${row.action}">${row.action==='account'?'Open My space':'Open the help guide'}</button>`:''}</li>`).join('');
+  const items=entries.map(row=>`<li><strong>${esc(row.title)}</strong><p>${esc(row.message)}</p>${row.action?`<button type="button" class="text-button" data-activity-go="${row.action}">${row.action==='account'?'Open My space':row.action==='guide'?'Open the help guide':'Open the feedback form'}</button>`:''}</li>`).join('');
   openInfo('Activity this visit',items?`<p>Only you can see these updates. This list clears when you reload.</p><ol class="activity-history">${items}</ol>`:'<p>Nothing to show yet. Activity from this visit will appear here.</p>','YOUR PRIVATE ACTIVITY');
   $$('[data-activity-go]',infoDialog).forEach(button=>button.addEventListener('click',()=>{
     hideDialog(infoDialog);
     if(button.dataset.activityGo==='guide')openGuide();
+    else if(button.dataset.activityGo==='email')openRequest('feedback');
     else if(currentView==='account')renderAccount();
     else location.hash='account';
   }));
