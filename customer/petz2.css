@@ -1,0 +1,45 @@
+.petz2-stage {
+  --petz2-paper: #f5f7fa;
+  --petz2-ink: #24344a;
+  position: fixed;
+  z-index: 140;
+  inset: auto 1rem 1rem auto;
+  width: min(44rem, calc(100vw - 2rem), calc((100dvh - 6rem) * 4 / 3));
+  color: var(--petz2-ink);
+  background: var(--petz2-paper);
+  border: 1px solid #9eacbf;
+  border-radius: .5rem;
+  overflow: clip;
+  box-shadow: 0 12px 35px #172b4860;
+}
+
+.petz2-controls {
+  display: flex;
+  gap: .5rem .75rem;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: .65rem;
+  background: #e5ebf3;
+  border-bottom: 1px solid #aab8ca;
+  font-size: .875rem;
+}
+
+.petz2-controls strong { margin-right: auto; }
+.petz2-stage > canvas { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; image-rendering: pixelated; }
+.petz2-stage [hidden] { display: none; }
+.petz2-intro { position: fixed; inset: 0; pointer-events: none; }
+.petz2-intro > button {
+  position: fixed;
+  pointer-events: auto;
+  padding: 0 .125rem;
+  overflow: hidden;
+  border: 2px outset #ededed;
+  background: #c0c0c0;
+  color: #161616;
+  font: .75rem system-ui, sans-serif;
+}
+.petz2-intro > button:disabled { color: #696969; }
+.petz2-intro > button:active { border-style: inset; }
+.petz2-stage:fullscreen { display: grid; grid-template-rows: auto 1fr; justify-items: center; width: 100%; height: 100%; background: #181f2a; }
+.petz2-stage:fullscreen .petz2-controls { width: 100%; }
+.petz2-stage:fullscreen > canvas { height: 100%; min-height: 0; }

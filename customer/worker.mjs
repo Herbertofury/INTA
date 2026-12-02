@@ -4,6 +4,11 @@ import {handleCustomerApi} from './server/api.mjs';
 const CATZ_RELEASES = 'https://github.com/Herbertofury/INTA/releases/download/';
 const CATZ_FILES = /^(?:catz-release\.json|catz-loader-[a-f0-9]{64}\.mjs|catz-engine-[a-f0-9]{64}\.wasm\.gz|catz-image-[a-f0-9]{64}\.bin\.gz|catz-game-[a-f0-9]{64}\.pack\.gz)$/u;
 const PETZ5_ASSET = /^\/petz5-media\/(petz5-release(?:-v\d+)?\.json|[a-f0-9]{64}\.(?:js|data|gz))$/u;
+const PETZ2_ASSET = /^\/petz2-media\/(petz2-kit-release\.json|[a-f0-9]{64}\.(?:js|wasm\.gz|pack\.gz))$/u;
+
+export function petz2ArtifactPath(pathname) {
+  return PETZ2_ASSET.exec(pathname)?.[1];
+}
 
 export function catzArtifactPath(pathname) {
   const prefix = '/petz-media/';
@@ -60,9 +65,10 @@ export default {
     const catz = catzArtifactPath(url.pathname);
     if (catz && !env.INTA_DEVELOPMENT) return secureResponse(await fetchCatzArtifact(catz, request, env.ASSETS));
     const petz5 = PETZ5_ASSET.exec(url.pathname)?.[1];
+    const petz2 = petz2ArtifactPath(url.pathname);
     if (petz5 && !env.INTA_DEVELOPMENT) return secureResponse(await fetchPetz5Asset(petz5, request, env.ASSETS), petz5.endsWith('.js'));
     if (!env.ASSETS?.fetch) return secureResponse(new Response('The INTA website assets are temporarily unavailable. Call 720-621-9202 or email herb@intacomputerservices.com.', {status: 503, headers: {'Content-Type': 'text/plain; charset=utf-8'}}));
-    const nativePage = (url.pathname === '/' || url.pathname === '/index.html') && url.searchParams.get('petz') === '5';
-    return secureResponse(await env.ASSETS.fetch(request), nativePage || Boolean(petz5?.endsWith('.js')));
+    const nativePage = (url.pathname === '/' || url.pathname === '/index.html') && ['2', '5'].includes(url.searchParams.get('petz'));
+    return secureResponse(await env.ASSETS.fetch(request), nativePage || Boolean(petz5?.endsWith('.js') || petz2?.endsWith('.js')));
   },
 };

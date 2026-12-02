@@ -5,6 +5,7 @@
 #include <math.h>
 #include <stddef.h>
 #include <stdbool.h>
+#include <stdatomic.h>
 #include <time.h>
 #include <strings.h>
 #include <sys/stat.h>
@@ -775,7 +776,7 @@ static const char *const resource_banks[][2] = {
     {"Catz II RezX.dll", "Dogz II RezX.dll"},
     {"Catz II Snd.dll", "Dogz II Snd.dll"},
     {"Catz II SndX.dll", "Dogz II SndX.dll"},
-    {"Intro Retail.dll"},
+    {"Intro Retail.dll", "Intro Adopt.dll"},
 };
 static const char *resource_exports[] = {
     "PetzIIVersion0", "PetzIIVersion1", "PetzIIVersion2", "PetzIIVersion3",
@@ -955,6 +956,69 @@ EMSCRIPTEN_KEEPALIVE int inta_petz2_request_quit(void) {
     return SDL_PushEvent(&event) == 1;
 }
 
+static uint32_t kit_dialog;
+static uint32_t kit_resource;
+static atomic_uint kit_pending_button;
+static atomic_bool kit_stop_requested;
+static const uint32_t kit_buttons[] = {10001, 10000, 10002, 9, 2000, 1};
+
+static bool is_kit_dialog(uint32_t resource) {
+    return resource == 2000 || (resource >= 2004 && resource <= 2006);
+}
+
+EMSCRIPTEN_KEEPALIVE void inta_petz2_intro_button(uint32_t resource, uint32_t id) {
+    if (!is_kit_dialog(resource)) return;
+    for (size_t i = 0; i < sizeof(kit_buttons) / sizeof(*kit_buttons); i++) {
+        if (kit_buttons[i] == id) atomic_store(&kit_pending_button, resource << 16 | id);
+    }
+}
+
+EMSCRIPTEN_KEEPALIVE void inta_petz2_stop_preview(void) {
+    atomic_store(&kit_stop_requested, true);
+}
+
+static void poll_kit_button(void) {
+    if (atomic_exchange(&kit_stop_requested, false)) hle_exit(0);
+    const uint32_t pending = atomic_exchange(&kit_pending_button, 0);
+    if (!pending || !kit_dialog || pending >> 16 != kit_resource) return;
+    const uint32_t button = hle_dialog_item(kit_dialog, pending & 0xFFFFu);
+    if (button && (hle_window_style(button) & 0x18000000u) == 0x10000000u) {
+        hle_post_message(button, 0x00F5u, 0, 0); /* BM_CLICK */
+    }
+}
+
+static void show_kit_intro(uint32_t hwnd, uint32_t resource) {
+    if (!is_kit_dialog(resource)) return;
+    kit_dialog = hwnd;
+    kit_resource = resource;
+    int controls[sizeof(kit_buttons) / sizeof(*kit_buttons) * 5] = {0};
+    char labels[sizeof(kit_buttons) / sizeof(*kit_buttons)][48] = {{0}};
+    uint32_t mark = hle_scratch_mark();
+    uint32_t buffer = hle_scratch(sizeof(labels[0]));
+    for (size_t i = 0; i < sizeof(kit_buttons) / sizeof(*kit_buttons); i++) {
+        const uint32_t button = hle_dialog_item(hwnd, kit_buttons[i]);
+        int *rect = controls + i * 5;
+        if (hle_window_screen_rect(button, rect, rect + 1, rect + 2, rect + 3)) {
+            rect[4] = (hle_window_style(button) & 0x18000000u) == 0x10000000u;
+            uint32_t args[] = {button, buffer, sizeof(labels[i])};
+            uint32_t size = hle_call_guest(hle_resolve("GetWindowTextA"), 3, args);
+            if (size < sizeof(labels[i])) memcpy(labels[i], hle_ptr(buffer), size);
+        }
+    }
+    hle_scratch_release(mark);
+    MAIN_THREAD_EM_ASM({
+        Module.petz2Intro?.($0, Array.from(HEAP32.subarray($1 >>> 2, ($1 >>> 2) + $2)),
+            Array.from({length: $2 / 5}, (_, index) => UTF8ToString($3 + index * $4)));
+    }, resource, controls, sizeof(controls) / sizeof(*controls), labels, sizeof(labels[0]));
+}
+
+static void update_kit_intro(uint32_t hwnd, uint32_t message, uint32_t show, uint32_t data) {
+    (void)data;
+    if (hwnd != kit_dialog || !kit_dialog || (message != 0x0002 && (message != 0x0018 || show))) return;
+    kit_dialog = 0;
+    MAIN_THREAD_ASYNC_EM_ASM({ Module.petz2Intro?.(0, []); });
+}
+
 static void finish_petz2(int code) {
     SDL_Quit();
     MAIN_THREAD_ASYNC_EM_ASM({ Module.petz2Closed?.($0); }, code);
@@ -976,6 +1040,10 @@ static int run_petz2(void) {
     if (recomp_host_boot_permissive("/Petz II.exe")) return 65;
     MEM32(0x00517960) = crt_base;
     petz2_bind_runtime(crt_base);
+    hle_dialog_hook = show_kit_intro;
+    hle_proc_hook = update_kit_intro;
+    hle_screen_poll_hook = poll_kit_button;
+    SDL_SetHint(SDL_HINT_EMSCRIPTEN_KEYBOARD_ELEMENT, "#canvas");
     static uint8_t desktop[screen_width * screen_height * 4];
     hle_gdi_window_surface(desktop, screen_width, screen_height, screen_width * 4, 32);
     if (hle_screen_open("Petz II", 0, 0)) return 66;

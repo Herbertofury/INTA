@@ -16,6 +16,8 @@ DOGZ_INSTALLER_BANKS = {
                'dogzsplash.txt', 'petzsplash.txt'),
 }
 DOGZ_INSTALLER_FOLDERS = {'Dogz': 'dir_12', 'Toyz': 'dir_13', 'Wallpaper': 'dir_11'}
+CATZ_KIT_BANKS = ('Intro Adopt.dll', 'Petz II Fullscreen.dll', 'Petz II Rez.dll', 'Petz II Snd.dll')
+SITE = Path(__file__).resolve().parents[2] / 'customer'
 
 
 def compiled_content(stage):
@@ -37,20 +39,16 @@ def compiled_content(stage):
     return sources
 
 
-def serve(stage, executable, resource, port, fonts=None, dogz_installer=None):
-    if hashlib.sha256(executable.read_bytes()).hexdigest() != EXE_DIGEST:
-        raise SystemExit('Expected the SHA-qualified original Petz II executable.')
-
-    routes = {
-        '/': stage / 'probe.html',
-        '/petz-native-popup.mjs': Path(__file__).with_name('petz-native-popup.mjs'),
-        '/petz-native-popup.css': Path(__file__).with_name('petz-native-popup.css'),
-        '/petz2-profile.mjs': Path(__file__).with_name('petz2-profile.mjs'),
-        '/hle-browser.js': stage / 'hle-browser.js',
-        '/hle-browser.wasm': stage / 'hle-browser.wasm',
-        '/original-petz-ii.exe': executable,
-    }
-    if dogz_installer is None:
+def resource_files(stage, resource=None, fonts=None, dogz_installer=None, catz_kit=None):
+    if catz_kit is not None:
+        resources = {f'/Resource/{name}': catz_kit / name for name in CATZ_KIT_BANKS}
+        resources['/MMouse.VxD'] = catz_kit / 'MMouse.VxD'
+        resources.update({f'/Resource/{name}': catz_kit / 'Resource' / name for name in
+                          ('Catz II Rez.dll', 'Catz II Snd.dll', 'catzsplash.txt', 'petzsplash.txt')})
+        if any(not source.is_file() for source in resources.values()):
+            raise SystemExit('The original Catz II Adoption Kit resource banks are incomplete.')
+        resource = catz_kit / 'Resource'
+    elif dogz_installer is None:
         resources = {
             f'/Resource/{path.name}': path for path in resource.iterdir()
             if path.is_file() and path.suffix.lower() in {'.dll', '.txt', '.bmp'}
@@ -64,6 +62,9 @@ def serve(stage, executable, resource, port, fonts=None, dogz_installer=None):
                     raise SystemExit(f'Missing original Dogz II installer resource: {cabinet}/{name}')
                 resources[f'/Resource/{name}'] = original
     native = compiled_content(stage)
+    if catz_kit is not None:
+        native = {name: path for name, path in native.items()
+                  if name == '/Msvcirt.dll' or (catz_kit / name.lstrip('/')).is_file()}
     directories = {'Wallpaper': '.bmp'}
     if not native:
         directories.update(Catz='.cat', Dogz='.dog', Toyz='.toy')
@@ -87,7 +88,23 @@ def serve(stage, executable, resource, port, fonts=None, dogz_installer=None):
             if not file.is_file():
                 raise SystemExit(f'Missing optional local typeface: {file}')
             resources[f'/Fonts/{name}'] = file
-    routes.update(resources)
+    return resources
+
+
+def serve(stage, executable, resource, port, fonts=None, dogz_installer=None, catz_kit=None):
+    if hashlib.sha256(executable.read_bytes()).hexdigest() != EXE_DIGEST:
+        raise SystemExit('Expected the SHA-qualified original Petz II executable.')
+    resources = resource_files(stage, resource, fonts, dogz_installer, catz_kit)
+    routes = {
+        '/': stage / 'probe.html',
+        '/petz-native-popup.mjs': SITE / 'petz-native-popup.mjs',
+        '/petz-native-popup.css': SITE / 'petz-native-popup.css',
+        '/petz2-profile.mjs': SITE / 'petz2-profile.mjs',
+        '/hle-browser.js': stage / 'hle-browser.js',
+        '/hle-browser.wasm': stage / 'hle-browser.wasm',
+        '/original-petz-ii.exe': executable,
+        **resources,
+    }
 
     class ProbeHandler(SimpleHTTPRequestHandler):
         def end_headers(self):
@@ -126,7 +143,9 @@ if __name__ == '__main__':
     resources = parser.add_mutually_exclusive_group(required=True)
     resources.add_argument('--resource', type=Path, help='original installed Petz II Resource directory')
     resources.add_argument('--dogz-installer', type=Path, help='extracted original Dogz II retail installer directory')
+    resources.add_argument('--catz-kit', type=Path, help='extracted original Catz II Adoption Kit directory')
     parser.add_argument('--port', type=int, default=4281)
     parser.add_argument('--fonts', type=Path, help='optional local Windows fonts directory')
     options = parser.parse_args()
-    serve(options.stage.resolve(), options.executable, options.resource, options.port, options.fonts, options.dogz_installer)
+    serve(options.stage.resolve(), options.executable, options.resource, options.port, options.fonts,
+          options.dogz_installer, options.catz_kit)

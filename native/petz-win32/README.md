@@ -33,6 +33,20 @@ py -B native/petz-win32/lift-petz34.py --edition $edition --executable $exe --pc
 
 The verified runs translated 16,575 and 17,763 entry points respectively, with zero translator errors or unimplemented instructions. Generated C and provenance remain in the ignored stage. Full-browser startup and original gameplay still require edition-specific host and content testing.
 
+## Preview the original Catz II Adoption Kit on the customer site
+
+Use the original three-disk Catz II Adoption Kit directory included on the Dogz II retail disc or the Petz II Add-On Pack. Keep all extracted media and compiled files in the existing ignored build area.
+
+```powershell
+py -B native/petz-win32/extract-petz2-kit.py --kit $originalKit --pcrecomp "$refs/pcrecomp" --out $kitMedia
+py -B native/petz-win32/lift-petz2.py --executable "$kitMedia/Petz II.exe" --pcrecomp "$refs/pcrecomp" --emsdk "$refs/emsdk" --out $kitBuild --installer $kitMedia --edition catz-kit
+py -B native/petz-win32/package-petz2-kit.py --stage $kitBuild --kit $kitMedia --out $kitPackage
+$env:INTA_PETZ2_STAGE = $kitPackage
+node scripts/customer-dev-server.mjs --host 127.0.0.1 --port 4298
+```
+
+Open `http://127.0.0.1:4298/?petz=2` and choose **Play with Petz**. The native kit runs the original Catz II executable and its own introduction, five breeds and three toys. Chromium reached the original Adoption Center and brought a B+W Shorthair out through the stock breed picker without a serial. The kit’s Adopt Now opens its original ordering dialog. Retail adoption and IndexedDB persistence are verified through the separate Petz II loopback probe.
+
 ## Build the genetics probe
 
 Use Python 3.11 or later with `capstone` and `pefile`, the existing Emscripten SDK, and the pinned [pcrecomp c15bbe6](https://github.com/sp00nznet/pcrecomp/tree/c15bbe6280b61a04baa62157c71962578f8f2827) checkout. Point `$exe` to a supplied original executable. Run these commands from the INTA checkout root.

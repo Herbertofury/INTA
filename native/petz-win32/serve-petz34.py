@@ -10,6 +10,7 @@ from urllib.parse import unquote, urlsplit
 
 
 def serve(stage, executable, port, fonts=None):
+    customer = Path(__file__).resolve().parents[2] / 'customer'
     evidence = json.loads((stage / 'lift-evidence.json').read_text(encoding='utf-8'))
     if hashlib.sha256(executable.read_bytes()).hexdigest() != evidence['executable_sha256']:
         raise SystemExit('The executable does not match the qualified translation.')
@@ -63,9 +64,9 @@ def serve(stage, executable, port, fonts=None):
 
     routes = {
         '/': Path(__file__).with_name('petz34-probe.html'),
-        '/petz2-profile.mjs': Path(__file__).with_name('petz2-profile.mjs'),
-        '/petz-native-popup.mjs': Path(__file__).with_name('petz-native-popup.mjs'),
-        '/petz-native-popup.css': Path(__file__).with_name('petz-native-popup.css'),
+        '/petz2-profile.mjs': customer / 'petz2-profile.mjs',
+        '/petz-native-popup.mjs': customer / 'petz-native-popup.mjs',
+        '/petz-native-popup.css': customer / 'petz-native-popup.css',
         '/petz34-browser.js': stage / 'petz34-browser.js',
         '/petz34-browser.wasm': stage / 'petz34-browser.wasm',
         **assets,

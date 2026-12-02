@@ -21,6 +21,7 @@ RETAIL_CONTENT = {
     'catz': (('dir_12', 'Toyz', '.toy', 20), ('dir_13', 'Catz', '.cat', 10)),
     'dogz': (('dir_13', 'Toyz', '.toy', 21), ('dir_12', 'Dogz', '.dog', 10)),
 }
+ADOPTION_KIT_CONTENT = (('Resource/Toyz', 'Toyz', '.toy', 3), ('Resource/Catz', 'Catz', '.cat', 5))
 
 
 def qualify(executable):
@@ -298,11 +299,14 @@ def write_dispatch(output, entries):
     return table
 
 
-def retail_inputs(installer, edition):
-    iostream = installer / 'dir_0' / 'Msvcirt.dll'
+def installer_inputs(installer, edition):
+    kit = edition == 'catz-kit'
+    runtime_folder = installer if kit else installer / 'dir_0'
+    iostream = runtime_folder / 'Msvcirt.dll'
     if hashlib.sha256(iostream.read_bytes()).hexdigest() != '3725b42c608a578685d2dc87b769abf77920e904bfa31f094e01de59649d2205':
         raise SystemExit('Expected the original Petz II installer MSVCIRT binary.')
-    for cabinet, directory, extension, expected in RETAIL_CONTENT[edition]:
+    layout = ADOPTION_KIT_CONTENT if kit else RETAIL_CONTENT[edition]
+    for cabinet, directory, extension, expected in layout:
         items = sorted((installer / cabinet).glob(f'*{extension}'), key=lambda path: path.name.casefold())
         if len(items) != expected:
             raise SystemExit(f'Expected {expected} original {edition} files in {cabinet}.')
@@ -320,7 +324,7 @@ def build_content(executable, installer, edition, output, tools, driver, flags, 
 
         with pefile.PE(str(executable)) as game:
             game_symbols = {symbol.name: symbol.address for symbol in game.DIRECTORY_ENTRY_EXPORT.symbols}
-            for original, path in retail_inputs(installer, edition):
+            for original, path in installer_inputs(installer, edition):
                 stage = output / 'stock-toy' / path.removeprefix('/').removeprefix('Resource/')
                 stage.parent.mkdir(parents=True, exist_ok=True)
                 raw, span, _ = rebase(original, base)
@@ -422,7 +426,7 @@ def build(executable, pcrecomp, emsdk, output, installer=None, edition=None):
         str(exceptions), str(user_host), str(module_host), str(gdi_host), str(table),
         *map(str, host_sources), *map(str, compiled), *map(str, content_objects),
         f'-sGLOBAL_BASE={fixed_end}', '-sSTACK_SIZE=4MB', '-sPTHREAD_POOL_SIZE=6', '-sPROXY_TO_PTHREAD=1',
-        *memory, '-sMODULARIZE=1', '-sEXPORT_ES6=1', '-sFS_DEBUG=1', '-lidbfs.js',
+        *memory, '-sMODULARIZE=1', '-sEXPORT_ES6=1', '-sEXIT_RUNTIME=1', '-sFS_DEBUG=1', '-lidbfs.js',
         '-sEXPORTED_RUNTIME_METHODS=FS,HEAP32,IDBFS,callMain', '-Wl,--threads=1', '-Wl,--wrap=hle_path_changed',
         '-o', str(output / 'hle-browser.js'),
     ], check=True, env=temporary)
@@ -442,8 +446,8 @@ if __name__ == '__main__':
     parser.add_argument('--pcrecomp', required=True, type=Path)
     parser.add_argument('--emsdk', required=True, type=Path)
     parser.add_argument('--out', required=True, type=Path)
-    parser.add_argument('--installer', type=Path, help='extracted original retail installer directory')
-    parser.add_argument('--edition', choices=RETAIL_CONTENT)
+    parser.add_argument('--installer', type=Path, help='extracted original installer directory')
+    parser.add_argument('--edition', choices=(*RETAIL_CONTENT, 'catz-kit'))
     args = parser.parse_args()
     if bool(args.installer) != bool(args.edition):
         parser.error('--installer and --edition are used together')

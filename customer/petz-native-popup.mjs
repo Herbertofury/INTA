@@ -75,6 +75,7 @@ export function nativePopup(canvas, popup, width = 640, height = 480) {
     window.addEventListener('blur', () => closePopup(), {signal: events.signal});
   }
   return {
+    cancel() { closePopup?.(); },
     connect(module) { engine = module; },
     position(...coordinates) { popupPosition = coordinates; },
     show: showPopup,

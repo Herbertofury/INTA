@@ -12,6 +12,7 @@ const fullscreen = document.getElementById('petz-fullscreen');
 const stopFromPlaypen = document.getElementById('petz-stop-from-playpen');
 const edition = new URL(location.href).searchParams.get('petz');
 const petz5Manifest = new URL('./petz5-media/petz5-release-v2.json', import.meta.url);
+const petz2Manifest = new URL('./petz2-media/petz2-kit-release.json', import.meta.url);
 let session;
 let loading = false;
 let scene = true;
@@ -24,20 +25,20 @@ function openEdition(next) {
   location.assign(url);
 }
 
-async function addEditionSwitch() {
-  if (dock.querySelector('[data-petz-edition]')) return;
-  const response = await fetch(petz5Manifest, {method: 'HEAD'}).catch(() => null);
+async function addEditionSwitch(next, name, manifest) {
+  if (dock.querySelector(`[data-petz-edition="${next}"]`)) return;
+  const response = await fetch(manifest, {method: 'HEAD'}).catch(() => null);
   if (!session || !response?.ok || !response.headers.get('Content-Type')?.includes('application/json')) return;
   const button = document.createElement('button');
   button.className = 'petz-launch';
   button.type = 'button';
-  button.dataset.petzEdition = '5';
-  button.title = 'Save and switch to the original Petz 5';
-  button.textContent = 'Petz 5';
+  button.dataset.petzEdition = next;
+  button.title = `Save and switch to the original ${name}`;
+  button.textContent = name;
   button.addEventListener('click', () => {
     if (!session) return;
-    switchTo = '5';
-    button.disabled = true;
+    switchTo = next;
+    dock.querySelectorAll('[data-petz-edition]').forEach(control => { control.disabled = true; });
     session.stop();
   });
   dock.append(button);
@@ -86,8 +87,7 @@ function reset(message = '') {
   playpen.hidden = true;
   if (petz5FileTools) petz5FileTools.hidden = false;
   scene = true;
-  const editionSwitch = dock.querySelector('[data-petz-edition]');
-  if (editionSwitch) editionSwitch.disabled = false;
+  dock.querySelectorAll('[data-petz-edition]').forEach(control => { control.disabled = false; });
   if (document.fullscreenElement === playpen) void document.exitFullscreen().catch(() => {});
   tell(message);
 }
@@ -120,6 +120,33 @@ launch.addEventListener('click', async () => {
   }
   loading = true;
   launch.disabled = true;
+  if (edition === '2') {
+    try {
+      const response = await fetch(petz2Manifest, {method: 'HEAD'});
+      if (!response.ok || !response.headers.get('Content-Type')?.includes('application/json')) {
+        throw new Error('The Catz II Adoption Kit is unavailable on this site.');
+      }
+      if (!crossOriginIsolated) {
+        const key = 'petz2-isolation-attempt';
+        if (!navigator.serviceWorker || sessionStorage.getItem(key)) throw new Error('Catz II could not enable browser isolation.');
+        await navigator.serviceWorker.register(new URL('./petz5-isolation.js', import.meta.url));
+        await navigator.serviceWorker.ready;
+        if (!navigator.serviceWorker.controller) {
+          await new Promise(resolve => navigator.serviceWorker.addEventListener('controllerchange', resolve, {once: true}));
+        }
+        sessionStorage.setItem(key, '1');
+        location.reload();
+        return;
+      }
+      sessionStorage.removeItem('petz2-isolation-attempt');
+      const {openPetz2OnSite} = await import('./petz2-session.mjs');
+      await openPetz2OnSite({manifest: petz2Manifest, tell});
+      reset();
+    } catch (error) {
+      reset(error instanceof Error ? error.message : 'Catz II could not open.');
+    }
+    return;
+  }
   if (edition === '5') {
     petz5FileTools.hidden = true;
     tell('Opening original Petz 5…');
@@ -145,7 +172,8 @@ launch.addEventListener('click', async () => {
         launch.setAttribute('aria-pressed', 'true');
         label.textContent = 'Put Petz Away';
         tell('');
-        void addEditionSwitch();
+        void addEditionSwitch('5', 'Petz 5', petz5Manifest);
+        void addEditionSwitch('2', 'Catz II Adoption Kit', petz2Manifest);
       },
       onScene(desktop) {
         const moved = desktop !== scene;
@@ -176,8 +204,8 @@ launch.addEventListener('click', async () => {
   }
 });
 
-if (edition === '5' && (sessionStorage.getItem('petz-edition-launch') === edition ||
-  (crossOriginIsolated && sessionStorage.getItem('petz5-isolation-attempt')))) {
+if (['2', '5'].includes(edition) && (sessionStorage.getItem('petz-edition-launch') === edition ||
+  (crossOriginIsolated && sessionStorage.getItem(`petz${edition}-isolation-attempt`)))) {
   sessionStorage.removeItem('petz-edition-launch');
   queueMicrotask(() => launch.click());
 }

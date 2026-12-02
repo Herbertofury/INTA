@@ -136,7 +136,7 @@ function buildClient(destination, version) {
     const input = join(SOURCE, item.name), output = join(destination, item.name);
     // Page HTML and its Petz module graph must come from the same release on warm browser caches.
     const references = item.name === 'index.html' ? /(["'])(petz-control\.mjs|petz\.css)\1/gu
-      : /^petz5?-[a-z-]+\.mjs$/u.test(item.name) ? /(["'])(\.\/petz5?-[a-z-]+\.mjs)\1/gu : null;
+      : /^petz[25]?-[a-z-]+\.mjs$/u.test(item.name) ? /(["'])(\.\/(?:petz[25]?-[a-z-]+\.mjs|petz2\.css|petz-native-popup\.css))\1/gu : null;
     if (references) {
       const content = readFileSync(input, 'utf8').replace(references, (_, quote, path) => `${quote}${path}?v=${version}${quote}`);
       writeFileSync(output, content);
@@ -168,6 +168,21 @@ function buildClient(destination, version) {
       if (bytes.length !== size || createHash('sha256').update(bytes).digest('hex') !== sha256) throw Error(`Catz artifact did not match its release manifest: ${file}`);
       copy(input, join(destination, 'petz-media', file));
     }
+  }
+  if (process.env.INTA_PETZ2_STAGE) {
+    const staged = realpathSync(process.env.INTA_PETZ2_STAGE);
+    const index = 'petz2-kit-release.json';
+    const manifest = JSON.parse(readFileSync(join(staged, index), 'utf8'));
+    if (manifest.product !== 'catz-ii-adoption-kit' || manifest.formatVersion !== 1) throw Error('Invalid staged Catz II release.');
+    for (const [role, extension] of [['loader', '.js'], ['audio', '.js'], ['engine', '.wasm.gz'], ['media', '.pack.gz']]) {
+      const {file, size, sha256} = manifest[role];
+      if (!/^[a-f0-9]{64}$/u.test(sha256) || file !== sha256 + extension) throw Error('Invalid staged Catz II artifact name.');
+      const input = join(staged, file);
+      const bytes = readFileSync(input);
+      if (bytes.length !== size || createHash('sha256').update(bytes).digest('hex') !== sha256) throw Error(`Catz II artifact did not match its release manifest: ${file}`);
+      copy(input, join(destination, 'petz2-media', file));
+    }
+    copy(join(staged, index), join(destination, 'petz2-media', index));
   }
   writeJson(join(destination, 'game-engines/card-tools.json'), cardToolCatalog());
   let sourceRevision;
