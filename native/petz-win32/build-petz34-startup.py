@@ -70,20 +70,23 @@ def build(stage, executable, pcrecomp, emsdk, jobs, native_content):
     user = prepare_menu_host(host, stage)
     module = prepare_module_host(host, stage)
     content, content_metadata = [], []
+    petz4 = int(evidence['entry'], 16) == 0x005852c6
     if native_content:
-        if int(evidence['entry'], 16) != 0x00574250:
-            raise SystemExit('This stock content inventory has been qualified for Petz 3 only.')
         adapters = runpy.run_path(str(Path(__file__).with_name('prepare-petz34-content.py')))
         addresses = {int(address, 16) for address in re.findall(r'\{ 0x([\dA-F]+)u, sub_',
                      dispatch.read_text(encoding='utf-8'))}
         content_objects, addresses, content_metadata = adapters['compile_stock_content'](
-            executable, stage, pcrecomp / 'tools', flags, temporary, addresses, jobs,
+            executable, stage, pcrecomp / 'tools', flags, temporary, addresses, jobs, petz4,
         )
         dispatch = helpers['write_dispatch'](stage, addresses)
         objects.extend(content_objects)
         content = ['-DPETZ_NATIVE_CONTENT=1', str(Path(__file__).with_name('petz2-content.c'))]
-    global_base = 0x05000000 if native_content else 0x01000000
-    memory = 320 if native_content else 128
+        if petz4:
+            content.append('-DPETZ4_NATIVE_RUNTIME=1')
+        else:
+            content.extend(['-DPETZ3_NATIVE_AUDIO=1', str(Path(__file__).with_name('petz2-audio.c'))])
+    global_base = 0x05000000 if native_content and not petz4 else 0x01000000
+    memory = 320 if native_content and not petz4 else 128
     wasm_loader = stage / 'petz34-browser.js'
     subprocess.run([
         *flags, f'-I{host}', *content, str(startup), str(exceptions), str(user), str(module), str(dispatch),

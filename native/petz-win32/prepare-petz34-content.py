@@ -1,4 +1,4 @@
-"""Qualify and lift the original Petz 3 stock content modules ahead of time."""
+"""Qualify and lift original Petz 3 content and Petz 4 startup libraries."""
 
 import argparse
 from collections import Counter
@@ -36,22 +36,37 @@ def qualify_content(executable):
         source = root / group / name
         if source.is_symlink() or source.parent.is_symlink() or hashlib.sha256(source.read_bytes()).hexdigest() != digest:
             raise SystemExit(f'Original Petz 3 content checksum mismatch: {group}/{name}.')
-        modules.append((source, digest))
+        modules.append((source, digest, f'/Resource/{group}/{name}'))
     if counts != {group: count for group, (_, count) in GROUPS.items()}:
         raise SystemExit('Expected all 121 distinct original Petz 3 content modules.')
     return modules
 
 
-def stage_content(executable, stage, tools, main_addresses):
+def qualify_petz4_runtime(executable):
+    inventory = (
+        ('verbassert.dll', '/verbassert.dll', '4b3f243d44486c6952a2aaf335da77d2334e029a8c0d32ae90635e35e35f30ee'),
+        ('MSVCIRT.DLL', '/Msvcirt.dll', '647f7534aaaedffa93534e4cb9b24bfcf91524828ff0364d88973be58139e255'),
+    )
+    modules = []
+    for name, guest, digest in inventory:
+        source = executable.with_name(name)
+        if source.is_symlink() or hashlib.sha256(source.read_bytes()).hexdigest() != digest:
+            raise SystemExit(f'Original Petz 4 library checksum mismatch: {name}.')
+        modules.append((source, digest, guest))
+    return modules
+
+
+def stage_content(executable, stage, tools, main_addresses, petz4):
     sys.path.insert(0, str(tools / 'pe'))
     from rebase import rebase
 
     address = 0x00a00000
-    game_imports = {}
+    originals = qualify_petz4_runtime(executable) if petz4 else qualify_content(executable)
+    game_imports, runtime_imports = {}, {}
     module_specs = []
     with pefile.PE(str(executable)) as game:
         symbols = {symbol.name: symbol.address for symbol in game.DIRECTORY_ENTRY_EXPORT.symbols}
-        for original, digest in qualify_content(executable):
+        for original, digest, guest in originals:
             group = original.parent.name
             # Reuse the first toy's qualified prototype directory and its already lifted artifacts.
             prepared = stage / 'stock-content' / group / original.stem
@@ -59,8 +74,10 @@ def stage_content(executable, stage, tools, main_addresses):
                 prepared = stage / 'stock-toys' / original.stem
             if original.name == 'Auto-Rolling Ball.toy':
                 prepared = stage / 'auto-rolling-ball'
+            if petz4:
+                prepared = stage / original.stem.lower()
             prepared.mkdir(parents=True, exist_ok=True)
-            binary = prepared / original.name
+            binary = prepared / Path(guest).name
             raw, span, _ = rebase(original, address)
             if not binary.is_file() or binary.read_bytes() != raw:
                 binary.write_bytes(raw)
@@ -71,7 +88,7 @@ def stage_content(executable, stage, tools, main_addresses):
                 if any(symbol.forwarder for symbol in exports):
                     raise SystemExit(f'{original.name} uses forwarded exports.')
                 for library in image.DIRECTORY_ENTRY_IMPORT:
-                    if library.dll.lower() not in (b'*invalid*', b'petz 3.exe'):
+                    if library.dll.lower() not in (b'*invalid*', executable.name.lower().encode('ascii')):
                         continue
                     for item in library.imports:
                         offset = symbols.get(item.name)
@@ -81,8 +98,19 @@ def stage_content(executable, stage, tools, main_addresses):
                         if game.get_section_by_rva(offset).IMAGE_SCN_MEM_EXECUTE and target not in main_addresses:
                             raise SystemExit(f'{original.name} imports untranslated game symbol {item.name!r}.')
                         game_imports[item.name.decode('ascii')] = target
+                if petz4:
+                    exported = {entry.name: entry for entry in exports}
+                    for library in game.DIRECTORY_ENTRY_IMPORT:
+                        if library.dll.lower() != original.name.lower().encode('ascii'):
+                            continue
+                        for item in library.imports:
+                            entry = exported.get(item.name)
+                            if entry is None:
+                                raise SystemExit(f'Missing original runtime import {item.name!r} in {original.name}.')
+                            runtime_imports[item.address] = address + entry.address
                 module_specs.append({
-                    'path': f'/Resource/{group}/{original.name}', 'file': binary.relative_to(stage).as_posix(),
+                    'path': guest, 'file': binary.relative_to(stage).as_posix(),
+                    'input_path': original.relative_to(executable.parent).as_posix(),
                     'base': address, 'span': span, 'source_sha256': digest,
                     'rebased_sha256': hashlib.sha256(raw).hexdigest(),
                     'exports': [{ 'name': entry.name.decode('ascii'), 'address': address + entry.address,
@@ -91,10 +119,10 @@ def stage_content(executable, stage, tools, main_addresses):
             address = (address + span + 65535) & ~65535
     if address > 0x05000000:
         raise SystemExit('The original content images exceed their reserved guest range.')
-    return module_specs, game_imports
+    return module_specs, game_imports, runtime_imports
 
 
-def write_registry(stage, modules, game_imports):
+def write_registry(stage, modules, game_imports, runtime_imports):
     definitions, records = [], []
     for index, module in enumerate(modules):
         definitions.append(f'static const struct content_export toy_exports_{index}[] = {{\n'
@@ -107,7 +135,9 @@ def write_registry(stage, modules, game_imports):
     registry.write_text(
         ''.join(definitions) + 'static const struct game_import game_imports[] = {\n'
         + ''.join(f'    {{{json.dumps(name)}, {address}u}},\n' for name, address in sorted(game_imports.items()))
-        + '    {0}\n};\nstatic const struct runtime_import runtime_imports[] = {{0}};\n'
+        + '    {0}\n};\nstatic const struct runtime_import runtime_imports[] = {\n'
+        + ''.join(f'    {{{slot}u, {address}u}},\n' for slot, address in sorted(runtime_imports.items()))
+        + '    {0}\n};\n'
         + 'static struct content_module content_modules[] = {\n' + ''.join(records) + '    {0}\n};\n',
         encoding='utf-8',
     )
@@ -133,8 +163,8 @@ def lift_module(binary, tools):
     }), encoding='utf-8')
 
 
-def compile_stock_content(executable, stage, tools, flags, temporary, main_addresses, jobs):
-    modules, game_imports = stage_content(executable, stage, tools, main_addresses)
+def compile_stock_content(executable, stage, tools, flags, temporary, main_addresses, jobs, petz4):
+    modules, game_imports, runtime_imports = stage_content(executable, stage, tools, main_addresses, petz4)
 
     def compile_one(module):
         binary = stage / module['file']
@@ -145,11 +175,12 @@ def compile_stock_content(executable, stage, tools, flags, temporary, main_addre
             subprocess.run([sys.executable, '-B', __file__, str(binary), str(tools)], check=True, env=temporary)
             translation = json.loads(evidence.read_text(encoding='utf-8'))
         objects = directory / 'wasm-objects'
-        objects.mkdir(exist_ok=True)
+        if directory.name != 'verbassert':
+            objects.mkdir(exist_ok=True)
         compiled = []
         for name in translation['units']:
             source = directory / 'aot-c' / name
-            target = objects / (source.stem + '.o')
+            target = directory / 'verbassert.o' if directory.name == 'verbassert' else objects / (source.stem + '.o')
             if not target.is_file() or target.stat().st_mtime_ns < source.stat().st_mtime_ns:
                 subprocess.run([*flags, '-c', str(source), '-o', str(target)], check=True, env=temporary)
             compiled.append(target)
@@ -163,7 +194,7 @@ def compile_stock_content(executable, stage, tools, flags, temporary, main_addre
                 raise SystemExit('The original content addresses overlap another translated module.')
             addresses.update(module_addresses)
             compiled.extend(objects)
-    write_registry(stage, modules, game_imports)
+    write_registry(stage, modules, game_imports, runtime_imports)
     return compiled, addresses, modules
 
 

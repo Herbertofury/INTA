@@ -14,6 +14,9 @@
 enum { crt_base = 0x00900000 };
 void eh32_standalone_init(void);
 void petz2_dispatch_cxx_throw(void);
+#ifdef PETZ3_NATIVE_AUDIO
+void petz2_register_audio(void);
+#endif
 static uint32_t on_exit_handlers[64];
 static size_t on_exit_count;
 static uint32_t random_seed = 1;
@@ -98,9 +101,50 @@ static void get_random(void) {
 }
 
 static void get_time(void) {
-    const uint32_t seconds = (uint32_t)time(NULL);
+    const time_t now = time(NULL);
+    const uint32_t seconds = now >= 0 && now <= INT32_MAX ? (uint32_t)now : UINT32_MAX;
     if (A32(0)) MEM32(A32(0)) = seconds;
     RET(seconds, 0);
+}
+
+static void write_clock(uint32_t target, const struct tm *clock) {
+    const int32_t fields[] = {
+        clock->tm_sec, clock->tm_min, clock->tm_hour, clock->tm_mday, clock->tm_mon,
+        clock->tm_year, clock->tm_wday, clock->tm_yday, clock->tm_isdst,
+    };
+    memcpy(hle_ptr(target), fields, sizeof fields);
+}
+
+static void get_local_time(void) {
+    static _Thread_local int32_t fields[9];
+    const uint32_t input = A32(0);
+    if (!input) RET(0, 0);
+    const time_t timestamp = (int32_t)MEM32(input);
+    struct tm clock;
+    if (timestamp < 0 || !localtime_r(&timestamp, &clock)) RET(0, 0);
+    const uint32_t output = hle_va(fields);
+    write_clock(output, &clock);
+    RET(output, 0);
+}
+
+static void make_local_time(void) {
+    const uint32_t input = A32(0);
+    if (!input) RET(UINT32_MAX, 0);
+    struct tm clock = {
+        .tm_sec = (int32_t)MEM32(input), .tm_min = (int32_t)MEM32(input + 4),
+        .tm_hour = (int32_t)MEM32(input + 8), .tm_mday = (int32_t)MEM32(input + 12),
+        .tm_mon = (int32_t)MEM32(input + 16), .tm_year = (int32_t)MEM32(input + 20),
+        .tm_isdst = (int32_t)MEM32(input + 32),
+    };
+    const time_t timestamp = mktime(&clock);
+    if (timestamp < 0 || timestamp > INT32_MAX) RET(UINT32_MAX, 0);
+    write_clock(input, &clock);
+    RET(timestamp, 0);
+}
+
+static void difference_in_time(void) {
+    fp_push_impl(g_st, &g_fp_top, difftime((int32_t)A32(0), (int32_t)A32(1)));
+    RET(0, 0);
 }
 
 static void truncate_float(void) {
@@ -119,6 +163,16 @@ static void create_information_context(void) {
 }
 
 static void set_map_mode(void) { RET(A32(0) && A32(1) == 1 ? 1 : 0, 2); }
+
+static void is_iconic(void) {
+    const uint32_t minimized = 0x20000000u;
+    RET((hle_window_style(A32(0)) & minimized) != 0, 1);
+}
+
+static void is_zoomed(void) {
+    const uint32_t maximized = 0x01000000u;
+    RET((hle_window_style(A32(0)) & maximized) != 0, 1);
+}
 
 static void system_parameters(void) {
     const uint32_t rectangle = A32(2);
@@ -204,6 +258,42 @@ static void load_library(void) {
 }
 #endif
 
+#ifdef PETZ4_NATIVE_RUNTIME
+static uint32_t exception_filter;
+
+static void register_exception_filter(void) {
+    const uint32_t previous = exception_filter;
+    exception_filter = A32(0);
+    fprintf(stderr, "[Petz 4] Original exception filter registered at %08x\n", exception_filter);
+    RET(previous, 1);
+}
+
+static void dll_on_exit(void) {
+    const uint32_t handler = A32(0), begin = A32(1), end = A32(2);
+    if (!handler || !begin || !end || !MEM32(begin) || MEM32(end) < MEM32(begin)) RET(0, 0);
+    const uint32_t length = MEM32(end) - MEM32(begin);
+    if (length % 4 || length > UINT32_MAX - 4) RET(0, 0);
+    uint32_t *table = realloc(hle_ptr(MEM32(begin)), length + 4);
+    if (!table) RET(0, 0);
+    table[length / 4] = handler;
+    MEM32(begin) = hle_va(table);
+    MEM32(end) = hle_va(table) + length + 4;
+    RET(handler, 0);
+}
+
+static void exception_prolog(void) {
+    const uint32_t saved_ebp = g_ebp, handler = g_eax;
+    g_ebp = g_esp;
+    g_eax = MEM32(g_esp);
+    g_esp -= 12;
+    MEM32(g_ebp) = saved_ebp;
+    MEM32(g_esp) = MEM32(g_fs_base);
+    MEM32(g_esp + 4) = handler;
+    MEM32(g_esp + 8) = UINT32_MAX;
+    MEM32(g_fs_base) = g_esp;
+}
+#endif
+
 static void load_library_data(void) {
     if (A32(1) || (A32(2) & ~3u)) { hle_set_last_error(87); RET(0, 3); }
     const uint32_t arguments[] = {A32(0)};
@@ -278,14 +368,20 @@ static const win32hle_shim petz_crt[] = {
     {"_stricmp", compare_ignore_case}, {"strchr", search_character}, {"strrchr", search_last_character},
     {"memmove", move_memory}, {"qsort", sort_guest_array},
     {"srand", seed_random}, {"rand", get_random}, {"time", get_time},
+    {"localtime", get_local_time}, {"mktime", make_local_time}, {"difftime", difference_in_time},
     {"_ftol", truncate_float},
     {"CreateICA", create_information_context}, {"SetMapMode", set_map_mode},
+    {"IsIconic", is_iconic}, {"IsZoomed", is_zoomed},
     {"SystemParametersInfoA", system_parameters},
     {"CreateDIBitmap", create_dibitmap},
     {"fopen", open_file}, {"fclose", close_file}, {"fread", read_file}, {"fwrite", write_file},
     {"fseek", seek_file}, {"ftell", tell_file}, {"fgets", read_file_line}, {"fgetc", read_file_character},
 #ifdef PETZ_NATIVE_CONTENT
     {"LoadLibraryA", load_library}, {"DisableThreadLibraryCalls", disable_thread_library_calls},
+#endif
+#ifdef PETZ4_NATIVE_RUNTIME
+    {"SetUnhandledExceptionFilter", register_exception_filter}, {"__dllonexit", dll_on_exit},
+    {"_EH_prolog", exception_prolog}, {"??2@YAPAXI@Z", allocate_uninitialized}, {"??3@YAXPAX@Z", release_memory},
 #endif
     {"LoadLibraryExA", load_library_data}, {"GetProcAddress", get_proc_address},
     {"PetzBankVersion0", bank_version_0}, {"PetzBankVersion1", bank_version_1},
@@ -307,11 +403,18 @@ int main(void) {
     memcpy(hle_ptr(crt_base + 32), PETZ_FILENAME, sizeof PETZ_FILENAME);
     memcpy(hle_ptr(crt_base + 80), "\"" PETZ_FILENAME "\"", sizeof("\"" PETZ_FILENAME "\""));
     eh32_standalone_init();
+#ifdef PETZ3_NATIVE_AUDIO
+    petz2_register_audio();
+#endif
     win32hle_register(petz_crt);
     recomp_host_init();
     if (recomp_host_boot_permissive("/" PETZ_FILENAME)) return 65;
     MEM32(PETZ_ADJUST_FDIV_IAT) = crt_base;
     MEM32(PETZ_ACMDLN_IAT) = crt_base + 16;
+#ifdef PETZ4_NATIVE_RUNTIME
+    petz2_bind_runtime(crt_base);
+    if (!petz2_load_content("verbassert.dll", crt_base)) hle_fatal("Could not load the original Petz 4 diagnostics library");
+#endif
     if (hle_screen_open(PETZ_TITLE, 0, 0)) return 66;
     fprintf(stderr, "[%s] Calling original startup at %08x\n", PETZ_TITLE, recomp_host_entry());
     return recomp_host_run();

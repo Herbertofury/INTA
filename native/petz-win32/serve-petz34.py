@@ -39,6 +39,8 @@ def serve(stage, executable, port):
         raise SystemExit('The linked startup build does not match its qualification evidence.')
     for item in build['content']:
         original = assets.get(item['path'])
+        if original is None and edition == '4' and item['path'] in {'/Msvcirt.dll', '/verbassert.dll'}:
+            original = executable.with_name(Path(item['input_path']).name)
         if original is None:
             raise SystemExit(f'The original content file is missing: {item["path"]}')
         payload = (stage / item['file']).resolve(strict=True)
