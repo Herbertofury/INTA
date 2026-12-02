@@ -8,7 +8,9 @@ import os
 from pathlib import Path
 import re
 import runpy
+import shlex
 import subprocess
+import sys
 
 import pefile
 
@@ -34,7 +36,7 @@ def write_if_changed(target, content):
 
 def compile_units(stage, runtime, emcc, evidence, jobs):
     temporary = {**os.environ, 'TEMP': str(stage), 'TMP': str(stage), 'TMPDIR': str(stage)}
-    flags = [str(emcc), '-std=gnu11', '-O1', '-pthread', '-fno-strict-aliasing', '-DRECOMP_FLAT_MEMORY',
+    flags = [*emcc, '-std=gnu11', '-O1', '-pthread', '-fno-strict-aliasing', '-DRECOMP_FLAT_MEMORY',
              '-fwasm-exceptions', '-sSUPPORT_LONGJMP=wasm', f'-I{runtime / "recomp32"}', f'-I{stage}']
     dispatch = prepare_dispatch(stage, evidence)
     objects = stage / 'wasm-objects'
@@ -57,7 +59,8 @@ def build(stage, executable, pcrecomp, emsdk, jobs, native_content):
     evidence = json.loads((stage / 'lift-evidence.json').read_text(encoding='utf-8'))
     if hashlib.sha256(executable.read_bytes()).hexdigest() != evidence['executable_sha256']:
         raise SystemExit('The supplied executable differs from the qualified translation.')
-    emcc = emsdk / 'upstream/emscripten' / ('emcc.exe' if os.name == 'nt' else 'emcc')
+    emcc_path = emsdk / 'upstream/emscripten/emcc'
+    emcc = [sys.executable, '-B', str(emcc_path.with_suffix('.py'))] if os.name == 'nt' else [str(emcc_path)]
     runtime = pcrecomp / 'runtime'
     flags, temporary, dispatch, objects = compile_units(stage, runtime, emcc, evidence, jobs)
     prepare_image_header(stage, executable, evidence)
@@ -69,9 +72,9 @@ def build(stage, executable, pcrecomp, emsdk, jobs, native_content):
     exceptions = helpers['prepare_exception_host'](pcrecomp, stage)
     user = helpers['prepare_popup_host'](helpers['prepare_user_host'](host, stage), stage)
     gdi = helpers['prepare_gdi_host'](host, stage, 'petz34-gdidc.c')
-    module = prepare_module_host(host, stage)
-    content, content_metadata = [], []
     petz4 = int(evidence['entry'], 16) == 0x005852c6
+    module = prepare_module_host(host, stage, 512 if petz4 and native_content else 256)
+    content, content_metadata = [], []
     if native_content:
         adapters = runpy.run_path(str(Path(__file__).with_name('prepare-petz34-content.py')))
         addresses = {int(address, 16) for address in re.findall(r'\{ 0x([\dA-F]+)u, sub_',
@@ -81,15 +84,17 @@ def build(stage, executable, pcrecomp, emsdk, jobs, native_content):
         )
         dispatch = helpers['write_dispatch'](stage, addresses)
         objects.extend(content_objects)
-        content = ['-DPETZ_NATIVE_CONTENT=1', str(Path(__file__).with_name('petz2-content.c'))]
+        content = [
+            '-DPETZ_NATIVE_CONTENT=1', '-DPETZ_NATIVE_AUDIO=1',
+            str(Path(__file__).with_name('petz2-content.c')), str(Path(__file__).with_name('petz2-audio.c')),
+        ]
         if petz4:
             content.append('-DPETZ4_NATIVE_RUNTIME=1')
-        else:
-            content.extend(['-DPETZ3_NATIVE_AUDIO=1', str(Path(__file__).with_name('petz2-audio.c'))])
-    global_base = 0x05000000 if native_content and not petz4 else 0x01000000
-    memory = 320 if native_content and not petz4 else 128
+    global_base, memory = (0x01000000, 128)
+    if native_content:
+        global_base, memory = (0x0b000000, 512) if petz4 else (0x05000000, 320)
     wasm_loader = stage / 'petz34-browser.js'
-    subprocess.run([
+    command = [
         *flags, f'-I{host}', *content, str(startup), str(exceptions), str(user), str(gdi), str(module), str(dispatch),
         *map(str, sources), *map(str, objects),
         '-sUSE_SDL=2', '-sUSE_SDL_TTF=2', f'-sGLOBAL_BASE={global_base}', f'-DHLE_FIXED_END={global_base}',
@@ -98,7 +103,12 @@ def build(stage, executable, pcrecomp, emsdk, jobs, native_content):
         '-sMODULARIZE=1', '-sEXPORT_ES6=1', '-sEXPORTED_RUNTIME_METHODS=FS,HEAP32', '-Wl,--threads=1', '--profiling-funcs',
         '-Wl,--wrap=hle_path_changed',
         '-o', str(wasm_loader),
-    ], check=True, env=temporary)
+    ]
+    if os.name == 'nt' and len(subprocess.list2cmdline(command)) >= 30000:
+        response = stage / 'petz34-link.rsp.utf-8'
+        write_if_changed(response, shlex.join(command[len(emcc):]))
+        command = [*emcc, f'@{response}']
+    subprocess.run(command, check=True, env=temporary)
     (stage / 'startup-evidence.json').write_text(json.dumps({
         'executable_sha256': evidence['executable_sha256'], 'entry': evidence['entry'],
         'linked_wasm_sha256': hashlib.sha256(wasm_loader.with_suffix('.wasm').read_bytes()).hexdigest(),
@@ -139,9 +149,9 @@ def prepare_menu_host(user_host, stage):
     return target
 
 
-def prepare_module_host(host, stage):
+def prepare_module_host(host, stage, limit):
     source = (host / 'module.c').read_text(encoding='utf-8')
-    source, matches = re.subn(r'^#define MAX_MODULES 32$', '#define MAX_MODULES 256', source, flags=re.M)
+    source, matches = re.subn(r'^#define MAX_MODULES 32$', f'#define MAX_MODULES {limit}', source, flags=re.M)
     if matches != 1:
         raise SystemExit('The pinned Win32 module table has changed.')
     target = stage / 'petz34-module.c'

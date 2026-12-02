@@ -25,7 +25,13 @@
     const canvas = document.querySelector('#canvas');
     const popup = nativePopup(canvas, document.querySelector('#popup'));
     const lines = [];
+    const initialized = new Set();
     function append(line) {
+      const original = typeof line === 'string' && line.match(/^\[petz2\] Original content initialized: (.*)$/u);
+      if (original) {
+        initialized.add(original[1]);
+        output.dataset.originalModules = initialized.size;
+      }
       lines.push(line);
       if (lines.length > 600) lines.shift();
       output.textContent = lines.join('\n');

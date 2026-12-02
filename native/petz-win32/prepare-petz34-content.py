@@ -1,4 +1,4 @@
-"""Qualify and lift original Petz 3 content and Petz 3/4 startup libraries."""
+"""Qualify and lift original Petz 3 and retail Catz 4 content."""
 
 import argparse
 from collections import Counter
@@ -15,13 +15,19 @@ from capstone import CS_ARCH_X86, CS_MODE_32, Cs
 import pefile
 
 
-GROUPS = {'Toyz': ('.toy', 64), 'Clothes': ('.clo', 30), 'Catz': ('.cat', 10),
-          'Dogz': ('.dog', 10), 'Area': ('.env', 7)}
+PETZ3_GROUPS = {'Toyz': ('.toy', 64), 'Clothes': ('.clo', 30), 'Catz': ('.cat', 10),
+                'Dogz': ('.dog', 10), 'Area': ('.env', 7)}
+CATZ4_GROUPS = {'Toyz': ('.toy', 130), 'Clothes': ('.clo', 168), 'Catz': ('.cat', 11), 'Area': ('.env', 18)}
 
 
-def qualify_content(executable):
+def qualify_content(executable, petz4):
     root = executable.parent / 'Resource'
-    manifest = Path(__file__).with_name('petz3-content.sha256').read_text(encoding='utf-8').splitlines()
+    if petz4 and not root.is_dir():
+        root = executable.parent
+    groups = CATZ4_GROUPS if petz4 else PETZ3_GROUPS
+    manifest_name = 'catz4-content.sha256' if petz4 else 'petz3-content.sha256'
+    title = 'Catz 4' if petz4 else 'Petz 3'
+    manifest = Path(__file__).with_name(manifest_name).read_text(encoding='utf-8').splitlines()
     modules, seen = [], set()
     counts = Counter()
     for line in manifest:
@@ -29,17 +35,17 @@ def qualify_content(executable):
         if not match:
             raise SystemExit('Invalid stock content checksum entry.')
         digest, group, name = match.groups()
-        if (group not in GROUPS or Path(name).suffix.lower() != GROUPS[group][0]
+        if (group not in groups or Path(name).suffix.lower() != groups[group][0]
                 or name.casefold() in seen):
             raise SystemExit(f'Unexpected original content name: {group}/{name}.')
         seen.add(name.casefold())
         counts[group] += 1
         source = root / group / name
         if source.is_symlink() or source.parent.is_symlink() or hashlib.sha256(source.read_bytes()).hexdigest() != digest:
-            raise SystemExit(f'Original Petz 3 content checksum mismatch: {group}/{name}.')
+            raise SystemExit(f'Original {title} content checksum mismatch: {group}/{name}.')
         modules.append((source, digest, f'/Resource/{group}/{name}'))
-    if counts != {group: count for group, (_, count) in GROUPS.items()}:
-        raise SystemExit('Expected all 121 distinct original Petz 3 content modules.')
+    if counts != {group: count for group, (_, count) in groups.items()}:
+        raise SystemExit(f'The original {title} stock catalogue is incomplete.')
     return modules
 
 
@@ -48,6 +54,7 @@ def qualify_runtime(executable, petz4):
         inventory = (
             ('verbassert.dll', '/verbassert.dll', '4b3f243d44486c6952a2aaf335da77d2334e029a8c0d32ae90635e35e35f30ee'),
             ('MSVCIRT.DLL', '/Msvcirt.dll', '647f7534aaaedffa93534e4cb9b24bfcf91524828ff0364d88973be58139e255'),
+            ('smapi.dll', '/smapi.dll', '61e6e93809282c0b743ac19e1d05fd7661079390c209ab89faf5662c7d30e1d2'),
         )
     else:
         inventory = (
@@ -67,12 +74,16 @@ def stage_content(executable, stage, tools, main_addresses, petz4):
     from rebase import rebase
 
     address = 0x00a00000
-    editions = [] if petz4 else qualify_content(executable)
-    originals = editions + qualify_runtime(executable, petz4)
+    stock = qualify_content(executable, petz4)
+    runtime = qualify_runtime(executable, petz4)
+    # Preserve the tested guest addresses of the stock modules and startup libraries.
+    originals = [*runtime[:2], *stock, runtime[2]] if petz4 else stock + runtime
     game_imports, runtime_imports = {}, {}
     module_specs = []
+    game_library = executable.name.lower()
     with pefile.PE(str(executable)) as game:
         symbols = {symbol.name: symbol.address for symbol in game.DIRECTORY_ENTRY_EXPORT.symbols}
+        ordinals = {symbol.ordinal: symbol.address for symbol in game.DIRECTORY_ENTRY_EXPORT.symbols}
         for original, digest, guest in originals:
             group = original.parent.name
             runtime_library = not guest.startswith('/Resource/')
@@ -96,25 +107,34 @@ def stage_content(executable, stage, tools, main_addresses, petz4):
                 if any(symbol.forwarder for symbol in exports):
                     raise SystemExit(f'{original.name} uses forwarded exports.')
                 for library in image.DIRECTORY_ENTRY_IMPORT:
-                    if library.dll.lower() not in (b'*invalid*', executable.name.lower().encode('ascii')):
+                    library_name = library.dll.decode('ascii').lower()
+                    if library_name not in ('*invalid*', game_library):
                         continue
                     for item in library.imports:
-                        offset = symbols.get(item.name)
+                        identifier = item.name if item.name is not None else item.ordinal
+                        offset = symbols.get(item.name) if item.name is not None else ordinals.get(item.ordinal)
                         if offset is None:
-                            raise SystemExit(f'{original.name} imports unknown game symbol {item.name!r}.')
+                            raise SystemExit(f'{original.name} imports unknown game symbol {identifier!r}.')
                         target = game.OPTIONAL_HEADER.ImageBase + offset
                         if game.get_section_by_rva(offset).IMAGE_SCN_MEM_EXECUTE and target not in main_addresses:
-                            raise SystemExit(f'{original.name} imports untranslated game symbol {item.name!r}.')
-                        game_imports[item.name.decode('ascii')] = target
+                            raise SystemExit(f'{original.name} imports untranslated game symbol {identifier!r}.')
+                        if item.name is not None:
+                            game_imports[item.name.decode('ascii')] = target
+                        else:
+                            game_imports[f'{library_name}#{item.ordinal}'] = target
+                            # Petz 4 replaces its on-disk placeholder with its own name in the private filesystem.
+                            game_imports[f'{game_library}#{item.ordinal}'] = target
                 if runtime_library:
                     exported = {entry.name: entry for entry in exports}
+                    exported_ordinals = {entry.ordinal: entry for entry in exports}
                     for library in game.DIRECTORY_ENTRY_IMPORT:
                         if library.dll.lower() != original.name.lower().encode('ascii'):
                             continue
                         for item in library.imports:
-                            entry = exported.get(item.name)
+                            entry = exported.get(item.name) if item.name is not None else exported_ordinals.get(item.ordinal)
                             if entry is None:
-                                raise SystemExit(f'Missing original runtime import {item.name!r} in {original.name}.')
+                                identifier = item.name if item.name is not None else item.ordinal
+                                raise SystemExit(f'Missing original runtime import {identifier!r} in {original.name}.')
                             runtime_imports[item.address] = address + entry.address
                 module_specs.append({
                     'path': guest, 'file': binary.relative_to(stage).as_posix(),
@@ -125,9 +145,10 @@ def stage_content(executable, stage, tools, main_addresses, petz4):
                                   'ordinal': entry.ordinal } for entry in exports],
                 })
             address = (address + span + 65535) & ~65535
-    if len(runtime_imports) != 56:
-        raise SystemExit(f'Expected all 56 exact {executable.stem} startup-library imports.')
-    if address > 0x05000000:
+    expected_imports = 76 if petz4 else 56
+    if len(runtime_imports) != expected_imports:
+        raise SystemExit(f'Expected all {expected_imports} exact {executable.stem} startup-library imports.')
+    if address > (0x0b000000 if petz4 else 0x05000000):
         raise SystemExit('The original content images exceed their reserved guest range.')
     return module_specs, game_imports, runtime_imports
 
@@ -205,14 +226,44 @@ def clothes_closet_callbacks(binary, digest):
     return entries
 
 
-def lift_module(binary, tools):
+def catz4_scene_callbacks(binary, digest):
+    tables = {
+        'gypsy circustrn.env': ('faf07781bd9bb41e948dad9d26f85a53793e2a501d6a0b2af8194e3b1433fcc5', 0x16a6, 0x18f2),
+        'kitchen.env': ('26d03dd0b87593544d5de0c14c32b21e364685525621d2538f4b60c6de402535', 0x367c, 0x3e3e),
+        'snow scenetrn.env': ('094b484d4030b637700ad47e0a72606a976e4b929539a5b066b1a5d100508c00', 0x16a6, 0x18f2),
+    }
+    table = tables.get(binary.name.casefold())
+    if table is None:
+        return []
+    expected, start, end = table
+    if digest != expected:
+        raise SystemExit(f'The rebased original Catz 4 scene differs from its qualified callback image: {binary.name}.')
+    with pefile.PE(str(binary)) as image:
+        base = image.OPTIONAL_HEADER.ImageBase
+        relocations = {item.rva for block in image.DIRECTORY_ENTRY_BASERELOC for item in block.entries if item.type == 3}
+        imports = {item.address for library in image.DIRECTORY_ENTRY_IMPORT for item in library.imports}
+        entries = []
+        for position in range(start, end, 6):
+            instruction = image.get_data(position, 6)
+            if (not instruction.startswith(b'\xff\x25') or position + 2 not in relocations
+                    or int.from_bytes(instruction[2:], 'little') not in imports):
+                raise SystemExit(f'Unexpected original import jump at RVA {position:#x} in {binary.name}.')
+            entries.append(base + position)
+        return entries
+
+
+def qualified_callbacks(binary, digest, petz4):
+    return catz4_scene_callbacks(binary, digest) if petz4 else clothes_closet_callbacks(binary, digest)
+
+
+def lift_module(binary, tools, petz4):
     for directory in ('lift', 'pe', 'disasm', 'cpp'):
         sys.path.insert(0, str(tools / directory))
     import drive32
 
     lift_code = runpy.run_path(str(Path(__file__).with_name('lift-petz2.py')))['lift_code']
     digest = hashlib.sha256(binary.read_bytes()).hexdigest()
-    extra_entries = clothes_closet_callbacks(binary, digest)
+    extra_entries = qualified_callbacks(binary, digest, petz4)
     with pefile.PE(str(binary)) as image:
         base = image.OPTIONAL_HEADER.ImageBase
         seeds = {base + symbol.address for symbol in image.DIRECTORY_ENTRY_EXPORT.symbols
@@ -236,10 +287,13 @@ def compile_stock_content(executable, stage, tools, flags, temporary, main_addre
         directory = binary.parent
         evidence = directory / 'translation.json'
         translation = json.loads(evidence.read_text(encoding='utf-8')) if evidence.is_file() else {}
-        extra_entries = clothes_closet_callbacks(binary, module['rebased_sha256'])
+        extra_entries = qualified_callbacks(binary, module['rebased_sha256'], petz4)
         if (translation.get('rebased_sha256') != module['rebased_sha256']
                 or translation.get('extra_entries', []) != extra_entries):
-            subprocess.run([sys.executable, '-B', __file__, str(binary), str(tools)], check=True, env=temporary)
+            command = [sys.executable, '-B', __file__, str(binary), str(tools)]
+            if petz4:
+                command.append('--petz4')
+            subprocess.run(command, check=True, env=temporary)
             translation = json.loads(evidence.read_text(encoding='utf-8'))
         objects = directory / 'wasm-objects'
         if directory.name != 'verbassert':
@@ -271,5 +325,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('binary', type=Path)
     parser.add_argument('tools', type=Path)
+    parser.add_argument('--petz4', action='store_true')
     args = parser.parse_args()
-    lift_module(args.binary, args.tools)
+    lift_module(args.binary, args.tools, args.petz4)

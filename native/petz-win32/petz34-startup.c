@@ -18,7 +18,7 @@
 enum { crt_base = 0x00900000 };
 void eh32_standalone_init(void);
 void petz2_dispatch_cxx_throw(void);
-#ifdef PETZ3_NATIVE_AUDIO
+#ifdef PETZ_NATIVE_AUDIO
 void petz2_register_audio(void);
 #endif
 static uint32_t on_exit_handlers[64];
@@ -90,6 +90,10 @@ static char *guest_string(uint32_t address, size_t limit) {
     if (limit > available && !memchr(string, 0, available)) hle_fatal("Unterminated original Petz string");
     return string;
 }
+
+#ifdef PETZ4_NATIVE_RUNTIME
+#include "petz4-crt-files.inc"
+#endif
 
 static void compare_ignore_case(void) { RET(strcasecmp(guest_string(A32(0), SIZE_MAX), guest_string(A32(1), SIZE_MAX)), 0); }
 static void search_character(void) { RETP(strchr(guest_string(A32(0), SIZE_MAX), A32(1)), 0); }
@@ -680,6 +684,14 @@ static void get_proc_address(void) {
 }
 
 static const win32hle_shim petz_crt[] = {
+#ifdef PETZ4_NATIVE_RUNTIME
+    {"_sopen", petz4_shared_open}, {"_read", petz4_read_descriptor},
+    {"_write", petz4_write_descriptor}, {"_lseek", petz4_seek_descriptor},
+    {"_close", petz4_close_descriptor}, {"memcpy", petz4_copy_bytes},
+    {"strlen", petz4_string_length}, {"strcpy", petz4_copy_string},
+    {"_putenv", petz4_put_environment}, {"getenv", petz4_get_environment},
+    {"_strupr", petz4_uppercase_string}, {"_beginthread", petz4_begin_thread},
+#endif
     {"__set_app_type", set_app_type}, {"__p__fmode", fmode_address}, {"__p__commode", commode_address},
     {"__getmainargs", main_arguments}, {"_initterm", initialize_constructors},
     {"__setusermatherr", math_error_handler}, {"_controlfp", control_fp},
@@ -741,7 +753,7 @@ int main(void) {
     memcpy(hle_ptr(crt_base + 32), PETZ_FILENAME, sizeof PETZ_FILENAME);
     memcpy(hle_ptr(crt_base + 80), "\"" PETZ_FILENAME "\"", sizeof("\"" PETZ_FILENAME "\""));
     eh32_standalone_init();
-#ifdef PETZ3_NATIVE_AUDIO
+#ifdef PETZ_NATIVE_AUDIO
     petz2_register_audio();
 #endif
     win32hle_register(petz_crt);
@@ -753,6 +765,7 @@ int main(void) {
     petz2_bind_runtime(crt_base);
 #endif
 #ifdef PETZ4_NATIVE_RUNTIME
+    if (!petz2_load_content("smapi.dll", crt_base)) hle_fatal("Could not load the original Petz 4 voice library");
     if (!petz2_load_content("verbassert.dll", crt_base)) hle_fatal("Could not load the original Petz 4 diagnostics library");
 #endif
     enum { desktop_width = 640, desktop_height = 480, desktop_stride = desktop_width * 4 };

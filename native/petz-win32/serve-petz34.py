@@ -47,6 +47,7 @@ def serve(stage, executable, port, fonts=None):
     runtime_names = {'/Msvcirt.dll': 'MSVCIRT.DLL'}
     if edition == '4':
         runtime_names['/verbassert.dll'] = 'verbassert.dll'
+        runtime_names['/smapi.dll'] = 'smapi.dll'
     for item in build['content']:
         original = assets.get(item['path'])
         if original is None and item['path'] in runtime_names:
