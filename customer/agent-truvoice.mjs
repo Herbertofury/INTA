@@ -26,7 +26,7 @@ export function createTruVoicePreview({onState = () => {}, AudioContext = global
     operation.finish?.(false);
   }
 
-  async function speak(text, profile, token) {
+  async function speak(text, profile, token, onMouthPlayback) {
     stop();
     if (!hasTruVoiceMode(profile) || !isTruVoiceToken(token) || !AudioContext) return null;
     const operation = {controller: new AbortController()};
@@ -67,11 +67,14 @@ export function createTruVoicePreview({onState = () => {}, AudioContext = global
           source.onended = null;
           source.disconnect();
           gain.disconnect();
+          operation.clearMouth?.();
           if (current === operation) current = undefined;
           resolve(completed);
         };
         source.onended = () => operation.finish(true);
-        source.start();
+        const startAt = audio.currentTime;
+        source.start(startAt);
+        operation.clearMouth = onMouthPlayback?.(result.mouthTimeline, () => (audio.currentTime - startAt) * 1000);
         onState('Original L&H TruVoice · Local Windows SAPI4');
       });
     } catch {

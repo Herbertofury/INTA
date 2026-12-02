@@ -3,6 +3,7 @@ import test from 'node:test';
 import {CHARACTERS} from '../mascot.js';
 import {characterPerformance,createDeviceSpeech,describeAgentVoice,normalizeVoiceSettings,selectAgentVoice} from '../agent-voice.mjs';
 import {createTruVoicePreview} from '../agent-truvoice.mjs';
+import {truVoiceMouthType} from '../agent-truvoice-mouth.mjs';
 
 const voice = (name,options={}) => ({name,voiceURI:name,lang:'en-US',localService:true,...options});
 
@@ -108,4 +109,9 @@ test('original preview requires pairing and cancels a pending request locally',a
   assert.equal(await preview, false);
   assert.equal(captured.options.signal.aborted, true);
   assert.equal(speaker.active(), false);
+});
+
+test('real SAPI mouth dimensions select the matching authored ACS overlay type',()=>{
+  const shapes = [[20,200], [60,100], [40,130], [60,160], [120,60], [91,100], [80,40]];
+  assert.deepEqual(shapes.map(([height,width])=>truVoiceMouthType(height,width)),[0,1,2,3,4,5,6]);
 });

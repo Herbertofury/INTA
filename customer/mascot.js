@@ -4,6 +4,7 @@ import {prepareMascotAtlas,mascotAtlasFrame} from './mascot-atlas.mjs';
 import {safeHelpURL} from './help-data.mjs';
 import {characterPerformance,createDeviceSpeech,describeAgentVoice,normalizeVoiceSettings,selectAgentVoice} from './agent-voice.mjs';
 import {createTruVoicePreview,hasTruVoiceMode,isTruVoiceToken} from './agent-truvoice.mjs';
+import {hasOriginalMouthImages,mountTruVoiceMouth} from './agent-truvoice-mouth.mjs';
 /* INTA companion — a dependency-free browser adapter for the shared Agent actions.
  * Original renderer and service UI. Sprite data provenance: assets/mascots/provenance.json.
  * No CDN, tracking, background requests, or page-wide animation loop.
@@ -366,6 +367,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
       if (!speaker.active()) { tuckBubbleSoon(); planIdle(); }
     },
   });
+  const nativeMouth = mountTruVoiceMouth([sprite,previewSprite]);
   const nativePreview = createTruVoicePreview({onState: label => { voiceStatus.textContent=label; }});
   const speaker = {
     active: () => deviceSpeaker.active() || nativePreview.active(),
@@ -374,7 +376,10 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     async speak(text,profile,preview) {
       if (preview && profile.provider === 'truvoice-preview') {
         deviceSpeaker.stop();
-        const original = await nativePreview.speak(text,profile,pairing.value.trim());
+        const character = imported ? null : settings.character;
+        const guid = data?.acs?.guid;
+        const original = await nativePreview.speak(text,profile,pairing.value.trim(),
+          (timeline, elapsed) => nativeMouth.play(character,guid,timeline,elapsed));
         if (original !== null) { tuckBubbleSoon(); planIdle(); return original; }
       } else nativePreview.stop();
       return deviceSpeaker.speak(text,profile);
@@ -449,7 +454,8 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     }
     const images = frame?.images || [];
     actor.dataset.frameVisible=String(images.length>0);
-    for(const target of [sprite,previewSprite]) for (let i = 0; i < target.children.length; i++) {
+    const layerCount = Math.max(1,data.overlayCount);
+    for(const target of [sprite,previewSprite]) for (let i = 0; i < layerCount; i++) {
       const layer = target.children[i], image = images[i];
       const cell=image&&mascotAtlasFrame(currentAtlas,image[0],image[1]);
       layer.style.display = cell ? 'block' : 'none';
@@ -458,6 +464,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
         layer.style.backgroundPosition = `${-cell.x}px ${-cell.y}px`;
       }
     }
+    nativeMouth.frame(images.length ? frame : undefined);
   }
   function animationKey(name){return typeof name==='string'?animationKeys.get(name.toLowerCase()):undefined;}
   function restingFrame() {
@@ -611,9 +618,16 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     const direction=roaming?layoutOverlays():null;
     tuckBubbleSoon();
     const gestures=options.pointToBubble&&direction?directionalGestures(direction):[];
-    const completion = animation ? play([...gestures,animation, 'Explain', 'Acknowledge', 'Process', 'RestPose']) : Promise.resolve(true);
     const canSpeak = (settings.voice || options.previewVoice) && userInteracted && !paused && hostVisible() && !document.hidden;
-    const spoken = canSpeak ? speaker.speak(message,currentPerformance(),options.previewVoice) : Promise.resolve(true);
+    const profile = currentPerformance();
+    // Some original action clips have no mouth planes until their final frame.
+    // Use the source RestPose for these explicit native previews.
+    const speechPose = canSpeak && options.previewVoice && profile.provider === 'truvoice-preview' &&
+      !imported && rest?.mouth?.overlays.length && isTruVoiceToken(pairing.value.trim()) &&
+      hasTruVoiceMode(profile) && hasOriginalMouthImages(settings.character,data?.acs?.guid);
+    if (speechPose) { stopPlayback(false,true); restingFrame(); }
+    const completion = animation && !speechPose ? play([...gestures,animation, 'Explain', 'Acknowledge', 'Process', 'RestPose']) : Promise.resolve(true);
+    const spoken = canSpeak ? speaker.speak(message,profile,options.previewVoice) : Promise.resolve(true);
     return Promise.all([completion,spoken]).then(([animated,said])=>Boolean(said&&(animated||!active())));
   }
   function think(text = 'Let me think for a moment…') {
