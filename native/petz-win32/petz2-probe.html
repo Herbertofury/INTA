@@ -10,19 +10,39 @@
     body { margin: 0; background: #20252c; color: #fff; }
     canvas { display: block; width: min(100vw, 960px); height: min(75vw, 720px); margin: auto; }
     pre { max-height: 18vh; overflow: auto; margin: 1rem; white-space: pre-wrap; }
+    .session-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem;
+      max-width: 960px; margin: 0.75rem auto; padding: 0 0.75rem; font: 14px system-ui; }
   </style>
 </head>
 <body>
+  <div class="session-controls">
+    <label><input id="remember" type="checkbox"> Save adopted Petz in this browser</label>
+    <button id="start" type="button">Start Petz II</button>
+    <button id="quit" type="button" disabled>Quit Petz II</button>
+    <output id="session-status" aria-live="polite"></output>
+  </div>
   <canvas id="canvas" width="640" height="480" tabindex="0" aria-label="Original Petz II display"></canvas>
   <div id="popup" hidden aria-label="Petz II menu"></div>
-  <pre id="result">Opening the original Petz II executable</pre>
+  <pre id="result"></pre>
   <script type="module">
     import createPetz2 from './hle-browser.js';
     import { nativePopup } from './petz-native-popup.mjs';
+    import { openPetz2Profile } from './petz2-profile.mjs';
 
     const output = document.querySelector('#result');
     const canvas = document.querySelector('#canvas');
     const popup = nativePopup(canvas, document.querySelector('#popup'));
+    const remember = document.querySelector('#remember');
+    const start = document.querySelector('#start');
+    const quit = document.querySelector('#quit');
+    const status = document.querySelector('#session-status');
+    const storagePreference = 'inta-petz2-remember-adopted';
+    const tell = message => { status.textContent = message; };
+    let attempted = false;
+    try {
+      remember.checked = localStorage.getItem(storagePreference) === 'yes';
+    } catch {}
+
     const lines = [];
     const content = new Set();
     const append = line => {
@@ -37,34 +57,103 @@
       initializedContent: [...content],
       nativeMessages: lines.slice(-12),
     });
-    try {
-      const response = await fetch('/manifest.json');
-      if (!response.ok) throw new Error(`Resource manifest HTTP ${response.status}`);
-      const index = await response.json();
+    async function play(index, edition, save) {
       const files = await Promise.all(['/original-petz-ii.exe', ...index].map(async name => {
         const asset = await fetch(name);
         if (!asset.ok) throw new Error(`${name} HTTP ${asset.status}`);
         return [name, new Uint8Array(await asset.arrayBuffer())];
       }));
-      await createPetz2({
-        canvas,
-        print: append,
-        printErr: append,
-        petz2PopupPosition: popup.position,
-        ra2PopupMenu: popup.show,
-        preRun: [module => {
-          popup.connect(module);
-          for (const directory of ['/Adopted Petz', '/Fonts', '/Resource/Catz', '/Resource/Dogz', '/Resource/Toyz', '/Resource/Wallpaper']) {
-            module.FS.mkdirTree(directory);
-          }
-          for (const [name, bytes] of files) {
-            module.FS.writeFile(name === '/original-petz-ii.exe' ? '/Petz II.exe' : name, bytes);
-          }
-        }],
-      });
-    } catch (error) {
-      append(error.message);
+      let engine, profile, finished, complete;
+      const running = new Promise(resolve => { complete = resolve; });
+
+      async function finish(message) {
+        if (finished) return;
+        finished = true;
+        quit.disabled = true;
+        quit.onclick = null;
+        let saved = true;
+        if (profile) {
+          try { saved = await profile.flush(); }
+          catch { saved = false; }
+          profile.close();
+        }
+        tell(!saved ? 'Petz II closed before the browser could finish saving.' : message);
+        complete();
+      }
+
+      try {
+        engine = await createPetz2({
+          canvas,
+          noInitialRun: true,
+          print: append,
+          printErr: append,
+          petz2PopupPosition: popup.position,
+          ra2PopupMenu: popup.show,
+          petz2Ready: () => { if (!finished) quit.disabled = false; },
+          petz2Closed: code => { void finish(code === 0 ? 'Petz II closed.' : `Petz II stopped with code ${code}.`); },
+          onAbort: reason => { void finish(reason ? `Petz II stopped: ${reason}` : 'Petz II stopped unexpectedly.'); },
+          preRun: [module => {
+            popup.connect(module);
+            for (const directory of ['/Fonts', '/Resource/Catz', '/Resource/Dogz', '/Resource/Toyz', '/Resource/Wallpaper']) {
+              module.FS.mkdirTree(directory);
+            }
+            for (const [name, bytes] of files) {
+              module.FS.writeFile(name === '/original-petz-ii.exe' ? '/Petz II.exe' : name, bytes);
+            }
+          }],
+        });
+        if (save) profile = await openPetz2Profile(engine, edition, tell);
+        else {
+          engine.FS.mkdir('/Adopted Petz');
+          tell('Adopted Petz are kept for this visit.');
+        }
+        if (finished) return running;
+        quit.onclick = () => {
+          if (!engine._inta_petz2_request_quit()) return;
+          quit.disabled = true;
+          tell('Closing Petz II…');
+        };
+        engine.callMain([]);
+        canvas.focus({preventScroll: true});
+      } catch (error) {
+        await finish(error.message);
+      }
+      return running;
     }
+
+    start.addEventListener('click', async () => {
+      if (attempted) {
+        location.reload();
+        return;
+      }
+      attempted = true;
+      start.disabled = remember.disabled = true;
+      const save = remember.checked;
+      tell('Opening the original Petz II executable…');
+      try { localStorage.setItem(storagePreference, save ? 'yes' : 'no'); }
+      catch {}
+      try {
+        const response = await fetch('/manifest.json');
+        if (!response.ok) throw new Error(`Resource manifest HTTP ${response.status}`);
+        const index = await response.json();
+        const hasCatz = index.some(path => path.startsWith('/Resource/Catz/'));
+        const hasDogz = index.some(path => path.startsWith('/Resource/Dogz/'));
+        const edition = hasDogz ? hasCatz ? 'petz' : 'dogz' : 'catz';
+        if (save && navigator.locks) {
+          await navigator.locks.request(`inta-petz2-${edition}-profile`, {ifAvailable: true}, lock => {
+            if (!lock) throw new Error('This Petz II save profile is open in another tab.');
+            return play(index, edition, save);
+          });
+        } else {
+          await play(index, edition, save);
+        }
+      } catch (error) {
+        tell(error.message);
+      } finally {
+        start.textContent = 'Reload Petz II';
+        start.disabled = false;
+      }
+    });
   </script>
 </body>
 </html>

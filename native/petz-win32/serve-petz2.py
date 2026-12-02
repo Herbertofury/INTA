@@ -45,6 +45,7 @@ def serve(stage, executable, resource, port, fonts=None, dogz_installer=None):
         '/': stage / 'probe.html',
         '/petz-native-popup.mjs': Path(__file__).with_name('petz-native-popup.mjs'),
         '/petz-native-popup.css': Path(__file__).with_name('petz-native-popup.css'),
+        '/petz2-profile.mjs': Path(__file__).with_name('petz2-profile.mjs'),
         '/hle-browser.js': stage / 'hle-browser.js',
         '/hle-browser.wasm': stage / 'hle-browser.wasm',
         '/original-petz-ii.exe': executable,

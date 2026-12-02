@@ -125,6 +125,38 @@ def prepare_popup_host(user_host, output):
     text_stub = source.index('static void u_DrawTextA(void)')
     text_end = source.index('\n}', text_stub) + 2
     source = source[:text_stub] + 'void petz2_draw_text(void);\nstatic void u_DrawTextA(void) { petz2_draw_text(); }' + source[text_end:]
+    class_add = 'if (i < 0) { if (g_ncls >= MAX_CLASSES) return -1; i = g_ncls++; }'
+    atom_lookup = 'a - 0xC000u < (uint32_t)g_ncls ?'
+    class_registry = '{ "RegisterClassA", u_RegisterClassA },'
+    if any(source.count(marker) != 1 for marker in (class_add, atom_lookup, class_registry)):
+        raise SystemExit('The pinned Win32 class registry has changed.')
+    source = source.replace(class_add, '''if (i < 0) {
+        for (i = 0; i < g_ncls && g_cls[i].name[0]; i++) {}
+        if (i == g_ncls) {
+            if (g_ncls >= MAX_CLASSES) return -1;
+            g_ncls++;
+        }
+    }''').replace(atom_lookup, 'a - 0xC000u < (uint32_t)g_ncls && g_cls[a - 0xC000u].name[0] ?')
+    class_info = source.index('static void u_GetClassInfoA(void)')
+    source = source[:class_info] + '''static void u_UnregisterClassA(void) {
+    const int i = find_class(STR_OR_ATOM(0));
+    if (i < 0 || g_cls[i].kind != K_GUEST || (A32(1) && g_cls[i].hinst != A32(1))) {
+        hle_set_last_error(1411); /* ERROR_CLASS_DOES_NOT_EXIST */
+        RET(0, 2);
+    }
+    for (int window = 0; window < MAX_WIN; window++) {
+        if (g_win[window].used && g_win[window].cls == i) {
+            hle_set_last_error(1412); /* ERROR_CLASS_HAS_WINDOWS */
+            RET(0, 2);
+        }
+    }
+    memset(&g_cls[i], 0, sizeof g_cls[i]);
+    while (g_ncls > 0 && !g_cls[g_ncls - 1].name[0]) g_ncls--;
+    RET(1, 2);
+}
+
+''' + source[class_info:]
+    source = source.replace(class_registry, class_registry + ' { "UnregisterClassA", u_UnregisterClassA },')
     target.write_text(source, encoding='utf-8')
     return target
 
@@ -390,8 +422,8 @@ def build(executable, pcrecomp, emsdk, output, installer=None, edition=None):
         str(exceptions), str(user_host), str(module_host), str(gdi_host), str(table),
         *map(str, host_sources), *map(str, compiled), *map(str, content_objects),
         f'-sGLOBAL_BASE={fixed_end}', '-sSTACK_SIZE=4MB', '-sPTHREAD_POOL_SIZE=6', '-sPROXY_TO_PTHREAD=1',
-        *memory, '-sMODULARIZE=1', '-sEXPORT_ES6=1',
-        '-sEXPORTED_RUNTIME_METHODS=FS,HEAP32', '-Wl,--threads=1', '-Wl,--wrap=hle_path_changed',
+        *memory, '-sMODULARIZE=1', '-sEXPORT_ES6=1', '-sFS_DEBUG=1', '-lidbfs.js',
+        '-sEXPORTED_RUNTIME_METHODS=FS,HEAP32,IDBFS,callMain', '-Wl,--threads=1', '-Wl,--wrap=hle_path_changed',
         '-o', str(output / 'hle-browser.js'),
     ], check=True, env=temporary)
     shutil.copyfile(Path(__file__).with_name('petz2-probe.html'), output / 'probe.html')

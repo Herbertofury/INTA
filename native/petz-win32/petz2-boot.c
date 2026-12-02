@@ -3,9 +3,14 @@
 #include <errno.h>
 #include <limits.h>
 #include <math.h>
+#include <stddef.h>
 #include <stdbool.h>
 #include <time.h>
 #include <strings.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <SDL2/SDL.h>
+#include <emscripten.h>
 #include "win32hle.h"
 #include "host.h"
 #include "petz2-content.h"
@@ -171,6 +176,17 @@ static void on_exit(void) {
         g_eax = 0;
     }
     g_esp += 4;
+}
+
+static void terminate_runtime(void) {
+    hle_exit((int32_t)A32(0));
+}
+
+static void exit_runtime(void) {
+    const int32_t code = (int32_t)A32(0);
+    while (exit_handler_count) hle_call_guest(exit_handlers[--exit_handler_count], 0, NULL);
+    fflush(NULL);
+    hle_exit(code);
 }
 
 static void dll_on_exit(void) {
@@ -549,6 +565,57 @@ static void compare_bytes(void) {
     g_eax = memcmp(APTR(0), APTR(1), A32(2));
     g_esp += 4;
 }
+
+/* The original executable reads the x86 MSVCRT FILE descriptor at +0x10. */
+typedef struct {
+    uint32_t pointer;
+    int32_t pending;
+    uint32_t buffer;
+    int32_t flags;
+    int32_t descriptor;
+    int32_t character_buffer;
+    int32_t buffer_size;
+    uint32_t temporary_name;
+    FILE *native;
+} Petz2File;
+
+_Static_assert(offsetof(Petz2File, descriptor) == 0x10, "MSVCRT x86 FILE descriptor offset");
+_Static_assert(offsetof(Petz2File, native) == 0x20, "MSVCRT x86 FILE size");
+
+static FILE *native_file(uint32_t address) {
+    const Petz2File *file = hle_ptr(address);
+    return file ? file->native : NULL;
+}
+
+static void stat_file_descriptor(void) {
+    const uint32_t result = A32(1);
+    struct stat info;
+    g_eax = UINT32_MAX;
+    if (!result) {
+        errno = EINVAL;
+    } else if (!fstat((int32_t)A32(0), &info)) {
+        if (info.st_size < 0 || info.st_size > INT32_MAX) {
+            errno = EOVERFLOW;
+        } else {
+            /* The legacy _stat ABI uses 32-bit file sizes and timestamps. */
+            memset(hle_ptr(result), 0, 36);
+            MEM32(result) = (uint32_t)info.st_dev;
+            MEM16(result + 4) = (uint16_t)info.st_ino;
+            MEM16(result + 6) = (uint16_t)info.st_mode;
+            MEM16(result + 8) = (uint16_t)info.st_nlink;
+            MEM16(result + 10) = (uint16_t)info.st_uid;
+            MEM16(result + 12) = (uint16_t)info.st_gid;
+            MEM32(result + 16) = (uint32_t)info.st_rdev;
+            MEM32(result + 20) = (uint32_t)info.st_size;
+            MEM32(result + 24) = (int32_t)info.st_atime;
+            MEM32(result + 28) = (int32_t)info.st_mtime;
+            MEM32(result + 32) = (int32_t)info.st_ctime;
+            g_eax = 0;
+        }
+    }
+    g_esp += 4;
+}
+
 static void open_file(void) {
     const char *name = ASTR(0);
     const char *mode = ASTR(1);
@@ -562,29 +629,40 @@ static void open_file(void) {
         available = hle_host_path(name, path, sizeof(path));
     }
     FILE *file = available ? fopen(path, mode) : NULL;
-    if (file && writing) hle_path_changed();
-    fprintf(stderr, "[petz2] fopen %s (%s): %s\n", name, mode, file ? "opened" : "unavailable");
-    g_eax = (uintptr_t)file;
+    Petz2File *stream = file ? calloc(1, sizeof *stream) : NULL;
+    if (stream) {
+        stream->native = file;
+        stream->descriptor = fileno(file);
+        stream->flags = strchr(mode, '+') ? 0x80 : writing ? 2 : 1;
+        if (writing) hle_path_changed();
+    } else if (file) {
+        fclose(file);
+        errno = ENOMEM;
+    }
+    fprintf(stderr, "[petz2] fopen %s (%s): %s\n", name, mode, stream ? "opened" : "unavailable");
+    g_eax = hle_va(stream);
     g_esp += 4;
 }
 
 static void close_file(void) {
-    g_eax = fclose(APTR(0));
+    Petz2File *stream = APTR(0);
+    g_eax = stream ? fclose(stream->native) : UINT32_MAX;
+    free(stream);
     g_esp += 4;
 }
 
 static void read_file(void) {
-    g_eax = fread(APTR(0), A32(1), A32(2), APTR(3));
+    g_eax = fread(APTR(0), A32(1), A32(2), native_file(A32(3)));
     g_esp += 4;
 }
 
 static void seek_file(void) {
-    g_eax = fseek(APTR(0), (int32_t)A32(1), A32(2));
+    g_eax = fseek(native_file(A32(0)), (int32_t)A32(1), A32(2));
     g_esp += 4;
 }
 
 static void tell_file(void) {
-    g_eax = ftell(APTR(0));
+    g_eax = ftell(native_file(A32(0)));
     g_esp += 4;
 }
 static void truncate_float(void) {
@@ -595,7 +673,7 @@ static void truncate_float(void) {
     g_esp += 4;
 }
 static void read_line(void) {
-    g_eax = hle_va(fgets(APTR(0), A32(1), APTR(2)));
+    g_eax = hle_va(fgets(APTR(0), A32(1), native_file(A32(2))));
     g_esp += 4;
 }
 
@@ -661,7 +739,7 @@ static void guest_pow(void) {
 }
 
 static void write_file(void) {
-    g_eax = fwrite(APTR(0), A32(1), A32(2), APTR(3));
+    g_eax = fwrite(APTR(0), A32(1), A32(2), native_file(A32(3)));
     g_esp += 4;
 }
 static void scan_string(void) {
@@ -763,6 +841,12 @@ static void load_library_data(void) {
     RET(module, 3);
 }
 
+static void destroy_icon(void) {
+    /* Petz II gets shared resource icons through LoadIconA. */
+    hle_set_last_error(1402); /* ERROR_INVALID_CURSOR_HANDLE */
+    RET(0, 1);
+}
+
 static const win32hle_shim petz2_shims[] = {
     {"__p__fmode", fmode_address},
     {"__p__commode", commode_address},
@@ -772,6 +856,8 @@ static const win32hle_shim petz2_shims[] = {
     {"_controlfp", control_fp},
     {"_initterm", init_term},
     {"_onexit", on_exit},
+    {"exit", exit_runtime},
+    {"_exit", terminate_runtime},
     {"__dllonexit", dll_on_exit},
     {"_EH_prolog", exception_prolog},
     {"_CxxThrowException", petz2_dispatch_cxx_throw},
@@ -833,6 +919,7 @@ static const win32hle_shim petz2_shims[] = {
     {"memcpy", copy_bytes},
     {"memcmp", compare_bytes},
     {"fopen", open_file},
+    {"_fstat", stat_file_descriptor},
     {"fclose", close_file},
     {"fread", read_file},
     {"fseek", seek_file},
@@ -859,10 +946,21 @@ static const win32hle_shim petz2_shims[] = {
     {"PetzIIVersion7", version_7},
     {"PetzIIVersion8", version_8},
     {"GetSystemMetrics", get_system_metrics},
+    {"DestroyIcon", destroy_icon},
     {0, 0},
 };
 
-int main(void) {
+EMSCRIPTEN_KEEPALIVE int inta_petz2_request_quit(void) {
+    SDL_Event event = {.type = SDL_QUIT};
+    return SDL_PushEvent(&event) == 1;
+}
+
+static void finish_petz2(int code) {
+    SDL_Quit();
+    MAIN_THREAD_ASYNC_EM_ASM({ Module.petz2Closed?.($0); }, code);
+}
+
+static int run_petz2(void) {
     if (hle_vm_reserve(crt_base, 0x10000u) != crt_base) return 64;
     static const char filename[] = "Petz II.exe";
     MEM32(crt_base + 16) = crt_base + 80;
@@ -881,5 +979,13 @@ int main(void) {
     static uint8_t desktop[screen_width * screen_height * 4];
     hle_gdi_window_surface(desktop, screen_width, screen_height, screen_width * 4, 32);
     if (hle_screen_open("Petz II", 0, 0)) return 66;
+    MAIN_THREAD_ASYNC_EM_ASM({ Module.petz2Ready?.(); });
     return recomp_host_run();
+}
+
+int main(void) {
+    hle_on_exit = finish_petz2;
+    const int code = run_petz2();
+    finish_petz2(code);
+    return code;
 }
