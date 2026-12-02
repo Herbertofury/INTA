@@ -25,8 +25,9 @@
 }
 .desktop-scene .lamp {
   position:absolute;
-  inset:auto auto 24% 7.4%;
-  width:clamp(57px,18.5%,122px);
+  /* Sit on the rear-left of the work surface, beside (not in front of) the CRT. */
+  inset:auto auto 27% 9.5%;
+  width:clamp(57px,17%,108px);
   min-height:44px;
   aspect-ratio:132 / 170;
   padding:0;
@@ -53,10 +54,9 @@
 .lamp-bulb { fill:var(--lamp-bulb-shade); }
 .lamp-switch-light { fill:var(--lamp-bulb-shade);opacity:.5; }
 .lamp-lit .lamp-switch-light { opacity:1; }
-.lamp-cord,.lamp-specular,.lamp-arm-dark,.lamp-arm-back,.lamp-arm-metal,.lamp-spring-wire,.lamp-spring,.lamp-fastener-slot {
+.lamp-specular,.lamp-arm-dark,.lamp-arm-back,.lamp-arm-metal,.lamp-spring-wire,.lamp-spring,.lamp-fastener-slot {
   fill:none;stroke-linecap:round;stroke-linejoin:round;
 }
-.lamp-cord { stroke:var(--lamp-ink);stroke-width:1.9;opacity:.68; }
 .lamp-specular { stroke:var(--lamp-polish);stroke-width:1;opacity:.66; }
 .lamp-shell-glint { stroke-width:1.8; }
 .lamp-arm-dark { stroke:var(--lamp-ink);stroke-width:6; }
