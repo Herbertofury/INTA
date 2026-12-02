@@ -6,6 +6,7 @@ import {localEnvironment,resolveEnvironment} from './environment.mjs';
 
 const $=(s,p=document)=>p.querySelector(s), $$=(s,p=document)=>[...p.querySelectorAll(s)];
 const activityHost=$('#activity-bubbles'),activityHome=activityHost.parentElement,activity=mountActivityBubbles(activityHost);
+let activityAnchor=null;
 const settingsKey='inta.customer.preferences.v1';
 const previewEdits=new Set();
 let petz=null,petzPending=false,requestTip=null;
@@ -100,12 +101,34 @@ window.addEventListener('storage',event=>{
   settings=normalizeSettings({...savedSettings,...edited});applySettings();syncSettingsForm();
 });
 
+function showActivityBubble(kind,anchor){
+  const dialog=anchor?.closest('dialog[open]');
+  if(dialog&&anchor.isConnected){
+    activityAnchor=anchor;
+    const heading=anchor.querySelector('h3,h4');
+    if(heading)heading.after(activityHost);else anchor.prepend(activityHost);
+  }
+  if(!activity.show(kind))return;
+  const bubble=activityHost.lastElementChild;
+  if(dialog&&bubble){
+    const box=bubble.getBoundingClientRect(), bounds=dialog.getBoundingClientRect();
+    const visual=window.visualViewport;
+    const viewportTop=visual?.offsetTop||0, viewportBottom=viewportTop+(visual?.height||innerHeight);
+    if(box.bottom>Math.min(bounds.bottom,viewportBottom)-6||box.top<Math.max(bounds.top,viewportTop)+6){
+      bubble.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+    }
+  }
+}
 function showDialog(dialog){if(dialog.open)return;petz?.pause?.();arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();companion?.dismiss();dialog.showModal();modalOrder.push(dialog);syncCompanionLifecycle();}
 function syncCompanionLifecycle(){
   modalOrder=modalOrder.filter(dialog=>dialog.open);
   const topDialog=modalOrder.at(-1)||document.querySelector('dialog[open]');
   const blocked=document.hidden||!!topDialog;
-  const destination=topDialog||activityHome;if(activityHost.parentElement!==destination)destination.append(activityHost);
+  if(!activityAnchor?.isConnected||activityAnchor.closest('dialog[open]')!==topDialog){
+    activityAnchor=null;
+    const destination=topDialog||activityHome;
+    if(activityHost.parentElement!==destination)destination.append(activityHost);
+  }
   if(topDialog&&!document.hidden)companion?.enterPopup?.(topDialog);else companion?.leavePopup?.();
   if(document.hidden)companion?.pause();else companion?.resume();
   if(blocked){petz?.pause?.();workstation?.pause?.();homeSaver?.pause?.();}
@@ -300,7 +323,7 @@ async function openGuide(context){
   if(infoDialog.open)hideDialog(infoDialog);
   if(requestDialog.open)hideDialog(requestDialog);
   showDialog(helpDialog);
-  if(!helpGuide&&!helpPending){$('#help-root').innerHTML='<p role="status">Getting your helpful guide ready…</p>';helpPending=import('./help.js').then(({mountHelp})=>{helpGuide=mountHelp($('#help-root'),{onRequest:requestFromContext,onSpeak:text=>companion?.speak(text,'Explain'),onResolved:()=>activity.show('fix-reported'),onClose:()=>hideDialog(helpDialog),settings:{hints:settings.hints}});}).catch(()=>{$('#help-root').innerHTML='<h2>Let’s get you a hand.</h2><p>The guide couldn’t load. You can still reach INTA.</p><button class="button primary" data-action="schedule">Request help</button><a href="mailto:herb@intacomputerservices.com">Message INTA</a><button data-close-help>Close</button>';$('#help-root [data-close-help]').onclick=()=>hideDialog(helpDialog);}).finally(()=>helpPending=null);}
+  if(!helpGuide&&!helpPending){$('#help-root').innerHTML='<p role="status">Getting your helpful guide ready…</p>';helpPending=import('./help.js').then(({mountHelp})=>{helpGuide=mountHelp($('#help-root'),{onRequest:requestFromContext,onSpeak:text=>companion?.speak(text,'Explain'),onResolved:anchor=>showActivityBubble('fix-reported',anchor),onClose:()=>hideDialog(helpDialog),settings:{hints:settings.hints}});}).catch(()=>{$('#help-root').innerHTML='<h2>Let’s get you a hand.</h2><p>The guide couldn’t load. You can still reach INTA.</p><button class="button primary" data-action="schedule">Request help</button><a href="mailto:herb@intacomputerservices.com">Message INTA</a><button data-close-help>Close</button>';$('#help-root [data-close-help]').onclick=()=>hideDialog(helpDialog);}).finally(()=>helpPending=null);}
   if(helpPending)await helpPending;if(!helpDialog.open)return;helpGuide?.setSettings({hints:settings.hints});helpGuide?.open(context);helpGuide?.setCompanion?.({name:settings.character});
 }
 function requestFromContext(context={}){
@@ -473,9 +496,9 @@ form.addEventListener('submit',async event=>{
   event.preventDefault();if(submitting)return;
   if(formStep!==2){$('#request-next').click();return;}
   const error=validateStep(2);if(error){formError(error);return;}const data=formData();if(!data.consent){formError('Please confirm that INTA may contact you about your request.');return;}
-  if(!onlineAvailable()){showEmailHandoff(data);if(data.service==='feedback')activity.show('feedback-draft');return;}
+  if(!onlineAvailable()){showEmailHandoff(data);if(data.service==='feedback')showActivityBubble('feedback-draft',$('#request-success'));return;}
   companion?.setRequestState?.('edit');companion?.setRequestState?.('review');companion?.setRequestState?.('open');submitting=true;form.inert=true;form.setAttribute('aria-busy','true');$('#request-submit').disabled=true;$('#request-submit').textContent='Saving your request…';$('#form-error').hidden=true;
-  try{const response=await fetch('./api/requests',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-INTA-CSRF':session.csrfToken,'Idempotency-Key':requestKey},body:JSON.stringify(data),signal:AbortSignal.timeout(15000)});const result=await response.json();if(!response.ok)throw new Error(result.error?.message||'Your request could not be saved. Please try again.');lastReceipt=result.request;showSavedReceipt(result.request);if(response.status===201&&!result.replayed)activity.show(data.service==='feedback'?'feedback-saved':'request-saved');}
+  try{const response=await fetch('./api/requests',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-INTA-CSRF':session.csrfToken,'Idempotency-Key':requestKey},body:JSON.stringify(data),signal:AbortSignal.timeout(15000)});const result=await response.json();if(!response.ok)throw new Error(result.error?.message||'Your request could not be saved. Please try again.');lastReceipt=result.request;showSavedReceipt(result.request);if(response.status===201&&!result.replayed)showActivityBubble(data.service==='feedback'?'feedback-saved':'request-saved',$('#request-success'));}
   catch(error){companion?.setRequestState?.('fail');formError(error.name==='TimeoutError'?'The connection timed out. Try again to check the same request; it will not be duplicated.':error.message);}
   finally{submitting=false;form.inert=false;form.removeAttribute('aria-busy');$('#request-submit').disabled=false;renderRouteNote();}
 });
