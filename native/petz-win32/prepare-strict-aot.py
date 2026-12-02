@@ -74,6 +74,21 @@ def browser_platform(source):
     )
 
 
+def browser_dialogs(source):
+    source = replace_exact(source, '#include "../platform/os.h"\n', '#include "platform/os.h"\n')
+    # A hidden template control can tell its parent where and what to paint.
+    # Keep its metadata available to the guest without painting over that art.
+    return replace_exact(
+        source,
+        "    w.visible = true;\n"
+        "    w.shown = true;\n"
+        "    w.update_pending = true; // a new control has to be painted\n",
+        "    w.visible = (it.style & WS_VISIBLE) != 0;\n"
+        "    w.shown = w.visible;\n"
+        "    w.update_pending = w.visible;\n",
+    )
+
+
 def browser_loader(source):
     source = replace_exact(source, '#include "../platform/os.h"\n', '#include "platform/os.h"\n')
     return replace_exact(
@@ -218,6 +233,8 @@ def main():
     write_overlay(args.out / "os_posix.cpp", platform)
     loader = browser_loader((args.kit / "runtime" / "loader.cpp").read_text(encoding="utf-8"))
     write_overlay(args.out / "loader.cpp", loader)
+    dialogs = browser_dialogs((args.kit / "runtime" / "user32.cpp").read_text(encoding="utf-8"))
+    write_overlay(args.out / "user32.cpp", dialogs)
     host_ui = browser_host_ui((args.kit / "host" / "sdl" / "platform_ui_desktop.cpp").read_text(encoding="utf-8"))
     write_overlay(args.out / "platform-ui.cpp", host_ui)
     input_source = browser_input((args.kit / "host" / "input.cpp").read_text(encoding="utf-8"))
