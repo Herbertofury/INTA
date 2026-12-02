@@ -1,7 +1,7 @@
 /** Sites dispatch owns sign-in and injects trusted visitor identity. */
 import {handleCustomerApi} from './server/api.mjs';
 
-const CATZ_RELEASE = 'https://github.com/Herbertofury/INTA/releases/download/catz-1996-r1/';
+const CATZ_RELEASES = 'https://github.com/Herbertofury/INTA/releases/download/';
 const CATZ_FILES = /^(?:catz-release\.json|catz-loader-[a-f0-9]{64}\.mjs|catz-engine-[a-f0-9]{64}\.wasm\.gz|catz-image-[a-f0-9]{64}\.bin\.gz|catz-game-[a-f0-9]{64}\.pack\.gz)$/u;
 
 export function catzArtifactPath(pathname) {
@@ -10,13 +10,17 @@ export function catzArtifactPath(pathname) {
   return CATZ_FILES.test(filename) ? filename : null;
 }
 
-async function fetchCatzArtifact(filename, request) {
-  const upstream = await fetch(CATZ_RELEASE + filename, {method: request.method});
-  if (!upstream.ok) return new Response('The original Catz download is temporarily unavailable.', {status: 503});
+async function fetchCatzArtifact(filename, request, assets) {
+  let asset = await assets?.fetch(request);
+  if (!asset?.ok || asset.headers.get('Content-Type')?.includes('text/html')) {
+    const release = /^catz-(?:game|image)-/u.test(filename) ? 'catz-1996-r1' : 'catz-1996-r2';
+    asset = await fetch(`${CATZ_RELEASES}${release}/${filename}`, {method: request.method});
+  }
+  if (!asset.ok) return new Response('The original Catz download is temporarily unavailable.', {status: 503});
   const contentType = filename.endsWith('.mjs') ? 'text/javascript; charset=utf-8'
     : filename.endsWith('.json') ? 'application/json; charset=utf-8' : 'application/octet-stream';
   const cache = filename.endsWith('.json') ? 'public, max-age=300' : 'public, max-age=31536000, immutable';
-  return new Response(upstream.body, {headers: {'Content-Type': contentType, 'Cache-Control': cache}});
+  return new Response(asset.body, {headers: {'Content-Type': contentType, 'Cache-Control': cache}});
 }
 
 export function secureResponse(response) {
@@ -35,7 +39,7 @@ export default {
     if (api) return secureResponse(api);
     if (!['GET', 'HEAD'].includes(request.method)) return secureResponse(new Response('Method not allowed', {status: 405, headers: {'Allow': 'GET, HEAD'}}));
     const catz = catzArtifactPath(new URL(request.url).pathname);
-    if (catz && !env.INTA_DEVELOPMENT) return secureResponse(await fetchCatzArtifact(catz, request));
+    if (catz && !env.INTA_DEVELOPMENT) return secureResponse(await fetchCatzArtifact(catz, request, env.ASSETS));
     if (!env.ASSETS?.fetch) return secureResponse(new Response('The INTA website assets are temporarily unavailable. Call 720-621-9202 or email herb@intacomputerservices.com.', {status: 503, headers: {'Content-Type': 'text/plain; charset=utf-8'}}));
     return secureResponse(await env.ASSETS.fetch(request));
   },

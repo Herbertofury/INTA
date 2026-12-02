@@ -255,35 +255,43 @@ void KERNEL_GETPRIVATEPROFILESTRING(CPU *cpu) {
     cpu->sp += 26;
 }
 
-void KERNEL_WRITEPRIVATEPROFILESTRING(CPU *cpu) {
-    char file[192] = "", section[128] = "", key[128] = "", value[512] = "";
-    cpu->ax = 0;
-    if (argument(cpu, 2) && argument(cpu, 6) && argument(cpu, 10) && argument(cpu, 14)) {
-        guest_string(cpu, argument(cpu, 2), argument(cpu, 0), file, sizeof file);
-        guest_string(cpu, argument(cpu, 6), argument(cpu, 4), value, sizeof value);
-        guest_string(cpu, argument(cpu, 10), argument(cpu, 8), key, sizeof key);
-        guest_string(cpu, argument(cpu, 14), argument(cpu, 12), section, sizeof section);
-        const char *leaf = profile_leaf(file);
-        if (*leaf && *key && *section && strlen(leaf) < sizeof profile_entries[0].file) {
-            ProfileEntry *entry = profile_entry(leaf, section, key);
-            if (!entry && profile_count < 2048) {
-                ProfileEntry *updated = realloc(profile_entries, (profile_count + 1) * sizeof *updated);
-                if (updated) {
-                    profile_entries = updated;
-                    entry = &profile_entries[profile_count++];
-                    snprintf(entry->file, sizeof entry->file, "%s", leaf);
-                    snprintf(entry->section, sizeof entry->section, "%s", section);
-                    snprintf(entry->key, sizeof entry->key, "%s", key);
-                }
-            }
-            if (entry) {
-                snprintf(entry->value, sizeof entry->value, "%s", value);
-                if (strcasecmp(key, "Serial Number")) report_profile_change(leaf, section, key, value);
-                cpu->ax = 1;
-            }
-        }
+static int write_profile(const char *file, const char *section, const char *key, const char *value) {
+    const char *leaf = profile_leaf(file);
+    if (!*leaf || !*key || !*section || strlen(leaf) >= sizeof profile_entries[0].file) return 0;
+    ProfileEntry *entry = profile_entry(leaf, section, key);
+    if (!entry) {
+        if (profile_count >= 2048) return 0;
+        ProfileEntry *updated = realloc(profile_entries, (profile_count + 1) * sizeof *updated);
+        if (!updated) return 0;
+        profile_entries = updated;
+        entry = &profile_entries[profile_count++];
+        snprintf(entry->file, sizeof entry->file, "%s", leaf);
+        snprintf(entry->section, sizeof entry->section, "%s", section);
+        snprintf(entry->key, sizeof entry->key, "%s", key);
     }
+    snprintf(entry->value, sizeof entry->value, "%s", value);
+    if (strcasecmp(key, "Serial Number") && strcasecmp(leaf, "WIN.INI")) report_profile_change(leaf, section, key, value);
+    return 1;
+}
+
+static int write_profile_arguments(CPU *cpu, const char *file, uint16_t offset) {
+    char section[128] = "", key[128] = "", value[512] = "";
+    if (argument(cpu, offset + 2)) guest_string(cpu, argument(cpu, offset + 2), argument(cpu, offset), value, sizeof value);
+    if (argument(cpu, offset + 6)) guest_string(cpu, argument(cpu, offset + 6), argument(cpu, offset + 4), key, sizeof key);
+    if (argument(cpu, offset + 10)) guest_string(cpu, argument(cpu, offset + 10), argument(cpu, offset + 8), section, sizeof section);
+    return write_profile(file, section, key, value);
+}
+
+void KERNEL_WRITEPRIVATEPROFILESTRING(CPU *cpu) {
+    char file[192] = "";
+    if (argument(cpu, 2)) guest_string(cpu, argument(cpu, 2), argument(cpu, 0), file, sizeof file);
+    cpu->ax = write_profile_arguments(cpu, file, 4);
     cpu->sp += 20;
+}
+
+void KERNEL_WRITEPROFILESTRING(CPU *cpu) {
+    cpu->ax = write_profile_arguments(cpu, "WIN.INI", 0);
+    cpu->sp += 16;
 }
 
 void KERNEL_GETPRIVATEPROFILEINT(CPU *cpu) {
@@ -715,6 +723,18 @@ static void load_graphic(CPU *cpu, uint16_t group_type, uint16_t image_type) {
 
 void USER_LOADICON(CPU *cpu) { load_graphic(cpu, 14, 3); }
 void USER_LOADCURSOR(CPU *cpu) { load_graphic(cpu, 12, 1); }
+
+void USER_DESTROYICON(CPU *cpu) {
+    const uint16_t handle = argument(cpu, 0);
+    /* Icon resources share the loaded module and are released with the session. */
+    cpu->ax = handle != 0;
+    cpu->sp += 6;
+}
+
+void KERNEL_FREELIBRARY(CPU *cpu) {
+    /* The original translated modules and their resources share a session lifetime. */
+    cpu->sp += 6;
+}
 
 static uint16_t cursor_handle = 32512;
 static uint8_t keyboard[256];
@@ -1857,6 +1877,27 @@ void USER_GETWINDOWRECT(CPU *cpu) {
     cpu->sp += 10;
 }
 
+void USER_GETWINDOWWORD(CPU *cpu) {
+    const uint16_t handle = argument(cpu, 2);
+    const int16_t index = (int16_t)argument(cpu, 0);
+    cpu->ax = 0;
+    if (handle && handle <= window_count && windows[handle - 1].window_class) {
+        if (index == -6) cpu->ax = windows[handle - 1].instance;
+        if (index == -8) cpu->ax = windows[handle - 1].parent;
+    } else if (index == -12) {
+        const DialogControl *control = control_for_handle(handle);
+        if (control) cpu->ax = control->id;
+    }
+    cpu->sp += 8;
+}
+
+void USER_BRINGWINDOWTOTOP(CPU *cpu) {
+    const uint16_t handle = argument(cpu, 0);
+    cpu->ax = handle && handle <= window_count && windows[handle - 1].window_class;
+    if (cpu->ax) windows[handle - 1].dirty = 1;
+    cpu->sp += 6;
+}
+
 void USER_SETWINDOWTEXT(CPU *cpu) {
     const uint16_t handle = argument(cpu, 4), seg = argument(cpu, 2), off = argument(cpu, 0);
     cpu->ax = handle && handle <= window_count;
@@ -2127,6 +2168,11 @@ void KERNEL_GETCURRENTTASK(CPU *cpu) {
 
 void KERNEL_GETWINDOWSDIRECTORY(CPU *cpu) {
     cpu->ax = copy_guest_string(cpu, "C:\\WINDOWS", argument(cpu, 4), argument(cpu, 2), argument(cpu, 0));
+    cpu->sp += 10;
+}
+
+void KERNEL_GETSYSTEMDIRECTORY(CPU *cpu) {
+    cpu->ax = copy_guest_string(cpu, "C:\\CATZ\\WINSYS", argument(cpu, 4), argument(cpu, 2), argument(cpu, 0));
     cpu->sp += 10;
 }
 
@@ -2479,6 +2525,16 @@ void CTL3DV2_CTL3DREGISTER(CPU *cpu) {
     cpu->sp += 6;
 }
 
+void CTL3DV2_CTL3DUNREGISTER(CPU *cpu) {
+    const uint16_t handle = argument(cpu, 0);
+    cpu->ax = handle && controls_owner == handle;
+    if (cpu->ax) {
+        controls_owner = 0;
+        if (controls_auto_owner == handle) controls_auto_owner = 0;
+    }
+    cpu->sp += 6;
+}
+
 void CTL3DV2_CTL3DAUTOSUBCLASS(CPU *cpu) {
     const uint16_t handle = argument(cpu, 0);
     if (handle && controls_owner == handle) controls_auto_owner = handle;
@@ -2490,6 +2546,12 @@ static void inta_unsupported_dos_call(unsigned number) {
     fprintf(stderr, "Unsupported DOS call AX=%04X\n", number);
     abort();
 }
+
+EM_JS(void, terminate_guest, (uint16_t code), {
+    const error = new Error('Original Catz exited with code ' + code + '.');
+    error.catzExitCode = code;
+    throw error;
+});
 
 static int map_game_path(char *guest, char *path, size_t capacity) {
     char *remainder = guest;
@@ -2666,27 +2728,25 @@ void KERNEL__LLSEEK(CPU *cpu) {
     cpu->sp += 12;
 }
 
-static void dos_readonly_file(CPU *cpu) {
+static void dos_file(CPU *cpu) {
     const int index = (int)cpu->bx - 5;
     cpu->flags |= FLAG_CF;
     switch (cpu->ah) {
-    case 0x3D: {
-        char path[320];
-        if ((cpu->al & 7) != 0) { cpu->ax = 5; return; }
-        if (!dos_path(cpu, path, sizeof path)) { cpu->ax = 2; return; }
-        for (unsigned i = 0; i < sizeof dos_handles / sizeof dos_handles[0]; i++) {
-            if (dos_handles[i]) continue;
-            dos_handles[i] = fopen(path, "rb");
-            if (!dos_handles[i]) { cpu->ax = 2; return; }
-            cpu->ax = (uint16_t)(i + 5);
-            cpu->flags &= ~FLAG_CF;
-            return;
-        }
-        cpu->ax = 4;
+    case 0x3C: case 0x3D: {
+        char name[192];
+        const int create = cpu->ah == 0x3C;
+        const uint16_t access = cpu->al & 7;
+        if (!create && access > 2) { cpu->ax = 5; return; }
+        guest_string(cpu, cpu->ds, cpu->dx, name, sizeof name);
+        const uint16_t handle = open_guest_file(name, create ? "w+b" : access ? "r+b" : "rb");
+        if (handle == UINT16_MAX) { cpu->ax = create ? 5 : 2; return; }
+        cpu->ax = handle;
+        cpu->flags &= ~FLAG_CF;
         return;
     }
     case 0x3E:
     case 0x3F:
+    case 0x40:
     case 0x42:
         break;
     default:
@@ -2701,12 +2761,18 @@ static void dos_readonly_file(CPU *cpu) {
         fclose(file);
         dos_handles[index] = NULL;
         cpu->ax = 0;
-    } else if (cpu->ah == 0x3F) {
+    } else if (cpu->ah == 0x3F || cpu->ah == 0x40) {
+        const int write = cpu->ah == 0x40;
         uint16_t count = 0;
         for (; count < cpu->cx; count++) {
-            int value = fgetc(file);
-            if (value == EOF) break;
-            mem_write8(cpu, cpu->ds, (uint16_t)(cpu->dx + count), (uint8_t)value);
+            const uint16_t offset = (uint16_t)(cpu->dx + count);
+            if (write) {
+                if (fputc(mem_read8(cpu, cpu->ds, offset), file) == EOF) break;
+            } else {
+                const int value = fgetc(file);
+                if (value == EOF) break;
+                mem_write8(cpu, cpu->ds, offset, (uint8_t)value);
+            }
         }
         if (ferror(file)) { cpu->ax = 5; return; }
         cpu->ax = count;
@@ -2781,20 +2847,30 @@ void dos_int21(CPU *cpu) {
         cpu->flags &= ~FLAG_CF;
         return;
     }
-    if (cpu->ax == 0x4300) {
+    if (cpu->ax == 0x4300 || cpu->ax == 0x4301) {
+        const int set_attributes = cpu->al == 1;
         char path[320];
         struct stat info;
         if (dos_path(cpu, path, sizeof path) && !stat(path, &info)) {
-            cpu->cx = S_ISDIR(info.st_mode) ? 0x10 : 0;
-            cpu->flags &= ~FLAG_CF;
+            if (set_attributes && chmod(path, (info.st_mode & 0777) & ~0222u | (cpu->cx & 1 ? 0 : 0200))) {
+                cpu->ax = 5;
+                cpu->flags |= FLAG_CF;
+            } else {
+                if (!set_attributes) cpu->cx = (S_ISDIR(info.st_mode) ? 0x10 : 0) | (!(info.st_mode & 0200) ? 1 : 0);
+                cpu->flags &= ~FLAG_CF;
+            }
         } else {
             cpu->ax = 2;
             cpu->flags |= FLAG_CF;
         }
         return;
     }
-    if (cpu->ah == 0x3D || cpu->ah == 0x3E || cpu->ah == 0x3F || cpu->ah == 0x42) {
-        dos_readonly_file(cpu);
+    if (cpu->ah == 0x4C) {
+        terminate_guest(cpu->al);
+        return;
+    }
+    if ((cpu->ah >= 0x3C && cpu->ah <= 0x40) || cpu->ah == 0x42) {
+        dos_file(cpu);
         return;
     }
     inta_unsupported_dos_call(cpu->ax);

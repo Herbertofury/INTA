@@ -123,7 +123,8 @@ export async function startCatz({source, onReady, onAdoption, onSaveError, onFai
     const run = Promise.resolve(engine._inta_catz_start_game());
     void run.then(() => dispose().then(() => onStopped?.()), async error => {
       await dispose();
-      onFailure?.(error);
+      if (error?.catzExitCode === 0) onStopped?.();
+      else onFailure?.(error);
     });
     return {
       adopt() {

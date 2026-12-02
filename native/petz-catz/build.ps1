@@ -47,7 +47,7 @@ try {
     }
     $win16Stubs = Join-Path $wasm '_win16_stubs.o'
     $unresolved = Join-Path $wasm '_unresolved_stubs.o'
-    Compile 'work/src/_win16_stubs.c' $win16Stubs @('-DWIN87EM___FPMATH=inta_unused_win87_stub')
+    Compile 'work/src/_win16_stubs.c' $win16Stubs @('-DWIN87EM___FPMATH=inta_unused_win87_stub', '-DCTL3DV2_CTL3DUNREGISTER=inta_unused_ctl3d_unregister_stub')
     Compile 'work/src/_unresolved_stubs.c' $unresolved
     $objects = @($unresolved, $win16Stubs) + $objects
     $exports = @(
