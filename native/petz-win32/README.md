@@ -6,16 +6,18 @@ The probe is a callable module for checking the original calling convention and 
 
 ## Build the Petz II startup probe
 
-Use the retail Catz II or Dogz II installation with the qualified shared `Petz II.exe`. The recipe checks its SHA-256 and original image layout, translates 8,662 addresses into 22 compilation units, then links the Emscripten browser module. Set `$exe` to the original executable and reuse the installed toolchain paths below.
+Use the qualified shared `Petz II.exe` and the matching extracted retail installer directory. The recipe checks the executable SHA-256 and image layout, then translates the engine, its original MSVCIRT library, and the edition's stock breed and toy libraries. The selected installer content stays in the ignored build stage.
 
 ```powershell
 $refs = 'I:/INTA/build-references'
 $petz2 = "$refs/catz5-mac/build/petz-win32/petz2-retail"
-py -B native/petz-win32/lift-petz2.py --executable $exe --pcrecomp "$refs/pcrecomp" --emsdk "$refs/emsdk" --out $petz2
-py -B native/petz-win32/serve-petz2.py --stage $petz2 --executable $exe --resource $resource
+py -B native/petz-win32/lift-petz2.py --executable $exe --installer $installer --edition catz --pcrecomp "$refs/pcrecomp" --emsdk "$refs/emsdk" --out $petz2
+py -B native/petz-win32/serve-petz2.py --stage $petz2 --executable $exe --resource $resource --fonts "$env:WINDIR/Fonts"
 ```
 
-Set `$resource` to the `Resource` directory of the original Catz II installation. Open `http://localhost:4281/` in Chrome. The original executable runs its CRT and constructors, opens the retail splash configuration, and maps the eight original common Petz II and Catz II resource and sound libraries. The startup test uses pcrecomp's native APIs and reports missing imports and their original callers. Full gameplay, original font rendering and Dogz II startup still require verification. The probe reads the original files in place and links the compiled engine in the ignored stage.
+Set `$resource` to the original installation's `Resource` directory. The optional font path reads Microsoft Sans Serif and Times New Roman from the local Windows installation. Open `http://localhost:4281/` in Chrome. The native adapter supports the two ADPCM formats found in the original sound banks. Both decoded with actual Catz II samples, including partial final blocks.
+
+Chrome initialized all 20 stock Catz II toy modules and all five base breeds, displayed the original Welcome artwork and supply shelf, and responded to the original Done button by opening the retail serial dialog. The other five Catz II breed files provide companion resources. Dogz II has its own `--edition dogz` input. Adoption, breed parity and saves still require verification.
 
 ## Translate the retail Petz 3 and 4 executables
 

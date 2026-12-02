@@ -1,15 +1,20 @@
 /* Petz II native Win32 bindings for the local Emscripten startup test. */
+#include <ctype.h>
 #include <dirent.h>
+#include <errno.h>
+#include <limits.h>
 #include <math.h>
 #include <stdbool.h>
 #include <time.h>
 #include <strings.h>
 #include "win32hle.h"
 #include "host.h"
+#include "petz2-content.h"
 
 enum { image_base = 0x00400000, image_size = 0x001ea000, guest_size = 0x00800000, crt_base = 0x00700000 };
 void eh32_standalone_init(void);
 void petz2_dispatch_cxx_throw(void);
+void petz2_register_audio(void);
 enum { screen_width = 640, screen_height = 480 };
 static uint32_t exit_handlers[64];
 static size_t exit_handler_count;
@@ -61,7 +66,8 @@ static void control_fp(void) {
 static void init_term(void) {
     uint32_t first = MEM32(g_esp + 4);
     uint32_t last = MEM32(g_esp + 8);
-    if (first > last || first < image_base || last > image_base + image_size) abort();
+    bool in_game = first >= image_base && last <= image_base + image_size;
+    if (first > last || (!in_game && !petz2_content_range(first, last))) abort();
     for (uint32_t slot = first; slot < last; slot += 4) {
         uint32_t address = MEM32(slot);
         if (!address) continue;
@@ -98,6 +104,24 @@ static void on_exit(void) {
         g_eax = handler;
     } else {
         g_eax = 0;
+    }
+    g_esp += 4;
+}
+
+static void dll_on_exit(void) {
+    uint32_t handler = A32(0), first = A32(1), end = A32(2);
+    g_eax = 0;
+    if (handler && first && end && MEM32(first) && MEM32(end) >= MEM32(first)) {
+        uint32_t length = MEM32(end) - MEM32(first);
+        if (length % 4u == 0 && length <= UINT32_MAX - 4u) {
+            uint32_t *table = realloc(hle_ptr(MEM32(first)), length + 4u);
+            if (table) {
+                table[length / 4u] = handler;
+                MEM32(first) = hle_va(table);
+                MEM32(end) = hle_va(table) + length + 4u;
+                g_eax = handler;
+            }
+        }
     }
     g_esp += 4;
 }
@@ -227,6 +251,60 @@ static void set_map_mode(void) {
     // The shared rasterizer works in MM_TEXT, one logical unit per pixel.
     RET(A32(0) && A32(1) == 1 ? 1 : 0, 2);
 }
+
+static void create_dibitmap(void) {
+    uint32_t flags = A32(2), source = A32(3);
+    uint32_t info = A32(4) ? A32(4) : A32(1);
+    bool initialize = flags & 4u; /* CBM_INIT */
+    if (!info || A32(5) || (flags & ~4u) || (initialize && !source)) RET(0, 6);
+    int32_t width = (int32_t)MEM32(info + 4), height = (int32_t)MEM32(info + 8);
+    uint32_t bpp = MEM16(info + 14), compression = MEM32(info + 16);
+    if (MEM32(info) < 40 || MEM16(info + 12) != 1 || width <= 0 || width > 16384 ||
+        height == 0 || height < -16384 || height > 16384 || (bpp != 8 && bpp != 16 && bpp != 32) ||
+        (compression != 0 && !(compression == 3 && bpp == 16))) RET(0, 6);
+    uint32_t pitch = ((uint32_t)width * bpp + 31) / 32 * 4;
+    uint32_t rows = height < 0 ? (uint32_t)(-height) : (uint32_t)height;
+    uint32_t *pixels = NULL;
+    uint32_t bitmap = hle_gdi_dib_section(hle_ptr(info), &pixels);
+    if (bitmap && pixels && initialize) memcpy(pixels, hle_ptr(source), (size_t)pitch * rows);
+    RET(bitmap, 6);
+}
+
+static void get_dialog_integer(void) {
+    uint32_t child = hle_dialog_item(A32(0), A32(1));
+    uint32_t translated = A32(2);
+    if (translated) MEM32(translated) = 0;
+    if (!child) RET(0, 4);
+    uint32_t scratch = hle_scratch_mark();
+    uint32_t buffer = hle_scratch(64);
+    MEM8(buffer) = 0;
+    hle_send(child, 0x000d, 64, buffer); /* WM_GETTEXT */
+    const unsigned char *text = hle_ptr(buffer);
+    while (isspace(*text)) text++;
+    bool negative = A32(3) && *text == '-';
+    if (negative) text++;
+    uint64_t value = 0;
+    uint64_t maximum = A32(3) ? (uint64_t)INT32_MAX + negative : UINT32_MAX;
+    bool valid = isdigit(*text);
+    while (isdigit(*text) && value <= maximum) value = value * 10 + (*text++ - '0');
+    hle_scratch_release(scratch);
+    if (!valid || value > maximum) RET(0, 4);
+    if (translated) MEM32(translated) = 1;
+    RET(negative ? 0u - (uint32_t)value : (uint32_t)value, 4);
+}
+
+static void set_dialog_integer(void) {
+    uint32_t child = hle_dialog_item(A32(0), A32(1));
+    if (!child) RET(0, 4);
+    char text[16];
+    if (A32(3)) snprintf(text, sizeof text, "%d", (int32_t)A32(2));
+    else snprintf(text, sizeof text, "%u", A32(2));
+    uint32_t scratch = hle_scratch_mark();
+    uint32_t buffer = hle_scratch_copy(text, strlen(text) + 1);
+    uint32_t result = hle_send(child, 0x000c, 0, buffer); /* WM_SETTEXT */
+    hle_scratch_release(scratch);
+    RET(result, 4);
+}
 static void find_string_char(void) {
     g_eax = hle_va(strchr(ASTR(0), A32(1)));
     g_esp += 4;
@@ -266,6 +344,11 @@ static void accept_file_drops(void) {
 static void is_iconic(void) {
     const uint32_t minimized = 0x20000000u;
     RET((hle_window_style(A32(0)) & minimized) != 0, 1);
+}
+
+static void is_zoomed(void) {
+    const uint32_t maximized = 0x01000000u;
+    RET((hle_window_style(A32(0)) & maximized) != 0, 1);
 }
 
 static void begin_thread(void) {
@@ -345,18 +428,43 @@ static void close_directory_watch(void) {
     RET(0, 1);
 }
 
+static void write_clock(uint32_t target, const struct tm *clock) {
+    const int32_t fields[] = {
+        clock->tm_sec, clock->tm_min, clock->tm_hour, clock->tm_mday, clock->tm_mon,
+        clock->tm_year, clock->tm_wday, clock->tm_yday, clock->tm_isdst,
+    };
+    memcpy(hle_ptr(target), fields, sizeof(fields));
+}
+
 static void guest_localtime(void) {
     time_t timestamp = (int32_t)MEM32(A32(0));
     struct tm clock;
-    g_eax = 0;
-    if (localtime_r(&timestamp, &clock)) {
-        const int32_t fields[] = {
-            clock.tm_sec, clock.tm_min, clock.tm_hour, clock.tm_mday, clock.tm_mon,
-            clock.tm_year, clock.tm_wday, clock.tm_yday, clock.tm_isdst,
+    g_eax = localtime_r(&timestamp, &clock) ? crt_base + 128u : 0;
+    if (g_eax) write_clock(g_eax, &clock);
+    g_esp += 4;
+}
+
+static void guest_mktime(void) {
+    uint32_t source = A32(0);
+    g_eax = UINT32_MAX;
+    if (source) {
+        struct tm clock = {
+            .tm_sec = (int32_t)MEM32(source), .tm_min = (int32_t)MEM32(source + 4),
+            .tm_hour = (int32_t)MEM32(source + 8), .tm_mday = (int32_t)MEM32(source + 12),
+            .tm_mon = (int32_t)MEM32(source + 16), .tm_year = (int32_t)MEM32(source + 20),
+            .tm_isdst = (int32_t)MEM32(source + 32),
         };
-        g_eax = crt_base + 128;
-        memcpy((void *)ADDR(g_eax), fields, sizeof(fields));
+        time_t result = mktime(&clock);
+        if (result >= 0 && result <= INT32_MAX) {
+            write_clock(source, &clock);
+            g_eax = (uint32_t)result;
+        }
     }
+    g_esp += 4;
+}
+
+static void guest_difftime(void) {
+    fp_push_impl(g_st, &g_fp_top, difftime((int32_t)A32(0), (int32_t)A32(1)));
     g_esp += 4;
 }
 
@@ -377,6 +485,66 @@ static void compare_string_prefix(void) {
 
 static void compare_case_insensitive_prefix(void) {
     g_eax = strncasecmp(ASTR(0), ASTR(1), A32(2));
+    g_esp += 4;
+}
+
+static void upper_character(void) {
+    int character = (int32_t)A32(0);
+    g_eax = toupper(character == EOF ? EOF : (unsigned char)character);
+    g_esp += 4;
+}
+
+static void lower_character(void) {
+    int character = (int32_t)A32(0);
+    g_eax = tolower(character == EOF ? EOF : (unsigned char)character);
+    g_esp += 4;
+}
+
+static void is_space_character(void) {
+    g_eax = A32(0) <= UCHAR_MAX && isspace((unsigned char)A32(0)) ? 0x08 : 0;
+    g_esp += 4;
+}
+
+static void is_digit_character(void) {
+    g_eax = A32(0) <= UCHAR_MAX && isdigit((unsigned char)A32(0)) ? 0x04 : 0;
+    g_esp += 4;
+}
+
+static void parse_decimal_integer(void) {
+    g_eax = (uint32_t)strtol(ASTR(0), NULL, 10);
+    g_esp += 4;
+}
+
+static void absolute_integer(void) {
+    uint32_t value = A32(0);
+    g_eax = (int32_t)value < 0 ? 0u - value : value;
+    g_esp += 4;
+}
+
+static void parse_long(void) {
+    char *end = ASTR(0);
+    g_eax = (uint32_t)strtol(ASTR(0), &end, (int)A32(2));
+    if (A32(1)) MEM32(A32(1)) = hle_va(end);
+    g_esp += 4;
+}
+
+static void parse_unsigned_long(void) {
+    char *end = ASTR(0);
+    g_eax = (uint32_t)strtoul(ASTR(0), &end, (int)A32(2));
+    if (A32(1)) MEM32(A32(1)) = hle_va(end);
+    g_esp += 4;
+}
+
+static void parse_double(void) {
+    char *end;
+    double value = strtod(ASTR(0), &end);
+    if (A32(1)) MEM32(A32(1)) = hle_va(end);
+    fp_push_impl(g_st, &g_fp_top, value);
+    g_esp += 4;
+}
+
+static void crt_errno(void) {
+    g_eax = hle_va(&errno);
     g_esp += 4;
 }
 
@@ -526,9 +694,13 @@ VERSION_EXPORT(7)
 VERSION_EXPORT(8)
 #undef VERSION_EXPORT
 
-static const char *resource_banks[] = {
-    "Petz II Rez.dll", "Petz II RezX.dll", "Petz II Snd.dll", "Petz II SndX.dll",
-    "Catz II Rez.dll", "Catz II RezX.dll", "Catz II Snd.dll", "Catz II SndX.dll", "Intro Retail.dll",
+static const char *const resource_banks[][2] = {
+    {"Petz II Rez.dll"}, {"Petz II RezX.dll"}, {"Petz II Snd.dll"}, {"Petz II SndX.dll"},
+    {"Catz II Rez.dll", "Dogz II Rez.dll"},
+    {"Catz II RezX.dll", "Dogz II RezX.dll"},
+    {"Catz II Snd.dll", "Dogz II Snd.dll"},
+    {"Catz II SndX.dll", "Dogz II SndX.dll"},
+    {"Intro Retail.dll"},
 };
 static const char *resource_exports[] = {
     "PetzIIVersion0", "PetzIIVersion1", "PetzIIVersion2", "PetzIIVersion3",
@@ -538,6 +710,8 @@ static const char *resource_exports[] = {
 static void get_proc_address(void) {
     uint32_t module = A32(0);
     uint32_t name = A32(1);
+    uint32_t native_export = petz2_content_export(module, name);
+    if (native_export) RET(native_export, 2);
     if (module && name >= 0x10000u && !strcmp((const char *)hle_ptr(name), "GetDLLVersion")) {
         uint32_t mark = hle_scratch_mark();
         uint32_t path = hle_scratch(512);
@@ -547,7 +721,8 @@ static void get_proc_address(void) {
         const char *slash = strrchr(file, '\\');
         if (slash) file = slash + 1;
         for (size_t i = 0; size && i < sizeof(resource_banks) / sizeof(*resource_banks); i++) {
-            if (strcasecmp(file, resource_banks[i])) continue;
+            if (strcasecmp(file, resource_banks[i][0]) &&
+                (!resource_banks[i][1] || strcasecmp(file, resource_banks[i][1]))) continue;
             // These stock resource DLLs export the same read-only accessor.
             // Execute its statically checked MOV EAX, [module+0x3010]; RET.
             if (MEM8(module + 0x1008) != 0xa1 || MEM32(module + 0x1009) != module + 0x3010 ||
@@ -563,6 +738,26 @@ static void get_proc_address(void) {
     }
     missing_import("GetProcAddress");
 }
+
+static void load_library(void) {
+    uint32_t module = petz2_load_content(ASTR(0), crt_base);
+    if (module) RET(module, 1);
+    for (const win32hle_shim *shim = win32hle_module; shim->name; shim++) {
+        if (!strcmp(shim->name, "LoadLibraryA")) { shim->fn(); return; }
+    }
+    missing_import("LoadLibraryA");
+}
+
+static void disable_thread_library_calls(void) {
+    // The catalog rejects TLS-bearing content. Other modules use the regular host.
+    RET(petz2_content_handle(A32(0)), 1);
+}
+
+static void allocate_memory(void) {
+    g_eax = hle_va(malloc(A32(0)));
+    g_esp += 4;
+}
+
 static void load_library_data(void) {
     uint32_t arguments[] = {A32(0)};
     uint32_t options = A32(2);
@@ -571,36 +766,6 @@ static void load_library_data(void) {
     RET(module, 3);
 }
 
-static void acm_metrics(void) {
-    if (A32(0)) RET(5, 3); // MMSYSERR_INVALHANDLE
-    if (A32(1) != 50) RET(8, 3); // ACM_METRIC_MAX_SIZE_FORMAT
-    if (!A32(2)) RET(11, 3); // MMSYSERR_INVALPARAM
-    // The largest stock input is ADPCMWAVEFORMAT with seven coefficient pairs.
-    MEM32(A32(2)) = 50;
-    RET(0, 3);
-}
-
-static void acm_suggest_format(void) {
-    uint32_t source = A32(1), target = A32(2), flags = A32(4);
-    if (A32(0)) RET(5, 5);
-    if (!source || !target || A32(3) < 18) RET(11, 5);
-    uint16_t codec = MEM16(source);
-    uint16_t channels = MEM16(source + 2);
-    uint32_t frequency = MEM32(source + 4);
-    if ((flags & ~0x000f0000u) || (codec != 2 && codec != 17) || channels != 1 || !frequency ||
-        ((flags & 0x00010000u) && MEM16(target) != 1) ||
-        ((flags & 0x00020000u) && MEM16(target + 2) != channels) ||
-        ((flags & 0x00040000u) && MEM32(target + 4) != frequency) ||
-        ((flags & 0x00080000u) && MEM16(target + 14) != 16)) RET(512, 5); // ACMERR_NOTPOSSIBLE
-    MEM16(target) = 1; // WAVE_FORMAT_PCM
-    MEM16(target + 2) = channels;
-    MEM32(target + 4) = frequency;
-    MEM32(target + 8) = frequency * 2;
-    MEM16(target + 12) = 2;
-    MEM16(target + 14) = 16;
-    MEM16(target + 16) = 0;
-    RET(0, 5);
-}
 static const win32hle_shim petz2_shims[] = {
     {"__p__fmode", fmode_address},
     {"__p__commode", commode_address},
@@ -610,12 +775,16 @@ static const win32hle_shim petz2_shims[] = {
     {"_controlfp", control_fp},
     {"_initterm", init_term},
     {"_onexit", on_exit},
+    {"__dllonexit", dll_on_exit},
     {"_EH_prolog", exception_prolog},
     {"_CxxThrowException", petz2_dispatch_cxx_throw},
     {"srand", seed_random},
     {"rand", next_random},
     {"calloc", calloc_memory},
+    {"malloc", allocate_memory},
+    {"??2@YAPAXI@Z", allocate_memory},
     {"free", release_memory},
+    {"??3@YAXPAX@Z", release_memory},
     {"sprintf", format_string},
     {"strcpy", copy_string},
     {"strlen", string_length},
@@ -625,12 +794,18 @@ static const win32hle_shim petz2_shims[] = {
     {"signal", register_signal},
     {"time", guest_time},
     {"localtime", guest_localtime},
+    {"mktime", guest_mktime},
+    {"difftime", guest_difftime},
     {"CreateICA", create_information_context},
     {"GetSystemDefaultLangID", get_system_language},
     {"SetMapMode", set_map_mode},
+    {"CreateDIBitmap", create_dibitmap},
+    {"GetDlgItemInt", get_dialog_integer},
+    {"SetDlgItemInt", set_dialog_integer},
     {"EnumWindows", enumerate_windows},
     {"DragAcceptFiles", accept_file_drops},
     {"IsIconic", is_iconic},
+    {"IsZoomed", is_zoomed},
     {"_beginthread", begin_thread},
     {"FindFirstChangeNotificationA", watch_directory},
     {"FindCloseChangeNotification", close_directory_watch},
@@ -639,6 +814,17 @@ static const win32hle_shim petz2_shims[] = {
     {"_stricmp", compare_case_insensitive},
     {"strncmp", compare_string_prefix},
     {"_strnicmp", compare_case_insensitive_prefix},
+    {"toupper", upper_character},
+    {"tolower", lower_character},
+    {"isspace", is_space_character},
+    {"isdigit", is_digit_character},
+    {"atoi", parse_decimal_integer},
+    {"atol", parse_decimal_integer},
+    {"abs", absolute_integer},
+    {"strtol", parse_long},
+    {"strtoul", parse_unsigned_long},
+    {"strtod", parse_double},
+    {"_errno", crt_errno},
     {"memcpy", copy_bytes},
     {"memcmp", compare_bytes},
     {"fopen", open_file},
@@ -655,9 +841,9 @@ static const win32hle_shim petz2_shims[] = {
     {"fwrite", write_file},
     {"sscanf", scan_string},
     {"GetProcAddress", get_proc_address},
+    {"LoadLibraryA", load_library},
     {"LoadLibraryExA", load_library_data},
-    {"acmMetrics", acm_metrics},
-    {"acmFormatSuggest", acm_suggest_format},
+    {"DisableThreadLibraryCalls", disable_thread_library_calls},
     {"PetzIIVersion0", version_0},
     {"PetzIIVersion1", version_1},
     {"PetzIIVersion2", version_2},
@@ -680,9 +866,14 @@ int main(void) {
     MEM32(crt_base + 64) = 0x0009001fu;
     memcpy((void *)ADDR(crt_base + 32), filename, sizeof(filename));
     eh32_standalone_init();
+    petz2_register_audio();
     win32hle_register(petz2_shims);
     recomp_host_init();
     if (recomp_host_boot_permissive("/Petz II.exe")) return 65;
     MEM32(0x00517960) = crt_base;
+    petz2_bind_runtime(crt_base);
+    static uint8_t desktop[screen_width * screen_height * 4];
+    hle_gdi_window_surface(desktop, screen_width, screen_height, screen_width * 4, 32);
+    if (hle_screen_open("Petz II", 0, 0)) return 66;
     return recomp_host_run();
 }

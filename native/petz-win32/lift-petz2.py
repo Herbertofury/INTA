@@ -16,6 +16,10 @@ import pefile
 SHA256 = '152bacbe3151bae162d827beb34fd95f235d586d3929b8bac27360ef18461b15'
 ENTRY = 0x004C54D0
 EH_PROLOG = 0x004C52C0
+RETAIL_CONTENT = {
+    'catz': (('dir_12', 'Toyz', '.toy', 20), ('dir_13', 'Catz', '.cat', 10)),
+    'dogz': (('dir_13', 'Toyz', '.toy', 21), ('dir_12', 'Dogz', '.dog', 10)),
+}
 
 
 def qualify(executable):
@@ -97,6 +101,32 @@ def prepare_user_host(host, output):
     return target
 
 
+def prepare_module_host(host, output):
+    source = (host / 'module.c').read_text(encoding='utf-8')
+    limit = '#define MAX_MODULES 32\n'
+    if source.count(limit) != 1:
+        raise SystemExit('The pinned Win32 module registry has changed.')
+    target = output / 'petz2-module.c'
+    target.write_text(source.replace(limit, '#define MAX_MODULES 128\n'), encoding='utf-8')
+    return target
+
+
+def prepare_gdi_host(host, output):
+    source = (host / 'gdidc.c').read_text(encoding='utf-8')
+    resolver = 'const char *hle_font_file(const char *face, int bold, int italic) {'
+    if source.count(resolver) != 1:
+        raise SystemExit('The pinned Win32 font resolver has changed.')
+    mounted = '''
+    const char *mounted_font = NULL;
+    if (!strcasecmp(face, "MS Sans Serif") || !strcasecmp(face, "Microsoft Sans Serif") || !strcasecmp(face, "System"))
+        mounted_font = "/Fonts/micross.ttf";
+    if (!strncasecmp(face, "Times", 5)) mounted_font = "/Fonts/times.ttf";
+    if (mounted_font && access(mounted_font, R_OK) == 0) return mounted_font;'''
+    target = output / 'petz2-gdidc.c'
+    target.write_text(source.replace(resolver, resolver + mounted), encoding='utf-8')
+    return target
+
+
 def use_retail_exception_prolog(driver, eh):
     original = driver.eh_frame
 
@@ -116,31 +146,19 @@ def use_retail_exception_prolog(driver, eh):
     driver.eh_frame = frame
 
 
-def build(executable, pcrecomp, emsdk, output):
-    qualify(executable)
-
-    output.mkdir(parents=True, exist_ok=True)
-    catalogue = output / 'functions.json'
-    tools = pcrecomp / 'tools'
+def lift_code(executable, tools, driver, source, catalogue, seeds):
+    source.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run([
-        sys.executable, str(tools / 'disasm' / 'disasm32.py'), str(executable),
+        sys.executable, '-B', str(tools / 'disasm' / 'disasm32.py'), str(executable),
         '--tail-jumps', '--output', str(catalogue),
     ], check=True)
-
-    for directory in ('lift', 'pe', 'disasm', 'cpp'):
-        sys.path.insert(0, str(tools / directory))
-    import drive32
-    import eh32
-
-    source = output / 'aot-c'
     if source.exists() and (source.resolve() != source or any(
             not item.is_file() or item.is_symlink() or not re.fullmatch(r'recomp_(?:\d{4}\.c|part\.c|funcs\.h)', item.name)
             for item in source.iterdir())):
         raise SystemExit(f'The generated source directory contains unexpected files: {source}')
-    use_retail_exception_prolog(drive32, eh32)
-    stats, entries = drive32.lift_image(str(executable), str(catalogue), str(source), seeds=[ENTRY])
-    if stats['errors'] or stats['unimplemented'] or ENTRY not in entries:
-        raise SystemExit('Petz II did not produce a complete set of expected translation units.')
+    stats, entries = driver.lift_image(str(executable), str(catalogue), str(source), seeds=seeds)
+    if stats['errors'] or stats['unimplemented'] or not set(seeds).issubset(entries):
+        raise SystemExit(f'{executable.name} has incomplete native translation: {stats}')
 
     units = [source / f'recomp_{index:04}.c' for index in range(stats['files'])]
     names = sorted({name for path in units for name in re.findall(
@@ -151,48 +169,165 @@ def build(executable, pcrecomp, emsdk, output):
     (source / 'recomp_funcs.h').write_text(
         '#pragma once\n' + ''.join(f'void {name}(void);\n' for name in names), encoding='utf-8',
     )
+    return units, entries, stats
 
-    objects = output / 'wasm-objects'
-    objects.mkdir(exist_ok=True)
-    upstream = emsdk / 'upstream'
-    emcc = upstream / 'emscripten' / ('emcc.exe' if sys.platform == 'win32' else 'emcc')
-    temporary = {**os.environ, 'TEMP': str(output), 'TMP': str(output), 'TMPDIR': str(output)}
-    runtime = pcrecomp / 'runtime' / 'recomp32'
-    flags = [str(emcc), '-std=gnu11', '-O1', '-pthread', '-fno-strict-aliasing', '-DRECOMP_FLAT_MEMORY',
-             '-fwasm-exceptions', '-sSUPPORT_LONGJMP=wasm', f'-I{runtime}', f'-I{source}']
+def compile_code(units, flags, temporary, objects):
+    objects.mkdir(parents=True, exist_ok=True)
     compiled = []
     for path in units:
         target = objects / f'{path.stem}.o'
         subprocess.run([*flags, '-c', str(path), '-o', str(target)], check=True, env=temporary)
         compiled.append(target)
         print(f'{target.name} {target.stat().st_size:,} bytes', flush=True)
+    return compiled
 
+
+def write_dispatch(output, entries):
+    entries = sorted(entries)
     table = output / 'hle-dispatch.c'
-    part = (source / 'recomp_part.c').read_text(encoding='utf-8').split('__declspec(dllexport)', 1)[0]
-    if part.count('static const recomp_dispatch_entry_t part[]') != 1:
-        raise SystemExit('Unexpected pcrecomp dispatch table format.')
     table.write_text(
-        part.replace('static const recomp_dispatch_entry_t part[]',
-                     'const recomp_dispatch_entry_t recomp_dispatch_table[]')
-        + f'const uint32_t recomp_dispatch_count = {len(entries)};\n', encoding='utf-8',
+        '#include "recomp_types.h"\n\n'
+        + ''.join(f'void sub_{address:08X}(void);\n' for address in entries)
+        + '\nconst recomp_dispatch_entry_t recomp_dispatch_table[] = {\n'
+        + ''.join(f'    {{0x{address:08x}u, sub_{address:08X}}},\n' for address in entries)
+        + f'}};\nconst uint32_t recomp_dispatch_count = {len(entries)};\n', encoding='utf-8',
     )
+    return table
+
+
+def retail_inputs(installer, edition):
+    iostream = installer / 'dir_0' / 'Msvcirt.dll'
+    if hashlib.sha256(iostream.read_bytes()).hexdigest() != '3725b42c608a578685d2dc87b769abf77920e904bfa31f094e01de59649d2205':
+        raise SystemExit('Expected the original Petz II installer MSVCIRT binary.')
+    for cabinet, directory, extension, expected in RETAIL_CONTENT[edition]:
+        items = sorted((installer / cabinet).glob(f'*{extension}'), key=lambda path: path.name.casefold())
+        if len(items) != expected:
+            raise SystemExit(f'Expected {expected} original {edition} files in {cabinet}.')
+        for original in items:
+            yield original, f'/Resource/{directory}/{original.name}'
+    yield iostream, '/Msvcirt.dll'
+
+
+def build_content(executable, installer, edition, output, tools, driver, flags, temporary, main_entries):
+    modules, compiled, addresses, game_imports = [], [], [], {}
+    exports_source, runtime_imports = [], {}
+    base = 0x00800000
+    if installer is not None:
+        from rebase import rebase
+
+        with pefile.PE(str(executable)) as game:
+            game_symbols = {symbol.name: symbol.address for symbol in game.DIRECTORY_ENTRY_EXPORT.symbols}
+            for original, path in retail_inputs(installer, edition):
+                stage = output / 'stock-toy' / path.removeprefix('/').removeprefix('Resource/')
+                stage.parent.mkdir(parents=True, exist_ok=True)
+                raw, span, _ = rebase(original, base)
+                stage.write_bytes(raw)
+                index = len(modules)
+                with pefile.PE(data=raw) as image:
+                    if image.OPTIONAL_HEADER.DATA_DIRECTORY[9].Size:
+                        raise SystemExit(f'{original.name} requires static TLS.')
+                    exports = [symbol for symbol in image.DIRECTORY_ENTRY_EXPORT.symbols if symbol.name]
+                    if any(symbol.forwarder for symbol in exports):
+                        raise SystemExit(f'{original.name} uses forwarded exports.')
+                    seeds = [base + symbol.address for symbol in exports
+                             if image.get_section_by_rva(symbol.address).IMAGE_SCN_MEM_EXECUTE]
+                    if image.OPTIONAL_HEADER.AddressOfEntryPoint:
+                        seeds.append(base + image.OPTIONAL_HEADER.AddressOfEntryPoint)
+                    for group in getattr(image, 'DIRECTORY_ENTRY_IMPORT', []):
+                        if group.dll.lower() not in (b'*invalid*', b'petz ii.exe'):
+                            continue
+                        for item in group.imports:
+                            offset = game_symbols.get(item.name)
+                            if offset is None:
+                                raise SystemExit(f'Missing game export {item.name!r} for {original.name}.')
+                            section = game.get_section_by_rva(offset)
+                            address = game.OPTIONAL_HEADER.ImageBase + offset
+                            if section is None or (section.IMAGE_SCN_MEM_EXECUTE and address not in main_entries):
+                                raise SystemExit(f'Untranslated game export {item.name!r} for {original.name}.')
+                            game_imports[item.name.decode('ascii')] = address
+                    exports_source.append(f'static const struct content_export exports_{index}[] = {{\n'
+                        + ''.join(f'    {{{json.dumps(e.name.decode("ascii"))}, {base + e.address}u, {e.ordinal}u}},\n'
+                                  for e in exports) + '    {0}\n};\n')
+                    if path == '/Msvcirt.dll':
+                        lookup = {symbol.name: base + symbol.address for symbol in exports}
+                        group = next(group for group in game.DIRECTORY_ENTRY_IMPORT if group.dll.lower() == b'msvcirt.dll')
+                        runtime_imports = {item.address: lookup[item.name] for item in group.imports}
+                units, entries, stats = lift_code(stage, tools, driver, stage.with_name(stage.name + '-aot'),
+                                                  stage.with_name(stage.name + '.functions.json'), seeds)
+                compiled.extend(compile_code(units, flags, temporary, stage.with_name(stage.name + '-objects')))
+                addresses.extend(entries)
+                modules.append({
+                    'name': original.name, 'path': path,
+                    'file': stage.relative_to(output).as_posix(), 'base': base, 'span': span,
+                    'source_sha256': hashlib.sha256(original.read_bytes()).hexdigest(),
+                    'mapped_sha256': hashlib.sha256(raw).hexdigest(),
+                    'dispatch_entries': len(entries), 'translation': stats,
+                })
+                base = (base + span + 65535) & ~65535
+                if base > 0x02000000:
+                    raise SystemExit('Original content exceeds the reserved WebAssembly image range.')
+
+    registry = output / 'petz2-content-registry.inc'
+    registry.write_text(
+        ''.join(exports_source)
+        + 'static const struct game_import game_imports[] = {\n'
+        + ''.join(f'    {{{json.dumps(name)}, {value}u}},\n' for name, value in sorted(game_imports.items()))
+        + '    {0}\n};\nstatic const struct runtime_import runtime_imports[] = {\n'
+        + ''.join(f'    {{{address}u, {value}u}},\n' for address, value in sorted(runtime_imports.items()))
+        + '    {0}\n};\nstatic struct content_module content_modules[] = {\n'
+        + ''.join(f'    {{{json.dumps(m["name"])}, {json.dumps(m["path"])}, exports_{i}, {m["base"]}u, {m["span"]}u, false}},\n'
+                  for i, m in enumerate(modules)) + '    {0}\n};\n', encoding='utf-8',
+    )
+    return modules, compiled, addresses
+
+
+def build(executable, pcrecomp, emsdk, output, installer=None, edition=None):
+    qualify(executable)
+    tools = pcrecomp / 'tools'
+    for directory in ('lift', 'pe', 'disasm', 'cpp'):
+        sys.path.insert(0, str(tools / directory))
+    import drive32
+    import eh32
+
+    use_retail_exception_prolog(drive32, eh32)
+    units, entries, stats = lift_code(executable, tools, drive32, output / 'aot-c', output / 'functions.json', [ENTRY])
+    upstream = emsdk / 'upstream'
+    emcc = upstream / 'emscripten' / ('emcc.exe' if sys.platform == 'win32' else 'emcc')
+    temporary = {**os.environ, 'TEMP': str(output), 'TMP': str(output), 'TMPDIR': str(output)}
+    runtime = pcrecomp / 'runtime' / 'recomp32'
+    flags = [str(emcc), '-std=gnu11', '-O1', '-pthread', '-fno-strict-aliasing', '-DRECOMP_FLAT_MEMORY',
+             '-fwasm-exceptions', '-sSUPPORT_LONGJMP=wasm', f'-I{runtime}']
+    compiled = compile_code(units, flags, temporary, output / 'wasm-objects')
+    modules, content_objects, content_entries = build_content(
+        executable, installer, edition, output, tools, drive32, flags, temporary, set(entries),
+    )
+    table = write_dispatch(output, [*entries, *content_entries])
     adapter = Path(__file__).with_name('petz2-boot.c').resolve()
     exceptions = prepare_exception_host(pcrecomp, output)
     host = runtime.parent / 'win32hle'
     user_host = prepare_user_host(host, output)
+    module_host = prepare_module_host(host, output)
+    gdi_host = prepare_gdi_host(host, output)
     host_sources = sorted(path for path in host.glob('*.c')
-                          if not path.name.endswith('_selftest.c') and path.name != 'user32.c')
+                          if not path.name.endswith('_selftest.c') and path.name not in {'module.c', 'user32.c', 'gdidc.c'})
+    fixed_end = 0x02000000 if modules else 0x01000000
+    memory = (['-sINITIAL_MEMORY=320MB', '-sMAXIMUM_MEMORY=512MB', '-sALLOW_MEMORY_GROWTH=1']
+              if modules else ['-sINITIAL_MEMORY=128MB', '-sMAXIMUM_MEMORY=128MB'])
     subprocess.run([
-        *flags, f'-I{host}', '-sUSE_SDL=2', '-sUSE_SDL_TTF=2',
-        str(adapter), str(exceptions), str(user_host), str(table), *map(str, host_sources), *map(str, compiled),
-        '-sGLOBAL_BASE=16777216', '-sSTACK_SIZE=4MB', '-sPTHREAD_POOL_SIZE=6', '-sPROXY_TO_PTHREAD=1',
-        '-sINITIAL_MEMORY=128MB', '-sMAXIMUM_MEMORY=128MB', '-sMODULARIZE=1', '-sEXPORT_ES6=1',
-        '-sEXPORTED_RUNTIME_METHODS=FS', '-Wl,--wrap=hle_path_changed', '-o', str(output / 'hle-browser.js'),
+        *flags, f'-I{host}', f'-I{output}', f'-DHLE_FIXED_END={fixed_end}', '-sUSE_SDL=2', '-sUSE_SDL_TTF=2',
+        str(adapter), str(adapter.with_name('petz2-content.c')), str(adapter.with_name('petz2-audio.c')),
+        str(exceptions), str(user_host), str(module_host), str(gdi_host), str(table),
+        *map(str, host_sources), *map(str, compiled), *map(str, content_objects),
+        f'-sGLOBAL_BASE={fixed_end}', '-sSTACK_SIZE=4MB', '-sPTHREAD_POOL_SIZE=6', '-sPROXY_TO_PTHREAD=1',
+        *memory, '-sMODULARIZE=1', '-sEXPORT_ES6=1',
+        '-sEXPORTED_RUNTIME_METHODS=FS', '-Wl,--threads=1', '-Wl,--wrap=hle_path_changed',
+        '-o', str(output / 'hle-browser.js'),
     ], check=True, env=temporary)
     shutil.copyfile(Path(__file__).with_name('petz2-probe.html'), output / 'probe.html')
     evidence = {
         'executable_sha256': SHA256, 'entry': f'0x{ENTRY:08x}', 'dispatch_entries': len(entries),
         'translation': stats, 'wasm_objects': len(units),
+        'content': modules,
         'linked_wasm_sha256': hashlib.sha256((output / 'hle-browser.wasm').read_bytes()).hexdigest(),
     }
     (output / 'lift-evidence.json').write_text(json.dumps(evidence, indent=2) + '\n', encoding='utf-8')
@@ -204,5 +339,10 @@ if __name__ == '__main__':
     parser.add_argument('--pcrecomp', required=True, type=Path)
     parser.add_argument('--emsdk', required=True, type=Path)
     parser.add_argument('--out', required=True, type=Path)
+    parser.add_argument('--installer', type=Path, help='extracted original retail installer directory')
+    parser.add_argument('--edition', choices=RETAIL_CONTENT)
     args = parser.parse_args()
-    build(args.executable.resolve(), args.pcrecomp.resolve(), args.emsdk.resolve(), args.out.resolve())
+    if bool(args.installer) != bool(args.edition):
+        parser.error('--installer and --edition are used together')
+    build(args.executable.resolve(), args.pcrecomp.resolve(), args.emsdk.resolve(), args.out.resolve(),
+          args.installer.resolve() if args.installer else None, args.edition)

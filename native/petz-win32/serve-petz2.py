@@ -11,7 +11,26 @@ from urllib.parse import unquote, urlsplit
 EXE_DIGEST = '152bacbe3151bae162d827beb34fd95f235d586d3929b8bac27360ef18461b15'
 
 
-def serve(stage, executable, resource, port):
+def compiled_content(stage):
+    evidence = stage / 'lift-evidence.json'
+    if not evidence.is_file():
+        return {}
+    build = json.loads(evidence.read_text(encoding='utf-8'))
+    modules = build.get('content', [])
+    if not modules:
+        return {}
+    if hashlib.sha256((stage / 'hle-browser.wasm').read_bytes()).hexdigest() != build['linked_wasm_sha256']:
+        raise SystemExit('The native content does not match the linked Petz II WebAssembly.')
+    sources = {}
+    for module in modules:
+        asset = (stage / module['file']).resolve(strict=True)
+        if not asset.is_relative_to(stage) or hashlib.sha256(asset.read_bytes()).hexdigest() != module['mapped_sha256']:
+            raise SystemExit(f'Invalid rebased original content: {module["name"]}')
+        sources[module['path']] = asset
+    return sources
+
+
+def serve(stage, executable, resource, port, fonts=None):
     if hashlib.sha256(executable.read_bytes()).hexdigest() != EXE_DIGEST:
         raise SystemExit('Expected the SHA-qualified original Petz II executable.')
 
@@ -25,13 +44,24 @@ def serve(stage, executable, resource, port):
         f'/Resource/{path.name}': path for path in resource.iterdir()
         if path.is_file() and path.suffix.lower() in {'.dll', '.txt', '.bmp'}
     }
-    for directory, extension in {'Wallpaper': '.bmp', 'Catz': '.cat', 'Dogz': '.dog', 'Toyz': '.toy'}.items():
+    native = compiled_content(stage)
+    directories = {'Wallpaper': '.bmp'}
+    if not native:
+        directories.update(Catz='.cat', Dogz='.dog', Toyz='.toy')
+    for directory, extension in directories.items():
         folder = resource / directory
         if folder.is_dir():
             resources.update({
                 f'/Resource/{directory}/{path.name}': path for path in folder.iterdir()
                 if path.is_file() and path.suffix.lower() == extension
             })
+    resources.update(native)
+    if fonts is not None:
+        for name in ('micross.ttf', 'times.ttf'):
+            file = fonts / name
+            if not file.is_file():
+                raise SystemExit(f'Missing optional local typeface: {file}')
+            resources[f'/Fonts/{name}'] = file
     routes.update(resources)
 
     class ProbeHandler(SimpleHTTPRequestHandler):
@@ -70,5 +100,6 @@ if __name__ == '__main__':
     parser.add_argument('--executable', type=Path, required=True)
     parser.add_argument('--resource', type=Path, required=True)
     parser.add_argument('--port', type=int, default=4281)
+    parser.add_argument('--fonts', type=Path, help='optional local Windows fonts directory')
     options = parser.parse_args()
-    serve(options.stage, options.executable, options.resource, options.port)
+    serve(options.stage.resolve(), options.executable, options.resource, options.port, options.fonts)

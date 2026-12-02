@@ -2,16 +2,37 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Petz II local startup test</title>
+  <link rel="icon" href="data:,">
+  <style>
+    body { margin: 0; background: #20252c; color: #fff; }
+    canvas { display: block; width: min(100vw, 960px); height: min(75vw, 720px); margin: auto; }
+    pre { max-height: 18vh; overflow: auto; margin: 1rem; white-space: pre-wrap; }
+  </style>
 </head>
 <body>
+  <canvas id="canvas" width="640" height="480" aria-label="Original Petz II display"></canvas>
   <pre id="result">Opening the original Petz II executable</pre>
-  <canvas id="canvas" width="640" height="480"></canvas>
   <script type="module">
     import createPetz2 from './hle-browser.js';
 
     const output = document.querySelector('#result');
-    const append = line => { output.textContent += `\n${line}`; };
+    const canvas = document.querySelector('#canvas');
+    const lines = [];
+    const content = new Set();
+    const append = line => {
+      const initialized = line.match(/^\[petz2\] Original content initialized: (.*)$/u);
+      if (initialized) content.add(initialized[1]);
+      lines.push(line);
+      if (lines.length > 120) lines.shift();
+      output.textContent = lines.join('\n');
+    };
+    window.render_game_to_text = () => JSON.stringify({
+      display: {width: canvas.width, height: canvas.height},
+      initializedContent: [...content],
+      nativeMessages: lines.slice(-12),
+    });
     try {
       const response = await fetch('/manifest.json');
       if (!response.ok) throw new Error(`Resource manifest HTTP ${response.status}`);
@@ -22,11 +43,11 @@
         return [name, new Uint8Array(await asset.arrayBuffer())];
       }));
       await createPetz2({
-        canvas: document.querySelector('#canvas'),
+        canvas,
         print: append,
         printErr: append,
         preRun: [engine => {
-          for (const directory of ['/Adopted Petz', '/Resource/Catz', '/Resource/Dogz', '/Resource/Toyz', '/Resource/Wallpaper']) {
+          for (const directory of ['/Adopted Petz', '/Fonts', '/Resource/Catz', '/Resource/Dogz', '/Resource/Toyz', '/Resource/Wallpaper']) {
             engine.FS.mkdirTree(directory);
           }
           for (const [name, bytes] of files) {
