@@ -48,7 +48,7 @@ function language(value) {
 export function normalizeVoiceSettings(input = {}) {
   const value = input && typeof input === 'object' ? input : {};
   return {
-    provider: value.provider === 'captions' ? 'captions' : 'device',
+    provider: ['captions', 'truvoice-preview'].includes(value.provider) ? value.provider : 'device',
     voiceURI: voiceKey(value.voiceURI),
     lang: language(value.lang),
     rate: setting(value.rate,.65,1.5),

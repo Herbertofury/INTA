@@ -41,7 +41,7 @@ export function secureResponse(response, isolated = false) {
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
-  const connect = isolated ? "'self' blob:" : "'self'";
+  const connect = isolated ? "'self' blob: http://127.0.0.1:5194" : "'self' http://127.0.0.1:5194";
   headers.set('Content-Security-Policy', `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src ${connect}; media-src 'self' data: blob:; frame-src https://1j01.github.io https://ibid-11962.github.io https://kevinshannon.com https://surdu.github.io https://vortitron.github.io; object-src 'none'; base-uri 'self'; form-action 'self' mailto:`);
   if (isolated) {
     headers.set('Cross-Origin-Opener-Policy', 'same-origin');

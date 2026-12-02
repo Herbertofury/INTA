@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {CHARACTERS} from '../mascot.js';
 import {characterPerformance,createDeviceSpeech,describeAgentVoice,normalizeVoiceSettings,selectAgentVoice} from '../agent-voice.mjs';
+import {createTruVoicePreview} from '../agent-truvoice.mjs';
 
 const voice = (name,options={}) => ({name,voiceURI:name,lang:'en-US',localService:true,...options});
 
@@ -81,4 +82,30 @@ test('device playback applies the profile, cancels superseded utterances and can
   assert.equal(await second,true);
   assert.equal(await speaker.speak('Captions',{...profile,provider:'captions'}),true);
   assert.equal(sent.length,2);
+});
+
+test('original preview requires pairing and cancels a pending request locally',async()=>{
+  class AudioContext { async resume() {} }
+  let captured;
+  let requestStarted;
+  const started = new Promise(resolve => { requestStarted = resolve; });
+  const speaker = createTruVoicePreview({AudioContext, fetchVoice: (url, options) => {
+    captured = {url, options};
+    requestStarted();
+    return new Promise((resolve, reject) => options.signal.addEventListener('abort', () => reject(options.signal.reason), {once:true}));
+  }});
+  const profile = characterPerformance('genie', {}, {provider:'truvoice-preview'});
+  assert.equal(profile.provider,'truvoice-preview');
+  assert.equal(await speaker.speak('Preview', profile, 'unpaired'), null);
+  assert.equal(captured, undefined);
+  const preview = speaker.speak('Preview', profile, 'D'.repeat(32));
+  await started;
+  assert.equal(captured.url, 'http://127.0.0.1:5194/tts');
+  assert.equal(captured.options.credentials, 'omit');
+  assert.equal(JSON.parse(captured.options.body).voice.engineModeId, profile.originalVoice.engineModeId);
+  assert.ok(!captured.options.body.includes('D'.repeat(32)));
+  speaker.stop();
+  assert.equal(await preview, false);
+  assert.equal(captured.options.signal.aborted, true);
+  assert.equal(speaker.active(), false);
 });

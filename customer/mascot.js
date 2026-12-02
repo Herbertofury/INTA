@@ -3,6 +3,7 @@ import {companionViewport,companionPosition,companionBubble,companionDestination
 import {prepareMascotAtlas,mascotAtlasFrame} from './mascot-atlas.mjs';
 import {safeHelpURL} from './help-data.mjs';
 import {characterPerformance,createDeviceSpeech,describeAgentVoice,normalizeVoiceSettings,selectAgentVoice} from './agent-voice.mjs';
+import {createTruVoicePreview,hasTruVoiceMode,isTruVoiceToken} from './agent-truvoice.mjs';
 /* INTA companion — a dependency-free browser adapter for the shared Agent actions.
  * Original renderer and service UI. Sprite data provenance: assets/mascots/provenance.json.
  * No CDN, tracking, background requests, or page-wide animation loop.
@@ -332,7 +333,12 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   const voiceStatus = element('p','companion-voice-status');
   voiceStatus.setAttribute('role','status');
   const provider = element('select','');
-  provider.append(new Option('On-device voice','device'),new Option('Captions only','captions'));
+  provider.append(new Option('On-device voice','device'),new Option('Original TruVoice preview','truvoice-preview'),new Option('Captions only','captions'));
+  const pairingLabel = element('label','','Local voice pairing token');
+  const pairing = element('input','');
+  pairing.type='password'; pairing.maxLength=32; pairing.autocomplete='off'; pairing.spellcheck=false;
+  pairingLabel.append(pairing,element('small','','Preview voice sends this character’s greeting to your local helper. The token stays in this tab.'));
+  pairingLabel.hidden=true;
   const voiceChoice = element('select','');
   const voiceLang = element('select','');
   const voiceFields = {provider,voiceURI:voiceChoice,lang:voiceLang};
@@ -352,14 +358,28 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   const voiceReset = element('button','','Reset voice');
   voicePreview.type=voiceReset.type='button';
   voiceButtons.append(voicePreview,voiceReset);
-  voicePanel.append(voiceAdjustments,voiceButtons,voiceStatus);
-  const speaker = createDeviceSpeech({
+  voicePanel.append(pairingLabel,voiceAdjustments,voiceButtons,voiceStatus);
+  const deviceSpeaker = createDeviceSpeech({
     synthesis: globalThis.speechSynthesis, Utterance: globalThis.SpeechSynthesisUtterance,
     onState(state) {
       voiceStatus.textContent=state.label;
       if (!speaker.active()) { tuckBubbleSoon(); planIdle(); }
     },
   });
+  const nativePreview = createTruVoicePreview({onState: label => { voiceStatus.textContent=label; }});
+  const speaker = {
+    active: () => deviceSpeaker.active() || nativePreview.active(),
+    voices: deviceSpeaker.voices,
+    stop() { nativePreview.stop(); deviceSpeaker.stop(); },
+    async speak(text,profile,preview) {
+      if (preview && profile.provider === 'truvoice-preview') {
+        deviceSpeaker.stop();
+        const original = await nativePreview.speak(text,profile,pairing.value.trim());
+        if (original !== null) { tuckBubbleSoon(); planIdle(); return original; }
+      } else nativePreview.stop();
+      return deviceSpeaker.speak(text,profile);
+    },
+  };
   const movementControls = element('div', 'companion-studio-controls'); movementControls.setAttribute('aria-label', 'Move your companion');
   for (const [command, title, accessible] of [['left','←','Move left'],['up','↑','Move up'],['down','↓','Move down'],['right','→','Move right'],['reset','Reset','Reset size and position']]) { const button=element('button','',title);button.type='button';button.dataset.command=command;button.setAttribute('aria-label',accessible);movementControls.append(button); }
   const fileLabel = element('label', 'companion-file-label', 'Try your own .ACS character');
@@ -593,7 +613,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     const gestures=options.pointToBubble&&direction?directionalGestures(direction):[];
     const completion = animation ? play([...gestures,animation, 'Explain', 'Acknowledge', 'Process', 'RestPose']) : Promise.resolve(true);
     const canSpeak = (settings.voice || options.previewVoice) && userInteracted && !paused && hostVisible() && !document.hidden;
-    const spoken = canSpeak ? speaker.speak(message,currentPerformance()) : Promise.resolve(true);
+    const spoken = canSpeak ? speaker.speak(message,currentPerformance(),options.previewVoice) : Promise.resolve(true);
     return Promise.all([completion,spoken]).then(([animated,said])=>Boolean(said&&(animated||!active())));
   }
   function think(text = 'Let me think for a moment…') {
@@ -628,6 +648,12 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     }
     const selected = selectAgentVoice(available,performance);
     voiceStatus.textContent = describeAgentVoice(selected,performance);
+    pairingLabel.hidden = saved.provider !== 'truvoice-preview';
+    if (!pairingLabel.hidden && hasTruVoiceMode(performance)) {
+      voiceStatus.textContent = isTruVoiceToken(pairing.value.trim())
+        ? 'The original TruVoice preview is ready to request.'
+        : 'Enter your Windows helper token to try the original voice.';
+    }
   }
   function storeVoiceSettings(value) {
     stopSpeech();
@@ -1274,6 +1300,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     speak(currentPerformance().greeting,'Explain',{previewVoice:true});
   });
   on(voiceReset,'click',()=>storeVoiceSettings({}));
+  on(pairing,'input',()=>{stopSpeech();refreshVoicePanel();});
   if (globalThis.speechSynthesis?.addEventListener) on(speechSynthesis,'voiceschanged',()=>{if(studioOpen)refreshVoicePanel();});
   on(fileInput,'change',async()=>{const file=fileInput.files?.[0];if(!file)return;try{await importCharacter(file);}catch(error){if(error.name!=='AbortError')studioStatus.textContent=error.message||'This character could not be read.';}finally{fileInput.value='';}});
   on(actor, 'click', () => {
@@ -1335,6 +1362,6 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     hasAnimation(name) { return Boolean(data&&animationKey(name)); },
     getSettings() { return { ...settings }; },
     getState() { return { context: currentContext, requestState: REQUEST_STATES[requestState], runtime, loaded: Boolean(data), character: settings.character, imported:Boolean(imported), importedName:imported?.name||'', animating: Boolean(current), queued:actionQueue.length, paused, enabled: settings.enabled, reducedMotion: reduced.matches, position:{...offset} }; },
-    destroy() { if (dead) return; dead = true; generation++;clearTimeout(bubbleTimer); stop(); if(popupFrame!==null)cancelAnimationFrame(popupFrame); importCancel?.(); importWorker?.terminate(); if(imported)URL.revokeObjectURL(imported.url); abort.abort(); observer?.disconnect(); layoutObserver?.disconnect(); siteResize?.disconnect(); removers.forEach(remove => remove()); root.remove();popupDock?.remove();popup=null;popupDock=null; },
+    destroy() { if (dead) return; dead = true; generation++;clearTimeout(bubbleTimer); stop(); nativePreview.dispose(); if(popupFrame!==null)cancelAnimationFrame(popupFrame); importCancel?.(); importWorker?.terminate(); if(imported)URL.revokeObjectURL(imported.url); abort.abort(); observer?.disconnect(); layoutObserver?.disconnect(); siteResize?.disconnect(); removers.forEach(remove => remove()); root.remove();popupDock?.remove();popup=null;popupDock=null; },
   });
 }
