@@ -1,5 +1,6 @@
 #include <fcntl.h>
 #include <stdlib.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 enum { petz4_fd_block = 32, petz4_fd_blocks = 64 };
@@ -37,11 +38,13 @@ static void petz4_shared_open(void) {
     if (flags & 0x100u) mode |= O_CREAT;
     if (flags & 0x200u) mode |= O_TRUNC;
     if (flags & 0x400u) mode |= O_EXCL;
-    int found = (flags & 0x100u) ? hle_host_path_for_write(name, path, sizeof path, !(flags & 0x200u))
-                                : hle_host_path(name, path, sizeof path);
-    if (!found) errno = ENOENT;
+    const int found = (mode & O_CREAT) ? hle_host_path_for_write(name, path, sizeof path, !(mode & O_TRUNC))
+                                      : hle_host_path(name, path, sizeof path);
+    // The write resolver also returns the destination for a new file.
+    const int allow_open = found || ((mode & O_CREAT) && path[0]);
+    if (!allow_open) errno = ENOENT;
     const mode_t permissions = A32(3) & 0x80u ? 0666 : 0444;
-    const int fd = found ? open(path, mode, permissions) : -1;
+    const int fd = allow_open ? open(path, mode, permissions) : -1;
     if (fd >= 0) {
         struct petz4_fd_record *record = petz4_descriptor(fd);
         if (!record) { close(fd); errno = EMFILE; RET(-1, 0); }
@@ -51,6 +54,29 @@ static void petz4_shared_open(void) {
     if (fd >= 0 && (mode & O_CREAT)) hle_path_changed();
     fprintf(stderr, "[Petz 4] Original _sopen %s (%04x %02x) -> %d\n", name, flags, share, fd);
     RET(fd, 0);
+}
+
+static void petz4_stat_descriptor(void) {
+    const uint32_t result = A32(1);
+    struct stat info;
+    if (!guest_range(result, 36)) { errno = EINVAL; RET(-1, 0); }
+    if (fstat((int32_t)A32(0), &info)) RET(-1, 0);
+    if (info.st_size < 0 || info.st_size > INT32_MAX) { errno = EOVERFLOW; RET(-1, 0); }
+
+    // The original VC6 _stat uses 32-bit file sizes and timestamps.
+    memset(hle_ptr(result), 0, 36);
+    MEM32(result) = (uint32_t)info.st_dev;
+    MEM16(result + 4) = (uint16_t)info.st_ino;
+    MEM16(result + 6) = (uint16_t)info.st_mode;
+    MEM16(result + 8) = (uint16_t)info.st_nlink;
+    MEM16(result + 10) = (uint16_t)info.st_uid;
+    MEM16(result + 12) = (uint16_t)info.st_gid;
+    MEM32(result + 16) = (uint32_t)info.st_rdev;
+    MEM32(result + 20) = (uint32_t)info.st_size;
+    MEM32(result + 24) = (int32_t)info.st_atime;
+    MEM32(result + 28) = (int32_t)info.st_mtime;
+    MEM32(result + 32) = (int32_t)info.st_ctime;
+    RET(0, 0);
 }
 
 static void petz4_read_descriptor(void) {

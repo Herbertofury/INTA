@@ -687,6 +687,7 @@ static const win32hle_shim petz_crt[] = {
 #ifdef PETZ4_NATIVE_RUNTIME
     {"_sopen", petz4_shared_open}, {"_read", petz4_read_descriptor},
     {"_write", petz4_write_descriptor}, {"_lseek", petz4_seek_descriptor},
+    {"_fstat", petz4_stat_descriptor},
     {"_close", petz4_close_descriptor}, {"memcpy", petz4_copy_bytes},
     {"strlen", petz4_string_length}, {"strcpy", petz4_copy_string},
     {"_putenv", petz4_put_environment}, {"getenv", petz4_get_environment},

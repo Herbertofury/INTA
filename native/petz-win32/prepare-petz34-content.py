@@ -228,6 +228,7 @@ def clothes_closet_callbacks(binary, digest):
 
 def catz4_scene_callbacks(binary, digest):
     tables = {
+        'adoption center.env': ('8a5ac2cf207294c8128ac7e6292500402e75bf2e6dd8ac408ff1d5d433d68a38', 0x251c, 0x2c0c),
         'gypsy circustrn.env': ('faf07781bd9bb41e948dad9d26f85a53793e2a501d6a0b2af8194e3b1433fcc5', 0x16a6, 0x18f2),
         'kitchen.env': ('26d03dd0b87593544d5de0c14c32b21e364685525621d2538f4b60c6de402535', 0x367c, 0x3e3e),
         'snow scenetrn.env': ('094b484d4030b637700ad47e0a72606a976e4b929539a5b066b1a5d100508c00', 0x16a6, 0x18f2),

@@ -63,13 +63,15 @@ def serve(stage, executable, port, fonts=None):
 
     routes = {
         '/': Path(__file__).with_name('petz34-probe.html'),
+        '/petz2-profile.mjs': Path(__file__).with_name('petz2-profile.mjs'),
         '/petz-native-popup.mjs': Path(__file__).with_name('petz-native-popup.mjs'),
         '/petz-native-popup.css': Path(__file__).with_name('petz-native-popup.css'),
         '/petz34-browser.js': stage / 'petz34-browser.js',
         '/petz34-browser.wasm': stage / 'petz34-browser.wasm',
         **assets,
     }
-    manifest = json.dumps({'title': executable.stem, 'files': sorted(assets)}).encode('utf-8')
+    profile = 'catz4' if edition == '4' and build['content'] else None
+    manifest = json.dumps({'title': executable.stem, 'profile': profile, 'files': sorted(assets)}).encode('utf-8')
 
     class ProbeHandler(SimpleHTTPRequestHandler):
         def log_request(self, code='-', size='-'):

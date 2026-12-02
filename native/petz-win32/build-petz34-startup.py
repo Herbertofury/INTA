@@ -100,7 +100,8 @@ def build(stage, executable, pcrecomp, emsdk, jobs, native_content):
         '-sUSE_SDL=2', '-sUSE_SDL_TTF=2', f'-sGLOBAL_BASE={global_base}', f'-DHLE_FIXED_END={global_base}',
         '-sSTACK_SIZE=4MB', '-sPTHREAD_POOL_SIZE=4', '-sPROXY_TO_PTHREAD=1',
         f'-sINITIAL_MEMORY={memory}MB', f'-sMAXIMUM_MEMORY={memory}MB',
-        '-sMODULARIZE=1', '-sEXPORT_ES6=1', '-sEXPORTED_RUNTIME_METHODS=FS,HEAP32', '-Wl,--threads=1', '--profiling-funcs',
+        '-sMODULARIZE=1', '-sEXPORT_ES6=1', '-sEXPORTED_RUNTIME_METHODS=FS,HEAP32,IDBFS,callMain',
+        '-sFS_DEBUG=1', '-lidbfs.js', '-Wl,--threads=1', '--profiling-funcs',
         '-Wl,--wrap=hle_path_changed',
         '-o', str(wasm_loader),
     ]

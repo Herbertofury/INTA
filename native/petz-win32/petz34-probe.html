@@ -19,6 +19,7 @@
   <pre id="result" role="log">Loading the qualified game</pre>
   <script type="module">
     import createPetz from './petz34-browser.js';
+    import { openPetz2Profile } from './petz2-profile.mjs';
     import { nativePopup } from './petz-native-popup.mjs';
 
     const output = document.querySelector('#result');
@@ -47,7 +48,8 @@
       const manifest = await readAsset('manifest.json', 'json');
       document.querySelector('#title').textContent = `Original ${manifest.title} startup probe`;
       const files = await Promise.all(manifest.files.map(async name => [name, await readAsset(name)]));
-      await createPetz({
+      const engine = await createPetz({
+        noInitialRun: true,
         canvas,
         print: append,
         printErr: append,
@@ -56,7 +58,6 @@
         ra2PopupMenu: popup.show,
         preRun: [engine => {
           popup.connect(engine);
-          engine.FS.mkdirTree('/Adopted Petz');
           for (const [name, bytes] of files) {
             engine.FS.mkdirTree(name.slice(0, name.lastIndexOf('/') + 1));
             engine.FS.writeFile(name, bytes);
@@ -64,6 +65,9 @@
           }
         }],
       });
+      if (manifest.profile) await openPetz2Profile(engine, manifest.profile, append);
+      else engine.FS.mkdirTree('/Adopted Petz');
+      engine.callMain([]);
     } catch (error) {
       append(error.message);
     }
