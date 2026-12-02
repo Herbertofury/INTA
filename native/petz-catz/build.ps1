@@ -53,6 +53,7 @@ try {
     $exports = @(
         '_inta_catz_image_size','_inta_catz_allocate_image','_inta_catz_load_dll','_inta_catz_start_game',
         '_inta_catz_set_key','_inta_catz_post_input','_inta_catz_dialog_command','_inta_catz_dialog_change',
+        '_inta_catz_dialog_focus','_inta_catz_dialog_check','_inta_catz_dialog_scroll',
         '_inta_catz_set_scene','_inta_catz_stop_game','_inta_catz_configure_display','_inta_catz_adopt','_inta_catz_can_adopt'
     ) -join ','
     $output = Join-Path $wasm 'browser-libmain-host.mjs'

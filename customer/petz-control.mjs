@@ -37,7 +37,7 @@ launch.addEventListener('click', async () => {
   launch.disabled = true;
   tell('Opening original Catz…');
   try {
-    const response = await fetch(new URL('./petz-release.json', import.meta.url));
+    const response = await fetch(new URL('./petz-release.json', import.meta.url), {cache: 'no-cache'});
     if (!response.ok) throw new Error('The original Catz download is temporarily unavailable.');
     const [{startCatz}, manifest] = await Promise.all([import('./petz-session.mjs'), response.json()]);
     session = await startCatz({

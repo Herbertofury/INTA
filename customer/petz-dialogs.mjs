@@ -3,6 +3,7 @@ const VISIBLE = 0x10000000;
 const DISABLED = 0x08000000;
 const DEFAULT_BUTTON = 0x01;
 const OWNER_DRAW = 0x0b;
+const CHECK_BUTTONS = new Set([0x02, 0x03, 0x04, 0x05, 0x06, 0x09]);
 let instanceCount = 0;
 
 function dialogLabel(control, controls) {
@@ -69,7 +70,7 @@ export function createCatzDialogs(engineGetter, {onOpen, onClose} = {}) {
         !control.element.hidden && !control.element.disabled);
       if (focus) focus.element.autofocus = true;
       for (const control of record.controls) {
-        if (!control.ownerDraw && control.kind !== 'edit') continue;
+        if (!control.ownerDraw && !['edit', 'scrollbar'].includes(control.kind)) continue;
         const label = dialogLabel(control, record.controls);
         if (label) {
           control.element.setAttribute('aria-labelledby', label.element.id);
@@ -86,20 +87,48 @@ export function createCatzDialogs(engineGetter, {onOpen, onClose} = {}) {
     const record = dialogs.get(handle);
     if (!record) return;
     const kind = className.toLowerCase();
-    const ownerDraw = kind === 'button' && (style & 0x0f) === OWNER_DRAW;
-    const defaultButton = kind === 'button' && (style & 0x0f) === DEFAULT_BUTTON;
+    const subtype = style & 0x0f;
+    const ownerDraw = kind === 'button' && subtype === OWNER_DRAW;
+    const defaultButton = kind === 'button' && subtype === DEFAULT_BUTTON;
+    const checkButton = kind === 'button' && CHECK_BUTTONS.has(subtype);
+    const groupBox = kind === 'button' && subtype === 0x07;
+    const disabled = Boolean(style & DISABLED);
     let element;
+    let field;
     if (kind === 'edit') {
       element = document.createElement(style & 0x0004 ? 'textarea' : 'input');
       if (element.tagName === 'INPUT') element.type = style & 0x0020 ? 'password' : 'text';
       element.autocomplete = 'off';
       element.readOnly = Boolean(style & 0x0800);
       element.value = text;
+      element.disabled = disabled;
       element.setAttribute('aria-label', /name your catz/i.test(record.title) ? 'Catz name' : 'Catz text field');
+      element.addEventListener('focus', () => engineGetter()?._inta_catz_dialog_focus?.(handle, id));
       element.addEventListener('input', () => {
         update(element.value);
         engineGetter()?._inta_catz_dialog_change(handle, id);
       });
+    } else if (kind === 'scrollbar') {
+      element = document.createElement('input');
+      element.type = 'range';
+      element.disabled = disabled;
+      element.setAttribute('aria-label', 'Catz setting');
+      element.addEventListener('input', () => engineGetter()?._inta_catz_dialog_scroll?.(handle, id, element.valueAsNumber));
+      if (style & 1) element.style.writingMode = 'vertical-lr';
+    } else if (checkButton) {
+      element = document.createElement('label');
+      field = document.createElement('input');
+      field.type = [0x04, 0x09].includes(subtype) ? 'radio' : 'checkbox';
+      field.disabled = disabled;
+      const label = document.createElement('span');
+      label.textContent = text.replace(/&(&?)/g, '$1');
+      element.append(field, label);
+      field.addEventListener('change', () => engineGetter()?._inta_catz_dialog_check?.(handle, id, Number(field.checked)));
+    } else if (groupBox) {
+      element = document.createElement('fieldset');
+      const legend = document.createElement('legend');
+      legend.textContent = text;
+      element.append(legend);
     } else if (kind === 'button') {
       element = document.createElement('button');
       element.type = 'button';
@@ -107,6 +136,7 @@ export function createCatzDialogs(engineGetter, {onOpen, onClose} = {}) {
       if (ownerDraw && (!text || /^Button$/i.test(text))) {
         element.setAttribute('aria-label', 'Catz picture control');
       } else element.textContent = text;
+      element.disabled = disabled;
       element.addEventListener('click', () => command(handle, id));
     } else {
       element = document.createElement('span');
@@ -117,14 +147,30 @@ export function createCatzDialogs(engineGetter, {onOpen, onClose} = {}) {
     element.className = 'petz-native-control';
     if (ownerDraw) element.classList.add('petz-native-owner-draw');
     element.hidden = !(style & VISIBLE);
-    if (kind === 'button' || kind === 'edit') element.disabled = Boolean(style & DISABLED);
     element.style.position = 'absolute';
     element.style.left = `${x * SCALE}px`;
     element.style.top = `${y * SCALE}px`;
     element.style.width = `${Math.max(0, width) * SCALE}px`;
     element.style.height = `${Math.max(0, height) * SCALE}px`;
-    record.controls.push({element, ownerDraw, defaultButton, kind, text, id, x, y, width, height});
+    record.controls.push({element, field, ownerDraw, defaultButton, kind, text, id, x, y, width, height});
     record.content.append(element);
+  }
+
+  function updateControl(handle, id, text, limit, checked, minimum, maximum, position) {
+    const control = dialogs.get(handle)?.controls.findLast(control => control.id === id);
+    if (!control) return;
+    const {element, field, kind} = control;
+    if (kind === 'edit') {
+      element.maxLength = limit;
+      if (element.value !== text) element.value = text;
+    } else if (kind === 'scrollbar') {
+      element.min = minimum;
+      element.max = maximum;
+      element.value = position;
+    } else if (field) {
+      field.checked = checked === 1;
+      field.indeterminate = checked === 2;
+    } else if (kind === 'static') element.textContent = text;
   }
 
   function endModal(handle) {
@@ -140,5 +186,5 @@ export function createCatzDialogs(engineGetter, {onOpen, onClose} = {}) {
     for (const handle of [...dialogs.keys()].reverse()) endModal(handle);
   }
 
-  return {beginModal, addControl, endModal, closeAll, hasOpenDialog: () => dialogs.size > 0};
+  return {beginModal, addControl, updateControl, endModal, closeAll, hasOpenDialog: () => dialogs.size > 0};
 }

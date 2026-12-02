@@ -7,6 +7,7 @@
 #include <math.h>
 #include <strings.h>
 #include <dirent.h>
+#include <fnmatch.h>
 #include <sys/stat.h>
 #include <emscripten.h>
 
@@ -311,9 +312,14 @@ void KERNEL_GETPRIVATEPROFILEINT(CPU *cpu) {
 
 void dispatch_far(CPU *cpu, uint16_t segment, uint16_t offset);
 
-typedef struct { char name[64]; uint16_t segment, offset; } WindowClass;
+typedef struct { char name[64]; uint16_t segment, offset, icon, cursor; } WindowClass;
 typedef struct { char label[96]; uint16_t id, flags; } MenuItem;
-typedef struct { char class_name[24], text[96]; int16_t x, y, width, height; uint16_t id, limit, checked; uint32_t style; } DialogControl;
+typedef struct {
+    char class_name[24], text[96];
+    int16_t x, y, width, height, scroll_min, scroll_max, scroll_position;
+    uint16_t id, limit, checked;
+    uint32_t style;
+} DialogControl;
 typedef struct {
     char title[128];
     WindowClass *window_class;
@@ -503,6 +509,7 @@ static int parse_dialog(const uint8_t *source, uint32_t length, Window *window) 
     while (window->control_count < count && end - source >= 14) {
         DialogControl *control = &window->controls[window->control_count];
         control->limit = sizeof control->text - 1;
+        control->scroll_max = 100;
         control->x = (int16_t)word(source);
         control->y = (int16_t)word(source + 2);
         control->width = (int16_t)word(source + 4);
@@ -538,10 +545,24 @@ static DialogControl *control_for_handle(uint16_t handle) {
     return &windows[window].controls[item];
 }
 
+static uint16_t control_handle(uint16_t dialog, const DialogControl *item) {
+    return (uint16_t)(0x8000 | ((dialog - 1) << 8) | (item - windows[dialog - 1].controls));
+}
+
+EM_JS(void, sync_control, (uint16_t handle, uint16_t id, const char *text, uint16_t limit, uint16_t checked,
+        int16_t minimum, int16_t maximum, int16_t position), {
+    Module.updateControl?.(handle, id, UTF8ToString(text), limit, checked, minimum, maximum, position);
+});
+
+static void update_control(uint16_t handle, const DialogControl *item) {
+    sync_control(handle, item->id, item->text, item->limit, item->checked,
+                 item->scroll_min, item->scroll_max, item->scroll_position);
+}
+
 void USER_GETDLGITEM(CPU *cpu) {
     const uint16_t handle = argument(cpu, 2);
     const DialogControl *item = control_for(handle, argument(cpu, 0));
-    cpu->ax = item ? (uint16_t)(0x8000 | ((handle - 1) << 8) | (item - windows[handle - 1].controls)) : 0;
+    cpu->ax = item ? control_handle(handle, item) : 0;
     cpu->sp += 8;
 }
 
@@ -553,18 +574,95 @@ void USER_GETDLGITEMTEXT(CPU *cpu) {
 }
 
 void USER_SETDLGITEMTEXT(CPU *cpu) {
-    DialogControl *item = control_for(argument(cpu, 6), argument(cpu, 4));
+    const uint16_t handle = argument(cpu, 6);
+    DialogControl *item = control_for(handle, argument(cpu, 4));
     const uint16_t segment = argument(cpu, 2);
     cpu->ax = item != NULL;
     if (item && segment) guest_string(cpu, segment, argument(cpu, 0), item->text, sizeof item->text);
     else if (item) item->text[0] = 0;
+    if (item) update_control(handle, item);
     cpu->sp += 12;
 }
 
+void USER_SETDLGITEMINT(CPU *cpu) {
+    const uint16_t handle = argument(cpu, 6), value = argument(cpu, 2);
+    DialogControl *item = control_for(handle, argument(cpu, 4));
+    if (item) {
+        const int number = argument(cpu, 0) ? (int16_t)value : (int)value;
+        snprintf(item->text, sizeof item->text, "%d", number);
+        update_control(handle, item);
+    }
+    cpu->sp += 12;
+}
+
+void USER_GETDLGITEMINT(CPU *cpu) {
+    const DialogControl *item = control_for(argument(cpu, 8), argument(cpu, 6));
+    const uint16_t segment = argument(cpu, 4);
+    const int is_signed = argument(cpu, 0) != 0;
+    const char *text = item ? item->text : "";
+    char *end;
+    const long value = strtol(text, &end, 10);
+    const int valid = end != text && value >= (is_signed ? INT16_MIN : 0) &&
+                      value <= (is_signed ? INT16_MAX : UINT16_MAX);
+    cpu->ax = valid ? (uint16_t)value : 0;
+    if (segment) mem_write16(cpu, segment, argument(cpu, 2), valid);
+    cpu->sp += 14;
+}
+
+static void set_scroll_position(DialogControl *item, int16_t position) {
+    if (position < item->scroll_min) position = item->scroll_min;
+    if (position > item->scroll_max) position = item->scroll_max;
+    item->scroll_position = position;
+}
+
+void USER_SETSCROLLRANGE(CPU *cpu) {
+    const uint16_t handle = argument(cpu, 8);
+    DialogControl *item = control_for_handle(handle);
+    const int16_t minimum = (int16_t)argument(cpu, 4), maximum = (int16_t)argument(cpu, 2);
+    if (item && argument(cpu, 6) == 2 && minimum <= maximum) {
+        item->scroll_min = minimum;
+        item->scroll_max = maximum;
+        set_scroll_position(item, item->scroll_position);
+        update_control((handle - 0x8000) / 256 + 1, item);
+    }
+    cpu->sp += 14;
+}
+
+void USER_SETSCROLLPOS(CPU *cpu) {
+    const uint16_t handle = argument(cpu, 6);
+    DialogControl *item = control_for_handle(handle);
+    cpu->ax = 0;
+    if (item && argument(cpu, 4) == 2) {
+        cpu->ax = (uint16_t)item->scroll_position;
+        set_scroll_position(item, (int16_t)argument(cpu, 2));
+        update_control((handle - 0x8000) / 256 + 1, item);
+    }
+    cpu->sp += 12;
+}
+
+static uint16_t focused_control;
+
+void USER_GETFOCUS(CPU *cpu) {
+    cpu->ax = focused_control;
+    cpu->sp += 4;
+}
+
+EM_JS(void, play_message_beep, (void), { Module.onMessageBeep?.(); });
+
+void USER_MESSAGEBEEP(CPU *cpu) {
+    play_message_beep();
+    cpu->ax = 1;
+    cpu->sp += 6;
+}
+
 void USER_CHECKDLGBUTTON(CPU *cpu) {
-    DialogControl *item = control_for(argument(cpu, 4), argument(cpu, 2));
+    const uint16_t handle = argument(cpu, 4);
+    DialogControl *item = control_for(handle, argument(cpu, 2));
     cpu->ax = item != NULL;
-    if (item) item->checked = argument(cpu, 0) <= 2 ? argument(cpu, 0) : 0;
+    if (item) {
+        item->checked = argument(cpu, 0) <= 2 ? argument(cpu, 0) : 0;
+        update_control(handle, item);
+    }
     cpu->sp += 10;
 }
 
@@ -581,7 +679,10 @@ void USER_CHECKRADIOBUTTON(CPU *cpu) {
         Window *dialog = &windows[handle - 1];
         for (uint16_t i = 0; i < dialog->control_count; i++) {
             DialogControl *item = &dialog->controls[i];
-            if (item->id >= first && item->id <= last) item->checked = item->id == checked;
+            if (item->id >= first && item->id <= last) {
+                item->checked = item->id == checked;
+                update_control(handle, item);
+            }
         }
     }
     cpu->sp += 12;
@@ -1794,10 +1895,27 @@ void USER_REGISTERCLASS(CPU *cpu) {
         guest_string(cpu, name_seg, name_off, window_class->name, sizeof window_class->name);
         window_class->segment = mem_read16(cpu, seg, off + 4);
         window_class->offset = mem_read16(cpu, seg, off + 2);
+        window_class->icon = mem_read16(cpu, seg, off + 12);
+        window_class->cursor = mem_read16(cpu, seg, off + 14);
         if (window_class->name[0] && window_class->segment)
             cpu->ax = 0xC000 + ++class_count;
     }
     cpu->sp += 8;
+}
+
+void USER_SETCLASSWORD(CPU *cpu) {
+    const uint16_t handle = argument(cpu, 4);
+    const int16_t index = (int16_t)argument(cpu, 2);
+    cpu->ax = 0;
+    if (handle && handle <= window_count) {
+        WindowClass *class = windows[handle - 1].window_class;
+        uint16_t *word = !class ? NULL : index == -14 ? &class->icon : index == -12 ? &class->cursor : NULL;
+        if (word) {
+            cpu->ax = *word;
+            *word = argument(cpu, 0);
+        }
+    }
+    cpu->sp += 10;
 }
 
 void USER_CREATEWINDOW(CPU *cpu) {
@@ -2219,11 +2337,31 @@ void inta_catz_dialog_command(uint16_t handle, uint16_t command) {
     if (handle && handle <= window_count) enqueue_message(handle, 0x0111, command, 0);
 }
 
+void inta_catz_dialog_focus(uint16_t handle, uint16_t id) {
+    const DialogControl *item = control_for(handle, id);
+    if (item) focused_control = control_handle(handle, item);
+}
+
+void inta_catz_dialog_check(uint16_t handle, uint16_t id, uint16_t checked) {
+    DialogControl *item = control_for(handle, id);
+    if (!item) return;
+    item->checked = checked <= 2 ? checked : 0;
+    enqueue_message(handle, 0x0111, id, control_handle(handle, item));
+}
+
+void inta_catz_dialog_scroll(uint16_t handle, uint16_t id, int16_t value) {
+    DialogControl *item = control_for(handle, id);
+    if (!item) return;
+    set_scroll_position(item, value);
+    const uint16_t message = (item->style & 1) ? 0x0115 : 0x0114;
+    const uint32_t parameter = ((uint32_t)control_handle(handle, item) << 16) | (uint16_t)item->scroll_position;
+    enqueue_message(handle, message, 4, parameter);
+}
+
 void inta_catz_dialog_change(uint16_t handle, uint16_t id) {
     DialogControl *item = control_for(handle, id);
     if (!item) return;
-    const uint16_t item_handle = (uint16_t)(0x8000 | ((handle - 1) << 8) | (item - windows[handle - 1].controls));
-    enqueue_message(handle, 0x0111, id, ((uint32_t)0x0300 << 16) | item_handle);
+    enqueue_message(handle, 0x0111, id, ((uint32_t)0x0300 << 16) | control_handle(handle, item));
 }
 
 EM_JS(void, begin_modal, (uint16_t handle, const char *title, int16_t width, int16_t height), {
@@ -2245,6 +2383,10 @@ EM_JS(void, end_modal, (uint16_t handle), {
 });
 
 void inta_catz_post_input(uint16_t message, uint16_t w_param, uint32_t l_param) {
+    if (message == 0x001C) {
+        if (application_window) enqueue_message(application_window, message, w_param != 0, 0);
+        return;
+    }
     if (message >= 0x200 && message <= 0x205) {
         pointer_x = (int16_t)l_param;
         pointer_y = (int16_t)(l_param >> 16);
@@ -2384,6 +2526,7 @@ static uint16_t modal_dialog(CPU *cpu, uint16_t base, uint32_t parameter) {
             DialogControl *control = &dialog->controls[i];
             add_control(handle, control->class_name, control->text, control->limit + 1, control->id, control->style,
                         control->x, control->y, control->width, control->height);
+            update_control(handle, control);
         }
         while (!dialog->modal_finished) {
             Message message;
@@ -2591,6 +2734,73 @@ static int dos_path(CPU *cpu, char *path, size_t capacity) {
     char guest[256];
     guest_string(cpu, cpu->ds, cpu->dx, guest, sizeof guest);
     return map_game_path(guest, path, capacity);
+}
+
+typedef struct {
+    DIR *directory;
+    char path[320], pattern[192];
+    uint8_t attributes;
+} DosSearch;
+
+static uint16_t dta_segment = RECOMP_AUTO_DATA_SEG, dta_offset = 0x80;
+static DosSearch searches[16];
+static uint8_t next_search;
+
+static void uppercase_ascii(char *text) {
+    for (; *text; text++) *text = (char)toupper((unsigned char)*text);
+}
+
+static int next_dos_file(CPU *cpu, uint8_t slot) {
+    DosSearch *search = &searches[slot];
+    struct dirent *entry;
+    while (search->directory && (entry = readdir(search->directory))) {
+        if (entry->d_name[0] == '.' || strlen(entry->d_name) > 12) continue;
+        char name[13], filename[334];
+        snprintf(name, sizeof name, "%s", entry->d_name);
+        uppercase_ascii(name);
+        if (fnmatch(search->pattern, name, 0)) continue;
+        snprintf(filename, sizeof filename, "%s/%s", search->path, entry->d_name);
+        struct stat info;
+        if (stat(filename, &info) || (S_ISDIR(info.st_mode) && !(search->attributes & 0x10))) continue;
+        struct tm date;
+        uint16_t dos_date = 0, dos_time = 0;
+        if (localtime_r(&info.st_mtime, &date) && date.tm_year >= 80 && date.tm_year < 208) {
+            dos_date = (uint16_t)(((date.tm_year - 80) << 9) | ((date.tm_mon + 1) << 5) | date.tm_mday);
+            dos_time = (uint16_t)((date.tm_hour << 11) | (date.tm_min << 5) | (date.tm_sec / 2));
+        }
+        mem_write8(cpu, dta_segment, dta_offset, 'I');
+        mem_write8(cpu, dta_segment, dta_offset + 1, slot);
+        mem_write8(cpu, dta_segment, dta_offset + 21, S_ISDIR(info.st_mode) ? 0x10 : 0x20);
+        mem_write16(cpu, dta_segment, dta_offset + 22, dos_time);
+        mem_write16(cpu, dta_segment, dta_offset + 24, dos_date);
+        mem_write32(cpu, dta_segment, dta_offset + 26, S_ISDIR(info.st_mode) ? 0 : (uint32_t)info.st_size);
+        copy_guest_string(cpu, name, dta_segment, dta_offset + 30, sizeof name);
+        return 1;
+    }
+    if (search->directory) closedir(search->directory);
+    search->directory = NULL;
+    mem_write8(cpu, dta_segment, dta_offset, 0);
+    return 0;
+}
+
+static int find_dos_file(CPU *cpu) {
+    char name[192], parent[192];
+    guest_string(cpu, cpu->ds, cpu->dx, name, sizeof name);
+    const char *leaf = profile_leaf(name);
+    const uint8_t slot = next_search++ % (sizeof searches / sizeof searches[0]);
+    DosSearch *search = &searches[slot];
+    if (search->directory) closedir(search->directory);
+    search->directory = NULL;
+    mem_write8(cpu, dta_segment, dta_offset, 0);
+    if (leaf != name) {
+        snprintf(parent, sizeof parent, "%.*s", (int)(leaf - name), name);
+        if (!map_game_path(parent, search->path, sizeof search->path)) return 0;
+    } else snprintf(search->path, sizeof search->path, "/game");
+    snprintf(search->pattern, sizeof search->pattern, "%s", !strcmp(leaf, "*.*") ? "*" : leaf);
+    uppercase_ascii(search->pattern);
+    search->attributes = cpu->cl;
+    search->directory = opendir(search->path);
+    return next_dos_file(cpu, slot);
 }
 
 void MMSYSTEM_SNDPLAYSOUND(CPU *cpu) {
@@ -2817,6 +3027,25 @@ void dispatch_far(CPU *cpu, uint16_t segment, uint16_t offset) {
 }
 
 void dos_int21(CPU *cpu) {
+    if (cpu->ah == 0x1A) {
+        dta_segment = cpu->ds;
+        dta_offset = cpu->dx;
+        return;
+    }
+    if (cpu->ah == 0x2F) {
+        cpu->es = dta_segment;
+        cpu->bx = dta_offset;
+        return;
+    }
+    if (cpu->ah == 0x4E || cpu->ah == 0x4F) {
+        const uint8_t slot = mem_read8(cpu, dta_segment, dta_offset + 1);
+        const int found = cpu->ah == 0x4E ? find_dos_file(cpu) :
+            mem_read8(cpu, dta_segment, dta_offset) == 'I' && slot < sizeof searches / sizeof searches[0] && next_dos_file(cpu, slot);
+        cpu->ax = found ? 0 : 0x12;
+        if (found) cpu->flags &= ~FLAG_CF;
+        else cpu->flags |= FLAG_CF;
+        return;
+    }
     if (cpu->ah == 0x30) {
         cpu->ax = 5;
         cpu->flags &= ~FLAG_CF;

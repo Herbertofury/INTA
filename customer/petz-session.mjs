@@ -19,6 +19,11 @@ export async function startCatz({source, onReady, onAdoption, onSaveError, onFai
   let desktopActive = false;
   let closed = false;
   const dialogs = createCatzDialogs(() => engine);
+  const activation = new AbortController();
+
+  function syncActivation() {
+    if (desktopActive && !closed) engine._inta_catz_post_input(0x001c, Number(!document.hidden), 0);
+  }
 
   async function flush() {
     clearTimeout(saveTimer);
@@ -28,6 +33,7 @@ export async function startCatz({source, onReady, onAdoption, onSaveError, onFai
   async function dispose() {
     if (closed) return;
     closed = true;
+    activation.abort();
     dialogs.closeAll();
     overlay?.destroy();
     sound?.stop();
@@ -52,8 +58,19 @@ export async function startCatz({source, onReady, onAdoption, onSaveError, onFai
       },
       beginModal: dialogs.beginModal,
       addControl: dialogs.addControl,
+      updateControl: dialogs.updateControl,
       endModal: dialogs.endModal,
       onSound: (bytes, flags) => sound?.play(bytes, flags) ?? false,
+      onMessageBeep() {
+        if (!audio || audio.state !== 'running') return;
+        const tone = audio.createOscillator();
+        const gain = audio.createGain();
+        tone.frequency.value = 750;
+        gain.gain.value = 0.06;
+        tone.connect(gain).connect(audio.destination);
+        tone.start();
+        tone.stop(audio.currentTime + 0.06);
+      },
       onProfile(name, section, key, value) {
         if (!profile.remember(name, section, key, value)) return;
         clearTimeout(saveTimer);
@@ -75,7 +92,10 @@ export async function startCatz({source, onReady, onAdoption, onSaveError, onFai
           }
           return;
         }
-        desktopActive = true;
+        if (!desktopActive) {
+          desktopActive = true;
+          queueMicrotask(syncActivation);
+        }
         const available = Boolean(engine._inta_catz_can_adopt());
         if (available !== canAdopt) {
           if (canAdopt && !available) {
@@ -120,6 +140,7 @@ export async function startCatz({source, onReady, onAdoption, onSaveError, onFai
     engine.HEAPU8.set(assets.image, image);
     if (engine._inta_catz_load_dll(image, assets.image.length) !== 1) throw new Error('The original Catz engine could not start.');
     overlay = mountPetzOverlay({sendInput: engine._inta_catz_post_input});
+    document.addEventListener('visibilitychange', syncActivation, {signal: activation.signal});
     const run = Promise.resolve(engine._inta_catz_start_game());
     void run.then(() => dispose().then(() => onStopped?.()), async error => {
       await dispose();
