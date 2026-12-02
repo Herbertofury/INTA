@@ -63,7 +63,7 @@ English label. GUIDs, source URLs, hashes and conversion outputs are recorded in
 | MoveTo / GestureAt | Implemented inside site scene | Character cannot move outside the website or control other windows |
 | Speak / Think balloons | Implemented | Local text, separate bubble appearance; plain text only |
 | Character sound effects | Implemented, opt-in | Source PCM/MP3 plus real Microsoft ADPCM→PCM conversion, user interaction required |
-| Text-to-speech | Device-dependent, opt-in | Available local English browser voice; no remote voice service |
+| Character voice profiles | Device-dependent, opt-in | 20 character profiles, ACS locale and tuning where available, and browser-local settings for installed voice, language, speed, pitch, volume, and captions |
 | Original SAPI4/TruVoice voice identity | Not implemented | Requires separately licensed desktop components or a voice service |
 | Phoneme-accurate mouth lip-sync | Not implemented | Mouth metadata retained, but browser speech has no reliable phoneme timeline |
 | Finite idle reactions | Implemented, optional | Two scheduled reactions per context/interaction; no endless idle polling |

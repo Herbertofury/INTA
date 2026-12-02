@@ -50,6 +50,11 @@
 .companion-studio small{display:block;color:var(--companion-muted);font-size:11px;line-height:1.5}
 .companion-studio input[type=file]{font-size:11px;padding:6px}
 .companion-studio-status{border-top:1px solid var(--companion-line);margin:12px 0 0;padding-top:10px;font-size:11px;color:var(--companion-muted)}
+.companion-voice-panel{margin:12px 0;padding:9px 0;border-block:1px solid var(--companion-line)}
+.companion-voice-panel summary{cursor:pointer;padding:4px 0}
+.companion-voice-adjustments{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.companion-voice-adjustments input[type=range]{padding:0;min-height:32px;border:0;accent-color:var(--accent)}
+.companion-voice-status{margin:0;color:var(--companion-muted);font-size:12px}
 .companion-bubble[data-kind=think]{border-radius:25px}
 .companion-bubble[data-kind=think]:after{width:8px;height:8px;border:1px solid var(--companion-line);border-radius:50%;transform:none;box-shadow:6px 7px 0 -2px var(--companion-panel),6px 7px 0 -1px var(--companion-line)}
 .companion-actor:focus-visible{outline-offset:2px}
