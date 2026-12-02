@@ -3,20 +3,20 @@
   "formatVersion": 1,
   "artifacts": {
     "loader": {
-      "file": "catz-loader-f7d3be44d9202c9e289cdbea8d14705f8cea5ce4c6e2f8919a1c543e7025509e.mjs",
-      "size": 192758,
-      "sha256": "f7d3be44d9202c9e289cdbea8d14705f8cea5ce4c6e2f8919a1c543e7025509e",
+      "file": "catz-loader-1d3c2eb247fa292f22530d50a5a7011ff22b23bcc2f332f2a74b5507e1aec019.mjs",
+      "size": 194902,
+      "sha256": "1d3c2eb247fa292f22530d50a5a7011ff22b23bcc2f332f2a74b5507e1aec019",
       "encoding": "identity",
-      "decodedSize": 192758,
-      "decodedSha256": "f7d3be44d9202c9e289cdbea8d14705f8cea5ce4c6e2f8919a1c543e7025509e"
+      "decodedSize": 194902,
+      "decodedSha256": "1d3c2eb247fa292f22530d50a5a7011ff22b23bcc2f332f2a74b5507e1aec019"
     },
     "wasm": {
-      "file": "catz-engine-e0fed4cf2518ba20c443fe67255bbd7611ab106f8d547f30580f94b7ad714c32.wasm.gz",
-      "size": 3464116,
-      "sha256": "e0fed4cf2518ba20c443fe67255bbd7611ab106f8d547f30580f94b7ad714c32",
+      "file": "catz-engine-e78382e74bc68003900a91176ecbdef2750916814b85a0e8a73ecf341ceaeeb3.wasm.gz",
+      "size": 3465729,
+      "sha256": "e78382e74bc68003900a91176ecbdef2750916814b85a0e8a73ecf341ceaeeb3",
       "encoding": "gzip",
-      "decodedSize": 45198844,
-      "decodedSha256": "7c6c3e2e7aaa2fdaa11e4de796f54dc5c646b162c704ec83b9e8a6ed5dede221"
+      "decodedSize": 45202831,
+      "decodedSha256": "de1b969651f9e59d7bfc0dd832171bcdf1b010dde134dcd9f13c687503853355"
     },
     "image": {
       "file": "catz-image-62d42cbfc4f824f3b777f5a2a15b49c2d9f3c9f9502752318774318324ab0817.bin.gz",

@@ -28,6 +28,28 @@
   box-shadow: 0 .25rem 1rem #17112a35;
 }
 
+.petz-dock:not([hidden]) { display: flex; gap: .25rem; padding: .2rem; }
+.petz-dock .petz-launch { border-color: transparent; }
+.petz-dock .petz-launch:focus-visible { outline: 2px solid #f6f0ff; }
+.petz-playpen:not([hidden]) { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.petz-playpen {
+  position: fixed;
+  z-index: 76;
+  inset: clamp(.5rem, 3vw, 2.5rem);
+  overflow: hidden;
+  background: #f3eff7;
+  color: #242037;
+  border: 1px solid #c4b9d4;
+  border-radius: 1rem;
+  box-shadow: 0 1rem 5rem #17112a70;
+}
+.petz-playpen:fullscreen { inset: 0; border: 0; border-radius: 0; }
+.petz-playpen-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .75rem; padding: .6rem 1rem; }
+.petz-playpen-bar h2 { margin: 0; font: inherit; font-weight: 700; }
+.petz-playpen-bar > div { display: flex; flex-wrap: wrap; gap: .4rem; }
+.petz-playpen-stage { display: grid; place-items: center; overflow: hidden; container-type: size; background: #231e2c; }
+.petz-playpen-stage canvas:not([hidden]) { display: block; width: min(100cqw, calc(100cqh * var(--petz-aspect, 1))); height: auto; }
+
 .petz-status {
   position: fixed;
   z-index: 71;

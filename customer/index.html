@@ -199,7 +199,21 @@
   </div>
 
   <div id="mascot-root"></div>
-  <aside id="petz-dock" class="petz-dock" aria-label="Catz controls" hidden><button id="petz-adopt" class="petz-launch">Adopt a Catz</button></aside>
+  <aside id="petz-dock" class="petz-dock" aria-label="Catz controls" hidden>
+    <button type="button" id="petz-adopt" class="petz-launch" hidden>Adopt a Catz</button>
+    <button type="button" id="petz-open-playpen" class="petz-launch">Open playpen</button>
+  </aside>
+  <section id="petz-playpen" class="petz-playpen" aria-labelledby="petz-playpen-title" hidden>
+    <header class="petz-playpen-bar">
+      <h2 id="petz-playpen-title">Catz Playpen</h2>
+      <div>
+        <button type="button" id="petz-return-to-site" class="petz-launch">Back to site</button>
+        <button type="button" id="petz-fullscreen" class="petz-launch" hidden>Fullscreen</button>
+        <button type="button" id="petz-stop-from-playpen" class="petz-launch">Put Pet Away</button>
+      </div>
+    </header>
+    <div id="petz-playpen-stage" class="petz-playpen-stage"></div>
+  </section>
   <p id="petz-status" class="petz-status" role="status" hidden></p>
   <button id="companion-return" class="companion-return" hidden title="Bring your animated companion back">Bring back my companion <span aria-hidden="true">✳</span></button>
   <div id="shared-activity" class="shared-activity-layer" aria-label="Recent anonymous activity"></div>

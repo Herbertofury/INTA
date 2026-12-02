@@ -2,9 +2,10 @@ import {loadCatzAssets} from './petz-assets.mjs';
 import {createCatzSound} from './petz-audio.mjs';
 import {createCatzDialogs} from './petz-dialogs.mjs';
 import {mountPetzOverlay} from './petz-overlay.mjs';
+import {createCatzPhotos} from './petz-photo.mjs';
 import {openCatzProfile} from './petz-profile.mjs';
 
-export async function startCatz({source, onReady, onAdoption, onSaveError, onFailure, onStopped, signal}) {
+export async function startCatz({source, playpenStage, onReady, onScene, onAdoption, onSaveError, onFailure, onStopped, signal}) {
   const audio = typeof AudioContext === 'function' ? new AudioContext() : null;
   if (audio) void audio.resume().catch(() => {});
   const sound = audio ? createCatzSound(audio) : null;
@@ -16,13 +17,14 @@ export async function startCatz({source, onReady, onAdoption, onSaveError, onFai
   let requested = false;
   let ready = false;
   let canAdopt;
-  let desktopActive = false;
+  let lastScene;
   let closed = false;
   const dialogs = createCatzDialogs(() => engine);
+  const photos = createCatzPhotos();
   const activation = new AbortController();
 
   function syncActivation() {
-    if (desktopActive && !closed) engine._inta_catz_post_input(0x001c, Number(!document.hidden), 0);
+    if (ready && !closed) engine._inta_catz_post_input(0x001c, Number(!document.hidden), 0);
   }
 
   async function flush() {
@@ -34,6 +36,7 @@ export async function startCatz({source, onReady, onAdoption, onSaveError, onFai
     if (closed) return;
     closed = true;
     activation.abort();
+    photos.close();
     dialogs.closeAll();
     overlay?.destroy();
     sound?.stop();
@@ -60,6 +63,8 @@ export async function startCatz({source, onReady, onAdoption, onSaveError, onFai
       addControl: dialogs.addControl,
       updateControl: dialogs.updateControl,
       endModal: dialogs.endModal,
+      choosePhotoFile: photos.choose,
+      onPhotoSaved: photos.present,
       onSound: (bytes, flags) => sound?.play(bytes, flags) ?? false,
       onMessageBeep() {
         if (!audio || audio.state !== 'running') return;
@@ -79,12 +84,7 @@ export async function startCatz({source, onReady, onAdoption, onSaveError, onFai
       onFrame(bytes, width, height, desktop) {
         if (closed) return;
         frames++;
-        if (!desktop) {
-          if (desktopActive) {
-            desktopActive = false;
-            requested = false;
-            overlay.setEnabled(false);
-          }
+        if (!ready && !desktop) {
           if (!requested && frames > 5 && !dialogs.hasOpenDialog()) {
             queueMicrotask(() => {
               if (!closed && !requested && !dialogs.hasOpenDialog()) requested = Boolean(engine._inta_catz_set_scene(1));
@@ -92,13 +92,9 @@ export async function startCatz({source, onReady, onAdoption, onSaveError, onFai
           }
           return;
         }
-        if (!desktopActive) {
-          desktopActive = true;
-          queueMicrotask(syncActivation);
-        }
         const available = Boolean(engine._inta_catz_can_adopt());
         if (available !== canAdopt) {
-          if (canAdopt && !available) {
+          if (canAdopt && !available && desktop) {
             queueMicrotask(() => {
               if (!closed && !dialogs.hasOpenDialog()) engine._inta_catz_set_scene(1);
             });
@@ -109,14 +105,20 @@ export async function startCatz({source, onReady, onAdoption, onSaveError, onFai
         const end = bytes.length - 1;
         const lastRow = (height - 1) * width * 4 + 3;
         const transparent = bytes[3] === 0 || bytes[width * 4 - 1] === 0 || bytes[lastRow] === 0 || bytes[end] === 0;
-        if (!transparent) {
+        if (desktop && !transparent) {
           overlay.setEnabled(false);
           return;
+        }
+        if (desktop !== lastScene) {
+          lastScene = desktop;
+          overlay.setStage(desktop ? undefined : playpenStage);
+          onScene?.(desktop);
         }
         overlay.setEnabled(true);
         overlay.present(bytes, width, height);
         if (!ready) {
           ready = true;
+          queueMicrotask(syncActivation);
           onReady?.();
         }
       },
@@ -148,11 +150,16 @@ export async function startCatz({source, onReady, onAdoption, onSaveError, onFai
       else onFailure?.(error);
     });
     return {
+      setScene(desktop) {
+        return !closed && Boolean(engine._inta_catz_set_scene(Number(desktop)));
+      },
       adopt() {
         return !closed && Boolean(engine._inta_catz_adopt());
       },
       stop() {
-        if (!closed) engine._inta_catz_stop_game();
+        if (closed) return;
+        photos.cancel();
+        engine._inta_catz_stop_game();
       },
     };
   } catch (error) {

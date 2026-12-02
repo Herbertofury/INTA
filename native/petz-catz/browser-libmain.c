@@ -2703,12 +2703,13 @@ static int map_game_path(char *guest, char *path, size_t capacity) {
     int first = 1;
     char *cursor = NULL;
     for (char *part = strtok_r(remainder, "\\/", &cursor); part; part = strtok_r(NULL, "\\/", &cursor)) {
+        if (!strcmp(part, ".")) continue;
         if (first && (!strcasecmp(part, "CATZ") || !strcasecmp(part, "WINDOWS"))) {
             first = 0;
             continue;
         }
         first = 0;
-        if (!strcmp(part, ".") || !strcmp(part, "..")) return 0;
+        if (!strcmp(part, "..")) return 0;
         DIR *directory = opendir(path);
         if (!directory) return 0;
         struct dirent *entry;
@@ -2727,7 +2728,7 @@ static int map_game_path(char *guest, char *path, size_t capacity) {
         closedir(directory);
         if (!found) return 0;
     }
-    return !first || remainder != guest || *guest == '\\' || *guest == '/';
+    return !first || remainder != guest || *guest == '\\' || *guest == '/' || !strcmp(guest, ".");
 }
 
 static int dos_path(CPU *cpu, char *path, size_t capacity) {
@@ -2836,6 +2837,92 @@ void MMSYSTEM_SNDPLAYSOUND(CPU *cpu) {
 
 static FILE *dos_handles[64];
 
+enum { PHOTO_FILENAME_CAPACITY = 69, PHOTO_MAX_BYTES = 128 * 1024 };
+static const char photo_directory[] = "/game/catzpix";
+static const char photo_guest_directory[] = "C:\\CATZ\\catzpix\\";
+static char photo_filename[PHOTO_FILENAME_CAPACITY];
+static uint16_t photo_handle;
+
+EM_ASYNC_JS(int, choose_photo_file, (const char *suggestion, char *output, size_t capacity), {
+    if (typeof Module.choosePhotoFile !== 'function') return 0;
+    try {
+        const filename = await Module.choosePhotoFile(UTF8ToString(suggestion));
+        if (typeof filename !== 'string') return 0;
+        const bytes = new TextEncoder().encode(filename);
+        if (!bytes.length || bytes.length >= capacity || bytes.includes(0)) return 0;
+        HEAPU8.set(bytes, output);
+        HEAPU8[output + bytes.length] = 0;
+        return 1;
+    } catch {
+        return 0;
+    }
+});
+
+EM_JS(void, notify_photo_saved, (const char *name, const uint8_t *bytes, uint32_t length), {
+    Module.onPhotoSaved?.(UTF8ToString(name), length ? HEAPU8.slice(bytes, bytes + length) : null);
+});
+
+static int valid_photo_filename(const char *name) {
+    const size_t length = strlen(name);
+    if (length < 5 || length >= PHOTO_FILENAME_CAPACITY || strcasecmp(name + length - 4, ".bmp") ||
+        name[0] == ' ' || name[length - 5] == ' ') return 0;
+    for (size_t i = 0; i < length - 4; i++) {
+        const unsigned char c = (unsigned char)name[i];
+        if (c > 127 || (!isalnum(c) && c != ' ' && c != '-' && c != '_')) return 0;
+    }
+    return 1;
+}
+
+void COMMDLG_GETSAVEFILENAME(CPU *cpu) {
+    const uint16_t off = argument(cpu, 0), seg = argument(cpu, 2);
+    cpu->sp += 8;
+    cpu->ax = 0;
+    if (!seg || mem_read32(cpu, seg, off) != 0x48 || photo_handle) return;
+    const uint16_t file_off = mem_read16(cpu, seg, off + 0x18);
+    const uint16_t file_seg = mem_read16(cpu, seg, off + 0x1A);
+    const uint32_t capacity = mem_read32(cpu, seg, off + 0x1C);
+    if (!file_seg || capacity <= sizeof photo_guest_directory || capacity > 256) return;
+    char suggestion[256], selected[PHOTO_FILENAME_CAPACITY], path[128], resolved[128];
+    guest_string(cpu, file_seg, file_off, suggestion, sizeof suggestion);
+    if (!choose_photo_file(profile_leaf(suggestion), selected, sizeof selected) || !valid_photo_filename(selected)) return;
+    snprintf(path, sizeof path, "%s%s", photo_guest_directory, selected);
+    if (strlen(path) >= capacity || map_game_path(path, resolved, sizeof resolved)) return;
+    snprintf(path, sizeof path, "%s%s", photo_guest_directory, selected);
+    copy_guest_string(cpu, path, file_seg, file_off, (uint16_t)capacity);
+    const uint16_t title_off = mem_read16(cpu, seg, off + 0x20);
+    const uint16_t title_seg = mem_read16(cpu, seg, off + 0x22);
+    const uint32_t title_capacity = mem_read32(cpu, seg, off + 0x24);
+    if (title_seg && title_capacity && title_capacity <= 256)
+        copy_guest_string(cpu, selected, title_seg, title_off, (uint16_t)title_capacity);
+    mem_write16(cpu, seg, off + 0x34, sizeof photo_guest_directory - 1);
+    mem_write16(cpu, seg, off + 0x36, (uint16_t)(strlen(path) - 3));
+    snprintf(photo_filename, sizeof photo_filename, "%s", selected);
+    cpu->ax = 1;
+}
+
+static void export_photo(void) {
+    char path[sizeof photo_directory + PHOTO_FILENAME_CAPACITY];
+    snprintf(path, sizeof path, "%s/%s", photo_directory, photo_filename);
+    FILE *file = fopen(path, "rb");
+    uint8_t *bytes = NULL;
+    uint32_t length = 0;
+    if (file) {
+        const long size = !fseek(file, 0, SEEK_END) ? ftell(file) : -1;
+        if (size >= 54 && size <= PHOTO_MAX_BYTES && !fseek(file, 0, SEEK_SET)) {
+            bytes = malloc((size_t)size);
+            if (bytes && fread(bytes, 1, (size_t)size, file) == (size_t)size &&
+                bytes[0] == 'B' && bytes[1] == 'M' && dword(bytes + 2) == (uint32_t)size &&
+                dword(bytes + 10) >= 54 && dword(bytes + 10) < (uint32_t)size)
+                length = (uint32_t)size;
+        }
+        fclose(file);
+    }
+    if (!length) remove(path);
+    notify_photo_saved(photo_filename, bytes, length);
+    free(bytes);
+    photo_filename[0] = '\0';
+}
+
 static FILE *file_handle(uint16_t handle) {
     const int index = (int)handle - 5;
     return index >= 0 && (unsigned)index < sizeof dos_handles / sizeof dos_handles[0] ? dos_handles[index] : NULL;
@@ -2871,6 +2958,15 @@ void KERNEL_OPENFILE(CPU *cpu) {
     char name[192] = "";
     if (argument(cpu, 8)) guest_string(cpu, argument(cpu, 8), argument(cpu, 6), name, sizeof name);
     cpu->ax = open_guest_file(name, (style & 0x1000) ? "w+b" : (style & 3) ? "r+b" : "rb");
+    if ((style & 0x1000) && photo_filename[0] &&
+        !strncmp(name, photo_guest_directory, sizeof photo_guest_directory - 1) &&
+        !strcmp(name + sizeof photo_guest_directory - 1, photo_filename)) {
+        if (cpu->ax != UINT16_MAX) photo_handle = cpu->ax;
+        else {
+            notify_photo_saved(photo_filename, NULL, 0);
+            photo_filename[0] = '\0';
+        }
+    }
     if ((style & 0x4000) && cpu->ax != UINT16_MAX) {
         fclose(dos_handles[cpu->ax - 5]);
         dos_handles[cpu->ax - 5] = NULL;
@@ -2900,6 +2996,10 @@ void KERNEL__LCLOSE(CPU *cpu) {
     if (file) {
         cpu->ax = fclose(file) ? UINT16_MAX : 0;
         dos_handles[handle - 5] = NULL;
+        if (handle == photo_handle) {
+            photo_handle = 0;
+            export_photo();
+        }
     }
     cpu->sp += 6;
 }
@@ -3027,6 +3127,32 @@ void dispatch_far(CPU *cpu, uint16_t segment, uint16_t offset) {
 }
 
 void dos_int21(CPU *cpu) {
+    const char *game_dir = recomp_game.guest_dir;
+    const uint8_t game_drive = (uint8_t)(toupper((unsigned char)game_dir[0]) - 'A');
+    if (cpu->ah == 0x19) {
+        cpu->al = game_drive;
+        return;
+    }
+    if (cpu->ah == 0x39 || cpu->ah == 0x3B || cpu->ah == 0x47) {
+        cpu->flags |= FLAG_CF;
+        if (cpu->ah == 0x39) {
+            char name[16];
+            guest_string(cpu, cpu->ds, cpu->dx, name, sizeof name);
+            cpu->ax = 5;
+            if (strcasecmp(name, "catzpix") || mkdir(photo_directory, 0700)) return;
+        } else if (cpu->ah == 0x3B) {
+            char path[320];
+            cpu->ax = 3;
+            if (!dos_path(cpu, path, sizeof path) || strcmp(path, "/game")) return;
+        } else {
+            cpu->ax = 15;
+            if (cpu->dl && cpu->dl != game_drive + 1) return;
+            copy_guest_string(cpu, game_dir + 3, cpu->ds, cpu->si, 64);
+        }
+        cpu->ax = 0;
+        cpu->flags &= ~FLAG_CF;
+        return;
+    }
     if (cpu->ah == 0x1A) {
         dta_segment = cpu->ds;
         dta_offset = cpu->dx;
