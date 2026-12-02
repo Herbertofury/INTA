@@ -1,4 +1,4 @@
-const foregroundControls = '.site-header, .petz-footer, .petz-dock, .petz-shelf, [aria-label="INTA website companion"], dialog';
+const foregroundControls = '.site-header, #petz-launch, .petz-dock, [aria-label="INTA website companion"], dialog';
 
 export function mountPetzOverlay({sendInput, shelfPointer, onLayout, root = document.body}) {
   const canvas = document.createElement('canvas');
@@ -88,6 +88,8 @@ export function mountPetzOverlay({sendInput, shelfPointer, onLayout, root = docu
     const start = point(event);
     if (!start) return;
     const onScene = opaque(start);
+    const shelfChrome = event.target instanceof Element && event.target.closest('.petz-shelf');
+    if (shelfChrome && !onScene) return;
     const shelfPosition = onScene ? undefined : shelfPointer?.(event);
     if (!shelfPosition && !onScene) return;
     const offset = shelfPosition?.map((value, axis) => value - start[axis]);
@@ -95,6 +97,7 @@ export function mountPetzOverlay({sendInput, shelfPointer, onLayout, root = docu
     handledClick = event.pointerId;
     send(event.button === 2 ? 0x0204 : 0x0201, event, shelfPosition ?? start);
     event.preventDefault();
+    if (shelfChrome) event.stopImmediatePropagation();
   }
 
   function blockHandledClick(event) {
@@ -106,8 +109,8 @@ export function mountPetzOverlay({sendInput, shelfPointer, onLayout, root = docu
 
   function release(event) {
     if (heldPointer?.id !== event.pointerId) return;
-    const raw = point(event, true);
-    const position = raw && (shelfPointer?.(event) ?? raw);
+    let position = point(event, true);
+    if (position && (heldPointer.offset || !opaque(position))) position = shelfPointer?.(event) ?? position;
     if (position) send(heldPointer.button === 2 ? 0x0205 : 0x0202, event, position, 0);
     heldPointer = undefined;
     event.preventDefault();

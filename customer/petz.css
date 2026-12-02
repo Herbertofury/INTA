@@ -17,10 +17,11 @@
   color: #f6f0ff;
 }
 
-.site-footer:has(.petz-footer) { flex-wrap: wrap; }
-.site-footer .petz-footer { flex: 0 0 100%; width: 100%; justify-content: center; }
-.petz-footer .petz-launch { min-height: 36px; padding: .35rem .75rem; border-color: transparent; }
-.petz-footer .petz-launch:not(:hover, :focus-visible, [aria-pressed="true"]) { color: var(--muted); }
+.site-footer .site-footer-links { justify-content: center; column-gap: clamp(.6rem, 1.65vw, 1.35rem); row-gap: 0; }
+.site-footer-links > * { white-space: nowrap; }
+.site-footer .petz-footer-launch { min-height: 32px; color: inherit; }
+.site-footer .petz-footer-launch:hover { text-decoration: underline; text-underline-offset: 4px; }
+.site-footer .petz-footer-launch[aria-pressed="true"] { color: var(--accent); }
 
 .petz-dock {
   position: fixed;
@@ -37,10 +38,11 @@
 .petz-dock .petz-launch { border-color: transparent; }
 .petz-dock .petz-launch:focus-visible { outline: 2px solid #f6f0ff; }
 
-.petz-shelf-pixels { position: fixed; z-index: 69; touch-action: none; image-rendering: pixelated; }
+/* Shelf art and chrome sit under the native sprites rendered at layer 70. */
+.petz-shelf-pixels { position: fixed; z-index: 68; touch-action: none; image-rendering: pixelated; }
 .petz-shelf {
   position: fixed;
-  z-index: 71;
+  z-index: 69;
   pointer-events: none;
   color: #fff;
   font: 600 .875rem "MS Sans Serif", Tahoma, Arial, sans-serif;
@@ -114,7 +116,7 @@
 }
 .petz-shelf-tip {
   position: fixed;
-  z-index: 74;
+  z-index: 69;
   padding: 3px 7px;
   border: 1px solid #2d2d2d;
   background: #ffffe1;

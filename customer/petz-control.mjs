@@ -73,7 +73,7 @@ launch.addEventListener('click', async () => {
         loading = false;
         launch.disabled = false;
         launch.setAttribute('aria-pressed', 'true');
-        label.textContent = 'Put Pet Away';
+        label.textContent = 'Put Petz Away';
         tell('');
       },
       onScene(desktop) {
