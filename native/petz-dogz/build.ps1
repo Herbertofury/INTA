@@ -28,12 +28,25 @@ try {
         # The fallback map used by this translation named it GetProfileString.
         $usesDosEnvironment = Select-String -LiteralPath $source.FullName -Pattern '\bKERNEL_GETPROFILESTRING\b' -Quiet
         $objectName = $source.BaseName
+        $compileSource = $source.FullName
+        if ($objectName -in 'seg006', 'seg041') {
+            # Preserve the original jumps in the puppy animation and Win16 message loops.
+            $tailCalls = Join-Path $PSScriptRoot '../petz-oddballz/prepare-tail-calls.py'
+            $compileSource = Join-Path $wasm "$objectName-tail-calls.c"
+            if (!(Test-Path -LiteralPath $compileSource) -or
+                (Get-Item -LiteralPath $compileSource).LastWriteTimeUtc -lt $source.LastWriteTimeUtc -or
+                (Get-Item -LiteralPath $compileSource).LastWriteTimeUtc -lt (Get-Item -LiteralPath $tailCalls).LastWriteTimeUtc) {
+                & python -B $tailCalls $source.FullName $compileSource
+                if ($LASTEXITCODE) { throw 'Dogz tail call preparation failed' }
+            }
+        }
         if ($usesDosEnvironment) { $objectName += '-dos-environment' }
         $object = Join-Path $wasm "$objectName.o"
-        if (!(Test-Path -LiteralPath $object) -or (Get-Item -LiteralPath $object).LastWriteTimeUtc -lt $source.LastWriteTimeUtc) {
+        if (!(Test-Path -LiteralPath $object) -or
+            (Get-Item -LiteralPath $object).LastWriteTimeUtc -lt (Get-Item -LiteralPath $compileSource).LastWriteTimeUtc) {
             $defines = @()
             if ($usesDosEnvironment) { $defines += '-DKERNEL_GETPROFILESTRING=KERNEL_GETDOSENVIRONMENT' }
-            & python $compiler -O1 -mtail-call -Iwork/src -Iwork/runtime "-I$runtime" @defines -c $source.FullName -o $object
+            & python $compiler -O1 -mtail-call -Iwork/src -Iwork/runtime "-I$runtime" @defines -c $compileSource -o $object
             if ($LASTEXITCODE) { throw "Dogz WebAssembly compilation failed for $source" }
         }
         $object
