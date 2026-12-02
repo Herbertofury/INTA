@@ -286,6 +286,29 @@ def compile_code(units, flags, temporary, objects):
     return compiled
 
 
+def prepare_website_retail(units, output):
+    """Use the original shared retail continuation in the website edition."""
+    entry = 'void sub_004829F2(void) {'
+    resume = 'L_00482C4F:'
+    clear = '    MEM32(0x5008E0) = ecx; /* 0x00482A48: mov dword ptr [0x5008e0], ecx */\n'
+    for index, unit in enumerate(units):
+        source = unit.read_text(encoding='utf-8')
+        if entry not in source:
+            continue
+        start = source.index(entry)
+        finish = source.index('\n}\n', start)
+        routine = source[start:finish]
+        if routine.count(clear) != 1 or routine.count(resume) != 1:
+            raise SystemExit('The qualified Petz II retail startup layout has changed.')
+        # The original retail startup has already set its active-work counter.
+        # The shared continuation still initializes its stage and clears it.
+        routine = routine.replace(clear, clear + '    goto L_00482C4F;\n')
+        target = output / f'{unit.stem}-website-retail.c'
+        target.write_text(source[:start] + routine + source[finish:], encoding='utf-8')
+        return [*units[:index], target, *units[index + 1:]]
+    raise SystemExit('The qualified Petz II retail startup routine was not lifted.')
+
+
 def write_dispatch(output, entries):
     entries = sorted(entries)
     table = output / 'hle-dispatch.c'
@@ -388,7 +411,7 @@ def build_content(executable, installer, edition, output, tools, driver, flags, 
     return modules, compiled, addresses
 
 
-def build(executable, pcrecomp, emsdk, output, installer=None, edition=None):
+def build(executable, pcrecomp, emsdk, output, installer=None, edition=None, website_retail=False):
     qualify(executable)
     tools = pcrecomp / 'tools'
     for directory in ('lift', 'pe', 'disasm', 'cpp'):
@@ -398,6 +421,8 @@ def build(executable, pcrecomp, emsdk, output, installer=None, edition=None):
 
     use_retail_exception_prolog(drive32, eh32)
     units, entries, stats = lift_code(executable, tools, drive32, output / 'aot-c', output / 'functions.json', [ENTRY])
+    if website_retail:
+        units = prepare_website_retail(units, output)
     upstream = emsdk / 'upstream'
     emcc = upstream / 'emscripten' / ('emcc.exe' if sys.platform == 'win32' else 'emcc')
     temporary = {**os.environ, 'TEMP': str(output), 'TMP': str(output), 'TMPDIR': str(output)}
@@ -433,6 +458,7 @@ def build(executable, pcrecomp, emsdk, output, installer=None, edition=None):
     shutil.copyfile(Path(__file__).with_name('petz2-probe.html'), output / 'probe.html')
     evidence = {
         'executable_sha256': SHA256, 'entry': f'0x{ENTRY:08x}', 'dispatch_entries': len(entries),
+        'edition': edition, 'website_retail': website_retail,
         'translation': stats, 'wasm_objects': len(units),
         'content': modules,
         'linked_wasm_sha256': hashlib.sha256((output / 'hle-browser.wasm').read_bytes()).hexdigest(),
@@ -448,8 +474,12 @@ if __name__ == '__main__':
     parser.add_argument('--out', required=True, type=Path)
     parser.add_argument('--installer', type=Path, help='extracted original installer directory')
     parser.add_argument('--edition', choices=(*RETAIL_CONTENT, 'catz-kit'))
+    parser.add_argument('--website-retail', action='store_true',
+                        help='build the authorized Catz II retail website edition without collecting original serial data')
     args = parser.parse_args()
     if bool(args.installer) != bool(args.edition):
         parser.error('--installer and --edition are used together')
+    if args.website_retail and args.edition != 'catz':
+        parser.error('--website-retail requires the complete original Catz II retail installer')
     build(args.executable.resolve(), args.pcrecomp.resolve(), args.emsdk.resolve(), args.out.resolve(),
-          args.installer.resolve() if args.installer else None, args.edition)
+          args.installer.resolve() if args.installer else None, args.edition, args.website_retail)
