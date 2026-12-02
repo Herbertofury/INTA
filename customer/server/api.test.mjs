@@ -5,7 +5,7 @@ import {handleCustomerApi, validateRequest, getRequestIdentity} from './api.mjs'
 import {createSqliteD1} from './sqlite-d1.mjs';
 
 const ORIGIN = 'https://inta.example';
-const SCHEMA = readFileSync(new URL('./migrations/0001_service_requests.sql', import.meta.url), 'utf8');
+const SCHEMA = ['0001_service_requests.sql','0002_customer_profiles.sql'].map(name=>readFileSync(new URL('./migrations/'+name,import.meta.url),'utf8')).join('\n');
 const example = () => ({name: 'Test Customer', email: 'customer@example.com', phone: '', service: 'printer', mode: 'remote', customerType: 'household', preferredDate: '', preferredTime: 'anytime', timezone: 'America/Denver', contactMethod: 'email', message: 'My test printer is not printing.', consent: true});
 
 function fixture(t) {
@@ -211,4 +211,28 @@ test('API routing cannot fall through to HTML for unknown routes or wrong method
   assert.equal(response.status, 405);
   assert.equal(response.headers.get('allow'), 'GET, POST');
   assert.equal((await f.call('/api/config', {method: 'POST'})).status, 405);
+});
+
+test('My space profile creation is explicit, owner-scoped, and only returns created once',async t=>{
+  const f=fixture(t);
+  assert.equal((await f.call('/api/profile',{user:null})).status,401);
+  assert.deepEqual(await (await f.call('/api/profile')).json(),{ready:false});
+  const a=await f.session();
+  const post=()=>f.call('/api/profile',{method:'POST',headers:{Origin:ORIGIN,'Content-Type':'application/json',Cookie:a.cookie,'X-INTA-CSRF':a.token},body:'{}'});
+  const unauth=await f.call('/api/profile',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  assert.equal(unauth.status,403);
+  const created=await post();assert.equal(created.status,201);assert.deepEqual(await created.json(),{ready:true,created:true});
+  const repeated=await post();assert.equal(repeated.status,200);assert.deepEqual(await repeated.json(),{ready:true,created:false});
+  assert.deepEqual(await (await f.call('/api/profile',{user:'bob'})).json(),{ready:false});
+  assert.equal(f.DB.sqlite.prepare('SELECT COUNT(*) AS n FROM inta_customer_profiles').get().n,1);
+});
+
+test('a complaint saved privately never claims it was sent to staff',async t=>{
+  const f=fixture(t), result=await f.submit({payload:{...example(),service:'feedback',message:'A synthetic complaint about the service.'}});
+  assert.equal(result.status,201);
+  const receipt=await result.json();
+  assert.equal(receipt.request.service,'feedback');
+  assert.equal(receipt.notificationsSent,false);
+  const other=await (await f.call('/api/requests',{user:'bob'})).json();
+  assert.deepEqual(other.requests,[]);
 });

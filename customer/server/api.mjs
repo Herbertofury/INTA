@@ -12,7 +12,7 @@ const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
 const UUID_PATTERN = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const SIGN_IN = '/signin-with-chatgpt?return_to=%2F%23account';
 const SIGN_OUT = '/signout-with-chatgpt?return_to=%2F%23account';
-const SERVICES = Object.freeze(['windows', 'malware', 'wifi', 'printer', 'email', 'data-recovery', 'hardware', 'business', 'web-design', 'other']);
+const SERVICES = Object.freeze(['windows', 'malware', 'wifi', 'printer', 'email', 'data-recovery', 'hardware', 'business', 'web-design', 'feedback', 'other']);
 const TIMES = Object.freeze(['morning', 'afternoon', 'evening', 'anytime']);
 const REQUEST_FIELDS = new Set(['name', 'email', 'phone', 'service', 'mode', 'customerType', 'preferredDate', 'preferredTime', 'timezone', 'contactMethod', 'message', 'consent']);
 const RECEIPT_MESSAGE = 'Your request is saved. This is not a confirmed appointment. Call or email INTA if you need a prompt response.';
@@ -272,6 +272,21 @@ export async function handleCustomerApi(request, env = {}) {
       const token = TOKEN_PATTERN.test(old) ? old : randomToken();
       const headers = {'Set-Cookie': `${CSRF_COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=3600`};
       return json({authenticated: Boolean(user), user, csrfToken: user ? token : null, signInUrl: SIGN_IN, signOutUrl: SIGN_OUT}, 200, headers);
+    }
+    if (url.pathname === '/api/profile') {
+      if (!['GET', 'POST'].includes(request.method)) return json({error:{code:'method_not_allowed',message:'Use GET or POST.'}},405,{'Allow':'GET, POST'});
+      const identity=requireIdentity(request), database=requireDatabase(env);
+      if(request.method==='GET'){
+        const row=await database.prepare('SELECT created_at FROM inta_customer_profiles WHERE owner_id = ?').bind(identity.id).first();
+        return json({ready:Boolean(row)});
+      }
+      requireMutationProtection(request);
+      const input=await readJsonBody(request);
+      if(!input||Object.keys(input).length)throw new ApiError(400,'invalid_profile','No profile details are needed.');
+      const result=await database.prepare('INSERT INTO inta_customer_profiles (owner_id, created_at) VALUES (?, ?) ON CONFLICT(owner_id) DO NOTHING').bind(identity.id,new Date().toISOString()).run();
+      if(![0,1].includes(result?.meta?.changes))throw new ApiError(503,'profile_unavailable','Profile setup could not be confirmed.');
+      const created=result.meta.changes===1;
+      return json({ready:true,created},created?201:200);
     }
     if (url.pathname === '/api/requests') {
       if (!['GET', 'POST'].includes(request.method)) return json({error: {code: 'method_not_allowed', message: 'Use GET or POST.'}}, 405, {'Allow': 'GET, POST'});

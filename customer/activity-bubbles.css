@@ -1,0 +1,13 @@
+.activity-bubbles{position:fixed;inset-inline-end:clamp(.75rem,2vw,2rem);inset-block-start:clamp(4.4rem,11vh,6.5rem);z-index:125;display:grid;gap:.55rem;justify-items:end;pointer-events:none;max-width:calc(100vw - 1.5rem)}
+.activity-bubble{display:flex;align-items:center;gap:.55rem;max-width:100%;animation:inta-activity-arrive .24s ease-out both}
+.activity-orb{width:2.3rem;height:2.3rem;display:grid;place-items:center;flex:0 0 auto;border:1px solid var(--accent);border-radius:50%;background:var(--accent);color:var(--accent-text);box-shadow:var(--shadow);font-weight:750}
+.activity-caption{padding:.44rem .8rem;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:.875rem;font-weight:650}
+.activity-bubble[data-tone=record] .activity-orb{background:var(--panel-2);color:var(--text)}
+.activity-history{list-style:none;margin:1rem 0 0;padding:0;display:grid;gap:.7rem}
+.activity-history li{border-block-end:1px solid var(--line);padding-block-end:.55rem}
+.activity-history p{margin:.12rem 0 .28rem}
+@keyframes inta-activity-arrive{from{opacity:0;transform:translateY(.55rem) scale(.92)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.activity-bubble{animation:none}}
+html[data-motion=off] .activity-bubble{animation:none}
+dialog .activity-bubbles{position:relative;inset:auto;justify-items:start;margin:.45rem 0}
+dialog .activity-bubbles:empty{display:none}

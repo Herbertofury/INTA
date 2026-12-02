@@ -1,9 +1,11 @@
+import {mountActivityBubbles} from './activity-bubbles.mjs';
 import {mountMascot,CHARACTERS as COMPANION_CATALOG} from './mascot.js';
 import {enhanceChoice, markedOptions, mountInlineGuidance} from './dialog-tools.mjs';
 import {DEFAULT_SETTINGS,SERVICES,CHARACTERS,normalizeSettings,escapeHTML as esc,mountainDate,formatDate,requestText,emailRequestURL,receiptText} from './domain.mjs';
 import {localEnvironment,resolveEnvironment} from './environment.mjs';
 
 const $=(s,p=document)=>p.querySelector(s), $$=(s,p=document)=>[...p.querySelectorAll(s)];
+const activityHost=$('#activity-bubbles'),activityHome=activityHost.parentElement,activity=mountActivityBubbles(activityHost);
 const settingsKey='inta.customer.preferences.v1';
 const previewEdits=new Set();
 let petz=null,petzPending=false,requestTip=null;
@@ -73,6 +75,7 @@ function updatePreferences(change,{forceCharacter=false}={}){
 }
 function toast(message){clearTimeout(toastTimer);$('#toast').textContent=message;$('#toast').hidden=false;toastTimer=setTimeout(()=>$('#toast').hidden=true,4500);}
 function applySettings({forceCharacter=false}={}){
+  activity.setEnabled(settings.activityBubbles);
   const motion=reduced.matches?'off':settings.motion;
   syncHintTitles();
   document.documentElement.dataset.background=settings.background;
@@ -102,6 +105,7 @@ function syncCompanionLifecycle(){
   modalOrder=modalOrder.filter(dialog=>dialog.open);
   const topDialog=modalOrder.at(-1)||document.querySelector('dialog[open]');
   const blocked=document.hidden||!!topDialog;
+  const destination=topDialog||activityHome;if(activityHost.parentElement!==destination)destination.append(activityHost);
   if(topDialog&&!document.hidden)companion?.enterPopup?.(topDialog);else companion?.leavePopup?.();
   if(document.hidden)companion?.pause();else companion?.resume();
   if(blocked){petz?.pause?.();workstation?.pause?.();homeSaver?.pause?.();}
@@ -152,6 +156,8 @@ function action(name){
   else if(name==='tour')openTour();
   else if(name==='guide')openGuide();
   else if(name==='contact')openContact();
+  else if(name==='feedback')openRequest('feedback');
+  else if(name==='activity')openActivity();
   else if(name==='privacy')openPrivacy();
   else if(name==='settings')openSettings();
 }
@@ -228,7 +234,7 @@ $('#service-directory').innerHTML=SERVICES.map(service=>`<article class="service
 $('#request-service').innerHTML=SERVICES.map(s=>`<option value="${s.id}">${s.name}</option>`).join('');
 const requestPicker=enhanceChoice($('#request-service'),markedOptions(SERVICES.map(s=>({...s,label:s.name,aliases:s.description}))),{label:'What can we help with?'});
 requestTip=mountInlineGuidance($('#request-issue-tip'),{read:()=>({issue:form.elements.message.value}),onOpen:context=>openGuide(context)});
-function renderRequestTip(active=requestDialog.open&&formStep===0&&!form.hidden){requestTip?.(active&&form.elements.service.value!=='web-design');}
+function renderRequestTip(active=requestDialog.open&&formStep===0&&!form.hidden){requestTip?.(active&&!['web-design','feedback'].includes(form.elements.service.value));}
 $('#year').textContent=new Date().getFullYear();$('#request-date').min=mountainDate();
 let localClockTimer=null;
 function updateLocalClock(){clearTimeout(localClockTimer);localClockTimer=null;if(document.hidden)return;const clock=$('#local-clock');if(clock)clock.textContent=new Intl.DateTimeFormat('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/Denver',timeZoneName:'short'}).format(new Date()).toUpperCase();localClockTimer=setTimeout(updateLocalClock,60000-Date.now()%60000+30);}
@@ -244,8 +250,19 @@ $('#scene-plant').addEventListener('click',()=>{plantClicks++;const plant=$('#sc
 $('#scene-guide').addEventListener('click',openTour);
 
 function openInfo(title,html,eyebrow='A FRIENDLY WORD'){infoGeneration++;$('#info-eyebrow').textContent=eyebrow;$('#info-content').innerHTML=`<h2 id="info-title">${title}</h2>${html}`;showDialog(infoDialog);}
+function openActivity(){
+  const entries=activity.list();
+  const items=entries.map(row=>`<li><strong>${esc(row.title)}</strong><p>${esc(row.message)}</p>${row.action?`<button type="button" class="text-button" data-activity-go="${row.action}">${row.action==='account'?'Open My space':'Open the help guide'}</button>`:''}</li>`).join('');
+  openInfo('Activity this visit',items?`<p>Only you can see these updates. This list clears when you reload.</p><ol class="activity-history">${items}</ol>`:'<p>Nothing to show yet. Activity from this visit will appear here.</p>','YOUR PRIVATE ACTIVITY');
+  $$('[data-activity-go]',infoDialog).forEach(button=>button.addEventListener('click',()=>{
+    hideDialog(infoDialog);
+    if(button.dataset.activityGo==='guide')openGuide();
+    else if(currentView==='account')renderAccount();
+    else location.hash='account';
+  }));
+}
 function openContact(){companion?.setContext('contact');openInfo('A real person. Right here.',`<p>Tell us what’s happening, ask a question, or just start with “my computer is being weird.” That works too.</p><div class="contact-options"><div class="contact-option"><span aria-hidden="true">☎</span><a href="tel:+17206219202"><b>720-621-9202</b><small>Call INTA Computer Services</small></a><button class="text-button" data-copy="720-621-9202" aria-label="Copy phone number">Copy</button></div><div class="contact-option"><span aria-hidden="true">✉</span><a href="mailto:herb@intacomputerservices.com"><b>herb@intacomputerservices.com</b><small>Email us in your own words</small></a><button class="text-button" data-copy="herb@intacomputerservices.com" aria-label="Copy email address">Copy</button></div></div><p class="field-note">Request help anytime. Responses and visits are arranged personally; this page does not show a live availability status.</p><button class="button primary" id="contact-request">Start a request</button>`,'LET’S TALK');$('#contact-request').addEventListener('click',()=>{hideDialog(infoDialog);openRequest();});}
-function openPrivacy(){openInfo('A little privacy, please.',`<p>Your trust matters. This website does not use advertising trackers or analytics cookies.</p><h3>Your preferences</h3><p>Appearance, companion choices, game scores, Discovery stamps, your workstation build and Notepad text are saved in this browser. Use Clear saved computer in the workstation to remove its saved preferences and note. An open Notepad keeps its current text until you close it. Paint and vintage-computer memory last only for the current session. Website settings can restore appearance and companion defaults. Use Clear stamps in the Discovery room to reset learning progress; clear this website’s browser data to remove local game scores. Your service form stays in this tab until you submit, leave or clear it.</p><h3>Service requests</h3><p>When you save a request, the details you enter are stored privately with your signed-in account. This private preview does not send a technician notification. Email or call INTA to arrange support. You can view and delete your requests in My space. A receipt means your request was saved; it is not a confirmed appointment.</p><h3>Email and phone</h3><p>Email opens your own mail app. You choose when to send. Phone links open your calling app. Please don’t send passwords, payment details, recovery keys or private files in the form.</p><h3>Optional features</h3><p>Companions, games, guided troubleshooting, the virtual desktop and the optional vintage computer run here in your browser. The guide keeps its checks in this tab and includes them in a request only when you choose Message INTA or Request a time. A local boot disk stays on your device; no disk file is uploaded. Imported ACS characters are read on this device, never uploaded, and disappear when you reload. Spoken hints are off by default and use an available local browser voice. We don’t request microphone access.</p><h3>Your choices</h3><p>For questions or help removing a service record, contact <a href="mailto:herb@intacomputerservices.com">herb@intacomputerservices.com</a>. The simple <a href="lite.html">Lite version</a> works without scripts or animated features.</p>`,'YOUR INFORMATION, RESPECTED');}
+function openPrivacy(){openInfo('A little privacy, please.',`<p>Your trust matters. This website does not use advertising trackers or analytics cookies.</p><h3>Activity and My space</h3><p>Activity bubbles only show this visit’s generic confirmations in this browser tab. My space setup stores a private account identifier and setup date, not a public profile or activity feed.</p><h3>Your preferences</h3><p>Appearance, companion choices, game scores, Discovery stamps, your workstation build and Notepad text are saved in this browser. Use Clear saved computer in the workstation to remove its saved preferences and note. An open Notepad keeps its current text until you close it. Paint and vintage-computer memory last only for the current session. Website settings can restore appearance and companion defaults. Use Clear stamps in the Discovery room to reset learning progress; clear this website’s browser data to remove local game scores. Your service form stays in this tab until you submit, leave or clear it.</p><h3>Service requests</h3><p>When you save a request, the details you enter are stored privately with your signed-in account. This private preview does not send a technician notification. Email or call INTA to arrange support. You can view and delete your requests in My space. A receipt means your request was saved; it is not a confirmed appointment.</p><h3>Email and phone</h3><p>Email opens your own mail app. You choose when to send. Phone links open your calling app. Please don’t send passwords, payment details, recovery keys or private files in the form.</p><h3>Optional features</h3><p>Companions, games, guided troubleshooting, the virtual desktop and the optional vintage computer run here in your browser. The guide keeps its checks in this tab and includes them in a request only when you choose Message INTA or Request a time. A local boot disk stays on your device; no disk file is uploaded. Imported ACS characters are read on this device, never uploaded, and disappear when you reload. Spoken hints are off by default and use an available local browser voice. We don’t request microphone access.</p><h3>Your choices</h3><p>For questions or help removing a service record, contact <a href="mailto:herb@intacomputerservices.com">herb@intacomputerservices.com</a>. The simple <a href="lite.html">Lite version</a> works without scripts or animated features.</p>`,'YOUR INFORMATION, RESPECTED');}
 let albumIndex=0,albumImages=null,testimonialsLoaded=false;
 async function openPhotoAlbum(index=albumIndex,focusId=''){
   let generation=null;
@@ -283,7 +300,7 @@ async function openGuide(context){
   if(infoDialog.open)hideDialog(infoDialog);
   if(requestDialog.open)hideDialog(requestDialog);
   showDialog(helpDialog);
-  if(!helpGuide&&!helpPending){$('#help-root').innerHTML='<p role="status">Getting your helpful guide ready…</p>';helpPending=import('./help.js').then(({mountHelp})=>{helpGuide=mountHelp($('#help-root'),{onRequest:requestFromContext,onSpeak:text=>companion?.speak(text,'Explain'),onClose:()=>hideDialog(helpDialog),settings:{hints:settings.hints}});}).catch(()=>{$('#help-root').innerHTML='<h2>Let’s get you a hand.</h2><p>The guide couldn’t load. You can still reach INTA.</p><button class="button primary" data-action="schedule">Request help</button><a href="mailto:herb@intacomputerservices.com">Message INTA</a><button data-close-help>Close</button>';$('#help-root [data-close-help]').onclick=()=>hideDialog(helpDialog);}).finally(()=>helpPending=null);}
+  if(!helpGuide&&!helpPending){$('#help-root').innerHTML='<p role="status">Getting your helpful guide ready…</p>';helpPending=import('./help.js').then(({mountHelp})=>{helpGuide=mountHelp($('#help-root'),{onRequest:requestFromContext,onSpeak:text=>companion?.speak(text,'Explain'),onResolved:()=>activity.show('fix-reported'),onClose:()=>hideDialog(helpDialog),settings:{hints:settings.hints}});}).catch(()=>{$('#help-root').innerHTML='<h2>Let’s get you a hand.</h2><p>The guide couldn’t load. You can still reach INTA.</p><button class="button primary" data-action="schedule">Request help</button><a href="mailto:herb@intacomputerservices.com">Message INTA</a><button data-close-help>Close</button>';$('#help-root [data-close-help]').onclick=()=>hideDialog(helpDialog);}).finally(()=>helpPending=null);}
   if(helpPending)await helpPending;if(!helpDialog.open)return;helpGuide?.setSettings({hints:settings.hints});helpGuide?.open(context);helpGuide?.setCompanion?.({name:settings.character});
 }
 function requestFromContext(context={}){
@@ -352,9 +369,11 @@ async function refreshApi(){
     if(!sessionResponse.ok)throw Error('Session unavailable');
     const updated=await sessionResponse.json();
     if(attempt!==apiRefreshSequence)return false;
+    if(session?.user?.id&&session.user.id!==updated.user?.id)activity.clear();
     apiConfig=config;session=updated;
   }catch{
     if(attempt!==apiRefreshSequence)return false;
+    if(session?.authenticated)activity.clear();
     apiConfig=null;session=null;
   }
   return !!apiConfig;
@@ -366,9 +385,39 @@ async function renderAccount(){
   await refreshApi();if(currentView!=='account'||attempt!==accountRenderSequence)return;
   if(!apiConfig){$('#account-content').innerHTML=`<div class="account-panel"><p class="eyebrow">YOUR CORNER OF INTA</p><h1 id="account-title">A little space for you.</h1><p>Keep your requests together in the private customer preview. You can also contact INTA directly, with no account needed.</p><div class="account-actions"><a class="button primary" href="${hostedOrigin}/#account" target="_top">Open private preview</a><button class="button secondary" data-action="contact">Call or email</button></div><p class="account-disclosure">Direct Google and Microsoft sign-in are not connected on this release. The private preview uses Sign in with ChatGPT. Your local appearance preferences and game scores are separate from an account.</p></div>`;return;}
   if(!session?.authenticated){$('#account-content').innerHTML=`<div class="account-panel"><p class="eyebrow">YOUR CORNER OF INTA</p><h1 id="account-title">Your help, all together.</h1><p>Sign in to save a service request and find it again later. Or call and email without creating an account.</p><div class="account-actions"><a class="button primary" href="${esc(session.signInUrl)}" target="_top">Sign in with ChatGPT</a><button class="button secondary" data-action="schedule">Get help without signing in</button></div><p class="account-disclosure">Google and Microsoft sign-in are not connected yet. No account is needed to call or email INTA.</p></div>`;return;}
-  $('#account-content').innerHTML=`<div class="account-panel"><p class="eyebrow">YOUR CORNER OF INTA</p><h1 id="account-title">Welcome, ${esc(session.user.name.split(' ')[0].split('@')[0])}.</h1><p>Your service requests stay private to your account.</p><div class="account-actions"><button class="button primary" data-action="schedule">Request a little help <span aria-hidden="true">+</span></button><button class="button secondary" id="account-refresh">Refresh requests</button><a class="text-button" href="${esc(session.signOutUrl)}" target="_top">Sign out</a></div><div id="request-list" class="request-list" aria-live="polite"><p>Loading your requests…</p></div><p class="account-disclosure">This private release lets you test saving and managing requests. It does not send a technician notification. For service, <button class="inline-link" data-action="contact">call or email INTA</button>. Direct Google and Microsoft sign-in are not connected.</p></div>`;
-  $('#account-refresh').addEventListener('click',loadRequests);await loadRequests();
+  $('#account-content').innerHTML=`<div class="account-panel"><p class="eyebrow">YOUR CORNER OF INTA</p><h1 id="account-title">Welcome, ${esc(session.user.name.split(' ')[0].split('@')[0])}.</h1><p>Your service requests stay private to your account.</p><div class="account-actions"><button class="button primary" data-action="schedule">Request a little help <span aria-hidden="true">+</span></button><button class="button secondary" id="account-refresh">Refresh requests</button><a class="text-button" href="${esc(session.signOutUrl)}" target="_top">Sign out</a></div><div id="profile-control"></div><div id="request-list" class="request-list" aria-live="polite"><p>Loading your requests…</p></div><p class="account-disclosure">This private release lets you test saving and managing requests. It does not send a technician notification. For service, <button class="inline-link" data-action="contact">call or email INTA</button>. Direct Google and Microsoft sign-in are not connected.</p></div>`;
+  void renderProfileSetup(attempt);$('#account-refresh').addEventListener('click',loadRequests);await loadRequests();
 }
+async function renderProfileSetup(attempt){
+  const host=$('#profile-control');
+  if(!host||!session?.authenticated)return;
+  const stillHere=()=>currentView==='account'&&attempt===accountRenderSequence&&host===$('#profile-control');
+  try{
+    const response=await fetch('./api/profile',{credentials:'same-origin',signal:AbortSignal.timeout(7000)});
+    if(!response.ok||!stillHere())return;
+    const profile=await response.json();
+    if(!stillHere()||profile.ready)return;
+    const setup=document.createElement('button');
+    setup.className='button secondary';setup.type='button';setup.textContent='Set up My space';
+    host.append(setup);
+    const status=document.createElement('p');status.className='field-note';status.setAttribute('role','status');
+    host.append(status);
+    setup.addEventListener('click',async()=>{
+      setup.disabled=true;status.textContent='Setting up your profile…';
+      try{
+        const response=await fetch('./api/profile',{method:'POST',credentials:'same-origin',signal:AbortSignal.timeout(7000),
+          headers:{'Content-Type':'application/json','X-INTA-CSRF':session.csrfToken},body:'{}'});
+        if(!response.ok)throw Error();
+        const result=await response.json();if(!stillHere())return;
+        if(!result.ready)throw Error();
+        status.textContent='My space is ready.';
+        setup.remove();status.tabIndex=-1;status.focus({preventScroll:true});
+        if(response.status===201&&result.created===true)activity.show('account-created');
+      }catch{if(stillHere()){status.textContent='Couldn’t confirm setup. Please try again.';setup.disabled=false;}}
+    });
+  }catch{/* Requests remain available when profile setup is unavailable. */}
+}
+
 async function loadRequests(){const list=$('#request-list');if(!list||currentView!=='account')return;const attempt=++requestReadSequence;const current=()=>attempt===requestReadSequence&&currentView==='account'&&list===$('#request-list');list.innerHTML='<p role="status">Checking your requests…</p>';try{const response=await fetch('./api/requests',{credentials:'same-origin',signal:AbortSignal.timeout(7000)});const data=await response.json();if(!current())return;if(!response.ok)throw new Error(data.error?.message||'We couldn’t load your requests.');list.innerHTML=data.requests.length?data.requests.map(r=>`<article class="request-item"><div><small>${esc(r.reference)}</small><h3>${esc(SERVICES.find(s=>s.id===r.service)?.name||'Computer help')}</h3><p>${r.service==='web-design'?'Website project':r.mode==='onsite'?'On-site visit':'Remote help'} · ${esc(formatDate(r.preferredDate))} · ${esc(r.preferredTime)} (MT)</p></div><div><span class="request-status">Saved to My space</span><button class="text-button" data-delete-request="${esc(r.id)}" data-reference="${esc(r.reference)}" title="Delete this request and its personal details">Delete</button></div><div class="request-detail"><p>${esc(r.message)}</p><p>Appointment not yet confirmed.</p></div></article>`).join(''):'<div class="empty-requests"><h3>Nothing to worry about here.</h3><p>Your requests will appear here when you save one.</p></div>';
     $$('[data-delete-request]',list).forEach(button=>button.addEventListener('click',()=>confirmDelete(button.dataset.deleteRequest,button.dataset.reference)));
   }catch(error){if(current())list.innerHTML=`<p role="alert">${esc(error.message)} Your saved requests have not been changed.</p>`;}}
@@ -388,13 +437,13 @@ function openRequest(service){
   if(!apiAttempted)refreshApi().then(()=>{if(requestDialog.open){if(session?.authenticated){if(!form.elements.name.value)form.elements.name.value=session.user.name;if(!form.elements.email.value)form.elements.email.value=session.user.email;}renderRouteNote();}});
 }
 function renderRequestKind(){
-  const design=form.elements.service.value==='web-design';
-  $('#request-title').textContent=design?'Let’s talk about your website.':'Let’s get it sorted.';
+  const design=form.elements.service.value==='web-design', feedback=form.elements.service.value==='feedback';
+  $('#request-title').textContent=design?'Let’s talk about your website.':feedback?'Tell us what went wrong.':'Let’s get it sorted.';
   $('#request-dialog .dialog-subtitle').textContent=design?'Tell us what you want your website to do. We’ll discuss scope and pricing before work starts.':'Tell us what’s happening. We’ll take it from there.';
-  $('#request-message-label').textContent=design?'What would you like to build?':'What’s going on?';
+  $('#request-message-label').textContent=design?'What would you like to build?':feedback?'What would you like us to know?':'What’s going on?';
   $('#request-message').placeholder=design?'Tell us your goal, existing website (if any), and preferred launch date.':'In your own words is perfect.';
-  $('#request-mode-field').hidden=design;
-  $('#request-customer-field').hidden=design;
+  $('#request-mode-field').hidden=design||feedback;
+  $('#request-customer-field').hidden=design||feedback;
   $('.form-progress li').textContent=design?'Your project':'Your issue';
 }
 function renderFormStep(){
@@ -403,7 +452,7 @@ function renderFormStep(){
   $$('.form-step').forEach(el=>el.hidden=Number(el.dataset.step)!==formStep);$$('.form-progress li').forEach((el,index)=>{el.classList.toggle('current',index===formStep);index===formStep?el.setAttribute('aria-current','step'):el.removeAttribute('aria-current');});
   $('#request-back').hidden=formStep===0;$('#request-next').hidden=formStep===2;$('#request-submit').hidden=formStep!==2;$('#request-step-label').textContent=`Step ${formStep+1} of 3`;$('#request-next').innerHTML=formStep===0?'A good time <span aria-hidden="true">+</span>':'Review request <span aria-hidden="true">+</span>';$('#form-error').hidden=true;
   renderRequestTip();
-  if(formStep===2){companion?.setRequestState?.('review');const d=formData();$('#request-review').innerHTML=`<dl><dt>${d.service==='web-design'?'Your project':'Your issue'}</dt><dd>${esc(SERVICES.find(s=>s.id===d.service)?.name)}</dd>${d.service==='web-design'?'':`<dt>Help</dt><dd>${d.mode==='onsite'?'On-site in Colorado':'Remote session'} · ${esc(d.customerType)}</dd>`}<dt>Your name</dt><dd>${esc(d.name)}</dd><dt>Contact</dt><dd>${esc(d.contactMethod==='phone'?d.phone:d.email)}</dd><dt>Best time</dt><dd>${esc(formatDate(d.preferredDate))}, ${esc(d.preferredTime)} (Mountain Time)</dd><dt>${d.service==='web-design'?'Pricing':'Starting rate'}</dt><dd>${d.service==='web-design'||d.mode==='onsite'?'Quoted individually':`From $${d.customerType==='business'?30:20}/hour · agreed before work`}</dd></dl><p>${esc(d.message)}</p>`;renderRouteNote();}
+  if(formStep===2){companion?.setRequestState?.('review');const d=formData();$('#request-review').innerHTML=`<dl><dt>${d.service==='web-design'?'Your project':d.service==='feedback'?'Your feedback':'Your issue'}</dt><dd>${esc(SERVICES.find(s=>s.id===d.service)?.name)}</dd>${['web-design','feedback'].includes(d.service)?'':`<dt>Help</dt><dd>${d.mode==='onsite'?'On-site in Colorado':'Remote session'} · ${esc(d.customerType)}</dd>`}<dt>Your name</dt><dd>${esc(d.name)}</dd><dt>Contact</dt><dd>${esc(d.contactMethod==='phone'?d.phone:d.email)}</dd><dt>Best time</dt><dd>${esc(formatDate(d.preferredDate))}, ${esc(d.preferredTime)} (Mountain Time)</dd>${d.service==='feedback'?'':`<dt>${d.service==='web-design'?'Pricing':'Starting rate'}</dt><dd>${d.service==='web-design'||d.mode==='onsite'?'Quoted individually':`From $${d.customerType==='business'?30:20}/hour · agreed before work`}</dd>`}</dl><p>${esc(d.message)}</p>`;renderRouteNote();}
 }
 function renderRouteNote(){const live=onlineAvailable();$('#request-submit').textContent=live?'Save request':'Prepare email request';$('#request-route-note').innerHTML=live?'This private preview saves your request to My space. It does not notify a technician. For service, call or email INTA.':`Next, open your email app with this request ready to review. <strong>You choose when to send.</strong> Preparing a draft does not book an appointment.${apiConfig&&!session?.authenticated?` You can also <a href="${esc(session.signInUrl)}" target="_top">sign in</a> to save it to My space.`:''}`;}
 function validateStep(step){const visible=$(`.form-step[data-step="${step}"]`);for(const control of $$('input,select,textarea',visible)){if(control.required&&!String(control.value).trim()&&control.type!=='checkbox'){control.focus();return 'Please fill in the highlighted field.';}if(!control.checkValidity()){control.reportValidity();return 'Please check the highlighted field.';}}
@@ -424,9 +473,9 @@ form.addEventListener('submit',async event=>{
   event.preventDefault();if(submitting)return;
   if(formStep!==2){$('#request-next').click();return;}
   const error=validateStep(2);if(error){formError(error);return;}const data=formData();if(!data.consent){formError('Please confirm that INTA may contact you about your request.');return;}
-  if(!onlineAvailable()){showEmailHandoff(data);return;}
+  if(!onlineAvailable()){showEmailHandoff(data);if(data.service==='feedback')activity.show('feedback-draft');return;}
   companion?.setRequestState?.('edit');companion?.setRequestState?.('review');companion?.setRequestState?.('open');submitting=true;form.inert=true;form.setAttribute('aria-busy','true');$('#request-submit').disabled=true;$('#request-submit').textContent='Saving your request…';$('#form-error').hidden=true;
-  try{const response=await fetch('./api/requests',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-INTA-CSRF':session.csrfToken,'Idempotency-Key':requestKey},body:JSON.stringify(data),signal:AbortSignal.timeout(15000)});const result=await response.json();if(!response.ok)throw new Error(result.error?.message||'Your request could not be saved. Please try again.');lastReceipt=result.request;showSavedReceipt(result.request);}
+  try{const response=await fetch('./api/requests',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-INTA-CSRF':session.csrfToken,'Idempotency-Key':requestKey},body:JSON.stringify(data),signal:AbortSignal.timeout(15000)});const result=await response.json();if(!response.ok)throw new Error(result.error?.message||'Your request could not be saved. Please try again.');lastReceipt=result.request;showSavedReceipt(result.request);if(response.status===201&&!result.replayed)activity.show(data.service==='feedback'?'feedback-saved':'request-saved');}
   catch(error){companion?.setRequestState?.('fail');formError(error.name==='TimeoutError'?'The connection timed out. Try again to check the same request; it will not be duplicated.':error.message);}
   finally{submitting=false;form.inert=false;form.removeAttribute('aria-busy');$('#request-submit').disabled=false;renderRouteNote();}
 });
