@@ -404,6 +404,58 @@ static void is_zoomed(void) {
     RET((hle_window_style(A32(0)) & maximized) != 0, 1);
 }
 
+static int placement_range(uint32_t placement) {
+    return guest_range(placement, 44) && MEM32(placement) == 44;
+}
+
+static void get_window_placement(void) {
+    const uint32_t window = A32(0), placement = A32(1);
+    if (!placement_range(placement)) { hle_set_last_error(87); RET(0, 2); }
+    int left, top, right, bottom;
+    if (!hle_window_screen_rect(window, &left, &top, &right, &bottom)) {
+        hle_set_last_error(1400);
+        RET(0, 2);
+    }
+    const uint32_t style = hle_window_style(window);
+    MEM32(placement + 4) = 0;
+    MEM32(placement + 8) = (style & 0x20000000u) ? 2 : (style & 0x01000000u) ? 3 : 1;
+    for (uint32_t offset = 12; offset < 28; offset += 4) MEM32(placement + offset) = UINT32_MAX;
+    MEM32(placement + 28) = left;
+    MEM32(placement + 32) = top;
+    MEM32(placement + 36) = right;
+    MEM32(placement + 40) = bottom;
+    RET(1, 2);
+}
+
+static void set_window_placement(void) {
+    const uint32_t window = A32(0), placement = A32(1);
+    if (!placement_range(placement)) { hle_set_last_error(87); RET(0, 2); }
+    if (!hle_is_window(window)) { hle_set_last_error(1400); RET(0, 2); }
+    const uint32_t flags = MEM32(placement + 4), show = MEM32(placement + 8);
+    if (flags || show > 1)
+        hle_fatal("Original Petz requested unsupported window placement (flags %u, show %u)", flags, show);
+    int32_t left = MEM32(placement + 28), top = MEM32(placement + 32);
+    const int64_t width = (int64_t)(int32_t)MEM32(placement + 36) - left;
+    const int64_t height = (int64_t)(int32_t)MEM32(placement + 40) - top;
+    if (width < 0 || width > INT32_MAX || height < 0 || height > INT32_MAX) {
+        hle_set_last_error(87);
+        RET(0, 2);
+    }
+    if (hle_window_style(window) & 0x40000000u) {
+        int parent_left, parent_top, parent_right, parent_bottom;
+        if (hle_window_screen_rect(hle_window_parent(window), &parent_left, &parent_top, &parent_right, &parent_bottom)) {
+            left = (uint32_t)left - (uint32_t)parent_left;
+            top = (uint32_t)top - (uint32_t)parent_top;
+        }
+    }
+    const uint32_t position[] = {window, 0, left, top, width, height, 0x14};
+    if (!hle_call_guest(hle_resolve("SetWindowPos"), 7, position)) RET(0, 2);
+    hle_call_guest(hle_resolve("ShowWindow"), 2, (const uint32_t[]){window, show});
+    fprintf(stderr, "[%s] Original window placement %d,%d %dx%d (show %u)\n",
+            PETZ_TITLE, left, top, (int)width, (int)height, show);
+    RET(1, 2);
+}
+
 static void system_parameters(void) {
     const uint32_t rectangle = A32(2);
     if (A32(0) != 0x30 || !rectangle) { hle_set_last_error(87); RET(0, 4); }
@@ -630,6 +682,7 @@ static const win32hle_shim petz_crt[] = {
     {"__RTDynamicCast", dynamic_cast_guest},
     {"CreateICA", create_information_context}, {"SetMapMode", set_map_mode},
     {"IsIconic", is_iconic}, {"IsZoomed", is_zoomed},
+    {"GetWindowPlacement", get_window_placement}, {"SetWindowPlacement", set_window_placement},
     {"SystemParametersInfoA", system_parameters},
     {"CreateDIBitmap", create_dibitmap},
     {"fopen", open_file}, {"fclose", close_file}, {"fread", read_file}, {"fwrite", write_file},

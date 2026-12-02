@@ -122,7 +122,16 @@ def prepare_menu_host(user_host, stage):
     p += 4 + offset;
     RET(parse_menu(&p, end, 0), 2);'''
     source = source[:start] + loader + source[end:]
-    source = source.replace('uint32_t id, flags, sub; char text[64];', 'uint32_t id, flags, sub; char text[128];')
+    item_layout = 'uint32_t id, flags, sub; char text[64];'
+    new_item = 'mitem *it = &m->it[m->n++];'
+    item_registry = '{ "GetMenuItemCount", u_GetMenuItemCount },'
+    if any(source.count(marker) != 1 for marker in (item_layout, new_item, item_registry)):
+        raise SystemExit('The pinned Win32 menu model has changed.')
+    source = source.replace(item_layout, 'uint32_t id, flags, sub, data, bitmap, checked, unchecked; char text[128];')
+    source = source.replace(new_item, new_item + '\n    *it = (mitem){0};')
+    source = source.replace(item_registry, item_registry +
+                            ' { "GetMenuItemInfoA", u_GetMenuItemInfoA }, { "SetMenuItemInfoA", u_SetMenuItemInfoA },'
+                            ' { "InsertMenuItemA", u_InsertMenuItemA },')
     target = stage / 'petz34-user32.c'
     write_if_changed(target, source)
     return target
