@@ -1,3 +1,4 @@
+@import url("windows-practice.css");
 /* Familiar computers, expressed through the existing INTA desktop. */
 .ws-environment-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-2px 0 16px;padding:0 0 12px;border-bottom:1px solid var(--ws-border);font-size:.875rem}
 .ws-environment-summary{display:flex;align-items:center;flex-wrap:wrap;gap:6px 15px;color:var(--ws-muted)}
@@ -165,29 +166,6 @@
 .inta-workstation[data-os=windows-10] .ws-start-menu{background:#25333df2;border:0;border-radius:0;color:white;backdrop-filter:blur(20px)}
 .inta-workstation[data-os=windows-10] .ws-start-name{background:none}
 .inta-workstation[data-os=windows-10] .ws-start-menu>button{background:transparent!important;color:#edf4f7!important}
-.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-wallpaper{background:radial-gradient(ellipse at 65% 35%,#5583c1 0,#235080 45%,#16324e 85%)}
-.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-wallpaper:before,.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-wallpaper:after{content:"";position:absolute;right:15%;top:18%;width:250px;height:220px;border:35px solid #9bbfe5;border-top-color:#4b80bb;border-left-color:#659ad0;border-radius:42% 66% 48% 75%;transform:rotate(-34deg);box-shadow:inset 14px 16px 24px #1248788c,11px 21px 30px #0b2e5d88;opacity:.6}
-.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-wallpaper:after{width:190px;height:175px;top:27%;right:20%;transform:rotate(31deg);border-width:24px;opacity:.8}
-.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-taskbar{height:43px;background:#edf4f8e6;border:0;backdrop-filter:blur(18px);color:#314b63;justify-content:center;padding:3px 7px;gap:5px}
-.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-start{background:none;box-shadow:none;min-width:32px;width:32px;padding:4px;flex:0 0 32px;border-radius:5px;color:#286ca5}
-.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-start b{display:none}
-.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-os-mark{background:#286ca5}
-.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-tasks{flex:0 1 auto;max-width:55%;gap:4px}
-.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-tasks button{background:#d5e3ed!important;color:#365877!important;border:0!important;min-width:31px;width:31px;padding:6px!important;border-radius:5px!important}
-.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-tasks button>span{display:none}
-.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-tasks svg{stroke:#456d91}
-.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-tasks button[aria-pressed=true]{background:#fff!important;box-shadow:inset 0 -2px #3d6b96}
-.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-screen-expand{background:transparent;color:#45617b;border:0;font-size:1.1rem}
-.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-clock{margin-left:auto}
-.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-start-menu{left:50%;transform:translateX(-50%);bottom:51px;background:#f2f6f9f2;border:1px solid #b1c3d6;border-radius:9px;padding:15px;width:min(370px,95%);max-height:calc(100% - 60px);display:grid;grid-template-columns:repeat(3,1fr);gap:8px;backdrop-filter:blur(20px)}
-.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-start-name{grid-column:1/-1;margin:0 0 5px;background:none;color:#345169;padding:0 0 10px;border-bottom:1px solid #d0dce7}
-.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-start-name svg{stroke:#456886;fill:transparent}
-.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-start-menu>button{background:transparent!important;display:flex;flex-direction:column;text-align:center;gap:5px;padding:7px 4px!important;font-size:.7rem;min-height:62px!important}
-.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-start-menu>button:hover{background:#e0eaf4!important}
-.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-start-menu>button:last-child{grid-column:1/-1;min-height:28px!important}
-.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-window{border:1px solid #a2b4c3;border-radius:8px;box-shadow:0 8px 22px #0b2c4555}
-.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-window-titlebar{background:#edf2f7;height:34px;flex-basis:34px}
-.inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-window-title{color:#354b60}
 .inta-workstation:is([data-os=windows],[data-os=windows-11],[data-os=windows-10],[data-os=windows-8]) .ws-window-controls button{background:transparent!important;border:0!important;color:#3c5264!important;box-shadow:none;border-radius:0!important;width:29px}
 .inta-workstation:is([data-os=windows],[data-os=windows-11],[data-os=windows-10],[data-os=windows-8]) .ws-window-controls button:last-child:hover{background:#bd5050!important;color:#fff!important}
 

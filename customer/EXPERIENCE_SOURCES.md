@@ -134,3 +134,15 @@ still-life sheet made for INTA: a translucent violet plus key, a cyan-lit
 envelope, a socket wrench and an amber desk lamp. The four quadrants are
 displayed as circular portraits using CSS, with separate glass effects.
 It carries no visitor images or content and no ModHold code or artwork.
+
+### Windows 11 and Outlook practice
+
+This is an independent browser exercise, not Windows, Outlook, or a signed-in
+mail client. Microsoft names identify the real UI discussed in the training;
+the shell does not use Microsoft product marks, official wallpaper, or
+redistributed support screenshots.
+
+- [Microsoft’s taskbar and Quick Settings guide](https://support.microsoft.com/en-us/windows/experience/personalization/customize-the-taskbar-in-windows) grounds the centered taskbar, Start and the right-side Quick Settings affordance.
+- [Microsoft’s Outlook version guide and screenshots](https://support.microsoft.com/en-us/outlook/getstarted/what-version-of-outlook-do-i-have) and [Getting Started with new Outlook](https://support.microsoft.com/en-us/outlook/getstarted/getting-started-with-the-new-outlook-for-windows) ground the folder list, sample inbox and reading pane. The official imagery stays on its source site and is linked for comparison.
+- [Microsoft Fluent System Icons, MIT](https://github.com/microsoft/fluentui-system-icons/tree/a3de63245b4fa49c30e20d9838593a105affe774) provides the actual unmodified generic SVG icon assets, not branded product icons. The vendored directory contains the upstream Microsoft copyright/license and exact per-file source URLs.
+- All Inbox/Outbox records and File Explorer items are synthetic. The exercise does not open a real account, send mail, inspect files, or change network settings.

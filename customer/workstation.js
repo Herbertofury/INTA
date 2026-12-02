@@ -1,4 +1,5 @@
 import {mountAdaptiveEnvironment} from './environment-workstation.js';
+import {WINDOWS_APPS,PINNED_WINDOWS_APPS,isModernWindows,installWindowsShell,mountWindowsPractice,windowsMark,windowsPracticeContent} from './windows-practice.mjs';
 
 /**
  * INTA's little computer. A browser desktop and illustrative PC planner, not an
@@ -37,6 +38,7 @@ const APP_LIST=Object.freeze([
   {id:'arcade',name:'Games',icon:'games'},
   {id:'emulator',name:'Vintage computer',icon:'computer'},
 ]);
+const EXTRA_APPS=Object.freeze([{id:'explorer',name:'File Explorer',icon:'notes'},{id:'network',name:'Quick Settings',icon:'computer'},{id:'email-support',name:'Email troubleshooting',icon:'mail'}]);
 const STORE='inta.customer.workstation.v1',NOTES='inta.customer.workstation.notes.v1';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(v,min,max)=>Math.min(Math.max(Number(v)||0,min),Math.max(min,max));
@@ -173,6 +175,13 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
   const noMotion=()=>prefs.motion===false||prefs.motion==='off'||media?.matches;
   const canRun=()=>!disposed&&!paused&&visible&&!doc.hidden&&!noMotion()&&prefs.screensavers!==false;
   const announce=(text,speak=false)=>{if(disposed)return;live.textContent=text;if(speak&&prefs.hints!==false)onSpeak(text);};
+  const windowsShell=installWindowsShell(root);
+  const appDetails=name=>{
+    const app=[...APP_LIST,...EXTRA_APPS].find(item=>item.id===name);
+    if(!app)return null;
+    const winApp=isModernWindows(root.dataset.os)?WINDOWS_APPS[name]:null;
+    return {...app,name:winApp?.label||app.name,art:winApp?windowsMark(name):icon(app.icon)};
+  };
   const adaptive=mountAdaptiveEnvironment(root,{openApp,onHelp:context=>handoff('help',context),onRequest:context=>handoff('request',context),onAction:navigate,announce,download,onResize:clampWindows});
   function saveBuild(){try{win.localStorage.setItem(STORE,JSON.stringify({build,saver,idleDelay}));return true;}catch{announce('This computer works for this visit. Your browser could not save its settings.');return false;}}
   function renderBuild(){
@@ -202,6 +211,7 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
   }
   async function navigate(name){pause();if(doc.fullscreenElement&&(root.contains(doc.fullscreenElement)||doc.fullscreenElement===root))try{await doc.exitFullscreen();}catch{}if(disposed)return;if(expanded)toggleExpanded(false);onAction(name);}
   function appContent(app){
+    if(isModernWindows(root.dataset.os)){const demo=windowsPracticeContent(app);if(demo)return demo;}
     if(app==='browser'||app==='environment')return '<div class="ws-adaptive-app"></div>';
     if(app==='emulator')return '<div class="workstation-emulator-mount"><p class="ws-app-status" role="status">Opening the vintage computer…</p></div>';
     if(app==='notes'){
@@ -212,19 +222,21 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
     if(app==='paint')return `<div class="ws-app-toolbar"><label>Ink <input type="color" class="ws-paint-color" value="#315c68" aria-label="Paint color"></label><label>Brush <select class="ws-paint-size" aria-label="Brush size"><option value="3">Fine</option><option value="8" selected>Medium</option><option value="18">Broad</option></select></label><button type="button" data-ws-action="undo-paint">Undo</button><button type="button" data-ws-action="clear-paint">Clear</button><button type="button" data-ws-action="download-paint">Save PNG</button></div><canvas class="ws-paint-canvas" width="720" height="460" tabindex="0" aria-label="Drawing canvas. Draw with a mouse or touch. Keyboard: arrow keys move the brush, Space toggles drawing."></canvas><p class="ws-app-status">Draw a little. Arrow keys move the brush; Space turns the ink on or off. Your picture stays here until you close Paint.</p>`;
     if(app==='display')return `<div class="ws-app-copy"><h3>A familiar idle moment.</h3><p>Let your little monitor dream while you explore the website. These are original browser recreations of classic screensaver ideas.</p><label for="${id}-saver">Screensaver</label><select id="${id}-saver" data-ws-setting="saver">${SCREEN_SAVERS.map(item=>`<option value="${item.id}" ${saver===item.id?'selected':''}>${item.name}</option>`).join('')}</select><label for="${id}-idle">Start after no interaction</label><select id="${id}-idle" data-ws-setting="idle"><option value="0" ${idleDelay===0?'selected':''}>Never automatically</option>${[30000,60000,90000,120000].map(ms=>`<option value="${ms}" ${idleDelay===ms?'selected':''}>${ms/1000} seconds</option>`).join('')}</select><div class="ws-inline-actions"><button type="button" data-ws-action="preview-saver">Preview screensaver</button><button type="button" data-ws-action="fullscreen-screen">Expand desktop</button></div><p class="ws-app-status">Movement follows your website settings and device preference. Nothing runs while this computer is hidden.</p></div>`;
     if(app==='arcade')return `<div class="ws-app-copy"><p class="ws-eyebrow">INSERT A LITTLE FUN</p><h3>After work, we play.</h3><p>Visit the arcade for Cyber Survivors, Packet Pinball and Packet Duel. Your companion can come along.</p><button type="button" data-ws-action="games">Open the arcade</button><button type="button" data-ws-action="discover">Explore the Discovery room</button></div>`;
-    const printer=app==='printer',email=app==='email';
+    const printer=app==='printer',email=app==='email'||app==='email-support';
     return `<form class="ws-support-app" data-ws-form="support" data-topic="${printer?'printer':email?'email':'general'}"><div class="ws-app-copy"><p class="ws-eyebrow">${printer?'LET’S GET IT PRINTING':email?'KEEPING YOU CONNECTED':'A FRIENDLY START'}</p><h3>${printer?'What is your printer doing?':email?'What is happening with email?':'What can we help you with?'}</h3><p>${printer?'Tell us the brand and model on its label. The guide can match known models to their official support pages.':email?'Choose your email app or service, then describe what you see. Please keep passwords and sign-in codes private.':'Tell us what you see. You can get useful first steps or carry your details into a message to INTA.'}</p><label for="${id}-${app}-model">${printer?'Printer brand and exact model':email?'Email app or service':'Device or app (optional)'}</label><input id="${id}-${app}-model" name="model" maxlength="120" ${printer?'required':''} placeholder="${printer?'e.g. Brother HL-L2350DW':email?'e.g. Outlook, Gmail, Apple Mail':'e.g. Windows laptop'}"><label for="${id}-${app}-message">What is going wrong?</label><textarea id="${id}-${app}-message" name="message" required minlength="5" maxlength="3000" rows="3" placeholder="${printer?'It says offline, but it is switched on…':email?'I can receive messages but cannot send…':'Tell us in your own words…'}"></textarea><div class="ws-inline-actions"><button type="submit" name="intent" value="help">Show me what to try</button><button type="submit" name="intent" value="request">Message / schedule with INTA</button></div></div></form>`;
   }
   function focusWindow(name){const item=windows.get(name);if(!item)return;const changed=activeWindow!==name||item.minimized;item.minimized=false;item.element.hidden=false;if(changed)item.element.style.zIndex=String(++z);activeWindow=name;for(const [key,value]of windows)value.element.classList.toggle('ws-active',key===name);if(changed){if(name==='emulator'&&!paused&&!doc.hidden&&visible)emulator?.resume?.();else emulator?.pause?.();}renderTasks();}
   function openApp(name){
-    if(disposed)return;const app=APP_LIST.find(item=>item.id===name);if(!app)return;
+    if(disposed)return;const app=appDetails(name);if(!app)return;
     if(name==='arcade'&&prefs.games===false){announce('The arcade is turned off in website settings.');return;}
     stopSaver();root.querySelector('.ws-start-menu').hidden=true;root.querySelectorAll('[data-ws-action=start]').forEach(control=>control.setAttribute('aria-expanded','false'));
     if(windows.has(name)){focusWindow(name);windows.get(name).element.querySelector('.ws-window-title').focus();return;}
     const el=doc.createElement('section'),offset=(windows.size%4)*24;
     el.className='ws-window';el.dataset.app=name;el.setAttribute('aria-label',app.name);el.style.left=`${24+offset}px`;el.style.top=`${20+offset}px`;
-    el.innerHTML=`<header class="ws-window-titlebar"><button type="button" class="ws-window-title" data-ws-action="move-window" title="Drag to move. Use arrow keys while this title is focused.">${icon(app.icon)}<span>${esc(app.name)}</span></button><div class="ws-window-controls"><button type="button" data-ws-action="minimize" title="Minimize ${esc(app.name)}" aria-label="Minimize ${esc(app.name)}">_</button><button type="button" data-ws-action="maximize" title="Maximize ${esc(app.name)}" aria-label="Maximize ${esc(app.name)}">□</button><button type="button" data-ws-action="close-window" title="Close ${esc(app.name)}" aria-label="Close ${esc(app.name)}">×</button></div></header><div class="ws-window-body">${appContent(name)}</div>`;
-    const maximized=['emulator','browser','environment'].includes(name);el.classList.toggle('ws-maximized',maximized);if(maximized){const control=el.querySelector('[data-ws-action=maximize]');control.title='Restore '+app.name;control.setAttribute('aria-label','Restore '+app.name);}windowHost.append(el);windows.set(name,{element:el,minimized:false,maximized});focusWindow(name);clampWindows();
+    el.innerHTML=`<header class="ws-window-titlebar"><button type="button" class="ws-window-title" data-ws-action="move-window" title="Drag to move. Use arrow keys while this title is focused.">${app.art}<span>${esc(app.name)}</span></button><div class="ws-window-controls"><button type="button" data-ws-action="minimize" title="Minimize ${esc(app.name)}" aria-label="Minimize ${esc(app.name)}">_</button><button type="button" data-ws-action="maximize" title="Maximize ${esc(app.name)}" aria-label="Maximize ${esc(app.name)}">□</button><button type="button" data-ws-action="close-window" title="Close ${esc(app.name)}" aria-label="Close ${esc(app.name)}">×</button></div></header><div class="ws-window-body">${appContent(name)}</div>`;
+    const practice=el.querySelector('.win-practice-app');
+    const maximized=['emulator','browser','environment'].includes(name)||Boolean(practice&&name==='email');el.classList.toggle('ws-maximized',maximized);if(maximized){const control=el.querySelector('[data-ws-action=maximize]');control.title='Restore '+app.name;control.setAttribute('aria-label','Restore '+app.name);}windowHost.append(el);windows.set(name,{element:el,minimized:false,maximized});focusWindow(name);clampWindows();
+    if(practice)mountWindowsPractice(name,practice,{onHelp:context=>handoff('help',context)});
     if(name==='browser'||name==='environment')adaptive.mountApp(name,el.querySelector('.ws-adaptive-app'));
     el.querySelector('input,textarea,select,.ws-window-title')?.focus();
     if(name==='paint'){const ctx=el.querySelector('canvas').getContext('2d');ctx.fillStyle='#fffdf4';ctx.fillRect(0,0,720,460);paintHistory=[];}
@@ -239,8 +251,13 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
   }
   function renderTasks(){
     const tasks=root.querySelector('.ws-tasks');
+    for(const button of root.querySelectorAll('[data-win-pin]')){
+      const name=button.dataset.wsApp,item=windows.get(name);
+      button.toggleAttribute('data-win-running',Boolean(item));
+      button.setAttribute('aria-pressed',String(Boolean(item&&name===activeWindow&&!item.minimized)));
+    }
     for(const button of tasks.querySelectorAll('[data-ws-task]'))if(!windows.has(button.dataset.wsTask))button.remove();
-    for(const [name,item]of windows){const app=APP_LIST.find(a=>a.id===name);let button=tasks.querySelector(`[data-ws-task="${name}"]`);if(!button){button=doc.createElement('button');button.type='button';button.dataset.wsTask=name;button.innerHTML=`${icon(app.icon)}<span>${esc(app.name)}</span>`;tasks.append(button);}button.title=`${item.minimized?'Restore':name===activeWindow?'Minimize':'Switch to'} ${app.name}`;button.setAttribute('aria-pressed',String(name===activeWindow&&!item.minimized));}
+    for(const [name,item]of windows){const app=appDetails(name);let button=tasks.querySelector(`[data-ws-task="${name}"]`);if(!button){button=doc.createElement('button');button.type='button';button.dataset.wsTask=name;if(PINNED_WINDOWS_APPS.includes(name))button.setAttribute('data-win-duplicated','');button.innerHTML=`${app.art}<span>${esc(app.name)}</span>`;button.setAttribute('aria-label',app.name);tasks.append(button);}button.title=`${item.minimized?'Restore':name===activeWindow?'Minimize':'Switch to'} ${app.name}`;button.setAttribute('aria-pressed',String(name===activeWindow&&!item.minimized));}
   }
   function nextVisibleWindow(){
     return [...windows.entries()].filter(([,item])=>!item.minimized)
@@ -284,17 +301,30 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
   function paintAt(from,to){const el=windows.get('paint')?.element;if(!el)return;const ctx=el.querySelector('canvas').getContext('2d');ctx.strokeStyle=el.querySelector('.ws-paint-color').value;ctx.lineWidth=Number(el.querySelector('.ws-paint-size').value);ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(from.x,from.y);ctx.lineTo(to.x+.01,to.y+.01);ctx.stroke();}
   function paintPoint(event,canvas){const rect=canvas.getBoundingClientRect();return {x:clamp((event.clientX-rect.left)/rect.width*canvas.width,0,canvas.width),y:clamp((event.clientY-rect.top)/rect.height*canvas.height,0,canvas.height)};}
   function onClick(event){
-    if(!event.target.closest('.ws-start-menu,.ws-start,.ws-system-menubar [data-ws-action=start]')){root.querySelector('.ws-start-menu').hidden=true;root.querySelectorAll('[data-ws-action=start]').forEach(control=>control.setAttribute('aria-expanded','false'));}
+    if(!event.target.closest('.ws-start-menu,.ws-start,.ws-system-menubar [data-ws-action=start],[data-ws-action=win-search]')){root.querySelector('.ws-start-menu').hidden=true;root.querySelectorAll('[data-ws-action=start]').forEach(control=>control.setAttribute('aria-expanded','false'));}
     const b=event.target.closest('button');if(!b||!root.contains(b))return;
-    if(b.dataset.wsApp){openApp(b.dataset.wsApp);return;}
+    if(b.dataset.wsApp){
+      const name=b.dataset.wsApp;
+      if(b.hasAttribute('data-win-pin')&&name===activeWindow&&windows.has(name)&&!windows.get(name).minimized)minimizeWindow(name);
+      else openApp(name);
+      return;
+    }
     if(b.dataset.wsPart){selectPart(b.dataset.wsPart);return;}
     if(b.dataset.wsTask){const name=b.dataset.wsTask;if(name===activeWindow&&!windows.get(name)?.minimized)minimizeWindow(name);else focusWindow(name);return;}
     if(b.dataset.wsCalc&&b.dataset.wsCalc!=='='){const input=windows.get('calculator').element.querySelector('input');input.value=b.dataset.wsCalc==='C'?'':(input.value+b.dataset.wsCalc).slice(0,160);input.focus();return;}
     const action=b.dataset.wsAction,windowName=b.closest('.ws-window')?.dataset.app,item=windows.get(windowName);
-    if(action==='start'){const menu=root.querySelector('.ws-start-menu');menu.hidden=!menu.hidden;root.querySelectorAll('[data-ws-action=start]').forEach(control=>control.setAttribute('aria-expanded',String(!menu.hidden)));if(!menu.hidden)menu.querySelector('button')?.focus();}
+    if(action==='start'||action==='win-search'){
+      const menu=root.querySelector('.ws-start-menu');
+      menu.hidden=action==='win-search'?false:!menu.hidden;
+      root.querySelectorAll('[data-ws-action=start]').forEach(control=>control.setAttribute('aria-expanded',String(!menu.hidden)));
+      if(!menu.hidden){
+        if(isModernWindows(root.dataset.os))windowsShell.focusSearch();
+        else menu.querySelector(':scope > button')?.focus();
+      }
+    }
     else if(action==='close-window')closeWindow(windowName);
     else if(action==='minimize')minimizeWindow(windowName);
-    else if(action==='maximize'){item.maximized=!item.maximized;item.element.classList.toggle('ws-maximized',item.maximized);b.setAttribute('aria-label',`${item.maximized?'Restore':'Maximize'} ${APP_LIST.find(a=>a.id===windowName).name}`);focusWindow(windowName);clampWindows();}
+    else if(action==='maximize'){item.maximized=!item.maximized;item.element.classList.toggle('ws-maximized',item.maximized);b.setAttribute('aria-label',`${item.maximized?'Restore':'Maximize'} ${appDetails(windowName).name}`);focusWindow(windowName);clampWindows();}
     else if(action==='show-desktop'){for(const value of windows.values()){value.minimized=true;value.element.hidden=true;}emulator?.pause?.();root.querySelector('.ws-start-menu').hidden=true;root.querySelectorAll('[data-ws-action=start]').forEach(control=>control.setAttribute('aria-expanded','false'));activeWindow=null;renderTasks();}
     else if(action==='fullscreen-room')fullscreen(root);
     else if(action==='fullscreen-screen')fullscreen(screen);
@@ -350,8 +380,8 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
   function onKey(event){
     const menu=root.querySelector('.ws-start-menu'),start=root.querySelector('.ws-start');
     if(event.key==='Escape'){const menuWasOpen=!menu.hidden;menu.hidden=true;root.querySelectorAll('[data-ws-action=start]').forEach(control=>control.setAttribute('aria-expanded','false'));if(menuWasOpen){start.focus();event.preventDefault();}if(expanded){toggleExpanded(false);event.preventDefault();}}
-    if(event.target.closest('.ws-start-menu')&&['ArrowDown','ArrowUp','Home','End'].includes(event.key)){event.preventDefault();const items=[...menu.querySelectorAll('button:not([hidden])')],index=items.indexOf(doc.activeElement);const next=event.key==='Home'?0:event.key==='End'?items.length-1:(index+(event.key==='ArrowUp'?-1:1)+items.length)%items.length;items[next]?.focus();}
-    if(event.target===start&&['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();menu.hidden=false;root.querySelectorAll('[data-ws-action=start]').forEach(control=>control.setAttribute('aria-expanded','true'));menu.querySelector('button')?.focus();}
+    if(event.target.closest('.ws-start-menu')&&['ArrowDown','ArrowUp','Home','End'].includes(event.key)&&!(event.target.matches('[data-win-query]')&&['Home','End'].includes(event.key))){event.preventDefault();const items=[...menu.querySelectorAll('button:not([hidden])')].filter(button=>button.getClientRects().length),index=items.indexOf(doc.activeElement);const next=event.key==='Home'?0:event.key==='End'?items.length-1:(index+(event.key==='ArrowUp'?-1:1)+items.length)%items.length;items[next]?.focus();}
+    if(event.target===start&&['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();menu.hidden=false;root.querySelectorAll('[data-ws-action=start]').forEach(control=>control.setAttribute('aria-expanded','true'));if(isModernWindows(root.dataset.os))windowsShell.focusSearch();else menu.querySelector(':scope > button')?.focus();}
     const title=event.target.closest('.ws-window-title');
     if(title&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();const el=title.closest('.ws-window');if(windows.get(el.dataset.app).maximized)return;el.style.left=`${parseFloat(el.style.left)+(event.key==='ArrowLeft'?-15:event.key==='ArrowRight'?15:0)}px`;el.style.top=`${parseFloat(el.style.top)+(event.key==='ArrowUp'?-15:event.key==='ArrowDown'?15:0)}px`;clampWindows();}
     if(event.target.matches('.ws-paint-canvas')){
@@ -359,7 +389,7 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
       if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();const previous={...paintCursor};paintCursor.x=clamp(paintCursor.x+(event.key==='ArrowLeft'?-12:event.key==='ArrowRight'?12:0),0,720);paintCursor.y=clamp(paintCursor.y+(event.key==='ArrowUp'?-12:event.key==='ArrowDown'?12:0),0,460);if(paintCursor.ink)paintAt(previous,paintCursor);}
     }
   }
-  function onFocusIn(event){if(!event.target.closest('.ws-start-menu,.ws-start,.ws-system-menubar [data-ws-action=start]')){root.querySelector('.ws-start-menu').hidden=true;root.querySelectorAll('[data-ws-action=start]').forEach(control=>control.setAttribute('aria-expanded','false'));}}
+  function onFocusIn(event){if(!event.target.closest('.ws-start-menu,.ws-start,.ws-system-menubar [data-ws-action=start],[data-ws-action=win-search]')){root.querySelector('.ws-start-menu').hidden=true;root.querySelectorAll('[data-ws-action=start]').forEach(control=>control.setAttribute('aria-expanded','false'));}}
 
   function clearIdle(){if(idleTimer!==null){win.clearTimeout(idleTimer);idleTimer=null;}}
   function scheduleIdle(){clearIdle();if(!activeSaver&&idleDelay&&canRun())idleTimer=win.setTimeout(()=>{idleTimer=null;startSaver(false);},idleDelay);}

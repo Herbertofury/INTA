@@ -1,3 +1,4 @@
+import {fluent,isModernWindows} from './windows-practice.mjs';
 import { OS, BROWSERS, DEVICES, DEFAULTS, normalizeEnvironment, resolveEnvironment, localEnvironment } from './environment.mjs';
 import { LOCAL_PAGES, createBrowserSession, activeBrowserTab, navigateBrowser, browserHistoryStep, addBrowserTab, closeBrowserTab, normalizeBookmarks, resolveLocalAddress } from './environment-browser.mjs';
 
@@ -41,6 +42,7 @@ export function mountAdaptiveEnvironment(root, { openApp, onHelp, onRequest, onA
   const startMark = doc.createElement('span');
   startMark.className = 'ws-os-mark'; startMark.setAttribute('aria-hidden', 'true');
   root.querySelector('.ws-start').prepend(startMark);
+  root.querySelector('.ws-start').insertAdjacentHTML('afterbegin',fluent('apps','plain'));
 
   function save() {
     try { win.localStorage.setItem(STORAGE, JSON.stringify(preferences)); }
@@ -70,10 +72,11 @@ export function mountAdaptiveEnvironment(root, { openApp, onHelp, onRequest, onA
     const launcher = ['android', 'ios', 'ipados', 'chromeos'].includes(resolved.os) ? 'Apps' : resolved.os === 'macos' ? 'Finder' : resolved.os === 'linux' ? 'Activities' : resolved.os === 'windows-xp' ? 'start' : 'Start';
     start.querySelector('b').textContent = launcher;
     start.title = `Open ${launcher}`;
+    start.setAttribute('aria-label',launcher);
     const summary = root.querySelector('.ws-environment-summary');
     summary.innerHTML = `<b>${esc(resolved.os === 'windows' ? 'Windows' : resolved.osLabel)}</b><span>${esc(resolved.browserLabel)}</span><span>${esc(resolved.deviceLabel)}</span>`;
     root.querySelector('.ws-system-region').textContent = resolved.regionMode === 'off' ? '' : ((resolved.regionMode === 'manual' ? preferences.region : '') || resolved.timeZone.split('/').at(-1)?.replaceAll('_', ' ') || '');
-    root.querySelector('.ws-computer-caption').lastElementChild.textContent = `${resolved.osLabel} appearance · an interactive website recreation. Vintage computer offers real emulation.`;
+    root.querySelector('.ws-computer-caption').lastElementChild.textContent = isModernWindows(resolved.os)?'Windows 11 practice desktop · independent INTA simulation. This is not your PC.':`${resolved.osLabel} appearance · an interactive website recreation. Vintage computer offers real emulation.`;
     const browserTitle = root.querySelector('.ws-window[data-app=browser] .ws-window-title span');
     if (browserTitle) browserTitle.textContent = resolved.browserLabel;
     const welcome = root.querySelector('.ws-welcome');
