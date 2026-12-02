@@ -6,7 +6,7 @@ import {Readable} from 'node:stream';
 import {join, resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {ROOT, customerAsset} from './build-customer.mjs';
-import worker from '../customer/worker.mjs';
+import worker, {catzArtifactPath} from '../customer/worker.mjs';
 import {createSqliteD1} from '../customer/server/sqlite-d1.mjs';
 
 const mime = new Map(Object.entries({'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.webmanifest':'application/manifest+json','.wasm':'application/wasm','.png':'image/png','.gif':'image/gif','.jpg':'image/jpeg','.jpeg':'image/jpeg','.svg':'image/svg+xml','.webp':'image/webp','.avif':'image/avif','.ico':'image/x-icon','.woff':'font/woff','.woff2':'font/woff2','.txt':'text/plain; charset=utf-8','.wav':'audio/wav','.pcm':'application/octet-stream','.acs':'application/octet-stream'}));
@@ -16,6 +16,14 @@ export async function fetchCustomerAsset(request) {
   if (!['GET', 'HEAD'].includes(request.method)) return new Response('Method not allowed', {status: 405, headers: {'Allow': 'GET, HEAD'}});
   // A local-only review surface. It never enters the published client build.
   const reviewRoute = new URL(request.url).pathname;
+  const catz = catzArtifactPath(reviewRoute);
+  if (catz && process.env.INTA_CATZ_STAGE) {
+    try {
+      const data = readFileSync(join(process.env.INTA_CATZ_STAGE, catz));
+      const type = catz.endsWith('.mjs') ? mime.get('.mjs') : catz.endsWith('.json') ? mime.get('.json') : 'application/octet-stream';
+      return new Response(request.method === 'HEAD' ? null : data, {headers: {'Content-Type': type, 'Cache-Control': 'no-store'}});
+    } catch { return new Response('Petz runtime file unavailable', {status: 404}); }
+  }
   if (reviewRoute === '/__review' || reviewRoute === '/__review.mjs') {
     const script = reviewRoute.endsWith('.mjs');
     const page = readFileSync(join(ROOT, script ? 'scripts/customer-review.mjs' : 'scripts/customer-review.html'));

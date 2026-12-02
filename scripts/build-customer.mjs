@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 /** Deterministic customer-site build; the technician Hub remains independent. */
 import {cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {dirname, extname, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
@@ -148,8 +150,22 @@ function buildClient(destination, version) {
   for (const route of companionSourceFiles()) if (!regularFile(join(destination, route))) throw Error(`Missing provenance-listed ACS sample: ${route}`);
   for (const name of BRAND_FILES) copy(join(ROOT, 'assets/inta-brand', name), join(destination, 'assets', name));
   for (const name of ENGINE_FILES) copy(join(ROOT, 'portal', name), join(destination, 'game-engines', name));
+  if (process.env.INTA_CATZ_STAGE) {
+    const staged = realpathSync(process.env.INTA_CATZ_STAGE);
+    const manifest = JSON.parse(readFileSync(join(SOURCE, 'petz-release.json'), 'utf8'));
+    for (const {file, size, sha256} of Object.values(manifest.artifacts)) {
+      if (!/^catz-[a-z]+-[a-f0-9]{64}\.(?:mjs|(?:wasm|bin|pack)\.gz)$/u.test(file)) throw Error('Invalid staged Catz artifact name.');
+      const input = join(staged, file);
+      const bytes = readFileSync(input);
+      if (bytes.length !== size || createHash('sha256').update(bytes).digest('hex') !== sha256) throw Error(`Catz artifact did not match its release manifest: ${file}`);
+      copy(input, join(destination, 'petz-media', file));
+    }
+  }
   writeJson(join(destination, 'game-engines/card-tools.json'), cardToolCatalog());
-  writeJson(join(destination, 'build-info.json'), {owner: OWNER, product: 'INTA customer website', version, apiVersion: 1});
+  let sourceRevision;
+  try { sourceRevision = execFileSync('git', ['rev-parse', 'HEAD'], {cwd: ROOT, encoding: 'utf8', stdio: ['ignore','pipe','ignore']}).trim(); }
+  catch { /* Build output can be prepared from a source export without Git. */ }
+  writeJson(join(destination, 'build-info.json'), {owner: OWNER, product: 'INTA customer website', version, apiVersion: 1, sourceRevision});
   if (!regularFile(join(destination, 'index.html'))) throw Error('Customer index.html has not been authored yet.');
   const html = readFileSync(join(destination, 'index.html'), 'utf8');
   for (const match of html.matchAll(/(?:src|href)=["']([^"'#?]+)(?:[?#][^"']*)?["']/gu)) {
