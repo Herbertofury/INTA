@@ -27,25 +27,36 @@ try {
     & python (Join-Path $shared 'prepare-dispatch.py')
     if ($LASTEXITCODE) { throw 'Oddballz dispatch generation failed.' }
     $win16Source = Get-Content -LiteralPath (Join-Path $runtime 'host/win16_impl.c') -Raw
-    $formatterStart = $win16Source.IndexOf('static uint16_t format16(')
-    $formatterEnd = $win16Source.IndexOf('/* ===== KERNEL: Win16 file API =====')
-    if ($formatterStart -lt 0 -or $formatterEnd -le $formatterStart) {
-        throw 'The pcrecomp Win16 formatter source could not be located.'
+    function Write-Win16Section($outputName, $first, $last) {
+        $start = $win16Source.IndexOf($first)
+        $end = $win16Source.IndexOf($last)
+        if ($start -lt 0 -or $end -le $start) {
+            throw "The pcrecomp Win16 section for $outputName could not be located."
+        }
+        [IO.File]::WriteAllText((Join-Path $wasm $outputName), $win16Source.Substring($start, $end - $start))
     }
-    [IO.File]::WriteAllText((Join-Path $wasm 'win16-format.inc'),
-        $win16Source.Substring($formatterStart, $formatterEnd - $formatterStart))
-    $tableInput = Get-Item -LiteralPath 'work/src/seg023.c'
-    $tablePreparation = Get-Item -LiteralPath (Join-Path $PSScriptRoot 'prepare-tail-calls.py')
-    $tableOutput = Join-Path $wasm 'seg023.c'
-    $tableTime = Get-Item -LiteralPath $tableOutput -ErrorAction SilentlyContinue
-    if (!$tableTime -or $tableTime.LastWriteTimeUtc -lt $tableInput.LastWriteTimeUtc -or
-        $tableTime.LastWriteTimeUtc -lt $tablePreparation.LastWriteTimeUtc) {
-        & python $tablePreparation.FullName $tableInput.FullName $tableOutput
-        if ($LASTEXITCODE) { throw 'Oddballz table generator branch preparation failed.' }
+    Write-Win16Section 'win16-format.inc' 'static uint16_t format16(' '/* ===== KERNEL: Win16 file API ====='
+    Write-Win16Section 'win16-local-heap.inc' '/* LocalAlloc/LocalReAlloc/' '/* ===== KERNEL: task startup ====='
+    $segmentPreparations = [ordered]@{
+        'seg001.c' = 'prepare-wave-exports.py'
+        'seg023.c' = 'prepare-tail-calls.py'
+        'seg024.c' = 'prepare-tail-calls.py'
+    }
+    $preparedInputs = foreach ($name in $segmentPreparations.Keys) {
+        $preparation = Get-Item -LiteralPath (Join-Path $PSScriptRoot $segmentPreparations[$name])
+        $original = Get-Item -LiteralPath "work/src/$name"
+        $outputPath = Join-Path $wasm $name
+        $outputFile = Get-Item -LiteralPath $outputPath -ErrorAction SilentlyContinue
+        if (!$outputFile -or $outputFile.LastWriteTimeUtc -lt $original.LastWriteTimeUtc -or
+            $outputFile.LastWriteTimeUtc -lt $preparation.LastWriteTimeUtc) {
+            & python $preparation.FullName $original.FullName $outputPath
+            if ($LASTEXITCODE) { throw "Oddballz segment preparation failed for $name." }
+        }
+        Get-Item -LiteralPath $outputPath
     }
     $inputFiles = Get-ChildItem -LiteralPath 'work/src' -Filter 'seg*.c' | Sort-Object Name
-    $inputFiles = @($inputFiles | Where-Object Name -ne $tableInput.Name) +
-        @(Get-Item -LiteralPath $tableOutput, 'work/src/_unresolved_stubs.c')
+    $inputFiles = @($inputFiles | Where-Object Name -notin $segmentPreparations.Keys) + @($preparedInputs) +
+        @(Get-Item -LiteralPath 'work/src/_unresolved_stubs.c')
     $objects = foreach ($source in $inputFiles) {
         Join-Path $wasm "$($source.BaseName).o"
     }
@@ -66,16 +77,22 @@ try {
     }
 
     $stubs = Join-Path $wasm '_win16_stubs.o'
+    $waveNames = @('CLOSE','GETDEVCAPS','GETNUMDEVS','GETPOSITION','OPEN','PAUSE',
+        'PREPAREHEADER','RESET','RESTART','UNPREPAREHEADER','WRITE')
+    $waveReplacements = @($waveNames | ForEach-Object { "-DMMSYSTEM_WAVEOUT$_=inta_unused_waveout_$_" })
+    $mmioReplacements = @('ASCEND','CLOSE','DESCEND','OPEN','READ' |
+        ForEach-Object { "-DMMSYSTEM_MMIO$_=inta_unused_mmio_$_" })
     & $clang --target=wasm32-unknown-emscripten "--sysroot=$sysroot" -O1 -mtail-call -c -Iwork/runtime "-I$runtime" `
         '-DWIN87EM___FPMATH=inta_unused_win87_stub' '-DCTL3DV2_CTL3DUNREGISTER=inta_unused_ctl3d_unregister_stub' `
-        '-DCOMMDLG_GETSAVEFILENAME=inta_unused_commdlg_save_file_stub' 'work/src/_win16_stubs.c' -o $stubs
+        '-DCOMMDLG_GETSAVEFILENAME=inta_unused_commdlg_save_file_stub' @waveReplacements @mmioReplacements `
+        'work/src/_win16_stubs.c' -o $stubs
     if ($LASTEXITCODE) { throw 'Oddballz Win16 glue compilation failed.' }
 
     $exports = @(
         '_inta_catz_image_size', '_inta_catz_allocate_image', '_inta_oddballz_load_image',
         '_inta_catz_start_game', '_inta_catz_post_input', '_inta_catz_set_key',
         '_inta_oddballz_dialog_click', '_inta_catz_dialog_change', '_inta_catz_dialog_focus',
-        '_inta_catz_stop_game', '_inta_catz_configure_display', '_inta_oddballz_trace'
+        '_inta_catz_stop_game', '_inta_catz_configure_display', '_inta_oddballz_trace', '_inta_oddballz_wave_done'
     ) -join ','
     $output = Join-Path $wasm 'browser-oddballz-host.mjs'
     & python $compiler -O0 --profiling-funcs -mtail-call --no-entry -sMODULARIZE=1 -sJSPI=1 '-sJSPI_EXPORTS=inta_catz_start_game' -sEXPORT_ES6=1 `

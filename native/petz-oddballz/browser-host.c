@@ -14,6 +14,8 @@
 #undef recomp_module_of_hinst
 #undef inta_catz_load_dll
 #undef seg001_0000
+#include "wave-output.h"
+#include "wave-riff.h"
 
 const RecompGame recomp_game = {
     .title = "Oddballz",
@@ -41,6 +43,45 @@ void recomp_fn_hit(const char *name) {
 
 const RecompModule *recomp_module_of_hinst(uint16_t handle) {
     return recomp_exact_module_of_hinst(recomp_hinst_unalias(handle));
+}
+
+static void initialize_stock_palette(void) {
+    uint16_t handle = 0;
+    for (unsigned i = 0; i < RECOMP_NUM_MODULES; i++) {
+        if (!strcmp(RECOMP_MODULES[i].file, "ODDZREZ.DLL")) {
+            handle = RECOMP_MODULES[i].dgroup;
+            break;
+        }
+    }
+    const uint16_t resource = ne_find_resource(handle, -1, "OUT", -1, "PAL");
+    uint32_t length = 0;
+    const uint8_t *bytes = ne_resource_bytes(resource, &length);
+    if (!bytes) return;
+
+    /* OUT/PAL is source text containing a LOGPALETTE header followed by the
+       original 256 RGB/flags entries. Seed the browser's Win16 system palette. */
+    uint8_t colors[256][3];
+    unsigned rows = 0;
+    for (uint32_t i = 0; i + 13 <= length && rows <= 256; i++) {
+        if (bytes[i] != '\'' || bytes[i + 12] != '\'') continue;
+        char row[12];
+        memcpy(row, bytes + i + 1, sizeof row - 1);
+        row[sizeof row - 1] = 0;
+        unsigned r, g, b, flags;
+        if (sscanf(row, "%2x %2x %2x %2x", &r, &g, &b, &flags) != 4) return;
+        if (!rows && (r != 0 || g != 3)) return;
+        if (rows) {
+            colors[rows - 1][0] = (uint8_t)r;
+            colors[rows - 1][1] = (uint8_t)g;
+            colors[rows - 1][2] = (uint8_t)b;
+        }
+        rows++;
+        i += 12;
+    }
+    if (rows == 257) {
+        memcpy(active_colors, colors, sizeof colors);
+        colors_ready = 1;
+    }
 }
 
 void KERNEL_LOADLIBRARY(CPU *cpu) {
@@ -155,6 +196,10 @@ static uint16_t a16(CPU *cpu, uint16_t index) { return argument(cpu, index); }
 #define ret(cpu, purge) ((cpu)->sp += 4 + (purge))
 #define IMPL_LOG(...) ((void)0)
 #include "win16-format.inc"
+/* The browser maps every module's DGROUP directly to its original selector. */
+#define recomp_dgroup_of_seg(selector) (selector)
+#include "win16-local-heap.inc"
+#undef recomp_dgroup_of_seg
 #undef IMPL_LOG
 #undef ret
 #undef read_asciiz
@@ -514,6 +559,7 @@ int inta_oddballz_load_image(uint8_t *image, uint32_t size) {
         message_capacity = DEFAULT_QUEUE_CAPACITY;
     }
     queue_owner = RECOMP_AUTO_DATA_SEG;
+    if (!colors_ready) initialize_stock_palette();
     loaded = 1;
     return 1;
 }
