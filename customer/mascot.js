@@ -2,7 +2,7 @@ import {DEFAULT_FOLLOW_STYLE,FOLLOW_STYLES} from './domain.mjs';
 import {companionViewport,companionPosition,companionBubble,companionDestination,companionCue,safeOverlayOffset,companionApproach} from './companion-layout.mjs';
 import {prepareMascotAtlas,mascotAtlasFrame} from './mascot-atlas.mjs';
 import {safeHelpURL} from './help-data.mjs';
-import {characterPerformance,createDeviceSpeech,normalizeVoiceSettings,selectAgentVoice} from './agent-voice.mjs';
+import {characterPerformance,createDeviceSpeech,describeAgentVoice,normalizeVoiceSettings,selectAgentVoice} from './agent-voice.mjs';
 /* INTA companion — a dependency-free browser adapter for the shared Agent actions.
  * Original renderer and service UI. Sprite data provenance: assets/mascots/provenance.json.
  * No CDN, tracking, background requests, or page-wide animation loop.
@@ -356,9 +356,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   const speaker = createDeviceSpeech({
     synthesis: globalThis.speechSynthesis, Utterance: globalThis.SpeechSynthesisUtterance,
     onState(state) {
-      if (state.mode === 'unavailable') voiceStatus.textContent='The selected on-device voice is unavailable. Captions are active.';
-      else if (state.mode === 'captions') voiceStatus.textContent='Captions only.';
-      else if (state.voice) voiceStatus.textContent=`On-device speech · ${state.voice}`;
+      voiceStatus.textContent=state.label;
       if (!speaker.active()) { tuckBubbleSoon(); planIdle(); }
     },
   });
@@ -629,8 +627,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
       voiceFields[key].value = String(performance[key]);
     }
     const selected = selectAgentVoice(available,performance);
-    voiceStatus.textContent = saved.provider === 'captions' ? 'Captions only.' :
-      selected ? `On-device speech · ${selected.name}` : 'No matching on-device voice. Captions are active.';
+    voiceStatus.textContent = describeAgentVoice(selected,performance);
   }
   function storeVoiceSettings(value) {
     stopSpeech();
