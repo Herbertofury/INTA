@@ -4,11 +4,20 @@
 #define inta_catz_load_dll load_dogz_image
 #define dos_int21 browser_dos_int21
 #define USER_REGISTERCLASS browser_register_class
+#define USER_CREATEWINDOW browser_create_window
+#define USER_CREATEDIALOG browser_create_dialog
+#define USER_DESTROYWINDOW browser_destroy_window
+#define USER_GETWINDOWRECT browser_get_window_rect
+#define USER_GETCLIENTRECT browser_get_client_rect
+#define USER_GETACTIVEWINDOW browser_get_active_window
+#define USER_SETWINDOWPOS browser_set_window_position
+#define USER_MOVEWINDOW browser_move_window
 #define USER_SETCLASSWORD browser_set_class_word
 #define USER_LOADBITMAP browser_load_bitmap
 #define USER_SHOWWINDOW browser_show_window
 #define USER_INVALIDATERECT browser_invalidate_rect
 #define USER_GETMESSAGE browser_get_message
+#define USER_DISPATCHMESSAGE browser_dispatch_message
 #define USER_APPENDMENU browser_append_menu
 #define USER_CHECKMENUITEM browser_check_menu_item
 #include "../petz-catz/browser-libmain.c"
@@ -18,11 +27,20 @@
 #undef USER_CHECKMENUITEM
 #undef USER_APPENDMENU
 #undef USER_REGISTERCLASS
+#undef USER_CREATEWINDOW
+#undef USER_CREATEDIALOG
+#undef USER_DESTROYWINDOW
+#undef USER_GETWINDOWRECT
+#undef USER_GETCLIENTRECT
+#undef USER_GETACTIVEWINDOW
+#undef USER_SETWINDOWPOS
+#undef USER_MOVEWINDOW
 #undef USER_SETCLASSWORD
 #undef USER_LOADBITMAP
 #undef USER_SHOWWINDOW
 #undef USER_INVALIDATERECT
 #undef USER_GETMESSAGE
+#undef USER_DISPATCHMESSAGE
 #undef dos_int21
 #undef inta_catz_load_dll
 
@@ -251,12 +269,254 @@ void USER_SETRECT(CPU *cpu) {
 
 static uint32_t window_extras[128], window_extended_styles[128];
 static uint32_t control_procedures[UINT16_MAX + 1];
+static uint8_t dogz_controls_dirty[128];
+static uint16_t dogz_control_fonts[UINT16_MAX + 1];
+static char *dogz_control_texts[UINT16_MAX + 1];
+static uint16_t dogz_active_window;
 
-void USER_CREATEWINDOWEX(CPU *cpu) {
-    const uint32_t extended_style = long_argument(cpu, 30);
-    USER_CREATEWINDOW(cpu);
-    if (cpu->ax) window_extended_styles[cpu->ax - 1] = extended_style;
+typedef struct { int16_t x, y, width, height; uint16_t positioned; } DogzControlRect;
+static DogzControlRect control_bounds[128][256];
+
+static DogzControlRect *positioned_control(uint16_t handle) {
+    return &control_bounds[(handle - 0x8000) >> 8][handle & 0xFF];
+}
+
+static int dogz_has_window(uint16_t handle) {
+    return handle && handle <= window_count && windows[handle - 1].window_class;
+}
+
+void USER_GETACTIVEWINDOW(CPU *cpu) {
+    cpu->ax = dogz_has_window(dogz_active_window) ? dogz_active_window : 0;
     cpu->sp += 4;
+}
+
+void USER_SETACTIVEWINDOW(CPU *cpu) {
+    const uint16_t handle = argument(cpu, 0), previous = dogz_active_window;
+    cpu->ax = 0;
+    if (dogz_has_window(handle)) {
+        dogz_active_window = handle;
+        if (handle != previous) {
+            if (dogz_has_window(previous)) call_window(cpu, previous, 0x0006, 0, handle);
+            call_window(cpu, handle, 0x0006, 1, previous);
+        }
+        cpu->ax = dogz_has_window(previous) ? previous : 0;
+    }
+    cpu->sp += 6;
+}
+
+void USER_SETFOCUS(CPU *cpu) {
+    const uint16_t handle = argument(cpu, 0), previous = focused_control;
+    const DialogControl *control = control_for_handle(handle);
+    cpu->ax = 0;
+    if (!handle || dogz_has_window(handle) || (control && !(control->style & 0x08000000u))) {
+        focused_control = handle;
+        if (handle != previous) {
+            if (dogz_has_window(previous)) call_window(cpu, previous, 0x0008, handle, 0);
+            if (dogz_has_window(handle)) call_window(cpu, handle, 0x0007, previous, 0);
+        }
+        cpu->ax = previous;
+    }
+    cpu->sp += 6;
+}
+
+static int dynamic_control_window(const Window *window) {
+    return window->window_class && !strcmp(window->window_class->name, "AdoptContext");
+}
+
+static uint16_t create_dogz_control(CPU *cpu, const uint16_t *create, const char *class_name) {
+    const uint16_t parent = create[4];
+    if (!parent || parent > window_count || !dynamic_control_window(&windows[parent - 1])) return 0;
+    Window *owner = &windows[parent - 1];
+    uint16_t index = 0;
+    while (index < owner->control_count && owner->controls[index].class_name[0]) index++;
+    enum { MAX_CHILD_CONTROLS = 64 };
+    if (index == MAX_CHILD_CONTROLS) return 0;
+    if (!owner->controls) {
+        owner->controls = calloc(MAX_CHILD_CONTROLS, sizeof *owner->controls);
+        if (!owner->controls) return 0;
+    }
+    if (index == owner->control_count) owner->control_count++;
+    DialogControl *control = &owner->controls[index];
+    *control = (DialogControl){
+        .id = create[3], .height = (int16_t)create[5], .width = (int16_t)create[6],
+        .y = (int16_t)create[7], .x = (int16_t)create[8],
+        .style = (uint32_t)create[9] | (uint32_t)create[10] << 16
+    };
+    snprintf(control->class_name, sizeof control->class_name, "%s", class_name);
+    const uint16_t handle = control_handle(parent, control);
+    if (create[12]) {
+        char text[1024];
+        guest_string(cpu, create[12], create[11], text, sizeof text);
+        snprintf(control->text, sizeof control->text, "%s", text);
+        if (strlen(text) >= sizeof control->text) dogz_control_texts[handle] = strdup(text);
+    }
+    dogz_controls_dirty[parent - 1] = 1;
+    return handle;
+}
+
+static void create_dogz_window(CPU *cpu, int extended) {
+    uint16_t create[17] = {0};
+    for (uint16_t i = 0; i < (extended ? 17 : 15); i++)
+        create[i] = argument(cpu, i * 2);
+    char class_name[64] = "";
+    if (create[14]) guest_string(cpu, create[14], create[13], class_name, sizeof class_name);
+    if (!strcasecmp(class_name, "STATIC") || !strcasecmp(class_name, "BUTTON")) {
+        cpu->ax = create_dogz_control(cpu, create, !strcasecmp(class_name, "BUTTON") ? "Button" : "Static");
+        cpu->sp += extended ? 38 : 34;
+        return;
+    }
+    browser_create_window(cpu);
+    if (extended) cpu->sp += 4;
+    const uint16_t handle = cpu->ax;
+    if (!handle) return;
+    window_extended_styles[handle - 1] = (uint32_t)create[15] | (uint32_t)create[16] << 16;
+    window_extras[handle - 1] = 0;
+
+    /* CREATESTRUCT16 starts with the guest's original lpCreateParams.
+       AdoptContext stores that pointer in its window extra bytes in WM_CREATE. */
+    const uint16_t stack = cpu->sp;
+    cpu->sp -= sizeof create;
+    for (uint16_t i = 0; i < sizeof create / sizeof create[0]; i++)
+        mem_write16(cpu, cpu->ss, (uint16_t)(cpu->sp + i * 2), create[i]);
+    const uint16_t result = call_window(cpu, handle, 0x0001, 0, ((uint32_t)cpu->ss << 16) | cpu->sp);
+    cpu->sp = stack;
+    if (result == UINT16_MAX) {
+        push16(cpu, handle);
+        push32(cpu, 0);
+        browser_destroy_window(cpu);
+        cpu->ax = 0;
+    } else cpu->ax = handle;
+}
+
+void USER_CREATEWINDOW(CPU *cpu) { create_dogz_window(cpu, 0); }
+
+void USER_CREATEWINDOWEX(CPU *cpu) { create_dogz_window(cpu, 1); }
+
+static void release_dogz_control(uint16_t handle) {
+    control_procedures[handle] = 0;
+    dogz_control_fonts[handle] = 0;
+    free(dogz_control_texts[handle]);
+    dogz_control_texts[handle] = NULL;
+    *positioned_control(handle) = (DogzControlRect){0};
+    if (focused_control == handle) focused_control = 0;
+}
+
+void USER_DESTROYWINDOW(CPU *cpu) {
+    const uint16_t handle = argument(cpu, 0);
+    DialogControl *control = control_for_handle(handle);
+    if (!control) {
+        if (dogz_has_window(handle)) {
+            const Window *window = &windows[handle - 1];
+            for (uint16_t i = 0; i < window->control_count; i++)
+                release_dogz_control(control_handle(handle, &window->controls[i]));
+            memset(control_bounds[handle - 1], 0, sizeof control_bounds[0]);
+            if (dogz_active_window == handle) dogz_active_window = 0;
+        }
+        browser_destroy_window(cpu);
+        return;
+    }
+    const uint16_t owner = 1 + ((handle - 0x8000) >> 8);
+    cpu->ax = control->class_name[0] != 0;
+    *control = (DialogControl){0};
+    release_dogz_control(handle);
+    dogz_controls_dirty[owner - 1] = 1;
+    cpu->sp += 6;
+}
+
+static void dogz_control_rect(uint16_t owner, const DialogControl *control, int16_t *x, int16_t *y,
+                             int16_t *width, int16_t *height) {
+    const DogzControlRect *position = positioned_control(control_handle(owner, control));
+    if (position->positioned) {
+        *x = position->x;
+        *y = position->y;
+        *width = position->width;
+        *height = position->height;
+        return;
+    }
+    const int scale = dynamic_control_window(&windows[owner - 1]) ? 1 : 2;
+    *x = scale * control->x;
+    *y = scale * control->y;
+    *width = scale * control->width;
+    *height = scale * control->height;
+}
+
+void USER_MOVEWINDOW(CPU *cpu) {
+    const uint16_t handle = argument(cpu, 10);
+    const DialogControl *control = control_for_handle(handle);
+    if (!control || !control->class_name[0]) {
+        browser_move_window(cpu);
+        return;
+    }
+    *positioned_control(handle) = (DogzControlRect){argument(cpu, 8), argument(cpu, 6),
+                                                   argument(cpu, 4), argument(cpu, 2), 1};
+    if (argument(cpu, 0)) dogz_controls_dirty[(handle - 0x8000) >> 8] = 1;
+    cpu->ax = 1;
+    cpu->sp += 16;
+}
+
+void USER_SETWINDOWPOS(CPU *cpu) {
+    const uint16_t handle = argument(cpu, 12), flags = argument(cpu, 0);
+    DialogControl *control = control_for_handle(handle);
+    if (!control || !control->class_name[0]) {
+        browser_set_window_position(cpu);
+        return;
+    }
+    const uint16_t owner = 1 + ((handle - 0x8000) >> 8);
+    DogzControlRect position = {0};
+    dogz_control_rect(owner, control, &position.x, &position.y, &position.width, &position.height);
+    if (!(flags & 0x0002)) {
+        position.x = (int16_t)argument(cpu, 8);
+        position.y = (int16_t)argument(cpu, 6);
+    }
+    if (!(flags & 0x0001)) {
+        position.width = (int16_t)argument(cpu, 4);
+        position.height = (int16_t)argument(cpu, 2);
+    }
+    position.positioned = 1;
+    *positioned_control(handle) = position;
+    if (flags & 0x0040) control->style |= 0x10000000u;
+    if (flags & 0x0080) control->style &= ~0x10000000u;
+    if (!(flags & 0x0008)) dogz_controls_dirty[owner - 1] = 1;
+    cpu->ax = 1;
+    cpu->sp += 18;
+}
+
+static void get_dogz_control_rect(CPU *cpu, uint16_t handle, const DialogControl *control, int screen) {
+    const uint16_t owner = 1 + ((handle - 0x8000) >> 8);
+    const uint16_t seg = argument(cpu, 2), off = argument(cpu, 0);
+    int16_t x, y, width, height;
+    dogz_control_rect(owner, control, &x, &y, &width, &height);
+    if (screen) {
+        uint16_t parent = owner;
+        for (unsigned depth = 0; parent && parent <= window_count && depth < window_count; depth++) {
+            const Window *window = &windows[parent - 1];
+            x += window->x;
+            y += window->y;
+            parent = window->parent;
+        }
+    } else x = y = 0;
+    cpu->ax = seg && control->class_name[0];
+    if (cpu->ax) {
+        mem_write16(cpu, seg, off, x);
+        mem_write16(cpu, seg, off + 2, y);
+        mem_write16(cpu, seg, off + 4, x + width);
+        mem_write16(cpu, seg, off + 6, y + height);
+    }
+    cpu->sp += 10;
+}
+
+void USER_GETWINDOWRECT(CPU *cpu) {
+    const uint16_t handle = argument(cpu, 4);
+    const DialogControl *control = control_for_handle(handle);
+    if (control) get_dogz_control_rect(cpu, handle, control, 1);
+    else browser_get_window_rect(cpu);
+}
+
+void USER_GETCLIENTRECT(CPU *cpu) {
+    const uint16_t handle = argument(cpu, 4);
+    const DialogControl *control = control_for_handle(handle);
+    if (control) get_dogz_control_rect(cpu, handle, control, 0);
+    else browser_get_client_rect(cpu);
 }
 
 static uint32_t window_long(uint16_t handle, int16_t index, const uint32_t *replacement) {
@@ -350,8 +610,6 @@ void USER_GETPARENT(CPU *cpu) {
     cpu->sp += 6;
 }
 
-static uint8_t dogz_controls_dirty[128];
-
 void USER_SHOWWINDOW(CPU *cpu) {
     const int visible = argument(cpu, 0) != 0;
     const uint16_t handle = argument(cpu, 2);
@@ -391,6 +649,55 @@ static int owner_draw_button(const DialogControl *control) {
         (control->style & 0x10000000u);
 }
 
+static const char *dogz_control_text(uint16_t handle, const DialogControl *control) {
+    return dogz_control_texts[handle] ? dogz_control_texts[handle] : control->text;
+}
+
+static void draw_dogz_label(CPU *cpu, uint16_t context, const char *text, int width, int height) {
+    const uint16_t line_height = measure_text((const uint8_t *)"Mg", 2) >> 16;
+    if (!line_height) return;
+    for (int y = 0; *text && y + line_height <= height; y += line_height) {
+        const char *end = text;
+        do {
+            const char *word_end = end;
+            if (*word_end == ' ') word_end++;
+            while (*word_end && *word_end != ' ') word_end++;
+            const uint16_t length = (uint16_t)(word_end - text);
+            if (end != text && (uint16_t)measure_text((const uint8_t *)text, length) > width) break;
+            end = word_end;
+        } while (*end);
+        draw_text(cpu, context, (const uint8_t *)text, (uint16_t)(end - text), 0, y);
+        text = end;
+        while (*text == ' ') text++;
+    }
+}
+
+static void draw_dogz_control_text(CPU *cpu, uint16_t context, const char *caption, int width, int height, int is_button) {
+    if (width <= 0 || height <= 0) return;
+    const int index = context - CONTEXT_BASE;
+    text_colors[index] = 0;
+    background_modes[index] = 1;
+    if (!is_button) {
+        draw_dogz_label(cpu, context, caption, width, height);
+        return;
+    }
+    const uint8_t outline[3] = { 57, 57, 57 }, fill[3] = { 192, 192, 192 };
+    fill_rectangle(cpu, context, 0, 0, width, height, outline, 1);
+    fill_rectangle(cpu, context, 1, 1, width - 1, height - 1, fill, 0);
+    char text[96];
+    uint16_t length = 0;
+    for (const char *ch = caption; *ch && length < sizeof text; ch++) {
+        if (*ch == '&' && ch[1]) ch++;
+        text[length++] = *ch;
+    }
+    if (length) {
+        const uint32_t metrics = measure_text((const uint8_t *)text, length);
+        const int x = (width - (uint16_t)metrics) / 2;
+        const int y = (height - (uint16_t)(metrics >> 16)) / 2;
+        draw_text(cpu, context, (const uint8_t *)text, length, x > 0 ? x : 0, y > 0 ? y : 0);
+    }
+}
+
 static void draw_dogz_controls(CPU *cpu) {
     for (uint16_t i = 0; i < window_count; i++) {
         Window *window = &windows[i];
@@ -398,23 +705,31 @@ static void draw_dogz_controls(CPU *cpu) {
         dogz_controls_dirty[i] = 0;
         for (uint16_t j = 0; j < window->control_count; j++) {
             const DialogControl *control = &window->controls[j];
-            if (!owner_draw_button(control)) continue;
+            const int is_button = !strcasecmp(control->class_name, "Button");
+            const int owner_draw = owner_draw_button(control);
+            if (!owner_draw && (!dynamic_control_window(window) || !control->class_name[0] ||
+                !(control->style & 0x10000000u))) continue;
             const uint16_t context = allocate_context();
             if (!context) break;
             const uint16_t handle = control_handle(i + 1, control);
-            context_windows[context - CONTEXT_BASE] = i + 1;
-            viewport_origins[context - CONTEXT_BASE][0] = 2 * control->x;
-            viewport_origins[context - CONTEXT_BASE][1] = 2 * control->y;
-            const uint16_t stack = cpu->sp;
-            cpu->sp -= 26;
-            const uint16_t fields[] = {
-                4, control->id, 0, 1, (control->style & 0x08000000u) ? 4 : 0, handle, context,
-                0, 0, (uint16_t)(2 * control->width), (uint16_t)(2 * control->height), 0, 0
-            };
-            for (uint16_t k = 0; k < sizeof fields / sizeof fields[0]; k++)
-                mem_write16(cpu, cpu->ss, (uint16_t)(cpu->sp + 2 * k), fields[k]);
-            call_window(cpu, i + 1, 0x002B, control->id, ((uint32_t)cpu->ss << 16) | cpu->sp);
-            cpu->sp = stack;
+            int16_t x, y, width, height;
+            dogz_control_rect(i + 1, control, &x, &y, &width, &height);
+            const uint16_t context_index = context - CONTEXT_BASE;
+            context_windows[context_index] = i + 1;
+            viewport_origins[context_index][0] = x;
+            viewport_origins[context_index][1] = y;
+            if (owner_draw) {
+                const uint16_t stack = cpu->sp;
+                cpu->sp -= 26;
+                const uint16_t fields[] = {
+                    4, control->id, 0, 1, (control->style & 0x08000000u) ? 4 : 0, handle, context,
+                    0, 0, (uint16_t)width, (uint16_t)height, 0, 0
+                };
+                for (uint16_t k = 0; k < sizeof fields / sizeof fields[0]; k++)
+                    mem_write16(cpu, cpu->ss, (uint16_t)(cpu->sp + 2 * k), fields[k]);
+                call_window(cpu, i + 1, 0x002B, control->id, ((uint32_t)cpu->ss << 16) | cpu->sp);
+                cpu->sp = stack;
+            } else draw_dogz_control_text(cpu, context, dogz_control_text(handle, control), width, height, is_button);
             display_contexts[context - CONTEXT_BASE] = 0;
         }
     }
@@ -423,6 +738,14 @@ static void draw_dogz_controls(CPU *cpu) {
 void USER_GETMESSAGE(CPU *cpu) {
     draw_dogz_controls(cpu);
     browser_get_message(cpu);
+}
+
+void USER_DISPATCHMESSAGE(CPU *cpu) {
+    const uint16_t seg = argument(cpu, 2), off = argument(cpu, 0);
+    const uint16_t handle = mem_read16(cpu, seg, off), message = mem_read16(cpu, seg, off + 2);
+    browser_dispatch_message(cpu);
+    if (message == 0x000F && dogz_has_window(handle) && windows[handle - 1].control_count)
+        dogz_controls_dirty[handle - 1] = 1;
 }
 
 void USER_GETWINDOWPLACEMENT(CPU *cpu) {
@@ -497,8 +820,6 @@ static uint16_t list_box_message(CPU *cpu, DogzListBox *list, uint16_t message, 
         default: return 0;
     }
 }
-
-static uint16_t dogz_control_fonts[UINT16_MAX + 1];
 
 void USER_SENDDLGITEMMESSAGE(CPU *cpu) {
     const uint16_t dialog = argument(cpu, 10), id = argument(cpu, 8);
@@ -625,6 +946,33 @@ static uint16_t resource_menu(uint16_t instance, const char *name, uint16_t id) 
     return read_menu(&cursor, bytes + length, 0);
 }
 
+static uint16_t pending_dialog_handle, pending_dialog_menu;
+
+static uint16_t dialog_resource_menu(CPU *cpu) {
+    const uint16_t template_off = argument(cpu, 6), template_seg = argument(cpu, 8);
+    const uint16_t instance = argument(cpu, 10);
+    char name[64] = "";
+    if (template_seg) guest_string(cpu, template_seg, template_off, name, sizeof name);
+    const uint16_t resource = ne_find_resource(instance, 5, NULL, template_seg ? -1 : template_off, name);
+    uint32_t length = 0;
+    const uint8_t *bytes = resource ? ne_resource_bytes(resource, &length) : NULL;
+    if (!bytes || length < 16 || !bytes[13]) return 0;
+    if (bytes[13] == 0xFF) return resource_menu(instance, NULL, menu_word(bytes + 14));
+    if (!dialog_string(bytes + 13, bytes + length, name, sizeof name)) return 0;
+    return resource_menu(instance, name, 0);
+}
+
+void USER_CREATEDIALOG(CPU *cpu) {
+    const uint16_t saved_handle = pending_dialog_handle, saved_menu = pending_dialog_menu;
+    pending_dialog_handle = window_count + 1;
+    pending_dialog_menu = dialog_resource_menu(cpu);
+    browser_create_dialog(cpu);
+    if (cpu->ax == pending_dialog_handle && !windows[cpu->ax - 1].menu)
+        windows[cpu->ax - 1].menu = pending_dialog_menu;
+    pending_dialog_handle = saved_handle;
+    pending_dialog_menu = saved_menu;
+}
+
 void USER_REGISTERCLASS(CPU *cpu) {
     const uint16_t off = argument(cpu, 0), seg = argument(cpu, 2), previous = class_count;
     browser_register_class(cpu);
@@ -670,6 +1018,7 @@ void USER_GETMENU(CPU *cpu) {
     cpu->ax = 0;
     if (handle && handle <= window_count) {
         Window *window = &windows[handle - 1];
+        if (!window->menu && handle == pending_dialog_handle) window->menu = pending_dialog_menu;
         if (!window->menu && window->window_class) {
             const int index = class_index(window->window_class);
             if (index >= 0) window->menu = resource_menu(window->instance, class_menu[index].name, class_menu[index].id);
@@ -883,16 +1232,35 @@ EM_JS(void, describe_control, (uint16_t handle, uint16_t id, const char *class_n
     Module.onDogzControl?.(handle, id, UTF8ToString(class_name), UTF8ToString(text), style, x, y, width, height);
 });
 
+EM_JS(void, describe_menu_item, (uint16_t window, uint16_t menu, uint16_t id, const char *label, uint16_t flags), {
+    Module.onDogzMenuItem?.(window, menu, id, UTF8ToString(label), flags);
+});
+
+static void describe_menu(uint16_t window, uint16_t handle, unsigned depth) {
+    if (depth > 8) return;
+    const DogzMenu *menu = dogz_menu(handle);
+    if (!menu) return;
+    for (uint16_t i = 0; i < menu->length; i++) {
+        const MenuItem *item = &menu->items[i];
+        describe_menu_item(window, handle, item->id, item->label, item->flags);
+        if (item->flags & 0x0010) describe_menu(window, item->id, depth + 1);
+    }
+}
+
 void inta_dogz_describe_windows(void) {
     for (uint16_t i = 0; i < window_count; i++) {
         const Window *window = &windows[i];
         if (!window->window_class) continue;
         describe_window(i + 1, window->title, window->window_class->name, window->parent,
                         window->x, window->y, window->width, window->height, window->visible);
+        describe_menu(i + 1, window->menu, 0);
         for (uint16_t j = 0; j < window->control_count; j++) {
             const DialogControl *control = &window->controls[j];
-            describe_control(i + 1, control->id, control->class_name, control->text, control->style,
-                             control->x, control->y, control->width, control->height);
+            if (!control->class_name[0]) continue;
+            int16_t x, y, width, height;
+            dogz_control_rect(i + 1, control, &x, &y, &width, &height);
+            describe_control(i + 1, control->id, control->class_name, dogz_control_text(control_handle(i + 1, control), control), control->style,
+                             x, y, width, height);
         }
     }
 }
@@ -909,9 +1277,10 @@ int inta_dogz_input(uint16_t target, uint16_t message, uint16_t keys, uint32_t p
         if (message == 0x0202 && window->controls) {
             for (uint16_t i = window->control_count; i > 0; i--) {
                 const DialogControl *control = &window->controls[i - 1];
-                if (!owner_draw_button(control) || (control->style & 0x08000000u)) continue;
-                if (pointer_x < 2 * control->x || pointer_x >= 2 * (control->x + control->width) ||
-                    pointer_y < 2 * control->y || pointer_y >= 2 * (control->y + control->height)) continue;
+                if (strcasecmp(control->class_name, "Button") || (control->style & 0x18000000u) != 0x10000000u) continue;
+                int16_t x, y, width, height;
+                dogz_control_rect(target, control, &x, &y, &width, &height);
+                if (pointer_x < x || pointer_x >= x + width || pointer_y < y || pointer_y >= y + height) continue;
                 return enqueue_message(target, 0x0111, control->id, control_handle(target, control));
             }
         }
@@ -964,5 +1333,6 @@ const RecompGame recomp_game = {
     .palette_type = 0x7F01,
     .palette_id = 10256,
     .resource_tags = 1,
-    .resource_fallback = 1
+    .resource_fallback = 1,
+    .real_windows = 1
 };
