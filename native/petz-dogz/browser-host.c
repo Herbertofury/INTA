@@ -20,11 +20,13 @@
 #define USER_DISPATCHMESSAGE browser_dispatch_message
 #define USER_APPENDMENU browser_append_menu
 #define USER_CHECKMENUITEM browser_check_menu_item
+#define WING_WINGSTRETCHBLT browser_wing_stretch_blt
 #include "../petz-catz/browser-libmain.c"
 #include <errno.h>
 #include <unistd.h>
 #include "dogz-import-fixups.h"
 #undef USER_CHECKMENUITEM
+#undef WING_WINGSTRETCHBLT
 #undef USER_APPENDMENU
 #undef USER_REGISTERCLASS
 #undef USER_CREATEWINDOW
@@ -43,6 +45,76 @@
 #undef USER_DISPATCHMESSAGE
 #undef dos_int21
 #undef inta_catz_load_dll
+
+static uint8_t dogz_desktop_pixels[sizeof rgba_pixels];
+static uint16_t dogz_desktop_work_bitmap;
+static int dogz_desktop_dirty;
+
+enum { DOGZ_DISPLAY_MODE = 0x2824, DOGZ_NURSERY_WINDOW = 0xF74, DOGZ_CURTAIN_WINDOW = 0xF76 };
+enum { DOGZ_DESKTOP_MODE = 2, DOGZ_ANIMATION_TIMER = 10, FIRST_DOGZHOUSE = 1220, LAST_DOGZHOUSE = 1224 };
+
+EM_JS(int, dogz_has_desktop_receiver, (void), {
+    return typeof Module.onDogzDesktopFrame === 'function';
+});
+
+EM_JS(void, present_dogz_desktop, (const uint8_t *pixels, int width, int height), {
+    Module.onDogzDesktopFrame?.(HEAPU8.subarray(pixels, pixels + width * height * 4), width, height);
+});
+
+static int is_dogz_work_bitmap(const IndexedBitmap *bitmap) {
+    return bitmap && bitmap->wing && bitmap->width == 512 && bitmap->height == 400;
+}
+
+static void clear_dogz_work_bitmap(CPU *cpu) {
+    const IndexedBitmap *bitmap = bitmap_for(dogz_desktop_work_bitmap);
+    if (!is_dogz_work_bitmap(bitmap)) return;
+    /* Reserve the existing browser backdrop index in the original work DIB.
+       The game redraws its damaged puppy and toy regions into this buffer. */
+    for (uint16_t row = 0; row < bitmap->height; row++)
+        memset(bitmap_row(cpu, bitmap, row), DESKTOP_BACKGROUND_INDEX, bitmap->width);
+}
+
+void WING_WINGSTRETCHBLT(CPU *cpu) {
+    const uint16_t destination = argument(cpu, 18), source = argument(cpu, 8);
+    if (!valid_context(destination) || !valid_context(source)) {
+        browser_wing_stretch_blt(cpu);
+        return;
+    }
+    const unsigned destination_index = destination - CONTEXT_BASE, source_index = source - CONTEXT_BASE;
+    const uint16_t bitmap_handle = context_objects[source_index][0];
+    const IndexedBitmap *bitmap = bitmap_for(bitmap_handle);
+    const int width = (int16_t)argument(cpu, 12), height = (int16_t)argument(cpu, 10);
+    const int source_width = (int16_t)argument(cpu, 2), source_height = (int16_t)argument(cpu, 0);
+    const int split_desktop = is_dogz_work_bitmap(bitmap) && dogz_has_desktop_receiver();
+    if (split_desktop) dogz_desktop_work_bitmap = bitmap_handle;
+    if (!split_desktop || context_windows[destination_index] != DESKTOP_HANDLE ||
+        width <= 0 || height <= 0 || source_width <= 0 || source_height <= 0) {
+        browser_wing_stretch_blt(cpu);
+        return;
+    }
+    const int x = (int16_t)argument(cpu, 16) + viewport_origins[destination_index][0];
+    const int y = (int16_t)argument(cpu, 14) + viewport_origins[destination_index][1];
+    const int source_x = (int16_t)argument(cpu, 6) + viewport_origins[source_index][0];
+    const int source_y = (int16_t)argument(cpu, 4) + viewport_origins[source_index][1];
+    for (int row = y > 0 ? y : 0; row < y + height && row < DISPLAY_HEIGHT; row++) {
+        const int sample_y = source_y + (row - y) * source_height / height;
+        if (sample_y < 0 || sample_y >= bitmap->height) continue;
+        const uint8_t *sample = bitmap_row(cpu, bitmap, sample_y);
+        for (int column = x > 0 ? x : 0; column < x + width && column < DISPLAY_WIDTH; column++) {
+            const int sample_x = source_x + (column - x) * source_width / width;
+            if (sample_x < 0 || sample_x >= bitmap->width) continue;
+            const uint8_t shade = sample[sample_x];
+            uint8_t *pixel = dogz_desktop_pixels + 4 * (row * DISPLAY_WIDTH + column);
+            memcpy(pixel, bitmap->colors[shade], 3);
+            pixel[3] = shade == DESKTOP_BACKGROUND_INDEX ? 0 : 255;
+        }
+    }
+    /* A later dirty rectangle can reuse the same source coordinates. */
+    clear_dogz_work_bitmap(cpu);
+    dogz_desktop_dirty = 1;
+    cpu->ax = 1;
+    cpu->sp += 24;
+}
 
 static void dogz_file_time(CPU *cpu) {
     FILE *file = file_handle(cpu->bx);
@@ -737,13 +809,28 @@ static void draw_dogz_controls(CPU *cpu) {
 
 void USER_GETMESSAGE(CPU *cpu) {
     draw_dogz_controls(cpu);
+    if (dogz_desktop_dirty) {
+        dogz_desktop_dirty = 0;
+        present_dogz_desktop(dogz_desktop_pixels, DISPLAY_WIDTH, DISPLAY_HEIGHT);
+    }
     browser_get_message(cpu);
 }
 
 void USER_DISPATCHMESSAGE(CPU *cpu) {
     const uint16_t seg = argument(cpu, 2), off = argument(cpu, 0);
     const uint16_t handle = mem_read16(cpu, seg, off), message = mem_read16(cpu, seg, off + 2);
+    const uint16_t value = mem_read16(cpu, seg, off + 4);
+    const int desktop = dogz_desktop_work_bitmap && mem_read16(cpu, SEG_44, DOGZ_DISPLAY_MODE) == DOGZ_DESKTOP_MODE;
+    const int puppy_house = message == 0x0111 && value >= FIRST_DOGZHOUSE && value <= LAST_DOGZHOUSE &&
+        handle == mem_read16(cpu, SEG_44, DOGZ_NURSERY_WINDOW);
+    const int animation_tick = message == 0x0113 && value == DOGZ_ANIMATION_TIMER &&
+        handle == mem_read16(cpu, SEG_44, DOGZ_CURTAIN_WINDOW);
+    if (puppy_house || (desktop && animation_tick)) clear_dogz_work_bitmap(cpu);
     browser_dispatch_message(cpu);
+    if (desktop && mem_read16(cpu, SEG_44, DOGZ_DISPLAY_MODE) != DOGZ_DESKTOP_MODE) {
+        memset(dogz_desktop_pixels, 0, sizeof dogz_desktop_pixels);
+        dogz_desktop_dirty = 1;
+    }
     if (message == 0x000F && dogz_has_window(handle) && windows[handle - 1].control_count)
         dogz_controls_dirty[handle - 1] = 1;
 }
