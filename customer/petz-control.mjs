@@ -204,8 +204,10 @@ launch.addEventListener('click', async () => {
   }
 });
 
-if (['2', '5'].includes(edition) && (sessionStorage.getItem('petz-edition-launch') === edition ||
-  (crossOriginIsolated && sessionStorage.getItem(`petz${edition}-isolation-attempt`)))) {
+const switchedToEdition = sessionStorage.getItem('petz-edition-launch') === (edition ?? '1');
+const resumedIsolatedLaunch = crossOriginIsolated && ['2', '5'].includes(edition) &&
+  sessionStorage.getItem(`petz${edition}-isolation-attempt`);
+if (switchedToEdition || resumedIsolatedLaunch) {
   sessionStorage.removeItem('petz-edition-launch');
   queueMicrotask(() => launch.click());
 }

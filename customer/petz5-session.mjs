@@ -156,21 +156,21 @@ export async function openPetz5OnSite({manifest, tell, launch, label, onFailure}
   const leave = () => {
     const url = new URL(location.href);
     url.searchParams.delete('petz');
-    location.assign(url);
+    location.replace(url);
   };
   let closeOriginal;
-  let showFiles = false;
+  let afterClose;
   function requestClose() {
     close.disabled = classic.disabled = files.disabled = launch.disabled = true;
     tell('Saving Petz 5…');
     if (closeOriginal?.()) return;
-    showFiles = false;
+    afterClose = undefined;
     close.disabled = classic.disabled = files.disabled = launch.disabled = false;
     tell('Petz 5 could not close. Use its original Exit control.');
   }
   close.addEventListener('click', requestClose);
-  classic.addEventListener('click', requestClose);
-  files.addEventListener('click', () => { showFiles = true; requestClose(); });
+  classic.addEventListener('click', () => { afterClose = 'catz'; requestClose(); });
+  files.addEventListener('click', () => { afterClose = 'files'; requestClose(); });
   controls.append(classic, files, close);
 
   const fullscreen = document.createElement('button');
@@ -225,11 +225,12 @@ export async function openPetz5OnSite({manifest, tell, launch, label, onFailure}
       onFailure(error) { clean(); onFailure(error); },
     });
     if (!saved) return;
-    if (showFiles) {
-      clean();
+    clean();
+    if (afterClose === 'files') {
       tell('');
       await managePetz5Files();
     }
+    if (afterClose === 'catz') sessionStorage.setItem('petz-edition-launch', '1');
     leave();
   } catch (error) {
     clean();

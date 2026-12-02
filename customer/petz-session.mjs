@@ -8,7 +8,6 @@ import {mountPetzShelf} from './petz-shelf.mjs';
 
 export async function startCatz({source, playpenStage, onReady, onScene, onAdoption, onSaveError, onFailure, onStopped, signal}) {
   const audio = typeof AudioContext === 'function' ? new AudioContext() : null;
-  if (audio) void audio.resume().catch(() => {});
   const sound = audio ? createCatzSound(audio) : null;
   let profile;
   let engine;
@@ -24,6 +23,23 @@ export async function startCatz({source, playpenStage, onReady, onScene, onAdopt
   const dialogs = createCatzDialogs(() => engine);
   const photos = createCatzPhotos();
   const activation = new AbortController();
+
+  if (audio?.state === 'suspended') {
+    const audioActivation = new AbortController();
+    const options = {capture: true, signal: audioActivation.signal};
+    function resumeAudio(event) {
+      if (!event.isTrusted) return;
+      void audio.resume().then(() => {
+        if (audio.state === 'running') audioActivation.abort();
+      }).catch(() => {});
+    }
+    activation.signal.addEventListener('abort', () => audioActivation.abort(), {once: true});
+    document.addEventListener('pointerup', resumeAudio, options);
+    document.addEventListener('keydown', resumeAudio, options);
+    if (navigator.userActivation?.isActive) {
+      void audio.resume().then(() => audioActivation.abort()).catch(() => {});
+    }
+  }
 
   function stop() {
     if (closed) return;
