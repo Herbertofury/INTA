@@ -207,3 +207,25 @@
 .petz5-controls {
   z-index: 71;
 }
+
+.petz-file-list {
+  display: grid;
+  max-height: min(38vh, 19rem);
+  gap: .4rem;
+  overflow: auto;
+  padding: 0;
+  list-style: none;
+}
+.petz-file-list:empty { display: none; }
+.petz-file-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding-block: .25rem;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.petz-file-picker { display: grid; gap: .35rem; font-weight: 650; }
+.petz-file-picker > input { max-width: 100%; font: inherit; }
+.petz-file-status { min-height: 1.5em; overflow-wrap: anywhere; }

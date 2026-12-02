@@ -48,6 +48,32 @@ function tell(message) {
   status.hidden = !message;
 }
 
+const petz5FileTools = edition === '5' ? document.createElement('aside') : null;
+if (petz5FileTools) {
+  petz5FileTools.className = 'petz-dock';
+  petz5FileTools.setAttribute('aria-label', 'Petz 5 files');
+  const files = document.createElement('button');
+  files.className = 'petz-launch';
+  files.type = 'button';
+  files.textContent = 'Pet files';
+  files.title = 'Import or download your original Petz 5 saves';
+  files.addEventListener('click', async () => {
+    files.disabled = launch.disabled = true;
+    tell('');
+    try {
+      const {managePetz5Files} = await import('./petz5-profile.mjs');
+      await managePetz5Files();
+    } catch (error) {
+      tell(error.message);
+    } finally {
+      files.disabled = launch.disabled = false;
+      files.focus({preventScroll: true});
+    }
+  });
+  petz5FileTools.append(files);
+  document.body.append(petz5FileTools);
+}
+
 function reset(message = '') {
   if (message) switchTo = undefined;
   session = undefined;
@@ -58,6 +84,7 @@ function reset(message = '') {
   dock.hidden = true;
   adopt.hidden = true;
   playpen.hidden = true;
+  if (petz5FileTools) petz5FileTools.hidden = false;
   scene = true;
   const editionSwitch = dock.querySelector('[data-petz-edition]');
   if (editionSwitch) editionSwitch.disabled = false;
@@ -94,6 +121,7 @@ launch.addEventListener('click', async () => {
   loading = true;
   launch.disabled = true;
   if (edition === '5') {
+    petz5FileTools.hidden = true;
     tell('Opening original Petz 5…');
     try {
       const {openPetz5OnSite} = await import('./petz5-session.mjs');

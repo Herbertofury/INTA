@@ -1,7 +1,7 @@
 import {openPetz5Release} from './petz5-assets.mjs';
 import {mountPetz5DesktopBridge} from './petz5-desktop-bridge.mjs';
+import {managePetz5Files, petz5ProfileLock, petz5StorageId} from './petz5-profile.mjs';
 
-const storageId = 'catz5';
 const optionalFeatures = ['texture-compression-bc', 'depth32float-stencil8', 'float32-filterable',
   'unorm16-texture-formats', 'rg11b10ufloat-renderable'];
 const deviceLimits = ['maxTextureDimension2D', 'maxBufferSize', 'maxStorageBufferBindingSize',
@@ -23,7 +23,7 @@ async function playPetz5({source, canvas, signal, onProgress, onStatus, onReady,
   if (globalThis.Module) throw new Error('Petz 5 is already running on this page.');
   const release = await openPetz5Release(source, {signal, progress: onProgress});
   const [wasm, data] = await Promise.all([
-    release.readEngine(), release.readData(), release.install(storageId),
+    release.readEngine(), release.readData(), release.install(petz5StorageId),
   ]);
   signal?.throwIfAborted();
   const device = await requestGraphics();
@@ -67,7 +67,7 @@ async function playPetz5({source, canvas, signal, onProgress, onStatus, onReady,
     onAbort: reason => failed(`The original Petz 5 engine stopped: ${reason}`),
     intaPetz5Closed: stopped,
     preRun: [() => {
-      module.ENV.RECOMP_PROFILE_DIR = `/opfs/${storageId}/profile`;
+      module.ENV.RECOMP_PROFILE_DIR = `/opfs/${petz5StorageId}/profile`;
       module.ENV.RECOMP_PETZ5_DESKTOP_ALPHA = '1';
       module.ENV.SDL_EMSCRIPTEN_CANVAS_SELECTOR = `#${canvas.id}`;
       module.ENV.SDL_EMSCRIPTEN_KEYBOARD_ELEMENT = `#${canvas.id}`;
@@ -77,7 +77,7 @@ async function playPetz5({source, canvas, signal, onProgress, onStatus, onReady,
       try {
         // SDL reads the displayed canvas size when its native window opens.
         onReady?.(() => module._inta_petz5_request_quit() !== 0);
-        module.callMain([`--exe=/opfs/${storageId}/game/Petz 5.exe`]);
+        module.callMain([`--exe=/opfs/${petz5StorageId}/game/Petz 5.exe`]);
         canvas.focus({preventScroll: true});
       } catch (error) {
         failed(error);
@@ -97,7 +97,7 @@ async function playPetz5({source, canvas, signal, onProgress, onStatus, onReady,
 }
 
 function startPetz5(options) {
-  return navigator.locks.request('inta-petz5-active-profile', {ifAvailable: true, signal: options.signal}, lock => {
+  return navigator.locks.request(petz5ProfileLock, {ifAvailable: true, signal: options.signal}, lock => {
     if (!lock) throw new Error('Petz 5 is already open in another tab.');
     return playPetz5(options);
   });
@@ -148,23 +148,30 @@ export async function openPetz5OnSite({manifest, tell, launch, label, onFailure}
   classic.className = 'petz-launch';
   classic.textContent = 'Catz';
   classic.title = 'Switch to the original 1996 Catz';
+  const files = document.createElement('button');
+  files.type = 'button';
+  files.className = 'petz-launch';
+  files.textContent = 'Pet files';
+  files.title = 'Save and open Petz 5 import and download';
   const leave = () => {
     const url = new URL(location.href);
     url.searchParams.delete('petz');
     location.assign(url);
   };
   let closeOriginal;
+  let showFiles = false;
   function requestClose() {
-    close.disabled = classic.disabled = launch.disabled = true;
+    close.disabled = classic.disabled = files.disabled = launch.disabled = true;
     tell('Saving Petz 5…');
-    if (!closeOriginal?.()) {
-      close.disabled = classic.disabled = launch.disabled = false;
-      tell('Petz 5 could not close. Use its original Exit control.');
-    }
+    if (closeOriginal?.()) return;
+    showFiles = false;
+    close.disabled = classic.disabled = files.disabled = launch.disabled = false;
+    tell('Petz 5 could not close. Use its original Exit control.');
   }
   close.addEventListener('click', requestClose);
   classic.addEventListener('click', requestClose);
-  controls.append(classic, close);
+  files.addEventListener('click', () => { showFiles = true; requestClose(); });
+  controls.append(classic, files, close);
 
   const fullscreen = document.createElement('button');
   if (document.fullscreenEnabled && document.documentElement.requestFullscreen) {
@@ -193,6 +200,7 @@ export async function openPetz5OnSite({manifest, tell, launch, label, onFailure}
   };
   try {
     let percentage = -1;
+    let saved = false;
     await startPetz5({
       source: manifest,
       canvas,
@@ -213,9 +221,16 @@ export async function openPetz5OnSite({manifest, tell, launch, label, onFailure}
         launch.addEventListener('click', requestClose);
         tell('');
       },
-      onStopped: leave,
+      onStopped() { saved = true; },
       onFailure(error) { clean(); onFailure(error); },
     });
+    if (!saved) return;
+    if (showFiles) {
+      clean();
+      tell('');
+      await managePetz5Files();
+    }
+    leave();
   } catch (error) {
     clean();
     throw error;
