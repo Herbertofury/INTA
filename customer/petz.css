@@ -59,6 +59,12 @@
 .petz-native-controls { position: relative; font-family: Arial, sans-serif; }
 .petz-native-controls > * { box-sizing: border-box; min-height: 16px; font: .85rem Arial, sans-serif; }
 .petz-native-controls button { padding: 0 .18rem; }
+.petz-native-controls input[type="range"] { margin: 0; accent-color: #4e356d; }
+.petz-native-controls label { display: flex; gap: .25rem; align-items: center; }
+.petz-native-controls label input { flex: none; margin: 0; accent-color: #4e356d; }
+.petz-native-controls > span, .petz-native-controls fieldset { pointer-events: none; }
+.petz-native-controls fieldset { margin: 0; padding: 0; border: 1px solid #c4b9d4; border-radius: .35rem; }
+.petz-native-controls legend { margin-left: .35rem; padding: 0 .2rem; }
 
 @media (max-width: 42rem) {
   .petz-launch { min-height: 38px; padding: .35rem .55rem; font-size: .81rem; }

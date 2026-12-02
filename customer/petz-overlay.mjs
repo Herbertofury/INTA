@@ -1,4 +1,4 @@
-const pageControls = 'a, button, input, select, textarea, label, summary, dialog, iframe, [role="button"], [contenteditable]';
+const foregroundControls = '.site-header, .petz-dock, [aria-label="INTA website companion"], dialog';
 
 export function mountPetzOverlay({sendInput, root = document.body}) {
   const canvas = document.createElement('canvas');
@@ -17,6 +17,7 @@ export function mountPetzOverlay({sendInput, root = document.body}) {
   let spareFrame;
   let scheduled = 0;
   let heldPointer;
+  let handledClick;
   let enabled = true;
 
   function draw() {
@@ -61,14 +62,23 @@ export function mountPetzOverlay({sendInput, root = document.body}) {
 
   function down(event) {
     if (!enabled || !currentFrame || !event.isPrimary || heldPointer || ![0, 2].includes(event.button)) return;
-    if (event.target instanceof Element && event.target.closest(pageControls)) return;
+    handledClick = undefined;
+    if (event.target instanceof Element && event.target.closest(foregroundControls)) return;
     const position = point(event);
     if (!position) return;
     const [x, y] = position;
     if (!currentFrame.data[(y * canvas.width + x) * 4 + 3]) return;
     heldPointer = {id: event.pointerId, button: event.button};
+    handledClick = event.pointerId;
     send(event.button === 2 ? 0x0204 : 0x0201, event, position);
     event.preventDefault();
+  }
+
+  function blockHandledClick(event) {
+    if (handledClick === undefined || event.pointerId !== handledClick || (event.type === 'click' && event.detail === 0)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    handledClick = undefined;
   }
 
   function release(event) {
@@ -83,6 +93,8 @@ export function mountPetzOverlay({sendInput, root = document.body}) {
   window.addEventListener('pointerdown', down, inputOptions);
   window.addEventListener('pointerup', release, inputOptions);
   window.addEventListener('pointercancel', release, inputOptions);
+  window.addEventListener('click', blockHandledClick, inputOptions);
+  window.addEventListener('contextmenu', blockHandledClick, inputOptions);
 
   function setEnabled(value) {
     value = Boolean(value);
