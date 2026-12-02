@@ -2,6 +2,7 @@ import {DEFAULT_FOLLOW_STYLE,FOLLOW_STYLES} from './domain.mjs';
 import {companionViewport,companionPosition,companionBubble,companionDestination,companionCue,safeOverlayOffset,companionApproach} from './companion-layout.mjs';
 import {prepareMascotAtlas,mascotAtlasFrame} from './mascot-atlas.mjs';
 import {safeHelpURL} from './help-data.mjs';
+import {characterPerformance,createDeviceSpeech,normalizeVoiceSettings,selectAgentVoice} from './agent-voice.mjs';
 /* INTA companion — a dependency-free browser adapter for the shared Agent actions.
  * Original renderer and service UI. Sprite data provenance: assets/mascots/provenance.json.
  * No CDN, tracking, background requests, or page-wide animation loop.
@@ -211,8 +212,16 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   if (!container?.append) throw new TypeError('mountMascot requires a container element.');
   let settings = normalizeCompanionSettings(initial);
   let core = COMPANION_COMPATIBILITY, runtime = 'javascript-compatibility', requestState = 0;
-  let dead = false, paused = false, generation = 0, playbackEpoch = 0, animationTimer = null, audio = null, speech = null;
-  let speechTimer=null,finishSpeech=null;
+  let dead = false, paused = false, generation = 0, playbackEpoch = 0, animationTimer = null, audio = null;
+  const voiceStorage = 'inta.customer.agent-voices.v1';
+  let voicePreferences = {};
+  let importedVoice = {};
+  try {
+    const saved = JSON.parse(localStorage.getItem(voiceStorage) || '{}');
+    if (saved && typeof saved === 'object') voicePreferences = Object.fromEntries(
+      CHARACTERS.filter(({id}) => Object.hasOwn(saved,id)).map(({id}) => [id,normalizeVoiceSettings(saved[id])])
+    );
+  } catch {}
   let data = null, current = null, currentAtlas = null, frameIndex = 0, frameSteps = 0, started = 0;
   let exitRequested = false, exitMode = false, currentName = '', visitedClips = new Set(), clipTail = [], currentPlayback = null, returning = false, introPending = false, introTask = null, nextPlayback = 0;
   let heldExit=null, fixedExitPath=null, exitStarted=false, lastVisibleFrame=-1;
@@ -291,7 +300,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   for (const [key, text] of [['motion', 'Character animation'], ['roam', 'Follow me around the site'], ['idleReactions', 'Occasional idle reactions'], ['voice', 'Read speech aloud'], ['sounds', 'Character sounds'], ['hints', 'Helpful hints']]) {
     const item = element('button', '', text); item.type = 'button'; item.dataset.setting = key;
     item.setAttribute('role', 'menuitemcheckbox'); item.setAttribute('aria-checked', String(settings[key]));
-    item.title = key === 'voice' ? 'Use an available local browser voice after you interact. Voice availability varies by device.' : `Turn ${text.toLowerCase()} on or off.`;
+    item.title = key === 'voice' ? 'Use the character’s on-device voice settings after you interact.' : `Turn ${text.toLowerCase()} on or off.`;
     menu.append(item);
   }
   const hide = element('button', '', 'Hide companion'); hide.type = 'button'; hide.dataset.setting = 'enabled'; hide.setAttribute('role', 'menuitem');
@@ -318,13 +327,48 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   const messageInput = element('input', ''); messageInput.type = 'text'; messageInput.maxLength = 280; messageInput.value = 'Welcome to INTA. How can I help?'; messageLabel.append(messageInput);
   const speechControls = element('div', 'companion-studio-controls');
   for (const [command, title] of [['speak', 'Speak'], ['think', 'Think'], ['gesture', 'Point the way']]) { const button = element('button', '', title); button.type = 'button'; button.dataset.command = command; speechControls.append(button); }
+  const voicePanel = element('details','companion-voice-panel');
+  voicePanel.append(element('summary','','Voice and captions'));
+  const voiceStatus = element('p','companion-voice-status');
+  voiceStatus.setAttribute('role','status');
+  const provider = element('select','');
+  provider.append(new Option('On-device voice','device'),new Option('Captions only','captions'));
+  const voiceChoice = element('select','');
+  const voiceLang = element('select','');
+  const voiceFields = {provider,voiceURI:voiceChoice,lang:voiceLang};
+  for (const [key,label] of [['provider','Speech provider'],['voiceURI','Installed voice'],['lang','Language']]) {
+    const fieldLabel = element('label','',label);
+    fieldLabel.append(voiceFields[key]);
+    voicePanel.append(fieldLabel);
+  }
+  const voiceAdjustments = element('div','companion-voice-adjustments');
+  for (const [key,label,min,max] of [['rate','Speed',.65,1.5],['pitch','Pitch',.5,1.8],['volume','Volume',0,1]]) {
+    const fieldLabel = element('label','',label), control = element('input','');
+    control.type='range';control.min=String(min);control.max=String(max);control.step='.01';
+    fieldLabel.append(control);voiceAdjustments.append(fieldLabel);voiceFields[key]=control;
+  }
+  const voiceButtons = element('div','companion-studio-controls');
+  const voicePreview = element('button','','Preview voice');
+  const voiceReset = element('button','','Reset voice');
+  voicePreview.type=voiceReset.type='button';
+  voiceButtons.append(voicePreview,voiceReset);
+  voicePanel.append(voiceAdjustments,voiceButtons,voiceStatus);
+  const speaker = createDeviceSpeech({
+    synthesis: globalThis.speechSynthesis, Utterance: globalThis.SpeechSynthesisUtterance,
+    onState(state) {
+      if (state.mode === 'unavailable') voiceStatus.textContent='The selected on-device voice is unavailable. Captions are active.';
+      else if (state.mode === 'captions') voiceStatus.textContent='Captions only.';
+      else if (state.voice) voiceStatus.textContent=`On-device speech · ${state.voice}`;
+      if (!speaker.active()) { tuckBubbleSoon(); planIdle(); }
+    },
+  });
   const movementControls = element('div', 'companion-studio-controls'); movementControls.setAttribute('aria-label', 'Move your companion');
   for (const [command, title, accessible] of [['left','←','Move left'],['up','↑','Move up'],['down','↓','Move down'],['right','→','Move right'],['reset','Reset','Reset size and position']]) { const button=element('button','',title);button.type='button';button.dataset.command=command;button.setAttribute('aria-label',accessible);movementControls.append(button); }
   const fileLabel = element('label', 'companion-file-label', 'Try your own .ACS character');
   const fileInput = element('input', ''); fileInput.type = 'file'; fileInput.accept = '.acs'; fileLabel.append(fileInput);
   const importNote = element('small', '', 'Read on this device only. Nothing is uploaded. Your imported character lasts until reload. Maximum 16 MB.');
   const studioStatus = element('p', 'companion-studio-status', 'Pick an animation, then press Play. Requests play in order.'); studioStatus.setAttribute('role','status');
-  studio.append(studioHeading, studioLabel, previewStage, animationLabel, performanceControls, sizeLabel, messageLabel, speechControls, movementControls, fileLabel, importNote, studioStatus);
+  studio.append(studioHeading, studioLabel, previewStage, animationLabel, performanceControls, sizeLabel, messageLabel, speechControls, voicePanel, movementControls, fileLabel, importNote, studioStatus);
   root.append(header, scene, footer, menu, studio); container.append(root);
 
   function on(target, event, handler, options) {
@@ -351,13 +395,11 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     if(!roaming||bubbleExpanded||speechBubble.hidden)return;
     bubbleTimer=setTimeout(()=>{
       bubbleTimer=null;
-      if(!speechBubble.contains(document.activeElement)&&!speechBubble.matches(':hover')&&!speech)dismiss();
+      if(!speechBubble.contains(document.activeElement)&&!speechBubble.matches(':hover')&&!speaker.active())dismiss();
     },10000);
   }
   function stopSpeech() {
-    const utterance=speech,complete=finishSpeech;speech=null;finishSpeech=null;clearTimeout(speechTimer);speechTimer=null;
-    complete?.(false);
-    if(utterance&&typeof speechSynthesis!=='undefined')speechSynthesis.cancel();
+    speaker.stop();
   }
   function stopAudio() {
     if (audio) { audio.pause(); audio = null; }
@@ -552,20 +594,8 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     tuckBubbleSoon();
     const gestures=options.pointToBubble&&direction?directionalGestures(direction):[];
     const completion = animation ? play([...gestures,animation, 'Explain', 'Acknowledge', 'Process', 'RestPose']) : Promise.resolve(true);
-    let spoken=Promise.resolve(true);
-    if (settings.voice && userInteracted && !paused && hostVisible() && !document.hidden && typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined') {
-      const localVoice = speechSynthesis.getVoices().find(voice => voice.localService && /^en\b/.test(voice.lang));
-      if (localVoice) {
-        stopSpeech();const utterance=speech=new SpeechSynthesisUtterance(message);utterance.voice=localVoice;utterance.rate=.96;
-        spoken=new Promise(resolve=>{
-          let settled=false;
-          const finish=success=>{if(settled)return;settled=true;if(speech===utterance){speech=null;finishSpeech=null;clearTimeout(speechTimer);speechTimer=null;planIdle();}resolve(success);};
-          finishSpeech=finish;utterance.onend=()=>finish(true);utterance.onerror=()=>finish(false);
-          speechTimer=setTimeout(()=>{if(speech===utterance)speechSynthesis.cancel();finish(false);},Math.min(45000,5000+message.length*100));
-          speechSynthesis.speak(utterance);
-        });
-      }
-    }
+    const canSpeak = (settings.voice || options.previewVoice) && userInteracted && !paused && hostVisible() && !document.hidden;
+    const spoken = canSpeak ? speaker.speak(message,currentPerformance()) : Promise.resolve(true);
     return Promise.all([completion,spoken]).then(([animated,said])=>Boolean(said&&(animated||!active())));
   }
   function think(text = 'Let me think for a moment…') {
@@ -575,6 +605,42 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     return play(['Think', 'Thinking', 'Processing', 'Process', 'RestPose']);
   }
   function characterName() { return imported?.name || CHARACTERS.find(c => c.id === settings.character)?.name || 'Companion'; }
+  function currentVoicePreferences() { return imported ? importedVoice : voicePreferences[settings.character]; }
+  function currentPerformance() { return characterPerformance(imported ? '' : settings.character,data?.voice,currentVoicePreferences()); }
+  function refreshVoicePanel() {
+    const saved = normalizeVoiceSettings(currentVoicePreferences());
+    const performance = currentPerformance();
+    const available = speaker.voices();
+    provider.value = saved.provider;
+    voiceChoice.replaceChildren(new Option('Character default',''));
+    for (const voice of available) voiceChoice.add(new Option(`${voice.name} (${voice.lang})`,voice.voiceURI));
+    if (saved.voiceURI && !available.some(voice => voice.voiceURI === saved.voiceURI)) {
+      voiceChoice.add(new Option('Previously selected voice (unavailable)',saved.voiceURI));
+    }
+    voiceChoice.value = saved.voiceURI;
+    const languages = new Set([performance.lang,...available.map(voice => voice.lang)]);
+    voiceLang.replaceChildren(new Option('Character default',''));
+    for (const locale of [...languages].sort()) voiceLang.add(new Option(locale,locale));
+    voiceLang.value = saved.lang;
+    voiceLang.disabled = Boolean(saved.voiceURI) || saved.provider === 'captions';
+    voiceChoice.disabled = saved.provider === 'captions';
+    for (const key of ['rate','pitch','volume']) {
+      voiceFields[key].disabled = saved.provider === 'captions';
+      voiceFields[key].value = String(performance[key]);
+    }
+    const selected = selectAgentVoice(available,performance);
+    voiceStatus.textContent = saved.provider === 'captions' ? 'Captions only.' :
+      selected ? `On-device speech · ${selected.name}` : 'No matching on-device voice. Captions are active.';
+  }
+  function storeVoiceSettings(value) {
+    stopSpeech();
+    if (imported) importedVoice = normalizeVoiceSettings(value);
+    else {
+      voicePreferences[settings.character] = normalizeVoiceSettings(value);
+      try { localStorage.setItem(voiceStorage,JSON.stringify(voicePreferences)); } catch {}
+    }
+    refreshVoicePanel();
+  }
   function stateAnimations(state, fallbacks = []) { return [...(stateKeys.get(state.toLowerCase()) || []), ...fallbacks]; }
   function directionalGestures(direction) {
     const side=sourceGestureSide(direction);
@@ -584,10 +650,10 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   function planIdle(reset = false) {
     clearTimeout(idleTimer); idleTimer = null;
     if (reset) idleBudget = 2;
-    if (!settings.idleReactions || !active() || !data || current || speech || actionQueue.busy || idleBudget <= 0 || actionMenuOpen || studioOpen) return;
+    if (!settings.idleReactions || !active() || !data || current || speaker.active() || actionQueue.busy || idleBudget <= 0 || actionMenuOpen || studioOpen) return;
     idleTimer = setTimeout(async () => {
       idleTimer = null;
-      if (!active() || current || speech || actionQueue.busy || !settings.idleReactions) return;
+      if (!active() || current || speaker.active() || actionQueue.busy || !settings.idleReactions) return;
       idleBudget--;
       const choices = stateAnimations('IdlingLevel1', ['Idle1_1', 'Idle', 'IdleHeadScratch', 'IdleEyeBrowRaise', 'LookUp', 'RestPose']).filter(animationKey);
       if (choices.length) await play(choices[(tipIndex + idleBudget) % choices.length]);
@@ -655,8 +721,8 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     if(roaming)layoutOverlays();
     menu.querySelector('[role="menuitem"]')?.focus();
   }
-  function openStudio() { closeMenu(); dismiss(); studio.hidden = false; studioOpen = true; clearTimeout(idleTimer);if(roaming)layoutOverlays();studioSelect.focus(); }
-  function closeStudio(returnFocus = false) { studio.hidden = true; studioOpen = false; if (returnFocus) menuButton.focus(); }
+  function openStudio() { closeMenu(); dismiss(); studio.hidden = false; studioOpen = true; refreshVoicePanel(); clearTimeout(idleTimer);if(roaming)layoutOverlays();studioSelect.focus(); }
+  function closeStudio(returnFocus = false) { if(studioOpen)stopSpeech();studio.hidden = true; studioOpen = false; if (returnFocus) menuButton.focus(); }
   function resizeCharacter() {
     if (!data) return;
     const [width,height] = data.framesize;
@@ -672,6 +738,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     const atlas=await prepareMascotAtlas(imageURL);
     if (dead || token !== generation || !settings.enabled) return false;
     data = result; currentAtlas=atlas;
+    if(studioOpen)refreshVoicePanel();
     animationKeys=new Map(Object.keys(data.animations).map(key=>[key.toLowerCase(),key]));
     stateKeys=new Map(Object.entries(data.states||{}).map(([key,value])=>[key.toLowerCase(),value]));
     const resting=data.animations[animationKey('RestPose')]?.frames||data.animations[animationKey('Show')]?.frames||[];
@@ -693,7 +760,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   }
   async function loadCharacter() {
     stop(); const token = ++generation; soundData = null; soundPromise = null;
-    if (imported) { URL.revokeObjectURL(imported.url); imported=null; }
+    if (imported) { URL.revokeObjectURL(imported.url); imported=null; importedVoice={}; }
     importCancel?.(); importCancel=null; importWorker?.terminate(); importWorker=null;
     const character = settings.character, name = CHARACTERS.find(c => c.id === character).name;
     select.value = character; studioSelect.value = character; root.dataset.character = character; root.dataset.imported='false'; root.dataset.loaded='false'; loading.hidden = false; loading.textContent = 'Waking up…';
@@ -733,6 +800,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw new Error('Character image could not be prepared.');
     if(dead||token!==generation)return false;
     if(imported)URL.revokeObjectURL(imported.url);
+    importedVoice={};
     const name=String(converted.data.acs.name||file.name.replace(/\.acs$/i,'')).slice(0,70);
     imported={name,url:URL.createObjectURL(blob)}; soundData=Object.create(null);soundPromise=null;
     for(const [key,bytes] of Object.entries(converted.sounds)) {
@@ -764,7 +832,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     else if (!before.enabled && imported) {introPending=true;ensureIntroduction();}
     else if (before.motion !== settings.motion) ensureIntroduction();
     if (!settings.sounds && audio) {audio.pause();audio=null;}
-    if (!settings.voice && speech) stopSpeech();
+    if (!settings.voice && before.voice) stopSpeech();
     if(!settings.hints&&speechBubble.dataset.kind==='guidance')dismiss();
     if (settings.size !== before.size) resizeCharacter();
     if (!settings.idleReactions) {clearTimeout(idleTimer);idleTimer=null;} else if (before.idleReactions !== settings.idleReactions) planIdle(true);
@@ -1050,7 +1118,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     }
     if(message&&ticket===hintCueVersion&&target?.isConnected&&!paused&&settings.hints)speak(message,'Explain',{pointToBubble:true});
   }
-  function dismiss(user=false){if(user&&speechBubble.dataset.kind==='guidance'&&issueGuidance)dismissedIssueKey=issueGuidance.key;hintCueVersion++;hintTarget=null;clearTimeout(bubbleTimer);bubbleTimer=null;speechBubble.hidden=true;bubblePointer.hidden=true;setBubbleExpanded(false);scheduleLayout();}
+  function dismiss(user=false){if(user){stopSpeech();if(speechBubble.dataset.kind==='guidance'&&issueGuidance)dismissedIssueKey=issueGuidance.key;}hintCueVersion++;hintTarget=null;clearTimeout(bubbleTimer);bubbleTimer=null;speechBubble.hidden=true;bubblePointer.hidden=true;setBubbleExpanded(false);scheduleLayout();}
   async function moveTo(x,y,animate=true,playClip=true) {
     const visible=roaming?actor.getBoundingClientRect():null;
     const origin=moveAnimation&&visible?{x:visible.left,y:visible.top}:{...offset};
@@ -1198,12 +1266,24 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   on(studio,'keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeStudio(true);}});
   on(studioSelect,'change',()=>setSettings({character:studioSelect.value},true));
   on(sizeSelect,'change',()=>setSettings({size:sizeSelect.value},true));
+  for (const [key,control] of Object.entries(voiceFields)) {
+    on(control,'change',()=>storeVoiceSettings({
+      ...currentVoicePreferences(),
+      [key]:control.type === 'range' ? control.valueAsNumber : control.value,
+    }));
+  }
+  on(voicePreview,'click',()=>{
+    userInteracted=true;
+    speak(currentPerformance().greeting,'Explain',{previewVoice:true});
+  });
+  on(voiceReset,'click',()=>storeVoiceSettings({}));
+  if (globalThis.speechSynthesis?.addEventListener) on(speechSynthesis,'voiceschanged',()=>{if(studioOpen)refreshVoicePanel();});
   on(fileInput,'change',async()=>{const file=fileInput.files?.[0];if(!file)return;try{await importCharacter(file);}catch(error){if(error.name!=='AbortError')studioStatus.textContent=error.message||'This character could not be read.';}finally{fileInput.value='';}});
   on(actor, 'click', () => {
     if (dragged) { dragged = false; return; }
-    const name = characterName();stop('context');idleBudget=2;
+    stop('context');idleBudget=2;
     if(popup&&settings.hints&&issueGuidance){showIssueGuidance(true);return;}
-    speak(`Hello from ${name}. What’s happening with your computer?`,'Wave',{expanded:true});
+    speak(currentPerformance().greeting,'Wave',{expanded:true});
   });
   on(wave, 'click', () => { speak('Hello! Make yourself at home.', 'Wave'); });
   on(select, 'change', () => setSettings({ character: select.value }, true));
