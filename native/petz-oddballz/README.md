@@ -24,6 +24,6 @@ The game displays its original splash and loads seven base and seven expanded eg
 
 To enable sound, create and resume a dedicated `AudioContext` in the user's launch gesture. Pass `...createOddballzWaveOutput(context)` from `wave-output.mjs` to the WebAssembly module factory alongside the existing UI callbacks. Close that context when the session is disposed. The original WaveMix DLL uses read-only RIFF and Win16 PCM device calls through this bridge. In Chrome, the original startup queued and completed three 1,024-byte buffers at 11,025 Hz, mono, 8-bit. Each buffer contained varying sample values.
 
-The stock game then displays original dialog 603, **Enter Serial Number**. The local profile search found only stock media profiles. Hatching, post-registration play and saving remain unverified.
+The stock game displays original dialog 603, **Enter Serial Number**. A private Chromium test entered a local retail registration through the original field. The original game then rendered the stock egg and toy shelves on the Patio playpen. Hatching and saving require further verification.
 
 The lift emits two fail-fast direct-call stubs at global segment 67 offsets `02FE` and `1922`. The fixups next to their call sites suggest that the decoder read exception metadata as code. Neither was reached in the startup run.

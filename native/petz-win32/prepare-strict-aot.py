@@ -82,6 +82,46 @@ def browser_input(source):
     )
 
 
+def keep_browser_desktop_capture(generated):
+    original = "    {   /* 0048df32 CALL 0x43e970 */\n"
+    adapted = "    if (!inta_petz5_capture_browser_desktop(c)) {   /* 0048df32 CALL 0x43e970 */\n"
+    for chunk in generated.glob("chunk_*.c"):
+        source = chunk.read_text(encoding="utf-8")
+        if adapted in source:
+            return
+        if original in source:
+            source = replace_exact(source, original, adapted)
+            source = replace_exact(source, '#include "funcs.h"\n',
+                                   '#include "funcs.h"\n#include "petz5-desktop-capture.h"\n')
+            chunk.write_text(source, encoding="utf-8")
+            return
+    raise SystemExit("The pinned Petz 5 desktop capture instruction was not found.")
+
+
+def browser_present(source):
+    source = replace_exact(source, '#include "present.h"\n',
+                           '#include "present.h"\n#include "petz5-desktop-present.h"\n')
+    return replace_exact(
+        source,
+        "    for (size_t i = 0; i < n; ++i) {\n"
+        "        const uint32_t v = src[i];\n"
+        "        const uint32_t out = 0xff000000u | (v & 0xffu) << 16 | (v & 0xff00u) | (v >> 16 & 0xffu);\n"
+        "        memcpy(dst + 4 * i, &out, 4);\n"
+        "    }\n",
+        "    const bool desktop = inta_petz5_browser_desktop_active() != 0;\n"
+        "    const uint32_t matte = desktop ? inta_petz5_desktop_matte(src, n) : 0;\n"
+        "    static bool was_desktop = false;\n"
+        "    for (size_t i = 0; i < n; ++i) {\n"
+        "        const uint32_t v = src[i];\n"
+        "        const uint32_t encoded = 0xff000000u | (v & 0xffu) << 16 | (v & 0xff00u) | (v >> 16 & 0xffu);\n"
+        "        const uint32_t out = matte && (v & 0xffffffu) == matte ? 0u : encoded;\n"
+        "        memcpy(dst + 4 * i, &out, 4);\n"
+        "    }\n"
+        "    if (desktop || was_desktop) inta_petz5_present_desktop(rgba.data(), w, h, desktop);\n"
+        "    was_desktop = desktop;\n",
+    )
+
+
 def keep_terminal_transfers(generated):
     terminal = re.compile(r"\bCALL_FN\(([0-9a-f]{8})\); return;")
     rewritten = 0
@@ -120,6 +160,9 @@ def main():
     (args.out / "os_posix.cpp").write_text(platform, encoding="utf-8")
     input_source = browser_input((args.kit / "host" / "input.cpp").read_text(encoding="utf-8"))
     (args.out / "input.cpp").write_text(input_source, encoding="utf-8")
+    present = browser_present((args.kit / "host" / "present.cpp").read_text(encoding="utf-8"))
+    (args.out / "desktop-present.cpp").write_text(present, encoding="utf-8")
+    keep_browser_desktop_capture(args.generated)
     count = keep_terminal_transfers(args.generated)
     print(f"Prepared strict runtime sources in {args.out} and {count} terminal transfers.")
 
