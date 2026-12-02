@@ -96,7 +96,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download catz-1996-r1 --repo Herbertofury/INTA --dir site/customer/petz-media --pattern 'catz-game-*.pack.gz' --pattern 'catz-image-*.bin.gz'
-          gh release download catz-1996-r4 --repo Herbertofury/INTA --dir site/customer/petz-media
+          gh release download catz-1996-r5 --repo Herbertofury/INTA --dir site/customer/petz-media
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
           import {createHash} from 'node:crypto';

@@ -24,7 +24,7 @@ function reset(message = '') {
   loading = false;
   launch.disabled = false;
   launch.setAttribute('aria-pressed', 'false');
-  label.textContent = 'Play with Pet';
+  label.textContent = 'Play with Petz';
   dock.hidden = true;
   adopt.hidden = true;
   playpen.hidden = true;

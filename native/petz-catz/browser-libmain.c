@@ -377,7 +377,57 @@ static int desktop_mode(CPU *cpu) {
     return mem_read16(cpu, SEG_51, 0x0064) != 0;
 }
 
+enum { SHELF_OBJECT = 0x22, SHELF_RECT_OFFSET = 0x124, SHELF_UPDATE_MESSAGE = 0x7FF2 };
+enum { SHELF_BITMAP_WIDTH = 168, SHELF_BITMAP_HEIGHT = 333 };
+typedef struct { int16_t left, top, right, bottom; } ShelfRect;
+static int split_shelf;
+static uint16_t shelf_bitmap_selector;
+static uint8_t shelf_indexes[SHELF_BITMAP_WIDTH * SHELF_BITMAP_HEIGHT];
+static uint8_t shelf_palette[256][3];
+static uint8_t shelf_rgba[(SHELF_BITMAP_WIDTH - 1) * SHELF_BITMAP_HEIGHT * 4];
+
+/* This is the original scene's lookup for its registered supply-shelf object. */
+static uint32_t shelf_object(CPU *cpu) {
+    const uint16_t scene_seg = mem_read16(cpu, SEG_51, 2), scene_off = mem_read16(cpu, SEG_51, 0);
+    if (!scene_seg) return 0;
+    const int16_t index = (int16_t)mem_read16(cpu, scene_seg, scene_off + 0x154 + 2 * SHELF_OBJECT);
+    if (index < 0 || index >= (int16_t)mem_read16(cpu, scene_seg, scene_off + 0x14C)) return 0;
+    const uint16_t list_seg = mem_read16(cpu, scene_seg, scene_off + 0x152);
+    const uint16_t list_off = mem_read16(cpu, scene_seg, scene_off + 0x150);
+    if (!list_seg) return 0;
+    const uint32_t shelf = mem_read32(cpu, list_seg, list_off + 4 * index);
+    if (!(shelf >> 16) || mem_read16(cpu, shelf >> 16, (uint16_t)shelf + 0x13E) != SHELF_OBJECT) return 0;
+    return shelf;
+}
+
+static ShelfRect shelf_rect(CPU *cpu, uint32_t shelf) {
+    const uint16_t seg = shelf >> 16, off = (uint16_t)shelf + SHELF_RECT_OFFSET;
+    return (ShelfRect){
+        (int16_t)mem_read16(cpu, seg, off), (int16_t)mem_read16(cpu, seg, off + 2),
+        (int16_t)mem_read16(cpu, seg, off + 4), (int16_t)mem_read16(cpu, seg, off + 6)
+    };
+}
+
+EM_JS(void, present_shelf_rect, (int left, int top, int width, int height, int visible), {
+    Module.onShelfRect?.(left, top, width, height, Boolean(visible));
+});
+
+static void update_shelf_rect(CPU *cpu) {
+    const uint32_t shelf = shelf_object(cpu);
+    if (!shelf) return;
+    const ShelfRect rect = shelf_rect(cpu, shelf);
+    if (rect.right <= rect.left || rect.bottom <= rect.top) return;
+    static ShelfRect previous;
+    static int previous_visibility = -1;
+    const int visible = mem_read16(cpu, shelf >> 16, (uint16_t)shelf + 0xC6) != 0;
+    if (visible == previous_visibility && !memcmp(&rect, &previous, sizeof rect)) return;
+    previous = rect;
+    previous_visibility = visible;
+    present_shelf_rect(rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, visible);
+}
+
 static void show_frame(CPU *cpu) {
+    update_shelf_rect(cpu);
     present_frame(rgba_pixels, DISPLAY_WIDTH, DISPLAY_HEIGHT, desktop_mode(cpu));
 }
 
@@ -1122,7 +1172,7 @@ void GDI_CREATEPEN(CPU *cpu) {
     cpu->sp += 12;
 }
 
-static uint8_t *bitmap_row(CPU *cpu, IndexedBitmap *bitmap, int row) {
+static uint8_t *bitmap_row(CPU *cpu, const IndexedBitmap *bitmap, int row) {
     if (!bitmap->top_down) row = bitmap->height - 1 - row;
     return cpu->mem + cpu->sel_base[bitmap->selector] + (size_t)row * bitmap->stride;
 }
@@ -1488,6 +1538,33 @@ void GDI_GETOBJECT(CPU *cpu) {
     cpu->sp += 12;
 }
 
+EM_JS(void, present_shelf_pixels, (const uint8_t *pixels, uint16_t width, uint16_t height), {
+    Module.onShelfPixels?.(HEAPU8.subarray(pixels, pixels + width * height * 4), width, height);
+});
+
+static void copy_shelf_pixels(CPU *cpu, const IndexedBitmap *source) {
+    const int new_surface = shelf_bitmap_selector != source->selector;
+    int changed = new_surface || memcmp(shelf_palette, source->colors, sizeof shelf_palette);
+    shelf_bitmap_selector = source->selector;
+    memcpy(shelf_palette, source->colors, sizeof shelf_palette);
+    for (int y = 0; y < SHELF_BITMAP_HEIGHT; y++) {
+        const uint8_t *source_row = bitmap_row(cpu, source, y);
+        uint8_t *known = shelf_indexes + y * SHELF_BITMAP_WIDTH;
+        if (memcmp(known, source_row, SHELF_BITMAP_WIDTH)) {
+            memcpy(known, source_row, SHELF_BITMAP_WIDTH);
+            changed = 1;
+        }
+    }
+    if (!changed) return;
+    for (int y = 0; y < SHELF_BITMAP_HEIGHT; y++) for (int x = 0; x < SHELF_BITMAP_WIDTH - 1; x++) {
+        const uint8_t shade = shelf_indexes[y * SHELF_BITMAP_WIDTH + x];
+        uint8_t *pixel = shelf_rgba + 4 * (y * (SHELF_BITMAP_WIDTH - 1) + x);
+        memcpy(pixel, shelf_palette[shade], 3);
+        pixel[3] = 255;
+    }
+    present_shelf_pixels(shelf_rgba, SHELF_BITMAP_WIDTH - 1, SHELF_BITMAP_HEIGHT);
+}
+
 static int stretch_bitmap(CPU *cpu, uint16_t destination, int x, int y, int width, int height,
                           uint16_t source, int sx, int sy, int sw, int sh, uint32_t rop) {
     if (!valid_context(source) || !valid_context(destination) || !width || !height || !sw || !sh) return 0;
@@ -1514,6 +1591,13 @@ static int stretch_bitmap(CPU *cpu, uint16_t destination, int x, int y, int widt
     const int desktop = desktop_mode(cpu);
     const int clean_capture = desktop && !src && dst &&
         (context_windows[source - CONTEXT_BASE] == playpen_surface || context_windows[source - CONTEXT_BASE] == DESKTOP_HANDLE);
+    /* The dedicated original shelf bitmap already contains all shelf controls and stock toys.
+       Split its backdrop blits from the cat and loose objects. Leave the initialization copy alone. */
+    const int shelf_backdrop = desktop && split_shelf && src && dst && src != dst &&
+        src->width == SHELF_BITMAP_WIDTH && src->height == SHELF_BITMAP_HEIGHT &&
+        dst->width == MAX_DISPLAY_WIDTH && dst->height == MAX_DISPLAY_HEIGHT &&
+        !(sx == 0 && sy == 0 && sw == SHELF_BITMAP_WIDTH && sh == SHELF_BITMAP_HEIGHT);
+    if (shelf_backdrop) copy_shelf_pixels(cpu, src);
     int left = x < 0 ? 0 : x, top = y < 0 ? 0 : y;
     int right = x + width > bound_width ? bound_width : x + width;
     int bottom = y + height > bound_height ? bound_height : y + height;
@@ -1541,7 +1625,7 @@ static int stretch_bitmap(CPU *cpu, uint16_t destination, int x, int y, int widt
             const int col_offset = reverse_x ? width - 1 - (i - x) : i - x;
             const int source_col = sx + col_offset * sw / width;
             if (source_col < 0 || source_col >= source_width) continue;
-            if (clean_capture) { target[i] = DESKTOP_BACKGROUND_INDEX; continue; }
+            if (clean_capture || shelf_backdrop) { target[i] = DESKTOP_BACKGROUND_INDEX; continue; }
             const uint8_t *rgb = src ? src->colors[row[source_col]] : row + source_col * 4;
             const int paint = rop == 0x00EE0086u && (!src || !src->wing);
             if (!dst) {
@@ -2598,6 +2682,80 @@ void USER_TRANSLATEMESSAGE(CPU *cpu) {
     cpu->sp += 8;
 }
 
+static int shelf_update_queued, shelf_move_requested;
+static int shelf_visibility_requested = -1;
+static int shelf_layer_requested = -1;
+static int16_t shelf_left_requested, shelf_top_requested;
+
+static void invalidate_shelf(CPU *cpu, uint32_t scene, uint32_t shelf) {
+    const uint16_t saved_sp = cpu->sp;
+    push16(cpu, shelf >> 16);
+    push16(cpu, (uint16_t)shelf + SHELF_RECT_OFFSET);
+    push16(cpu, scene >> 16);
+    push16(cpu, (uint16_t)scene);
+    push16(cpu, cpu->cs);
+    push16(cpu, 0);
+    dispatch_far(cpu, SEG_2, 0x15E9);
+    cpu->sp = saved_sp;
+}
+
+static void apply_shelf_update(CPU *cpu) {
+    const int move = shelf_move_requested, visible = shelf_visibility_requested;
+    const int layer = shelf_layer_requested;
+    shelf_update_queued = shelf_move_requested = 0;
+    shelf_visibility_requested = shelf_layer_requested = -1;
+    const uint32_t shelf = shelf_object(cpu);
+    if (!shelf) return;
+    const uint32_t scene = mem_read32(cpu, SEG_51, 0);
+    const ShelfRect rect = shelf_rect(cpu, shelf);
+    CPU saved = *cpu;
+    const uint16_t chains[] = {mem_read16(cpu, cpu->ss, 0x10), mem_read16(cpu, cpu->ss, 0x14), mem_read16(cpu, cpu->ss, 0x16)};
+    invalidate_shelf(cpu, scene, shelf);
+    if (layer >= 0) {
+        split_shelf = layer;
+        if (split_shelf) shelf_bitmap_selector = 0;
+    }
+    if (move) {
+        const int width = rect.right - rect.left;
+        const int height = rect.bottom - rect.top;
+        const int max_left = width <= DISPLAY_WIDTH ? DISPLAY_WIDTH - width : 0;
+        const int max_top = height <= DISPLAY_HEIGHT ? DISPLAY_HEIGHT - height : 0;
+        const int left = shelf_left_requested < 0 ? 0 : shelf_left_requested > max_left ? max_left : shelf_left_requested;
+        const int top = shelf_top_requested < 0 ? 0 : shelf_top_requested > max_top ? max_top : shelf_top_requested;
+        cpu->sp -= 8;
+        const uint16_t rectangle = cpu->sp;
+        mem_write16(cpu, cpu->ss, rectangle, left);
+        mem_write16(cpu, cpu->ss, rectangle + 2, top);
+        mem_write16(cpu, cpu->ss, rectangle + 4, left + width);
+        mem_write16(cpu, cpu->ss, rectangle + 6, top + height);
+        push16(cpu, cpu->ss);
+        push16(cpu, rectangle);
+        push16(cpu, 0);
+        push16(cpu, shelf >> 16);
+        push16(cpu, (uint16_t)shelf);
+        push16(cpu, cpu->cs);
+        push16(cpu, 0);
+        dispatch_far(cpu, SEG_2, 0x216A);
+        cpu->sp = saved.sp;
+    }
+    if (visible >= 0) {
+        push16(cpu, shelf >> 16);
+        push16(cpu, (uint16_t)shelf);
+        push16(cpu, cpu->cs);
+        push16(cpu, 0);
+        dispatch_far(cpu, SEG_7, visible ? 0x0060 : 0x0090);
+        cpu->sp = saved.sp;
+    }
+    invalidate_shelf(cpu, scene, shelf);
+    saved.heap_next = cpu->heap_next;
+    saved.next_sel = cpu->next_sel;
+    *cpu = saved;
+    mem_write16(cpu, cpu->ss, 0x10, chains[0]);
+    mem_write16(cpu, cpu->ss, 0x14, chains[1]);
+    mem_write16(cpu, cpu->ss, 0x16, chains[2]);
+    update_shelf_rect(cpu);
+}
+
 void USER_DISPATCHMESSAGE(CPU *cpu) {
     const uint16_t segment = argument(cpu, 2), offset = argument(cpu, 0);
     const uint16_t handle = mem_read16(cpu, segment, offset), message = mem_read16(cpu, segment, offset + 2);
@@ -2605,11 +2763,11 @@ void USER_DISPATCHMESSAGE(CPU *cpu) {
     const uint32_t l_param = mem_read32(cpu, segment, offset + 6);
     cpu->ax = cpu->dx = 0;
     if (handle && handle <= window_count) {
-        if (message == 0x0113 && l_param) {
+        if (message == SHELF_UPDATE_MESSAGE) apply_shelf_update(cpu);
+        else if (message == 0x0113 && l_param) {
             fprintf(stderr, "Timer callback requires a registered function dispatcher\n");
             abort();
-        }
-        cpu->ax = call_window(cpu, handle, message, w_param, l_param);
+        } else cpu->ax = call_window(cpu, handle, message, w_param, l_param);
     }
     cpu->sp += 8;
 }
@@ -3256,6 +3414,32 @@ static int request_game_command(uint16_t command) {
 }
 
 int inta_catz_set_scene(int desktop) { return request_game_command(desktop ? 11 : 10); }
+
+static int queue_shelf_update(void) {
+    if (!loaded || !application_window || !shelf_object(&engine_cpu)) return 0;
+    if (!shelf_update_queued) shelf_update_queued = enqueue_message(application_window, SHELF_UPDATE_MESSAGE, 0, 0);
+    return shelf_update_queued;
+}
+
+int inta_catz_set_shelf_position(int16_t left, int16_t top) {
+    if (!queue_shelf_update()) return 0;
+    shelf_left_requested = left;
+    shelf_top_requested = top;
+    shelf_move_requested = 1;
+    return 1;
+}
+
+int inta_catz_show_shelf(int visible) {
+    if (!queue_shelf_update()) return 0;
+    shelf_visibility_requested = visible != 0;
+    return 1;
+}
+
+int inta_catz_set_shelf_layer(int enabled) {
+    if (!queue_shelf_update()) return 0;
+    shelf_layer_requested = enabled != 0;
+    return 1;
+}
 
 int inta_catz_can_adopt(void) { return loaded && mem_read16(&engine_cpu, SEG_66, 0x14B4); }
 

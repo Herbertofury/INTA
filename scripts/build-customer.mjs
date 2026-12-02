@@ -132,7 +132,15 @@ function resetOwnedOutput(directory, markerRelative) {
 function buildClient(destination, version) {
   ensureDirectory(destination);
   for (const item of readdirSync(SOURCE, {withFileTypes: true})) {
-    if (item.isFile() && publicSourcePath(item.name)) copy(join(SOURCE, item.name), join(destination, item.name));
+    if (!item.isFile() || !publicSourcePath(item.name)) continue;
+    const input = join(SOURCE, item.name), output = join(destination, item.name);
+    // Page HTML and its Petz module graph must come from the same release on warm browser caches.
+    const references = item.name === 'index.html' ? /(["'])(petz-control\.mjs|petz\.css)\1/gu
+      : /^petz-[a-z-]+\.mjs$/u.test(item.name) ? /(["'])(\.\/petz-[a-z-]+\.mjs)\1/gu : null;
+    if (references) {
+      const content = readFileSync(input, 'utf8').replace(references, (_, quote, path) => `${quote}${path}?v=${version}${quote}`);
+      writeFileSync(output, content);
+    } else copy(input, output);
   }
   copyTree(join(SOURCE, 'assets'), join(destination, 'assets'));
   copyTree(join(SOURCE, 'core'), join(destination, 'core'));
