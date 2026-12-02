@@ -66,7 +66,7 @@ export function mountDeskLamp(rig,scene,hint){
       event.preventDefault();set(part,v);
     });
     handle.addEventListener('pointerdown',event=>{
-      if(grab||event.button!==0)return;
+      if(grab||baseGrab||event.button!==0)return;
       event.preventDefault();handle.focus({preventScroll:true});
       const pivot=part==='lower'?BASE:part==='upper'?pose.elbow:pose.neck;
       grab={id:event.pointerId,part,pivot,start:tail(local(event),pivot),angle:angles[part]};
@@ -84,6 +84,43 @@ export function mountDeskLamp(rig,scene,hint){
     handle.addEventListener('pointerup',event=>release(event,false));
     handle.addEventListener('pointercancel',event=>release(event,true));
     handle.addEventListener('lostpointercapture',event=>release(event,false));
+  }
+  const base=q('.lamp-base-grip');
+  let place={x:0,y:0},baseGrab=null;
+  function moveBase(x,y){
+    const sceneRect=scene.getBoundingClientRect(),rigRect=rig.getBoundingClientRect();
+    if(!rigRect.width||!sceneRect.width)return;
+    const atX=rigRect.left-sceneRect.left-place.x,atY=rigRect.top-sceneRect.top-place.y;
+    const clamp=(n,min,max)=>Math.min(Math.max(min,n),Math.max(min,max));
+    place={x:clamp(x,4-atX,sceneRect.width-rigRect.width-atX-4),y:clamp(y,4-atY,sceneRect.height-rigRect.height-atY-4)};
+    rig.style.translate=`${place.x}px ${place.y}px`;
+  }
+  const fit=()=>{if(place.x||place.y)moveBase(place.x,place.y);};
+  rig.ownerDocument.defaultView.addEventListener('resize',fit,{passive:true});
+  if(base){
+    base.addEventListener('pointerdown',event=>{
+      if(grab||baseGrab||event.button!==0)return;
+      event.preventDefault();base.focus({preventScroll:true});
+      baseGrab={id:event.pointerId,x:event.clientX,y:event.clientY,place:{...place}};
+      base.setPointerCapture(event.pointerId);rig.dataset.dragging='base';
+    });
+    base.addEventListener('pointermove',event=>{
+      if(baseGrab?.id!==event.pointerId)return;
+      moveBase(baseGrab.place.x+event.clientX-baseGrab.x,baseGrab.place.y+event.clientY-baseGrab.y);
+    });
+    for(const type of ['pointerup','pointercancel','lostpointercapture'])base.addEventListener(type,event=>{
+      if(baseGrab?.id!==event.pointerId)return;
+      if(type==='pointercancel')moveBase(baseGrab.place.x,baseGrab.place.y);
+      baseGrab=null;delete rig.dataset.dragging;
+    });
+    base.addEventListener('click',event=>{if(event.detail===0)moveBase(0,0);});
+    base.addEventListener('keydown',event=>{
+      const step=event.shiftKey?24:8;
+      const delta={ArrowLeft:[-step,0],ArrowRight:[step,0],ArrowUp:[0,-step],ArrowDown:[0,step]}[event.key];
+      if(delta){event.preventDefault();moveBase(place.x+delta[0],place.y+delta[1]);}
+      else if(event.key.toLowerCase()==='r'){event.preventDefault();moveBase(0,0);}
+    });
+
   }
   power.addEventListener('click',()=>{
     const on=power.getAttribute('aria-pressed')!=='true';

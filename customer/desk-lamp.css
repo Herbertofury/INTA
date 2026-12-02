@@ -26,7 +26,7 @@
 .desktop-scene .lamp {
   position:absolute;
   /* Sit on the rear-left of the work surface, beside (not in front of) the CRT. */
-  inset:auto auto 27% 9.5%;
+  inset:auto auto 31% 8.5%;
   width:clamp(57px,17%,108px);
   min-height:44px;
   aspect-ratio:132 / 170;
@@ -106,4 +106,21 @@ html[data-motion=off] .desk-lamp-illumination { transition:none; }
    switch just behind it, not in a competing hit area. */
 @media(max-width:680px) {
   .desktop-scene .lamp { bottom:31%; }
+}
+
+.lamp-base-grip {
+  position:absolute;display:grid;place-items:center;top:86%;left:73%;
+  width:34px;height:34px;padding:0;border:0;border-radius:50%;
+  background:none;pointer-events:auto;touch-action:none;cursor:move;
+  transform:translate(-50%,-50%);
+}
+.lamp-base-grip:focus-visible { outline:2px solid var(--accent); }
+.lamp-base-grip > span {
+  width:14px;height:9px;border-radius:50%;border:1px solid var(--lamp-polish);
+  box-shadow:0 0 0 2px var(--lamp-ink);opacity:0;pointer-events:none;
+}
+.lamp-base-grip:hover > span,.lamp-base-grip:focus-visible > span,[data-dragging=base] .lamp-base-grip > span { opacity:1; }
+@media(max-width:680px) {
+  .desktop-scene .lamp { bottom:35%; }
+  .lamp-base-grip { width:29px;height:29px;left:82%; }
 }
