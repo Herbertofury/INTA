@@ -101,6 +101,8 @@ py -B "$source/optimize-web-tail.py" --wasm "$probe/web/recomp/Catz5Recomp.wasm"
 
 The original names and full-edition guest addresses are retained. The translated module binaries still need to be staged beside `Petz 5.exe` for the upstream loader. Other editions and original content require their own qualification and gameplay tests.
 
+The inspected installer matches 392 code-bearing stock modules across breeds, toys, clothing and playscenes. All passed translation. In the Wild West playscene, the preparation step uses a SHA-qualified entry for the original imported JMP. A relocation byte inside that instruction had been misidentified as a separate function. The full content set still needs a linked browser build and gameplay verification.
+
 ## Verify original startup in Chromium
 
 Use the supplied `data1.hdr` and existing extracted installer files. The inventory matches local files against the installer record’s size and MD5 and reconstructs group directories such as `Resource/Area` and `Skinz`. The MD5 check identifies installer entries. SHA-256 qualifies rebased module bytes before they enter the browser. [InstallShield file format implementation](https://github.com/twogood/unshield)

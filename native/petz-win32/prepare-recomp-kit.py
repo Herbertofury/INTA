@@ -19,6 +19,14 @@ NON_ENTRY_CANDIDATES = {
     0x557602: "Inside the relocated switch table based at 0x557600.",
 }
 CORRECTED_ENDS = {0x498BF0: 0x498D70, 0x498DB0: 0x498DC7}
+AUXILIARY_CODE_REVIEW = {
+    "1756bbe4955a2a33cd550a6398c2d950657e5c070926c6deb891533746fb0598": {
+        "entry_points": [0x1F907D5E],
+        "non_entries": {
+            0x1F907D61: "Inside the relocated IAT operand of the JMP thunk at 0x1f907d5e in Wild West.env.",
+        },
+    },
+}
 
 
 def prepare_config(executable, upstream, stage, listings, auxiliary):
@@ -96,10 +104,14 @@ def prepare_auxiliary(fragment, upstream, stage, image_class):
         if (image.base, image.size) != (module["base"], module["size"]):
             raise SystemExit(f"Rebased content image range failed: {path.name}.")
         listings = stage / "aux-listings" / key
+        review = AUXILIARY_CODE_REVIEW.get(digest, {})
         emit_listings(image, path, path.with_name(path.name + ".functions.json"),
-                      listings, digest, {}, {})
+                      listings, digest, review.get("non_entries", {}), {})
         index.append(f"[modules.aux.{key}]")
-        for field, value in {**module, "path": path.as_posix(), "listings": listings.as_posix()}.items():
+        values = {**module, "path": path.as_posix(), "listings": listings.as_posix()}
+        if review:
+            values["entry_points"] = [*module.get("entry_points", []), *review["entry_points"]]
+        for field, value in values.items():
             index.append(f"{field} = {json.dumps(value)}")
         index.append("")
     (stage / "auxiliary.toml").write_text("\n".join(index) + "\n", encoding="utf-8")
