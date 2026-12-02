@@ -90,6 +90,23 @@ jobs:
           rustc --edition=2021 --test native/inta-companion-core/src/lib.rs -o "$RUNNER_TEMP/inta-customer-core-tests"
           "$RUNNER_TEMP/inta-customer-core-tests"
           node scripts/build-customer.mjs --pages
+      - name: Add the original Catz release to the customer site
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download catz-1996-r1 --repo Herbertofury/INTA --dir site/customer/petz-media
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {readFileSync} from 'node:fs';
+          const manifest = JSON.parse(readFileSync('customer/petz-release.json', 'utf8'));
+          for (const {file, size, sha256} of Object.values(manifest.artifacts)) {
+            const bytes = readFileSync(`site/customer/petz-media/${file}`);
+            assert.equal(bytes.length, size, file);
+            assert.equal(createHash('sha256').update(bytes).digest('hex'), sha256, file);
+          }
+          NODE
       - uses: actions/upload-pages-artifact@v4
         with:
           path: site

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /** Deterministic customer-site build; the technician Hub remains independent. */
 import {cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
 import {dirname, extname, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
@@ -149,7 +150,10 @@ function buildClient(destination, version) {
   for (const name of BRAND_FILES) copy(join(ROOT, 'assets/inta-brand', name), join(destination, 'assets', name));
   for (const name of ENGINE_FILES) copy(join(ROOT, 'portal', name), join(destination, 'game-engines', name));
   writeJson(join(destination, 'game-engines/card-tools.json'), cardToolCatalog());
-  writeJson(join(destination, 'build-info.json'), {owner: OWNER, product: 'INTA customer website', version, apiVersion: 1});
+  let sourceRevision;
+  try { sourceRevision = execFileSync('git', ['rev-parse', 'HEAD'], {cwd: ROOT, encoding: 'utf8', stdio: ['ignore','pipe','ignore']}).trim(); }
+  catch { /* Build output can be prepared from a source export without Git. */ }
+  writeJson(join(destination, 'build-info.json'), {owner: OWNER, product: 'INTA customer website', version, apiVersion: 1, sourceRevision});
   if (!regularFile(join(destination, 'index.html'))) throw Error('Customer index.html has not been authored yet.');
   const html = readFileSync(join(destination, 'index.html'), 'utf8');
   for (const match of html.matchAll(/(?:src|href)=["']([^"'#?]+)(?:[?#][^"']*)?["']/gu)) {

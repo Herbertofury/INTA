@@ -1,0 +1,140 @@
+import {loadCatzAssets} from './petz-assets.mjs';
+import {createCatzSound} from './petz-audio.mjs';
+import {createCatzDialogs} from './petz-dialogs.mjs';
+import {mountPetzOverlay} from './petz-overlay.mjs';
+import {openCatzProfile} from './petz-profile.mjs';
+
+export async function startCatz({source, onReady, onAdoption, onSaveError, onFailure, onStopped, signal}) {
+  const audio = typeof AudioContext === 'function' ? new AudioContext() : null;
+  if (audio) void audio.resume().catch(() => {});
+  const sound = audio ? createCatzSound(audio) : null;
+  let profile;
+  let engine;
+  let overlay;
+  let saveTimer;
+  let frames = 0;
+  let requested = false;
+  let ready = false;
+  let canAdopt;
+  let desktopActive = false;
+  let closed = false;
+  const dialogs = createCatzDialogs(() => engine);
+
+  async function flush() {
+    clearTimeout(saveTimer);
+    if (profile && !await profile.save()) onSaveError?.();
+  }
+
+  async function dispose() {
+    if (closed) return;
+    closed = true;
+    dialogs.closeAll();
+    overlay?.destroy();
+    sound?.stop();
+    await flush();
+    profile?.close();
+    if (audio && audio.state !== 'closed') await audio.close().catch(() => {});
+  }
+
+  try {
+    const assets = await loadCatzAssets(source, {signal});
+    signal?.throwIfAborted();
+    profile = await openCatzProfile();
+    const {default: boot} = await import(assets.loaderUrl);
+    let rejectInstantiation;
+    const instantiationFailure = new Promise((_, reject) => { rejectInstantiation = reject; });
+    const log = ['localhost', '127.0.0.1'].includes(location.hostname) ? message => console.debug('[Catz]', message) : () => {};
+    const startup = boot({
+      print: log,
+      printErr: log,
+      instantiateWasm(imports, done) {
+        void WebAssembly.instantiate(assets.wasmModule, imports).then(done).catch(rejectInstantiation);
+      },
+      beginModal: dialogs.beginModal,
+      addControl: dialogs.addControl,
+      endModal: dialogs.endModal,
+      onSound: (bytes, flags) => sound?.play(bytes, flags) ?? false,
+      onProfile(name, section, key, value) {
+        if (!profile.remember(name, section, key, value)) return;
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => { void flush(); }, 500);
+      },
+      onFrame(bytes, width, height, desktop) {
+        if (closed) return;
+        frames++;
+        if (!desktop) {
+          if (desktopActive) {
+            desktopActive = false;
+            requested = false;
+            overlay.setEnabled(false);
+          }
+          if (!requested && frames > 5 && !dialogs.hasOpenDialog()) {
+            queueMicrotask(() => {
+              if (!closed && !requested && !dialogs.hasOpenDialog()) requested = Boolean(engine._inta_catz_set_scene(1));
+            });
+          }
+          return;
+        }
+        desktopActive = true;
+        const available = Boolean(engine._inta_catz_can_adopt());
+        if (available !== canAdopt) {
+          if (canAdopt && !available) {
+            queueMicrotask(() => {
+              if (!closed && !dialogs.hasOpenDialog()) engine._inta_catz_set_scene(1);
+            });
+          }
+          canAdopt = available;
+          onAdoption?.(available);
+        }
+        const end = bytes.length - 1;
+        const lastRow = (height - 1) * width * 4 + 3;
+        const transparent = bytes[3] === 0 || bytes[width * 4 - 1] === 0 || bytes[lastRow] === 0 || bytes[end] === 0;
+        if (!transparent) {
+          overlay.setEnabled(false);
+          return;
+        }
+        overlay.setEnabled(true);
+        overlay.present(bytes, width, height);
+        if (!ready) {
+          ready = true;
+          onReady?.();
+        }
+      },
+    });
+    engine = await Promise.race([startup, instantiationFailure]);
+    for (const [path, bytes] of assets.media) {
+      const filename = `/game/${path}`;
+      engine.FS.mkdirTree(filename.slice(0, filename.lastIndexOf('/')));
+      engine.FS.writeFile(filename, bytes);
+    }
+    profile.mount(engine.FS);
+    signal?.throwIfAborted();
+    const scale = Math.min(1024 / innerWidth, 640 / innerHeight);
+    const width = Math.max(640, Math.floor(innerWidth * scale / 4) * 4);
+    const height = Math.max(480, Math.floor(innerHeight * scale));
+    const masthead = document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 64;
+    const panelTop = Math.floor(masthead * height / innerHeight) + 10;
+    engine._inta_catz_configure_display(width, height, panelTop);
+    const image = engine._inta_catz_allocate_image();
+    if (!image) throw new Error('Catz could not allocate its startup memory.');
+    engine.HEAPU8.set(assets.image, image);
+    if (engine._inta_catz_load_dll(image, assets.image.length) !== 1) throw new Error('The original Catz engine could not start.');
+    overlay = mountPetzOverlay({sendInput: engine._inta_catz_post_input});
+    const run = Promise.resolve(engine._inta_catz_start_game());
+    void run.then(() => dispose().then(() => onStopped?.()), async error => {
+      await dispose();
+      onFailure?.(error);
+    });
+    return {
+      adopt() {
+        return !closed && Boolean(engine._inta_catz_adopt());
+      },
+      stop() {
+        if (!closed) engine._inta_catz_stop_game();
+      },
+    };
+  } catch (error) {
+    await dispose();
+    throw error;
+  }
+}

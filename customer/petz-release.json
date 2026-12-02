@@ -1,0 +1,38 @@
+{
+  "product": "catz-1996",
+  "formatVersion": 1,
+  "artifacts": {
+    "loader": {
+      "file": "catz-loader-7249aa9d790fba4fe93d28aae198ac28acc9e32ffd89701a721b77cab9dcac9e.mjs",
+      "size": 193233,
+      "sha256": "7249aa9d790fba4fe93d28aae198ac28acc9e32ffd89701a721b77cab9dcac9e",
+      "encoding": "identity",
+      "decodedSize": 193233,
+      "decodedSha256": "7249aa9d790fba4fe93d28aae198ac28acc9e32ffd89701a721b77cab9dcac9e"
+    },
+    "wasm": {
+      "file": "catz-engine-a651ddab26b1820423f27d33939aa71bf339d5dd2b8b81a393923784ad8372e8.wasm.gz",
+      "size": 3455020,
+      "sha256": "a651ddab26b1820423f27d33939aa71bf339d5dd2b8b81a393923784ad8372e8",
+      "encoding": "gzip",
+      "decodedSize": 45172984,
+      "decodedSha256": "83d6b77b2b72376de0940e5cd9b9f992084c7da4eb825b32b5920da6929abf85"
+    },
+    "image": {
+      "file": "catz-image-62d42cbfc4f824f3b777f5a2a15b49c2d9f3c9f9502752318774318324ab0817.bin.gz",
+      "size": 240394,
+      "sha256": "62d42cbfc4f824f3b777f5a2a15b49c2d9f3c9f9502752318774318324ab0817",
+      "encoding": "gzip",
+      "decodedSize": 806864,
+      "decodedSha256": "52129cbf22e2f5d38cf711f5858f9802935db02a2694afbd504ec9d32457a0d3"
+    },
+    "game": {
+      "file": "catz-game-668740552af0959e1fcf9a1726b33346171ba4b40bc3df2b7032db87c3c514aa.pack.gz",
+      "size": 5333260,
+      "sha256": "668740552af0959e1fcf9a1726b33346171ba4b40bc3df2b7032db87c3c514aa",
+      "encoding": "gzip",
+      "decodedSize": 14706607,
+      "decodedSha256": "2c9b0ce7b3c4982c9d101f4c33db6c38cb362df971e3b872827e5fcf67da4933"
+    }
+  }
+}

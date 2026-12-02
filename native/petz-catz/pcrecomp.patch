@@ -1,0 +1,24 @@
+diff --git a/tools/lift/ne_lift.py b/tools/lift/ne_lift.py
+index ad77a82..8301570 100644
+--- a/tools/lift/ne_lift.py
++++ b/tools/lift/ne_lift.py
+@@ -210,7 +210,7 @@ class NELifter(Lifter):
+         local_off = inst.offset - self.seg.file_offset
+         imm_at = self._imm_start(inst, m, op1, op2)
+         for opnd in (op1, op2):
+-            if opnd is None or opnd.type != OpType.MEM:
++            if opnd is None or opnd.type not in (OpType.MEM, OpType.MOFFS):
+                 continue
+             if opnd.base or opnd.index:
+                 continue                      # only a bare [disp16] can be fixed up
+@@ -223,6 +223,9 @@ class NELifter(Lifter):
+                 val = self._reloc_offset_value(ann.reloc)
+                 if val is None:
+                     continue
+-                opnd.disp = val
++                # An additive fixup retains the address component encoded in
++                # the instruction, such as the selector word at farPtr + 2.
++                addend = int.from_bytes(self.seg.data[off:off + 2], 'little') if ann.reloc.additive else 0
++                opnd.disp = (val + addend) & 0xFFFF
+                 return True
+         return False
