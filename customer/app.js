@@ -1,12 +1,18 @@
-import {mountActivityBubbles} from './activity-bubbles.mjs';
+import {createActivityHistory} from './activity-bubbles.mjs';
+import {mountSharedActivity} from './shared-activity.mjs';
 import {mountMascot,CHARACTERS as COMPANION_CATALOG} from './mascot.js';
 import {enhanceChoice, markedOptions, mountInlineGuidance} from './dialog-tools.mjs';
 import {DEFAULT_SETTINGS,SERVICES,CHARACTERS,normalizeSettings,escapeHTML as esc,mountainDate,formatDate,requestText,emailRequestURL,receiptText} from './domain.mjs';
 import {localEnvironment,resolveEnvironment} from './environment.mjs';
 
 const $=(s,p=document)=>p.querySelector(s), $$=(s,p=document)=>[...p.querySelectorAll(s)];
-const activityHost=$('#activity-bubbles'),activityHome=activityHost.parentElement,activity=mountActivityBubbles(activityHost,{onOpen:openBubbleDestination});
-let activityAnchor=null;
+const activity=createActivityHistory();
+const sharedActivity=mountSharedActivity($('#shared-activity'),{onOpen:openSharedActivity});
+function openSharedActivity(model){
+  if(model.action==='account'){if(currentView!=='account')location.hash='account';else $('#account-title')?.focus();return;}
+  if(model.action==='guide'){openGuide(model.topic==='general'||model.topic==='computer'?undefined:{category:model.topic});return;}
+  action(model.action);
+}
 const settingsKey='inta.customer.preferences.v1';
 const previewEdits=new Set();
 let petz=null,petzPending=false,requestTip=null;
@@ -76,8 +82,8 @@ function updatePreferences(change,{forceCharacter=false}={}){
 }
 function toast(message){clearTimeout(toastTimer);$('#toast').textContent=message;$('#toast').hidden=false;toastTimer=setTimeout(()=>$('#toast').hidden=true,4500);}
 function applySettings({forceCharacter=false}={}){
-  activity.setEnabled(settings.activityBubbles);
   const motion=reduced.matches?'off':settings.motion;
+  sharedActivity.setEnabled(settings.activityBubbles&&motion!=='off');
   syncHintTitles();
   document.documentElement.dataset.background=settings.background;
   document.documentElement.dataset.motion=motion;
@@ -101,56 +107,11 @@ window.addEventListener('storage',event=>{
   settings=normalizeSettings({...savedSettings,...edited});applySettings();syncSettingsForm();
 });
 
-function openBubbleDestination(model){
-  const modal=activityHost.closest('dialog[open]');
-  if(model.action==='guide'){
-    const resolved=modal?.querySelector('.help-success');
-    if(resolved){resolved.tabIndex=-1;resolved.focus();return;}
-    openGuide();return;
-  }
-  if(model.action==='email'){
-    modal?.querySelector('#email-open')?.focus();
-    return;
-  }
-  if(model.action==='account'){
-    if(modal===requestDialog&&lastReceipt)hideDialog(requestDialog);
-    if(currentView!=='account')location.hash='account';
-    else{
-      const target=$('#account-title');
-      if(target){target.tabIndex=-1;target.focus();}
-    }
-  }
-}
-function showActivityBubble(kind,anchor){
-  const dialog=anchor?.closest('dialog[open]');
-  if(dialog&&anchor.isConnected){
-    activityAnchor=anchor;
-    const heading=anchor.querySelector('h3,h4');
-    if(heading)heading.after(activityHost);else anchor.prepend(activityHost);
-  }
-  if(!activity.show(kind))return;
-  const bubble=activityHost.lastElementChild;
-  if(dialog&&bubble&&!activityHost.hasAttribute('data-lane')){
-    const box=bubble.getBoundingClientRect(), bounds=dialog.getBoundingClientRect();
-    const visual=window.visualViewport;
-    const viewportTop=visual?.offsetTop||0, viewportBottom=viewportTop+(visual?.height||innerHeight);
-    if(box.bottom>Math.min(bounds.bottom,viewportBottom)-6||box.top<Math.max(bounds.top,viewportTop)+6){
-      bubble.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
-    }
-  }
-}
-function showDialog(dialog){if(dialog.open)return;petz?.pause?.();arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();companion?.dismiss();dialog.showModal();modalOrder.push(dialog);syncCompanionLifecycle();}
+function showDialog(dialog){if(dialog.open)return;petz?.pause?.();arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();companion?.dismiss();dialog.showModal();sharedActivity.pause();modalOrder.push(dialog);syncCompanionLifecycle();}
 function syncCompanionLifecycle(){
   modalOrder=modalOrder.filter(dialog=>dialog.open);
   const topDialog=modalOrder.at(-1)||document.querySelector('dialog[open]');
   const blocked=document.hidden||!!topDialog;
-  if(topDialog!==activityHost.closest('dialog[open]')&&activityHost.closest('dialog'))activity.clearVisual();
-  if(!activityAnchor?.isConnected||activityAnchor.closest('dialog[open]')!==topDialog){
-    activityAnchor=null;
-    const destination=topDialog||activityHome;
-    if(activityHost.parentElement!==destination)destination.append(activityHost);
-    activity.relayout();
-  }
   if(topDialog&&!document.hidden)companion?.enterPopup?.(topDialog);else companion?.leavePopup?.();
   if(document.hidden)companion?.pause();else companion?.resume();
   if(blocked){petz?.pause?.();workstation?.pause?.();homeSaver?.pause?.();}
@@ -203,6 +164,7 @@ function action(name){
   else if(name==='contact')openContact();
   else if(name==='feedback')openRequest('feedback');
   else if(name==='activity')openActivity();
+  else if(name==='shared-activity')void openRecentActivity();
   else if(name==='privacy')openPrivacy();
   else if(name==='settings')openSettings();
 }
@@ -308,7 +270,16 @@ function openActivity(){
   }));
 }
 function openContact(){companion?.setContext('contact');openInfo('A real person. Right here.',`<p>Tell us what’s happening, ask a question, or just start with “my computer is being weird.” That works too.</p><div class="contact-options"><div class="contact-option"><span aria-hidden="true">☎</span><a href="tel:+17206219202"><b>720-621-9202</b><small>Call INTA Computer Services</small></a><button class="text-button" data-copy="720-621-9202" aria-label="Copy phone number">Copy</button></div><div class="contact-option"><span aria-hidden="true">✉</span><a href="mailto:herb@intacomputerservices.com"><b>herb@intacomputerservices.com</b><small>Email us in your own words</small></a><button class="text-button" data-copy="herb@intacomputerservices.com" aria-label="Copy email address">Copy</button></div></div><p class="field-note">Request help anytime. Responses and visits are arranged personally; this page does not show a live availability status.</p><button class="button primary" id="contact-request">Start a request</button>`,'LET’S TALK');$('#contact-request').addEventListener('click',()=>{hideDialog(infoDialog);openRequest();});}
-function openPrivacy(){openInfo('A little privacy, please.',`<p>Your trust matters. This website does not use advertising trackers or analytics cookies.</p><h3>Activity and My space</h3><p>Activity bubbles only show this visit’s generic confirmations in this browser tab. My space setup stores a private account identifier and setup date, not a public profile or activity feed.</p><h3>Your preferences</h3><p>Appearance, companion choices, game scores, Discovery stamps, your workstation build and Notepad text are saved in this browser. Use Clear saved computer in the workstation to remove its saved preferences and note. An open Notepad keeps its current text until you close it. Paint and vintage-computer memory last only for the current session. Website settings can restore appearance and companion defaults. Use Clear stamps in the Discovery room to reset learning progress; clear this website’s browser data to remove local game scores. Your service form stays in this tab until you submit, leave or clear it.</p><h3>Service requests</h3><p>When you save a request, the details you enter are stored privately with your signed-in account. This private preview does not send a technician notification. Email or call INTA to arrange support. You can view and delete your requests in My space. A receipt means your request was saved; it is not a confirmed appointment.</p><h3>Email and phone</h3><p>Email opens your own mail app. You choose when to send. Phone links open your calling app. Please don’t send passwords, payment details, recovery keys or private files in the form.</p><h3>Optional features</h3><p>Companions, games, guided troubleshooting, the virtual desktop and the optional vintage computer run here in your browser. The guide keeps its checks in this tab and includes them in a request only when you choose Message INTA or Request a time. A local boot disk stays on your device; no disk file is uploaded. Imported ACS characters are read on this device, never uploaded, and disappear when you reload. Spoken hints are off by default and use an available local browser voice. We don’t request microphone access.</p><h3>Your choices</h3><p>For questions or help removing a service record, contact <a href="mailto:herb@intacomputerservices.com">herb@intacomputerservices.com</a>. The simple <a href="lite.html">Lite version</a> works without scripts or animated features.</p>`,'YOUR INFORMATION, RESPECTED');}
+async function openRecentActivity(){
+  openInfo('Recent site activity.','<p id="shared-activity-reading" role="status">Checking recent anonymous updates…</p>','AROUND INTA');
+  const output=$('#shared-activity-reading'),items=await sharedActivity.recent();
+  if(!infoDialog.open||!output?.isConnected)return;
+  if(!items?.length){output.textContent=items?'No recent updates to show. New events appear after a delay.':'Recent activity is unavailable right now.';return;}
+  const list=document.createElement('ul');
+  for(const item of items){const line=document.createElement('li');line.textContent=item.title;list.append(line);}
+  output.replaceWith(list);
+}
+function openPrivacy(){openInfo('A little privacy, please.',`<p>Your trust matters. This website does not use advertising trackers or analytics cookies.</p><h3>Activity and My space</h3><p>The public bubbles show delayed, anonymous activity types, such as a new INTA account, a saved request or website feedback. Signed-in visitors can also choose to share a broad troubleshooting outcome. Public bubbles never include names, profiles, descriptions, exact times or contact details. Activity this visit is separate and stays in this tab. My space stores your private account identifier and setup date.</p><h3>Your preferences</h3><p>Appearance, companion choices, game scores, Discovery stamps, your workstation build and Notepad text are saved in this browser. Use Clear saved computer in the workstation to remove its saved preferences and note. An open Notepad keeps its current text until you close it. Paint and vintage-computer memory last only for the current session. Website settings can restore appearance and companion defaults. Use Clear stamps in the Discovery room to reset learning progress; clear this website’s browser data to remove local game scores. Your service form stays in this tab until you submit, leave or clear it.</p><h3>Service requests</h3><p>When you save a request, the details you enter are stored privately with your signed-in account. This private preview does not send a technician notification. Email or call INTA to arrange support. You can view and delete your requests in My space. A receipt means your request was saved; it is not a confirmed appointment.</p><h3>Email and phone</h3><p>Email opens your own mail app. You choose when to send. Phone links open your calling app. Please don’t send passwords, payment details, recovery keys or private files in the form.</p><h3>Optional features</h3><p>Companions, games, guided troubleshooting, the virtual desktop and the optional vintage computer run here in your browser. The guide keeps its checks in this tab and includes them in a request only when you choose Message INTA or Request a time. A local boot disk stays on your device; no disk file is uploaded. Imported ACS characters are read on this device, never uploaded, and disappear when you reload. Spoken hints are off by default and use an available local browser voice. We don’t request microphone access.</p><h3>Your choices</h3><p>For questions or help removing a service record, contact <a href="mailto:herb@intacomputerservices.com">herb@intacomputerservices.com</a>. The simple <a href="lite.html">Lite version</a> works without scripts or animated features.</p>`,'YOUR INFORMATION, RESPECTED');}
 let albumIndex=0,albumImages=null,testimonialsLoaded=false;
 async function openPhotoAlbum(index=albumIndex,focusId=''){
   let generation=null;
@@ -346,7 +317,7 @@ async function openGuide(context){
   if(infoDialog.open)hideDialog(infoDialog);
   if(requestDialog.open)hideDialog(requestDialog);
   showDialog(helpDialog);
-  if(!helpGuide&&!helpPending){$('#help-root').innerHTML='<p role="status">Getting your helpful guide ready…</p>';helpPending=import('./help.js').then(({mountHelp})=>{helpGuide=mountHelp($('#help-root'),{onRequest:requestFromContext,onSpeak:text=>companion?.speak(text,'Explain'),onResolved:anchor=>showActivityBubble('fix-reported',anchor),onClose:()=>hideDialog(helpDialog),settings:{hints:settings.hints}});}).catch(()=>{$('#help-root').innerHTML='<h2>Let’s get you a hand.</h2><p>The guide couldn’t load. You can still reach INTA.</p><button class="button primary" data-action="schedule">Request help</button><a href="mailto:herb@intacomputerservices.com">Message INTA</a><button data-close-help>Close</button>';$('#help-root [data-close-help]').onclick=()=>hideDialog(helpDialog);}).finally(()=>helpPending=null);}
+  if(!helpGuide&&!helpPending){$('#help-root').innerHTML='<p role="status">Getting your helpful guide ready…</p>';helpPending=import('./help.js').then(({mountHelp})=>{helpGuide=mountHelp($('#help-root'),{onRequest:requestFromContext,onSpeak:text=>companion?.speak(text,'Explain'),onResolved:()=>activity.show('fix-reported'),onShare:shareGuideActivity,onClose:()=>hideDialog(helpDialog),settings:{hints:settings.hints}});}).catch(()=>{$('#help-root').innerHTML='<h2>Let’s get you a hand.</h2><p>The guide couldn’t load. You can still reach INTA.</p><button class="button primary" data-action="schedule">Request help</button><a href="mailto:herb@intacomputerservices.com">Message INTA</a><button data-close-help>Close</button>';$('#help-root [data-close-help]').onclick=()=>hideDialog(helpDialog);}).finally(()=>helpPending=null);}
   if(helpPending)await helpPending;if(!helpDialog.open)return;helpGuide?.setSettings({hints:settings.hints});helpGuide?.open(context);helpGuide?.setCompanion?.({name:settings.character});
 }
 function requestFromContext(context={}){
@@ -424,6 +395,17 @@ async function refreshApi(){
   }
   return !!apiConfig;
 }
+async function shareGuideActivity(kind,category){
+  if(!session?.authenticated||!session.csrfToken)await refreshApi();
+  if(!session?.authenticated||!session.csrfToken)return 'Your result stays here. Sign in to My space to share it anonymously.';
+  const topic=['printer','wifi','email'].includes(category)?category:category==='other'?'general':'computer';
+  try{
+    const response=await fetch('./api/activity',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-INTA-CSRF':session.csrfToken},body:JSON.stringify({kind,topic}),signal:AbortSignal.timeout(7000)});
+    if(response.status===429)return 'You already shared a result recently. Your guide is unchanged.';
+    if(response.status!==204)throw Error();
+    return 'Anonymous result shared. It may appear in the public bubbles later.';
+  }catch{return 'Could not share right now. Your guide is unchanged.';}
+}
 function onlineAvailable(){return !!(apiConfig?.booking?.available&&session?.authenticated);}
 async function renderAccount(){
   const attempt=++accountRenderSequence;
@@ -448,6 +430,7 @@ async function renderProfileSetup(attempt){
     host.append(setup);
     const status=document.createElement('p');status.className='field-note';status.setAttribute('role','status');
     host.append(status);
+    const note=document.createElement('p');note.className='field-note';note.textContent='The site may show that an account was created, without your name or details.';host.append(note);
     setup.addEventListener('click',async()=>{
       setup.disabled=true;status.textContent='Setting up your profile…';
       try{
@@ -457,7 +440,7 @@ async function renderProfileSetup(attempt){
         const result=await response.json();if(!stillHere())return;
         if(!result.ready)throw Error();
         status.textContent='My space is ready.';
-        setup.remove();status.tabIndex=-1;status.focus({preventScroll:true});
+        setup.remove();note.remove();status.tabIndex=-1;status.focus({preventScroll:true});
         if(response.status===201&&result.created===true)activity.show('account-created');
       }catch{if(stillHere()){status.textContent='Couldn’t confirm setup. Please try again.';setup.disabled=false;}}
     });
@@ -519,9 +502,9 @@ form.addEventListener('submit',async event=>{
   event.preventDefault();if(submitting)return;
   if(formStep!==2){$('#request-next').click();return;}
   const error=validateStep(2);if(error){formError(error);return;}const data=formData();if(!data.consent){formError('Please confirm that INTA may contact you about your request.');return;}
-  if(!onlineAvailable()){showEmailHandoff(data);if(data.service==='feedback')showActivityBubble('feedback-draft',$('#request-success'));return;}
+  if(!onlineAvailable()){showEmailHandoff(data);if(data.service==='feedback')activity.show('feedback-draft');return;}
   companion?.setRequestState?.('edit');companion?.setRequestState?.('review');companion?.setRequestState?.('open');submitting=true;form.inert=true;form.setAttribute('aria-busy','true');$('#request-submit').disabled=true;$('#request-submit').textContent='Saving your request…';$('#form-error').hidden=true;
-  try{const response=await fetch('./api/requests',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-INTA-CSRF':session.csrfToken,'Idempotency-Key':requestKey},body:JSON.stringify(data),signal:AbortSignal.timeout(15000)});const result=await response.json();if(!response.ok)throw new Error(result.error?.message||'Your request could not be saved. Please try again.');lastReceipt=result.request;showSavedReceipt(result.request);if(response.status===201&&!result.replayed)showActivityBubble(data.service==='feedback'?'feedback-saved':'request-saved',$('#request-success'));}
+  try{const response=await fetch('./api/requests',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-INTA-CSRF':session.csrfToken,'Idempotency-Key':requestKey},body:JSON.stringify(data),signal:AbortSignal.timeout(15000)});const result=await response.json();if(!response.ok)throw new Error(result.error?.message||'Your request could not be saved. Please try again.');lastReceipt=result.request;showSavedReceipt(result.request);if(response.status===201&&!result.replayed)activity.show(data.service==='feedback'?'feedback-saved':'request-saved');}
   catch(error){companion?.setRequestState?.('fail');formError(error.name==='TimeoutError'?'The connection timed out. Try again to check the same request; it will not be duplicated.':error.message);}
   finally{submitting=false;form.inert=false;form.removeAttribute('aria-busy');$('#request-submit').disabled=false;renderRouteNote();}
 });

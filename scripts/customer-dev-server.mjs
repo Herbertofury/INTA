@@ -50,7 +50,7 @@ function startPreview() {
   }
   if (!host || !Number.isInteger(port) || port < 1 || port > 65535) throw Error('Provide a valid preview host and port.');
 
-  const schema = ['0001_service_requests.sql','0002_customer_profiles.sql'].map(name=>readFileSync(join(ROOT,'customer/server/migrations',name),'utf8')).join('\n');
+  const schema = ['0001_service_requests.sql','0002_customer_profiles.sql','0003_shared_activity.sql'].map(name=>readFileSync(join(ROOT,'customer/server/migrations',name),'utf8')).join('\n');
   const DB = createSqliteD1({schema});
   const env = {DB, INTA_DEVELOPMENT: true, ASSETS: {fetch: fetchCustomerAsset}};
   const server = createServer(async (incoming, outgoing) => {

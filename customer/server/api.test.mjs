@@ -5,7 +5,7 @@ import {handleCustomerApi, validateRequest, getRequestIdentity} from './api.mjs'
 import {createSqliteD1} from './sqlite-d1.mjs';
 
 const ORIGIN = 'https://inta.example';
-const SCHEMA = ['0001_service_requests.sql','0002_customer_profiles.sql'].map(name=>readFileSync(new URL('./migrations/'+name,import.meta.url),'utf8')).join('\n');
+const SCHEMA = ['0001_service_requests.sql','0002_customer_profiles.sql','0003_shared_activity.sql'].map(name=>readFileSync(new URL('./migrations/'+name,import.meta.url),'utf8')).join('\n');
 const example = () => ({name: 'Test Customer', email: 'customer@example.com', phone: '', service: 'printer', mode: 'remote', customerType: 'household', preferredDate: '', preferredTime: 'anytime', timezone: 'America/Denver', contactMethod: 'email', message: 'My test printer is not printing.', consent: true});
 
 function fixture(t) {
@@ -235,4 +235,36 @@ test('a complaint saved privately never claims it was sent to staff',async t=>{
   assert.equal(receipt.notificationsSent,false);
   const other=await (await f.call('/api/requests',{user:'bob'})).json();
   assert.deepEqual(other.requests,[]);
+});
+
+test('real account, help request, feedback and chosen guide outcomes cross sessions without exposing private details', async t=>{
+  const f=fixture(t),alice=await f.session(),bob=await f.session('bob');
+  const post=(path,state,body,user='alice')=>f.call(path,{user,method:'POST',body:JSON.stringify(body),headers:{
+    'Origin':ORIGIN,'Content-Type':'application/json','Cookie':state.cookie,'X-INTA-CSRF':state.token||'',
+  }});
+  assert.equal((await post('/api/profile',alice,{})).status,201);
+  assert.equal((await post('/api/profile',alice,{})).status,200);
+  const rKey=crypto.randomUUID();
+  assert.equal((await f.submit({key:rKey})).status,201);
+  assert.equal((await f.submit({key:rKey})).status,200);
+  assert.equal((await f.submit({payload:{...example(),service:'feedback'}})).status,201);
+  assert.equal((await post('/api/activity',alice,{kind:'fixed',topic:'printer',message:'private detail'})).status,422);
+  assert.equal((await post('/api/activity',alice,{kind:'account',topic:'general'})).status,422);
+  assert.equal((await post('/api/activity',alice,{kind:'fixed',topic:'printer'},null)).status,401);
+  assert.equal((await post('/api/activity',alice,{kind:'fixed',topic:'printer'})).status,204);
+  assert.equal((await post('/api/activity',alice,{kind:'helped',topic:'wifi'})).status,429);
+  assert.equal((await post('/api/activity',bob,{kind:'helped',topic:'email'},'bob')).status,204);
+  assert.deepEqual(await (await f.call('/api/activity',{user:null})).json(),{items:[]});
+  f.DB.sqlite.exec('UPDATE inta_public_activity SET bucket=bucket-2');
+  for(const user of [null,'alice','bob','unrelated']){
+    const output=await f.call('/api/activity',{user}),json=await output.json();
+    assert.equal(output.status,200);
+    assert.equal(output.headers.has('set-cookie'),false);
+    assert.deepEqual(json,{items:[
+      {kind:'account',topic:'general'},{kind:'feedback',topic:'general'},{kind:'fixed',topic:'printer'},{kind:'helped',topic:'email'},{kind:'request',topic:'general'},
+    ]});
+    assert.doesNotMatch(JSON.stringify(json),/alice|bob|example|email@|Test Customer|bucket|owner|reference|private/);
+  }
+  f.DB.sqlite.exec('UPDATE inta_public_activity SET bucket=bucket-96');
+  assert.deepEqual(await (await f.call('/api/activity',{user:null})).json(),{items:[]});
 });

@@ -94,3 +94,20 @@ node --test customer/server/api.test.mjs
 [Node.js](https://nodejs.org/api/test.html) runs the tests; [SQLite](https://www.sqlite.org/) supplies the real local SQL engine through the Node-only `sqlite-d1.mjs` adapter. This adapter belongs in development/tests and must not enter the Worker bundle. It accepts `{filename, schema}`; the default filename is `:memory:`. A persistent local preview should apply migrations once rather than passing the same CREATE statements on each launch.
 
 The tests cover actual SQL ownership predicates and transaction behavior, concurrent idempotent retries, deletion/data erasure, CSRF and cross-origin denial, anonymous denial, input/stream size limits, Mountain-time date boundaries, request quotas, migration readiness and safe database failure responses. A passing fixture suite does not prove hosted identity dispatch, hosted D1 provisioning or real provider sign-in; verify those separately on the deployed Site.
+
+### Public activity bubbles
+
+The anonymous site-wide feed is separate from the per-tab private Activity list.
+Account setup and a newly saved request or feedback form each record only a
+generic kind. Guide outcomes are voluntary signed-in reports; the API accepts
+only a fixed outcome and a broad topic. The feed returns only those two enums,
+after a 15–30 minute delay. It collapses repeated types/topics, exposes no
+timestamp or identifiers, and reads no private account or request table. It
+shows recent buckets only, and writes prune older rows; no backfill creates
+phantom activity. Saving a request is not delivery to a technician or a booking.
+
+Visitors fetch a snapshot on arrival and on return, without background polling;
+the animation is optional and suppressed in focused dialogs, hidden tabs and
+reduced-motion mode. Personalize also offers a text-only recent list. If the
+static GitHub Pages companion is used without the Worker, the shared feed is
+unavailable; private local guide and email handoff still work.
