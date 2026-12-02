@@ -1,4 +1,4 @@
-"""Qualify and lift original Petz 3 content and Petz 4 startup libraries."""
+"""Qualify and lift original Petz 3 content and Petz 3/4 startup libraries."""
 
 import argparse
 from collections import Counter
@@ -42,16 +42,21 @@ def qualify_content(executable):
     return modules
 
 
-def qualify_petz4_runtime(executable):
-    inventory = (
-        ('verbassert.dll', '/verbassert.dll', '4b3f243d44486c6952a2aaf335da77d2334e029a8c0d32ae90635e35e35f30ee'),
-        ('MSVCIRT.DLL', '/Msvcirt.dll', '647f7534aaaedffa93534e4cb9b24bfcf91524828ff0364d88973be58139e255'),
-    )
+def qualify_runtime(executable, petz4):
+    if petz4:
+        inventory = (
+            ('verbassert.dll', '/verbassert.dll', '4b3f243d44486c6952a2aaf335da77d2334e029a8c0d32ae90635e35e35f30ee'),
+            ('MSVCIRT.DLL', '/Msvcirt.dll', '647f7534aaaedffa93534e4cb9b24bfcf91524828ff0364d88973be58139e255'),
+        )
+    else:
+        inventory = (
+            ('MSVCIRT.DLL', '/Msvcirt.dll', '9717c95654d34a8e78d712f9c5a3aa82351ec04c6318e7b4aca9e6a4ad701a34'),
+        )
     modules = []
     for name, guest, digest in inventory:
         source = executable.with_name(name)
         if source.is_symlink() or hashlib.sha256(source.read_bytes()).hexdigest() != digest:
-            raise SystemExit(f'Original Petz 4 library checksum mismatch: {name}.')
+            raise SystemExit(f'Original {executable.stem} library checksum mismatch: {name}.')
         modules.append((source, digest, guest))
     return modules
 
@@ -61,20 +66,22 @@ def stage_content(executable, stage, tools, main_addresses, petz4):
     from rebase import rebase
 
     address = 0x00a00000
-    originals = qualify_petz4_runtime(executable) if petz4 else qualify_content(executable)
+    editions = [] if petz4 else qualify_content(executable)
+    originals = editions + qualify_runtime(executable, petz4)
     game_imports, runtime_imports = {}, {}
     module_specs = []
     with pefile.PE(str(executable)) as game:
         symbols = {symbol.name: symbol.address for symbol in game.DIRECTORY_ENTRY_EXPORT.symbols}
         for original, digest, guest in originals:
             group = original.parent.name
+            runtime_library = not guest.startswith('/Resource/')
             # Reuse the first toy's qualified prototype directory and its already lifted artifacts.
             prepared = stage / 'stock-content' / group / original.stem
             if group == 'Toyz':
                 prepared = stage / 'stock-toys' / original.stem
             if original.name == 'Auto-Rolling Ball.toy':
                 prepared = stage / 'auto-rolling-ball'
-            if petz4:
+            if runtime_library:
                 prepared = stage / original.stem.lower()
             prepared.mkdir(parents=True, exist_ok=True)
             binary = prepared / Path(guest).name
@@ -98,7 +105,7 @@ def stage_content(executable, stage, tools, main_addresses, petz4):
                         if game.get_section_by_rva(offset).IMAGE_SCN_MEM_EXECUTE and target not in main_addresses:
                             raise SystemExit(f'{original.name} imports untranslated game symbol {item.name!r}.')
                         game_imports[item.name.decode('ascii')] = target
-                if petz4:
+                if runtime_library:
                     exported = {entry.name: entry for entry in exports}
                     for library in game.DIRECTORY_ENTRY_IMPORT:
                         if library.dll.lower() != original.name.lower().encode('ascii'):
@@ -117,6 +124,8 @@ def stage_content(executable, stage, tools, main_addresses, petz4):
                                   'ordinal': entry.ordinal } for entry in exports],
                 })
             address = (address + span + 65535) & ~65535
+    if len(runtime_imports) != 56:
+        raise SystemExit(f'Expected all 56 exact {executable.stem} startup-library imports.')
     if address > 0x05000000:
         raise SystemExit('The original content images exceed their reserved guest range.')
     return module_specs, game_imports, runtime_imports

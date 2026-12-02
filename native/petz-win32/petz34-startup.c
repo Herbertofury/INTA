@@ -1,4 +1,6 @@
 /* Win32 startup bindings around the original ahead-of-time Petz 3/4 engine. */
+#include <ctype.h>
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -21,7 +23,7 @@ void petz2_register_audio(void);
 static uint32_t on_exit_handlers[64];
 static size_t on_exit_count;
 static uint32_t random_seed = 1;
-static _Thread_local uint32_t sort_comparator;
+static _Thread_local uint32_t array_comparator;
 
 static void set_app_type(void) { MEM32(crt_base + 4) = A32(0); RET(0, 0); }
 static void fmode_address(void) { RET(crt_base + 8, 0); }
@@ -73,14 +75,111 @@ static void exit_process(void) {
 static void allocate_memory(void) { RET((uintptr_t)calloc(A32(0), A32(1)), 0); }
 static void allocate_uninitialized(void) { RETP(malloc(A32(0)), 0); }
 static void release_memory(void) { free(hle_ptr(A32(0))); RET(0, 0); }
-static void compare_ignore_case(void) { RET(strcasecmp(ASTR(0), ASTR(1)), 0); }
-static void search_character(void) { RET((uintptr_t)strchr(ASTR(0), A32(1)), 0); }
-static void search_last_character(void) { RET((uintptr_t)strrchr(ASTR(0), A32(1)), 0); }
 static void move_memory(void) { RET((uintptr_t)memmove(hle_ptr(A32(0)), hle_ptr(A32(1)), A32(2)), 0); }
+
+static int guest_range(uint32_t address, size_t bytes) {
+    const size_t heap = emscripten_get_heap_size();
+    return address >= 0x10000 && address <= heap && bytes <= heap - address;
+}
+
+static char *guest_string(uint32_t address, size_t limit) {
+    if (!guest_range(address, 1)) hle_fatal("Invalid original Petz string pointer");
+    const size_t available = emscripten_get_heap_size() - address;
+    char *string = hle_ptr(address);
+    if (limit > available && !memchr(string, 0, available)) hle_fatal("Unterminated original Petz string");
+    return string;
+}
+
+static void compare_ignore_case(void) { RET(strcasecmp(guest_string(A32(0), SIZE_MAX), guest_string(A32(1), SIZE_MAX)), 0); }
+static void search_character(void) { RETP(strchr(guest_string(A32(0), SIZE_MAX), A32(1)), 0); }
+static void search_last_character(void) { RETP(strrchr(guest_string(A32(0), SIZE_MAX), A32(1)), 0); }
+static void search_string(void) { RETP(strstr(guest_string(A32(0), SIZE_MAX), guest_string(A32(1), SIZE_MAX)), 0); }
+static void string_accept_span(void) { RET(strspn(guest_string(A32(0), SIZE_MAX), guest_string(A32(1), SIZE_MAX)), 0); }
+static void string_reject_span(void) { RET(strcspn(guest_string(A32(0), SIZE_MAX), guest_string(A32(1), SIZE_MAX)), 0); }
+
+static void compare_string_prefix(void) {
+    const size_t count = A32(2);
+    if (!count) RET(0, 0);
+    RET(strncmp(guest_string(A32(0), count), guest_string(A32(1), count), count), 0);
+}
+
+static void compare_ignore_case_prefix(void) {
+    const size_t count = A32(2);
+    if (!count) RET(0, 0);
+    RET(strncasecmp(guest_string(A32(0), count), guest_string(A32(1), count), count), 0);
+}
+
+static void copy_string_prefix(void) {
+    const uint32_t destination = A32(0), count = A32(2);
+    if (!count) RET(destination, 0);
+    if (!guest_range(destination, count)) hle_fatal("Invalid original Petz strncpy destination");
+    RETP(strncpy(hle_ptr(destination), guest_string(A32(1), count), count), 0);
+}
+
+static void lower_string(void) {
+    char *string = guest_string(A32(0), SIZE_MAX);
+    for (char *cursor = string; *cursor; cursor++) *cursor = (char)tolower((unsigned char)*cursor);
+    RETP(string, 0);
+}
+
+static void reverse_string(void) {
+    char *string = guest_string(A32(0), SIZE_MAX);
+    const size_t length = strlen(string);
+    for (size_t index = 0; index < length / 2; index++) {
+        const size_t opposite = length - 1 - index;
+        const char original = string[index];
+        string[index] = string[opposite];
+        string[opposite] = original;
+    }
+    RETP(string, 0);
+}
+
+static void upper_character(void) {
+    const int32_t character = A32(0);
+    RET(toupper(character == EOF ? EOF : (unsigned char)character), 0);
+}
+
+static void lower_character(void) {
+    const int32_t character = A32(0);
+    RET(tolower(character == EOF ? EOF : (unsigned char)character), 0);
+}
+
+static void is_space_character(void) { RET(A32(0) <= UCHAR_MAX && isspace((int)A32(0)) ? 0x08 : 0, 0); }
+static void is_digit_character(void) { RET(A32(0) <= UCHAR_MAX && isdigit((int)A32(0)) ? 0x04 : 0, 0); }
+static void is_alphanumeric_character(void) {
+    const uint32_t character = A32(0);
+    if (character > UCHAR_MAX) RET(0, 0);
+    if (isdigit(character)) RET(0x04, 0);
+    if (isupper(character)) RET(0x101, 0);
+    RET(islower(character) ? 0x102 : 0, 0);
+}
+
+static void parse_decimal_integer(void) { RET(strtol(guest_string(A32(0), SIZE_MAX), NULL, 10), 0); }
+
+static void integer_to_string(void) {
+    static const char symbols[] = "0123456789abcdefghijklmnopqrstuvwxyz";
+    uint32_t value = A32(0);
+    const uint32_t target = A32(1), radix = A32(2);
+    if (radix < 2 || radix > 36) RET(0, 0);
+    const int negative = radix == 10 && (int32_t)value < 0;
+    if (negative) value = 0u - value;
+    char local[34];
+    char *start = local + sizeof local - 1;
+    *start = '\0';
+    do {
+        *--start = symbols[value % radix];
+        value /= radix;
+    } while (value);
+    if (negative) *--start = '-';
+    const size_t bytes = local + sizeof local - start;
+    if (!guest_range(target, bytes)) hle_fatal("Invalid original Petz _itoa destination");
+    memcpy(hle_ptr(target), start, bytes);
+    RET(target, 0);
+}
 
 static int compare_guest_elements(const void *left, const void *right) {
     const uint32_t arguments[] = {hle_va(left), hle_va(right)};
-    return (int32_t)hle_call_guest(sort_comparator, 2, arguments);
+    return (int32_t)hle_call_guest(array_comparator, 2, arguments);
 }
 
 static void sort_guest_array(void) {
@@ -89,11 +188,23 @@ static void sort_guest_array(void) {
     const size_t heap = emscripten_get_heap_size();
     if (!base || !width || !comparator || base >= heap || count > (heap - base) / width)
         hle_fatal("Invalid original Petz qsort range");
-    const uint32_t previous = sort_comparator;
-    sort_comparator = comparator;
+    const uint32_t previous = array_comparator;
+    array_comparator = comparator;
     qsort(hle_ptr(base), count, width, compare_guest_elements);
-    sort_comparator = previous;
+    array_comparator = previous;
     RET(0, 0);
+}
+
+static void find_guest_element(void) {
+    const uint32_t key = A32(0), base = A32(1), count = A32(2), width = A32(3), comparator = A32(4);
+    if (!count) RET(0, 0);
+    if (!guest_range(key, 1) || !width || count > SIZE_MAX / width || !guest_range(base, (size_t)count * width) || !comparator)
+        hle_fatal("Invalid original Petz bsearch range");
+    const uint32_t previous = array_comparator;
+    array_comparator = comparator;
+    void *found = bsearch(hle_ptr(key), hle_ptr(base), count, width, compare_guest_elements);
+    array_comparator = previous;
+    RETP(found, 0);
 }
 static void seed_random(void) { random_seed = A32(0); RET(0, 0); }
 static void get_random(void) {
@@ -128,19 +239,33 @@ static void get_local_time(void) {
     RET(output, 0);
 }
 
-static void make_local_time(void) {
-    const uint32_t input = A32(0);
-    if (!input) RET(UINT32_MAX, 0);
-    struct tm clock = {
+static struct tm read_clock(uint32_t input) {
+    return (struct tm){
         .tm_sec = (int32_t)MEM32(input), .tm_min = (int32_t)MEM32(input + 4),
         .tm_hour = (int32_t)MEM32(input + 8), .tm_mday = (int32_t)MEM32(input + 12),
         .tm_mon = (int32_t)MEM32(input + 16), .tm_year = (int32_t)MEM32(input + 20),
+        .tm_wday = (int32_t)MEM32(input + 24), .tm_yday = (int32_t)MEM32(input + 28),
         .tm_isdst = (int32_t)MEM32(input + 32),
     };
+}
+
+static void make_local_time(void) {
+    const uint32_t input = A32(0);
+    if (!guest_range(input, 36)) RET(UINT32_MAX, 0);
+    struct tm clock = read_clock(input);
     const time_t timestamp = mktime(&clock);
     if (timestamp < 0 || timestamp > INT32_MAX) RET(UINT32_MAX, 0);
     write_clock(input, &clock);
     RET(timestamp, 0);
+}
+
+static void format_local_time(void) {
+    const uint32_t destination = A32(0), capacity = A32(1), input = A32(3);
+    if (!capacity) RET(0, 0);
+    if (!guest_range(destination, capacity) || !guest_range(input, 36))
+        hle_fatal("Invalid original Petz strftime arguments");
+    const struct tm clock = read_clock(input);
+    RET(strftime(hle_ptr(destination), capacity, guest_string(A32(2), SIZE_MAX), &clock), 0);
 }
 
 static void difference_in_time(void) {
@@ -179,11 +304,6 @@ static void guest_intrinsic_pow(void) {
     const double base = fp_pop_impl(g_st, &g_fp_top);
     fp_push_impl(g_st, &g_fp_top, pow(base, exponent));
     g_esp += 4;
-}
-
-static int guest_range(uint32_t address, size_t bytes) {
-    const size_t heap = emscripten_get_heap_size();
-    return address >= 0x10000 && address <= heap && bytes <= heap - address;
 }
 
 static void dynamic_cast_guest(void) {
@@ -276,23 +396,38 @@ static void create_dibitmap(void) {
     if (bitmap && pixels && initialize) memcpy(pixels, hle_ptr(source), size);
     RET(bitmap, 6);
 }
-static void format_string(void) {
+static void format_guest_string(uint32_t arguments) {
     char output[4096];
-    const int length = hle_guest_format(output, sizeof output, ASTR(1), g_esp + 12);
+    const int length = hle_guest_format(output, sizeof output, guest_string(A32(1), SIZE_MAX), arguments);
     if (length < 0 || length >= sizeof output) hle_fatal("Petz CRT format exceeds buffer capacity");
+    if (!guest_range(A32(0), length + 1)) hle_fatal("Invalid original Petz format destination");
     memcpy(hle_ptr(A32(0)), output, length + 1);
     RET(length, 0);
 }
 
+static void format_string(void) { format_guest_string(g_esp + 12); }
+static void format_argument_list(void) { format_guest_string(A32(2)); }
+
 static void scan_string(void) {
-    const char *format = ASTR(1);
+    const char *format = guest_string(A32(1), SIZE_MAX);
+    // The retail Petz 3 tab-separated table format passes sixteen destinations.
+    void *destinations[16] = {0};
     unsigned assignments = 0;
     for (const char *token = format; *token; token++) {
         if (*token == '%' && token[1] && *++token != '%' && *token != '*') assignments++;
     }
-    if (assignments > 12) hle_fatal("Petz CRT scan exceeds destination capacity");
-    RET(sscanf(ASTR(0), format, APTR(2), APTR(3), APTR(4), APTR(5), APTR(6), APTR(7),
-               APTR(8), APTR(9), APTR(10), APTR(11), APTR(12), APTR(13)), 0);
+    if (assignments > sizeof destinations / sizeof destinations[0] || !guest_range(g_esp + 12, 4 * assignments))
+        hle_fatal("Unsupported original Petz sscanf argument list at %08x", g_cur_func);
+    for (unsigned i = 0; i < assignments; i++) {
+        const uint32_t address = A32(i + 2);
+        if (!guest_range(address, 1)) hle_fatal("Invalid original Petz sscanf destination at %08x", g_cur_func);
+        destinations[i] = hle_ptr(address);
+    }
+    RET(sscanf(guest_string(A32(0), SIZE_MAX), format,
+               destinations[0], destinations[1], destinations[2], destinations[3],
+               destinations[4], destinations[5], destinations[6], destinations[7],
+               destinations[8], destinations[9], destinations[10], destinations[11],
+               destinations[12], destinations[13], destinations[14], destinations[15]), 0);
 }
 
 static void open_file(void) {
@@ -341,7 +476,9 @@ static void register_exception_filter(void) {
     fprintf(stderr, "[Petz 4] Original exception filter registered at %08x\n", exception_filter);
     RET(previous, 1);
 }
+#endif
 
+#ifdef PETZ_NATIVE_CONTENT
 static void dll_on_exit(void) {
     const uint32_t handler = A32(0), begin = A32(1), end = A32(2);
     if (!handler || !begin || !end || !MEM32(begin) || MEM32(end) < MEM32(begin)) RET(0, 0);
@@ -437,12 +574,19 @@ static const win32hle_shim petz_crt[] = {
     {"__getmainargs", main_arguments}, {"_initterm", initialize_constructors},
     {"__setusermatherr", math_error_handler}, {"_controlfp", control_fp},
     {"_onexit", add_exit_handler}, {"exit", exit_process}, {"_CxxThrowException", petz2_dispatch_cxx_throw},
-    {"calloc", allocate_memory}, {"free", release_memory}, {"sprintf", format_string}, {"sscanf", scan_string},
+    {"calloc", allocate_memory}, {"free", release_memory}, {"sprintf", format_string},
+    {"vsprintf", format_argument_list}, {"sscanf", scan_string},
     {"malloc", allocate_uninitialized},
     {"_stricmp", compare_ignore_case}, {"strchr", search_character}, {"strrchr", search_last_character},
-    {"memmove", move_memory}, {"qsort", sort_guest_array},
+    {"strncmp", compare_string_prefix}, {"_strnicmp", compare_ignore_case_prefix}, {"strncpy", copy_string_prefix},
+    {"strstr", search_string}, {"strspn", string_accept_span}, {"strcspn", string_reject_span},
+    {"_strlwr", lower_string}, {"_strrev", reverse_string}, {"toupper", upper_character}, {"tolower", lower_character},
+    {"isspace", is_space_character}, {"isdigit", is_digit_character}, {"isalnum", is_alphanumeric_character},
+    {"atoi", parse_decimal_integer}, {"atol", parse_decimal_integer}, {"_itoa", integer_to_string},
+    {"memmove", move_memory}, {"qsort", sort_guest_array}, {"bsearch", find_guest_element},
     {"srand", seed_random}, {"rand", get_random}, {"time", get_time},
     {"localtime", get_local_time}, {"mktime", make_local_time}, {"difftime", difference_in_time},
+    {"strftime", format_local_time},
     {"_ftol", truncate_float}, {"floor", guest_floor}, {"_CIasin", guest_intrinsic_asin},
     {"_CIacos", guest_intrinsic_acos}, {"_CIpow", guest_intrinsic_pow},
     {"__RTDynamicCast", dynamic_cast_guest},
@@ -454,10 +598,11 @@ static const win32hle_shim petz_crt[] = {
     {"fseek", seek_file}, {"ftell", tell_file}, {"fgets", read_file_line}, {"fgetc", read_file_character},
 #ifdef PETZ_NATIVE_CONTENT
     {"LoadLibraryA", load_library}, {"DisableThreadLibraryCalls", disable_thread_library_calls},
+    {"__dllonexit", dll_on_exit},
+    {"_EH_prolog", exception_prolog}, {"??2@YAPAXI@Z", allocate_uninitialized}, {"??3@YAXPAX@Z", release_memory},
 #endif
 #ifdef PETZ4_NATIVE_RUNTIME
-    {"SetUnhandledExceptionFilter", register_exception_filter}, {"__dllonexit", dll_on_exit},
-    {"_EH_prolog", exception_prolog}, {"??2@YAPAXI@Z", allocate_uninitialized}, {"??3@YAXPAX@Z", release_memory},
+    {"SetUnhandledExceptionFilter", register_exception_filter},
 #endif
     {"LoadLibraryExA", load_library_data}, {"GetProcAddress", get_proc_address},
     {"PetzBankVersion0", bank_version_0}, {"PetzBankVersion1", bank_version_1},
@@ -487,8 +632,10 @@ int main(void) {
     if (recomp_host_boot_permissive("/" PETZ_FILENAME)) return 65;
     MEM32(PETZ_ADJUST_FDIV_IAT) = crt_base;
     MEM32(PETZ_ACMDLN_IAT) = crt_base + 16;
-#ifdef PETZ4_NATIVE_RUNTIME
+#ifdef PETZ_NATIVE_CONTENT
     petz2_bind_runtime(crt_base);
+#endif
+#ifdef PETZ4_NATIVE_RUNTIME
     if (!petz2_load_content("verbassert.dll", crt_base)) hle_fatal("Could not load the original Petz 4 diagnostics library");
 #endif
     if (hle_screen_open(PETZ_TITLE, 0, 0)) return 66;

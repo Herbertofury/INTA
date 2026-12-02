@@ -37,10 +37,13 @@ def serve(stage, executable, port):
     if (build['executable_sha256'] != evidence['executable_sha256'] or
             hashlib.sha256((stage / 'petz34-browser.wasm').read_bytes()).hexdigest() != build['linked_wasm_sha256']):
         raise SystemExit('The linked startup build does not match its qualification evidence.')
+    runtime_names = {'/Msvcirt.dll': 'MSVCIRT.DLL'}
+    if edition == '4':
+        runtime_names['/verbassert.dll'] = 'verbassert.dll'
     for item in build['content']:
         original = assets.get(item['path'])
-        if original is None and edition == '4' and item['path'] in {'/Msvcirt.dll', '/verbassert.dll'}:
-            original = executable.with_name(Path(item['input_path']).name)
+        if original is None and item['path'] in runtime_names:
+            original = executable.with_name(runtime_names[item['path']])
         if original is None:
             raise SystemExit(f'The original content file is missing: {item["path"]}')
         payload = (stage / item['file']).resolve(strict=True)
