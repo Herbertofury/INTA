@@ -127,3 +127,10 @@ The full archive is an on-demand upstream source download, not a page-load
 runtime dependency. The root integration reviewer independently observed the
 actual 1024×768 graphical desktop in the browser after correcting the v86
 scheduler's worker URL for the site's existing CSP.
+
+### Shared activity portraits
+`assets/activity/portrait-atlas.webp` is an original generated macro
+still-life sheet made for INTA: a translucent violet plus key, a cyan-lit
+envelope, a socket wrench and an amber desk lamp. The four quadrants are
+displayed as circular portraits using CSS, with separate glass effects.
+It carries no visitor images or content and no ModHold code or artwork.

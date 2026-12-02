@@ -23,10 +23,10 @@ test('activity wording separates saving, sending, and a reported repair',()=>{
   assert.equal(sharedActivityModel({kind:'wrong',topic:'printer'}),null);
 });
 test('scatter spans distinct paths, sizes down on phones and gives each bubble a slow rise',()=>{
-  for(const [w,h,diameter] of [[320,680,40],[390,844,40],[1440,900,64]]){
+  for(const [w,h,diameter] of [[320,680,44],[390,844,44],[1440,900,68]]){
     const paths=[0,1,2,3].map(slot=>chooseScatterPath(w,h,slot,()=>.5));
     assert.equal(new Set(paths.map(x=>x.center)).size,4);
-    for(const p of paths){assert.equal(p.diameter,diameter);assert.ok(p.center>=96&&p.center<=w-96);assert.ok(p.duration>=7000&&p.duration<=9000);assert.ok(p.travel>=h*.38&&p.travel<=h*.67);}
+    for(const p of paths){assert.equal(p.diameter,diameter);assert.ok(p.center>=96&&p.center<=w-96);assert.ok(p.duration>=8700&&p.duration<=10800);assert.ok(p.travel>=h*.38&&p.travel<=h*.67);}
     assert.notDeepEqual(chooseScatterPath(w,h,1,()=>.1),chooseScatterPath(w,h,1,()=>.9));
   }
 });

@@ -1,18 +1,126 @@
-/* Shared scatter feed; the transparent layer leaves the work surface clickable. */
-.shared-activity-layer{position:fixed;z-index:22;inset:0;pointer-events:none;overflow:clip}
-body:has(dialog[open]) .shared-activity-layer{visibility:hidden}
-.shared-orb{--scatter-hue:var(--activity-welcome,#9b85ed);position:absolute;bottom:0;width:0;height:0;color:var(--scatter-hue)}
-.shared-orb[data-tone=record]{--scatter-hue:var(--activity-record,#6f9dff)}
-.shared-orb[data-tone=feedback]{--scatter-hue:var(--activity-feedback,#cc83be)}
-.shared-orb[data-tone=success]{--scatter-hue:var(--activity-success,#68cfdf)}
-.shared-orb[data-tone=helped]{--scatter-hue:var(--activity-helped,#edbb76)}
-.shared-orb-face{position:absolute;top:calc(var(--scatter-size) / -2);left:calc(var(--scatter-size) / -2);width:var(--scatter-size);height:var(--scatter-size);border-radius:50%;padding:0;overflow:hidden;pointer-events:auto;border:1.5px solid currentColor;color:inherit;background:var(--activity-glass,#132134);box-shadow:inset 0 0 9px currentColor,0 0 12px currentColor;cursor:pointer}
-.shared-orb-face img{display:block;width:100%;height:100%;object-fit:cover}
-.shared-orb-face::after{content:"";position:absolute;inset:0;border-radius:inherit;background:radial-gradient(ellipse at 32% 18%,var(--activity-glint,#ffffffb8),transparent 35%),radial-gradient(ellipse at 76% 79%,currentColor,transparent 32%);opacity:.6;pointer-events:none}
-.shared-orb-face:focus-visible{outline:3px solid var(--activity-focus,#fff);outline-offset:4px}
-.shared-orb-caption{position:absolute;top:calc(var(--scatter-size) / 2 + 8px);left:0;transform:translateX(-50%);width:max-content;max-width:min(176px,calc(100vw - 24px));text-align:center;font:600 .875rem/1.2 system-ui,sans-serif;color:var(--activity-label,#fff);text-shadow:0 1px 3px #000,0 0 5px #000;background:var(--activity-caption,#101827ed);padding:3px 7px;border-radius:6px;box-sizing:border-box}
-.shared-orb[data-hold] .shared-orb-caption{opacity:1!important}
-.shared-orb[data-pop] .shared-orb-face{visibility:hidden}
-.shared-orb-burst{position:absolute;inset:calc(var(--scatter-size) / -2) auto auto calc(var(--scatter-size) / -2);width:var(--scatter-size);height:var(--scatter-size);border:2px solid currentColor;border-radius:50%;box-shadow:0 0 9px currentColor}
-.shared-orb-burst i{position:absolute;left:50%;top:50%;width:4px;height:4px;border-radius:50%;background:currentColor;box-shadow:0 0 4px currentColor}
-@media(prefers-reduced-motion:reduce){.shared-activity-layer{display:none}}
+/* Anonymous activity floats above the background, never over a focused dialog. */
+.shared-activity-layer {
+  position: fixed;
+  z-index: 22;
+  inset: 0;
+  pointer-events: none;
+  overflow: clip;
+}
+body:has(dialog[open]) .shared-activity-layer { visibility: hidden; }
+
+.shared-orb {
+  --scatter-hue: var(--activity-welcome, #b98bf4);
+  --portrait-x: 0%;
+  --portrait-y: 0%;
+  position: absolute;
+  bottom: 0;
+  width: 0;
+  height: 0;
+  color: var(--scatter-hue);
+}
+.shared-orb[data-tone=record] { --scatter-hue: var(--activity-record, #58bcf4); --portrait-x: -50%; }
+.shared-orb[data-tone=feedback] { --scatter-hue: var(--activity-feedback, #ee9dc5); --portrait-x: -50%; }
+.shared-orb[data-tone=success] { --scatter-hue: var(--activity-success, #5be4d4); --portrait-y: -50%; }
+.shared-orb[data-tone=helped] { --scatter-hue: var(--activity-helped, #f2bd71); --portrait-x: -50%; --portrait-y: -50%; }
+
+.shared-orb-face {
+  position: absolute;
+  top: calc(var(--scatter-size) / -2);
+  left: calc(var(--scatter-size) / -2);
+  width: var(--scatter-size);
+  height: var(--scatter-size);
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, currentColor 48%, transparent);
+  padding: 0;
+  isolation: isolate;
+  overflow: hidden;
+  pointer-events: auto;
+  color: inherit;
+  background: color-mix(in srgb, currentColor 18%, var(--activity-glass, #131929));
+  box-shadow: 0 0 3px currentColor,
+    0 0 14px color-mix(in srgb, currentColor 52%, transparent),
+    0 5px 10px var(--activity-shadow, #13203338);
+  cursor: pointer;
+}
+.shared-orb-portrait {
+  position: absolute;
+  inset: 3%;
+  overflow: hidden;
+  border-radius: inherit;
+  clip-path: circle(49%);
+  transform: scale(1.015);
+}
+.shared-orb-portrait img {
+  display: block;
+  width: 200%;
+  height: 200%;
+  max-width: none;
+  transform: translate(var(--portrait-x), var(--portrait-y));
+  opacity: .92;
+}
+.shared-orb-face::before,
+.shared-orb-face::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.shared-orb-face::before {
+  z-index: 1;
+  box-shadow: inset 0 0 2px 1px var(--activity-glint, #ffffffc7),
+    inset -5px -6px 12px var(--activity-shadow, #1319294f),
+    inset 0 0 7px 2px color-mix(in srgb, currentColor 55%, transparent);
+  background:
+    radial-gradient(ellipse 50% 30% at 29% 11%, var(--activity-glint, #ffffffc7), transparent 66%),
+    radial-gradient(ellipse 25% 22% at 80% 84%, color-mix(in srgb, currentColor 75%, transparent), transparent 75%);
+}
+.shared-orb-face::after {
+  z-index: 2;
+  inset: 3% 6% 70%;
+  background: radial-gradient(ellipse 52% 85% at 34% 8%, var(--activity-glint, #ffffffc7), transparent 76%);
+  transform: rotate(-22deg);
+}
+.shared-orb-face:focus-visible {
+  outline: 2px solid var(--activity-focus, #fff);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 5px color-mix(in srgb, currentColor 60%, #222), 0 0 16px currentColor;
+}
+.shared-orb-caption {
+  position: absolute;
+  top: calc(var(--scatter-size) / 2 + 6px);
+  left: 0;
+  width: max-content;
+  max-width: min(166px,calc(100vw - 24px));
+  box-sizing: border-box;
+  text-align: center;
+  font: 650 .83rem/1.22 system-ui,sans-serif;
+  color: var(--activity-label, #231b1b);
+  text-shadow: 0 1px 1px var(--activity-caption-light, #fff),
+    0 0 4px var(--activity-caption-light, #fff),
+    0 0 7px var(--activity-caption-light, #fff);
+  padding: 3px 10px 5px;
+  background: radial-gradient(ellipse at center, var(--activity-caption, #fffcf4ed) 35%, transparent 76%);
+}
+.shared-orb[data-hold] .shared-orb-caption { opacity: 1 !important; }
+.shared-orb[data-pop] .shared-orb-face { visibility: hidden; }
+.shared-orb-burst {
+  position: absolute;
+  inset: calc(var(--scatter-size) / -2) auto auto calc(var(--scatter-size) / -2);
+  width: var(--scatter-size);
+  height: var(--scatter-size);
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  box-shadow: inset 0 0 4px var(--activity-glint,#ffffffc7), 0 0 9px currentColor;
+}
+.shared-orb-burst i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 4px currentColor;
+}
+@media(prefers-reduced-motion:reduce) { .shared-activity-layer { display: none; } }

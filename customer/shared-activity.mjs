@@ -1,11 +1,11 @@
 /** INTA's own motion and artwork. The event feed supplies enums, never HTML or URLs. */
 const topics = Object.freeze({general:'computer',printer:'printer',wifi:'Wi-Fi',email:'email',computer:'computer'});
 const models = Object.freeze({
-  account: {title:'A new INTA account was set up', art:'account', tone:'welcome', action:'account'},
-  request: {title:'A help request was saved', art:'request', tone:'record', action:'schedule'},
-  feedback: {title:'Website feedback was saved', art:'request', tone:'feedback', action:'feedback'},
-  fixed: {art:'repair', tone:'success', action:'guide'},
-  helped: {art:'repair', tone:'helped', action:'guide'},
+  account: {title:'A new INTA account was set up', tone:'welcome', action:'account'},
+  request: {title:'A help request was saved', tone:'record', action:'schedule'},
+  feedback: {title:'Website feedback was saved', tone:'feedback', action:'feedback'},
+  fixed: {tone:'success', action:'guide'},
+  helped: {tone:'helped', action:'guide'},
 });
 export function sharedActivityModel(item){
   if(!item||!Object.hasOwn(models,item.kind)||!Object.hasOwn(topics,item.topic))return null;
@@ -15,11 +15,11 @@ export function sharedActivityModel(item){
   return {...base,kind,topic,title:kind==='fixed'?'A '+label+' issue was reported fixed':'The '+(topic==='general'?'computer help':label)+' guide helped'};
 }
 export function chooseScatterPath(width,height,slot,random=Math.random){
-  const phone=width<=640, diameter=phone?40:64, captions=Math.min(176,width-24);
+  const phone=width<=640, diameter=phone?44:68, captions=Math.min(176,width-24);
   const low=captions/2+8,high=Math.max(low,width-low);
   const lane=[0,.6,1,.3][slot%4], jitter=(random()-.5)*.18;
   const center=Math.round(low+(high-low)*Math.max(0,Math.min(1,lane+jitter)));
-  return {diameter,center,travel:Math.round(height*(.38+random()*.29)),duration:Math.round(7000+random()*2000),
+  return {diameter,center,travel:Math.round(height*(.38+random()*.29)),duration:Math.round(8700+random()*2100),
     drift:(random()-.5)*Math.min(50,width/10),sway:7+random()*13};
 }
 function shuffled(items){
@@ -38,7 +38,7 @@ export function mountSharedActivity(layer,{onOpen=()=>{}}={}){
   function clear(){win.clearTimeout(timer);timer=null;for(const row of active.keys())remove(row);}
   function schedule(delay=1000+Math.random()*1400){
     if(timer||!motion()||shown>=12||!queue.length||blocked())return;
-    timer=win.setTimeout(()=>{timer=null;if(!motion()||blocked())return;if(active.size<3)spawn();schedule(4200+Math.random()*1900);},delay);
+    timer=win.setTimeout(()=>{timer=null;if(!motion()||blocked())return;if(active.size<3)spawn();schedule(4000+Math.random()*1400);},delay);
   }
   function spawn(){
     const item=queue.shift();if(!item)return;
@@ -49,7 +49,9 @@ export function mountSharedActivity(layer,{onOpen=()=>{}}={}){
     row.style.setProperty('--scatter-size',p.diameter+'px');
     row.style.left=p.center+'px';
     const button=doc.createElement('button');button.type='button';button.className='shared-orb-face';button.setAttribute('aria-label',item.title);button.title=item.title;
-    const img=doc.createElement('img');img.src='./assets/activity/'+item.art+'.svg';img.alt='';button.append(img);
+    const portrait=doc.createElement('span');portrait.className='shared-orb-portrait';
+    const img=doc.createElement('img');img.src='./assets/activity/portrait-atlas.webp';img.alt='';img.decoding='async';
+    portrait.append(img);button.append(portrait);
     const label=doc.createElement('span');label.className='shared-orb-caption';label.textContent=item.title;
     row.append(button,label);layer.append(row);
     const travel=Array.from({length:17},(_,i)=>{
@@ -58,7 +60,14 @@ export function mountSharedActivity(layer,{onOpen=()=>{}}={}){
     });
     const rise=row.animate(travel,{duration:p.duration,fill:'both'});
     const breathe=button.animate([{transform:'scale(1.04,.96)'},{transform:'scale(.97,1.03)'},{transform:'scale(1.04,.96)'}],{duration:650+Math.random()*400,iterations:Infinity});
-    const caption=label.animate([{opacity:0},{opacity:0,offset:.27},{opacity:1,offset:.39},{opacity:1,offset:.81},{opacity:0,offset:.95},{opacity:0}],{duration:p.duration,fill:'both'});
+    const caption=label.animate([
+      {opacity:0,transform:'translate(-50%,5px)'},
+      {opacity:0,transform:'translate(-50%,5px)',offset:.19},
+      {opacity:1,transform:'translate(-50%,0)',offset:.31},
+      {opacity:1,transform:'translate(-50%,0)',offset:.86},
+      {opacity:0,transform:'translate(-50%,-3px)',offset:.97},
+      {opacity:0,transform:'translate(-50%,-3px)'},
+    ],{duration:p.duration,fill:'both'});
     const animations=[rise,breathe,caption];active.set(row,animations);
     function toggle(){if(!active.has(row)||rise.playState==='finished')return;const hold=row.matches(':hover')||row.contains(doc.activeElement);for(const a of animations)hold?a.pause():a.play();row.toggleAttribute('data-hold',hold);}
     row.addEventListener('pointerenter',toggle);row.addEventListener('pointerleave',toggle);
