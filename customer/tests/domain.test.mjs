@@ -17,9 +17,11 @@ test('website projects get an explicit subject and no hourly repair language',()
   assert.match(body,/not a confirmed appointment/);
 });
 
-test('classic follow is opt-in, local, and does not override motion or roaming preferences',()=>{
-  assert.equal(normalizeSettings().followStyle,'smart');
-  assert.equal(normalizeSettings({followStyle:'unknown'}).followStyle,'smart');
+test('classic is the default only without a recognized saved choice',()=>{
+  assert.equal(normalizeSettings().followStyle,'classic');
+  assert.equal(normalizeSettings({followStyle:'unknown'}).followStyle,'classic');
+  assert.equal(normalizeSettings({followStyle:'smart'}).followStyle,'smart');
+  assert.equal(normalizeSettings({background:'prism'}).followStyle,'classic');
   const saved=normalizeSettings({followStyle:'classic',motion:'off',roam:false});
   assert.equal(saved.followStyle,'classic');
   assert.equal(saved.motion,'off');

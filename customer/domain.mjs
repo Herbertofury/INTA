@@ -1,4 +1,5 @@
-export const DEFAULT_SETTINGS = Object.freeze({background:'original',motion:'calm',character:'Clippy',size:'normal',companion:true,hints:true,idleReactions:true,roam:true,followStyle:'smart',screensavers:true,sound:false,characterSounds:true,voice:false,games:true});
+export const DEFAULT_FOLLOW_STYLE='classic';
+export const DEFAULT_SETTINGS = Object.freeze({background:'original',motion:'calm',character:'Clippy',size:'normal',companion:true,hints:true,idleReactions:true,roam:true,followStyle:DEFAULT_FOLLOW_STYLE,screensavers:true,sound:false,characterSounds:true,voice:false,games:true});
 export const SERVICES = Object.freeze([
   {id:'windows',name:'Computers & Windows',short:'A slow computer',symbol:'▤',description:'Slow starts, freezing, update trouble, new computers and everyday Windows help.',steps:['Write down what you were doing when the issue started.','Save your work before restarting.','Tell us any error message you see.']},
   {id:'wifi',name:'Wi-Fi & networks',short:'Wi-Fi woes',symbol:'⌁',description:'Dropped connections, dead spots, routers and small-business networking.',steps:['Check whether another device can get online.','Check the cables and the lights on your router.','Tell us whether the trouble affects one device or every device.']},

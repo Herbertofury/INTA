@@ -1,3 +1,4 @@
+import {DEFAULT_FOLLOW_STYLE} from './domain.mjs';
 import {companionViewport,companionPosition,companionBubble,companionDestination,companionCue,safeOverlayOffset,companionApproach} from './companion-layout.mjs';
 import {prepareMascotAtlas,mascotAtlasFrame} from './mascot-atlas.mjs';
 import {safeHelpURL} from './help-data.mjs';
@@ -29,7 +30,7 @@ export const CHARACTERS = Object.freeze([
   { id: 'monkey-king', name: 'Monkey King', description: 'The companion from Chinese Office' },
 ]);
 
-const DEFAULTS = Object.freeze({ enabled: true, character: 'clippy', motion: true, voice: false, sounds: true, hints: true, idleReactions: true, roam: true, followStyle:'smart', size: 'normal' });
+const DEFAULTS = Object.freeze({ enabled: true, character: 'clippy', motion: true, voice: false, sounds: true, hints: true, idleReactions: true, roam: true, followStyle:DEFAULT_FOLLOW_STYLE, size: 'normal' });
 const SIZES = Object.freeze({ small: .78, normal: 1, large: 1.18 });
 const TIPS = Object.freeze([
   'A restart can clear temporary glitches. Save your open work first.',
@@ -105,7 +106,7 @@ export function normalizeCompanionSettings(value = {}) {
   settings.character = CHARACTERS.find(c => c.id === requested || c.name.toLowerCase() === requested)?.id || 'clippy';
   for (const key of ['enabled', 'motion', 'voice', 'sounds', 'hints', 'idleReactions', 'roam']) settings[key] = settings[key] !== false;
   settings.voice = value.voice === true;
-  settings.followStyle = settings.followStyle==='classic'?'classic':'smart';
+  settings.followStyle = settings.followStyle==='smart'||settings.followStyle==='classic'?settings.followStyle:DEFAULT_FOLLOW_STYLE;
   settings.sounds = typeof value.sounds === 'boolean' ? value.sounds : DEFAULTS.sounds;
   settings.size = Object.hasOwn(SIZES, settings.size) ? settings.size : 'normal';
   return settings;
