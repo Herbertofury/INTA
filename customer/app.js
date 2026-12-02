@@ -1,3 +1,4 @@
+import {mountDeskLamp} from './desk-lamp.mjs';
 import {createActivityHistory} from './activity-bubbles.mjs';
 import {mountSharedActivity} from './shared-activity.mjs';
 import {mountMascot,CHARACTERS as COMPANION_CATALOG} from './mascot.js';
@@ -251,7 +252,7 @@ document.addEventListener('visibilitychange',updateLocalClock);
 let pointerFrame=null,pointerValue=0;
 document.addEventListener('pointermove',event=>{if(settings.motion==='off'||reduced.matches||settings.background!=='prism'||document.hidden)return;pointerValue=(event.clientX/innerWidth-.5)*(settings.motion==='full'?2.5:1);if(pointerFrame===null)pointerFrame=requestAnimationFrame(()=>{document.documentElement.style.setProperty('--pointer-x',pointerValue);pointerFrame=null;});},{passive:true});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){petz?.pause?.();if(pointerFrame!==null)cancelAnimationFrame(pointerFrame);pointerFrame=null;arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();companion?.pause();}else syncCompanionLifecycle();});
-$('#scene-lamp').addEventListener('click',()=>{const lamp=$('#scene-lamp'),lit=lamp.getAttribute('aria-pressed')!=='true';lamp.setAttribute('aria-pressed',String(lit));lamp.setAttribute('aria-label',lit?'Turn the desk lamp off':'Turn the desk lamp on');$('#desktop-scene').classList.toggle('lamp-lit',lit);$('#scene-hint').textContent=lit?'A little warmer. Just like home.':'Psst… the objects are clickable.';});
+mountDeskLamp($('#desk-lamp-rig'),$('#desktop-scene'),$('#scene-hint'));
 let plantClicks=0,plantTimer;
 $('#scene-plant').addEventListener('click',()=>{plantClicks++;const plant=$('#scene-plant');plant.classList.remove('growing');void plant.offsetWidth;if(settings.motion!=='off'&&!reduced.matches)plant.classList.add('growing');clearTimeout(plantTimer);plantTimer=setTimeout(()=>plant.classList.remove('growing'),1200);const text=['A little attention goes a long way.','Thriving. Unlike that printer, perhaps.','Thanks for making this corner a little greener.'][Math.min(plantClicks-1,2)];$('#scene-hint').textContent=text;companion?.speak(text,'Pleased');});
 $('#scene-guide').addEventListener('click',openTour);

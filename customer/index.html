@@ -64,33 +64,44 @@
             <div class="scene-grid" aria-hidden="true"></div>
             <div class="scene-orbit orbit-one" aria-hidden="true"></div><div class="scene-orbit orbit-two" aria-hidden="true"></div>
             <div class="desk-surface" aria-hidden="true"></div>
-            <div class="desk-lamp-light" aria-hidden="true"><span></span></div>
-            <button class="scene-hotspot lamp" id="scene-lamp" type="button" aria-label="Turn the desk lamp on" aria-pressed="false" data-help="Switch the lamp on or off to change the lighting on the desk.">
+            <div class="lamp" id="desk-lamp-rig" role="group" aria-label="Adjustable desk lamp">
               <svg class="desk-lamp-art" viewBox="0 0 132 170" aria-hidden="true" focusable="false">
                 <defs>
                   <linearGradient id="desk-lamp-enamel" x1="0" y1="0" x2="1" y2=".88" gradientUnits="objectBoundingBox"><stop class="lamp-edge-hi"/><stop offset=".32" class="lamp-enamel-hi"/><stop offset=".67" class="lamp-enamel"/><stop offset="1" class="lamp-enamel-low"/></linearGradient>
                   <linearGradient id="desk-lamp-steel" x2=".74" y2=".62"><stop class="lamp-steel-hi"/><stop offset=".42" class="lamp-steel"/><stop offset="1" class="lamp-steel-low"/></linearGradient>
                   <linearGradient id="desk-lamp-rim"><stop class="lamp-edge-hi"/><stop offset=".48" class="lamp-steel"/><stop offset="1" class="lamp-steel-low"/></linearGradient>
                   <radialGradient id="desk-lamp-shadow"><stop class="lamp-shadow-core" stop-opacity=".47"/><stop offset="1" class="lamp-shadow-core" stop-opacity="0"/></radialGradient>
+                  <linearGradient id="desk-lamp-beam" gradientUnits="userSpaceOnUse" x1="0" y1="53" x2="0" y2="153"><stop class="lamp-beam-source" stop-opacity=".87"/><stop offset="1" class="lamp-beam-source" stop-opacity="0"/></linearGradient>
+                  <radialGradient id="desk-lamp-pool"><stop class="lamp-beam-source" stop-opacity=".84"/><stop offset=".51" class="lamp-beam-warm" stop-opacity=".54"/><stop offset="1" class="lamp-beam-warm" stop-opacity="0"/></radialGradient>
                   <radialGradient id="desk-lamp-reflector"><stop class="lamp-reflector-core"/><stop offset=".76" class="lamp-reflector-mid"/><stop offset="1" class="lamp-reflector-edge"/></radialGradient>
                 </defs>
+                <g class="desk-lamp-illumination"><ellipse id="lamp-floor-light" cy="151" rx="57" ry="14" fill="url(#desk-lamp-pool)"/><path id="lamp-directed-beam" fill="url(#desk-lamp-beam)"/></g>
                 <ellipse cx="60" cy="155" rx="56" ry="11" fill="url(#desk-lamp-shadow)"/>
                 <path class="lamp-cord" d="M71 150c14 4 21 11 35 9 8-1 15-5 26-2"/>
                 <path class="lamp-base-rubber" d="M16 145h85v7c0 6-19 10-42 10s-43-4-43-10z"/>
                 <path d="M17 143c0-5 10-12 24-14 10-2 26-2 37 0 14 2 22 8 22 14v7c-2 6-20 8-40 8s-41-3-43-8z" fill="url(#desk-lamp-enamel)"/>
                 <path class="lamp-specular" d="M24 141c7-5 16-7 27-7m-29 15c10 4 31 6 51 4"/>
                 <path d="M48 135v-9c0-3 5-5 11-5s11 2 11 5v10c-4 4-17 4-22-1z" fill="url(#desk-lamp-steel)"/>
-                <path class="lamp-arm-dark" d="m58 126-20-47 53-37"/>
-                <path class="lamp-arm-back" d="m66 126-20-43 49-33"/>
-                <path class="lamp-arm-metal" d="m57 124-18-45 52-36"/>
-                <path class="lamp-specular" d="m55 116-14-35 36-25"/>
-                <path class="lamp-spring-wire" d="m47 106-7-18m14 20-7-18m7-1 20-14"/>
-                <path class="lamp-spring" d="m41 89 6 1-5 3 7 1-5 3 7 1-5 3 7 1-5 3 7 1"/>
-                <circle cx="41" cy="79" r="8.1" fill="url(#desk-lamp-steel)"/>
-                <circle cx="41" cy="79" r="3.4" class="lamp-fastener"/>
-                <path class="lamp-fastener-slot" d="m39.5 80.5 3-3"/>
+                <g id="lamp-lower-arm">
+                  <path class="lamp-arm-dark" d="m59 124-18-45"/>
+                  <path class="lamp-arm-back" d="m66 124-18-45"/>
+                  <path class="lamp-arm-metal" d="m59 124-18-45"/>
+                  <path class="lamp-specular" d="m55 116-14-35"/>
+                  <path class="lamp-spring-wire" d="m47 106-7-18m14 20-7-18"/>
+                  <path class="lamp-spring" d="m41 89 6 1-5 3 7 1-5 3 7 1-5 3 7 1-5 3 7 1"/>
+                </g>
+                <g id="lamp-upper-arm">
+                  <path class="lamp-arm-dark" d="m41 79 53-35"/>
+                  <path class="lamp-arm-back" d="m48 83 49-33"/>
+                  <path class="lamp-arm-metal" d="m41 79 53-35"/>
+                  <path class="lamp-specular" d="m44 76 33-22"/>
+                  <path class="lamp-spring-wire" d="m53 79 21-14"/>
+                  <circle cx="41" cy="79" r="8.1" fill="url(#desk-lamp-steel)"/>
+                  <circle cx="41" cy="79" r="3.4" class="lamp-fastener"/>
+                  <path class="lamp-fastener-slot" d="m39.5 80.5 3-3"/>
+                </g>
                 <circle cx="59" cy="124" r="5.1" fill="url(#desk-lamp-steel)"/>
-                <g transform="rotate(29 94 44)">
+                <g id="lamp-adjustable-head" transform="rotate(29 94 44)">
                   <path d="M89 29V12c0-4 11-4 11 0v17z" fill="url(#desk-lamp-steel)"/>
                   <path class="lamp-specular" d="M91 13v12"/>
                   <path d="M68 54c2-8 8-13 10-23 2-6 7-10 16-10 8 0 14 3 17 10 3 9 8 15 10 23-3 6-17 8-27 8-11 0-23-2-26-8z" fill="url(#desk-lamp-enamel)"/>
@@ -100,11 +111,15 @@
                   <ellipse class="lamp-bulb" cx="94.5" cy="54.5" rx="7.5" ry="3"/>
                   <path class="lamp-specular" d="M73 56c11 5 32 5 42 0"/>
                 </g>
-                <ellipse cx="78" cy="144" rx="5" ry="2.5" fill="url(#desk-lamp-steel)"/>
-                <ellipse class="lamp-switch-light" cx="78" cy="144" rx="2.1" ry="1"/>
+                <ellipse cx="42" cy="144" rx="5" ry="2.5" fill="url(#desk-lamp-steel)"/>
+                <ellipse class="lamp-switch-light" cx="42" cy="144" rx="2.1" ry="1"/>
               </svg>
-              <span class="hotspot-label">A warmer welcome</span>
-            </button>
+              <span id="desk-lamp-keys" class="sr-only">Drag to adjust. Use arrow keys to adjust. Home and End move to the limits. Press R to reset.</span>
+              <div class="lamp-joint" data-lamp-joint="lower" role="slider" tabindex="0" aria-label="Lower lamp arm" aria-describedby="desk-lamp-keys"><span aria-hidden="true"></span></div>
+              <div class="lamp-joint" data-lamp-joint="upper" role="slider" tabindex="0" aria-label="Upper lamp arm" aria-describedby="desk-lamp-keys"><span aria-hidden="true"></span></div>
+              <div class="lamp-joint" data-lamp-joint="shade" role="slider" tabindex="0" aria-label="Lamp shade angle" aria-describedby="desk-lamp-keys"><span aria-hidden="true"></span></div>
+              <button class="lamp-power" id="scene-lamp" type="button" aria-label="Turn the desk lamp on" aria-pressed="false" title="Switch the desk lamp on or off"><span aria-hidden="true"></span></button>
+            </div>
             <button class="scene-hotspot monitor" data-action="workstation" aria-label="Use the interactive computer and PC builder" data-help="This computer really opens. Try the desktop, explore its parts, build your setup, or tell me what needs fixing.">
               <span class="monitor-case"><span class="monitor-screen"><span class="screen-topbar"><i></i><i></i><i></i><b>hello, world.</b></span><span class="screen-sky"><span class="screen-cloud cloud-one"></span><span class="screen-cloud cloud-two"></span><span class="hill back-hill"></span><span class="hill front-hill"></span><img src="assets/heritage-192.png" alt="" class="screen-brand"><span class="screen-message">Let’s make<br>things work.</span><span class="screen-start">start something good</span></span></span><span class="monitor-chin"><b>INTA</b><i></i></span></span><span class="monitor-neck"></span><span class="monitor-foot"></span><span class="hotspot-label">Use this computer</span>
             </button>
@@ -114,7 +129,7 @@
             <button class="scene-hotspot plant" id="scene-plant" aria-label="Give the desk plant a little encouragement" data-help="Even a digital plant likes a little attention."><span class="plant-leaf leaf-one"></span><span class="plant-leaf leaf-two"></span><span class="plant-leaf leaf-three"></span><span class="plant-stem"></span><span class="plant-pot"></span><span class="hotspot-label">A little room to grow</span></button>
             <button class="scene-hotspot discovery-book" data-action="discover" aria-label="Open the Discovery room" data-help="Open a little encyclopedia of computers. Explore, experiment and learn at your own pace."><span class="book-spine"></span><span class="book-cover"><small>THE INTA</small><b>book of<br>possibilities</b><i aria-hidden="true">✺</i></span><span class="hotspot-label">Discover something new</span></button>
           </div>
-          <div class="desk-launch"><div><strong>Go on. Make yourself at home.</strong><span>Click the computer, the book, or anything on the desk.</span></div><button class="button secondary" data-action="workstation">Explore the computer</button></div>
+          <div class="desk-launch"><div><strong>Go on. Make yourself at home.</strong><span>Click the computer or book, or drag the lamp’s joints to aim it.</span></div><button class="button secondary" data-action="workstation">Explore the computer</button></div>
           <div class="discovery-bottom"><span id="desk-environment-label">A familiar little corner of the internet.</span><button class="text-button" data-action="computer-settings" title="Change the operating system, browser, device style and time zone">Make it yours</button></div>
         </div>
       </section>
