@@ -1,0 +1,175 @@
+"""Qualify and lift the original Petz 3 stock content modules ahead of time."""
+
+import argparse
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import json
+from pathlib import Path
+import re
+import runpy
+import subprocess
+import sys
+
+import pefile
+
+
+GROUPS = {'Toyz': ('.toy', 64), 'Clothes': ('.clo', 30), 'Catz': ('.cat', 10),
+          'Dogz': ('.dog', 10), 'Area': ('.env', 7)}
+
+
+def qualify_content(executable):
+    root = executable.parent / 'Resource'
+    manifest = Path(__file__).with_name('petz3-content.sha256').read_text(encoding='utf-8').splitlines()
+    modules, seen = [], set()
+    counts = Counter()
+    for line in manifest:
+        match = re.fullmatch(r'([0-9a-f]{64})  ([A-Za-z]+)/([^/\\]+)', line)
+        if not match:
+            raise SystemExit('Invalid stock content checksum entry.')
+        digest, group, name = match.groups()
+        if (group not in GROUPS or Path(name).suffix.lower() != GROUPS[group][0]
+                or name.casefold() in seen):
+            raise SystemExit(f'Unexpected original content name: {group}/{name}.')
+        seen.add(name.casefold())
+        counts[group] += 1
+        source = root / group / name
+        if source.is_symlink() or source.parent.is_symlink() or hashlib.sha256(source.read_bytes()).hexdigest() != digest:
+            raise SystemExit(f'Original Petz 3 content checksum mismatch: {group}/{name}.')
+        modules.append((source, digest))
+    if counts != {group: count for group, (_, count) in GROUPS.items()}:
+        raise SystemExit('Expected all 121 distinct original Petz 3 content modules.')
+    return modules
+
+
+def stage_content(executable, stage, tools, main_addresses):
+    sys.path.insert(0, str(tools / 'pe'))
+    from rebase import rebase
+
+    address = 0x00a00000
+    game_imports = {}
+    module_specs = []
+    with pefile.PE(str(executable)) as game:
+        symbols = {symbol.name: symbol.address for symbol in game.DIRECTORY_ENTRY_EXPORT.symbols}
+        for original, digest in qualify_content(executable):
+            group = original.parent.name
+            # Reuse the first toy's qualified prototype directory and its already lifted artifacts.
+            prepared = stage / 'stock-content' / group / original.stem
+            if group == 'Toyz':
+                prepared = stage / 'stock-toys' / original.stem
+            if original.name == 'Auto-Rolling Ball.toy':
+                prepared = stage / 'auto-rolling-ball'
+            prepared.mkdir(parents=True, exist_ok=True)
+            binary = prepared / original.name
+            raw, span, _ = rebase(original, address)
+            if not binary.is_file() or binary.read_bytes() != raw:
+                binary.write_bytes(raw)
+            with pefile.PE(data=raw) as image:
+                if image.OPTIONAL_HEADER.DATA_DIRECTORY[9].Size:
+                    raise SystemExit(f'{original.name} requires static TLS.')
+                exports = [symbol for symbol in image.DIRECTORY_ENTRY_EXPORT.symbols if symbol.name]
+                if any(symbol.forwarder for symbol in exports):
+                    raise SystemExit(f'{original.name} uses forwarded exports.')
+                for library in image.DIRECTORY_ENTRY_IMPORT:
+                    if library.dll.lower() not in (b'*invalid*', b'petz 3.exe'):
+                        continue
+                    for item in library.imports:
+                        offset = symbols.get(item.name)
+                        if offset is None:
+                            raise SystemExit(f'{original.name} imports unknown game symbol {item.name!r}.')
+                        target = game.OPTIONAL_HEADER.ImageBase + offset
+                        if game.get_section_by_rva(offset).IMAGE_SCN_MEM_EXECUTE and target not in main_addresses:
+                            raise SystemExit(f'{original.name} imports untranslated game symbol {item.name!r}.')
+                        game_imports[item.name.decode('ascii')] = target
+                module_specs.append({
+                    'path': f'/Resource/{group}/{original.name}', 'file': binary.relative_to(stage).as_posix(),
+                    'base': address, 'span': span, 'source_sha256': digest,
+                    'rebased_sha256': hashlib.sha256(raw).hexdigest(),
+                    'exports': [{ 'name': entry.name.decode('ascii'), 'address': address + entry.address,
+                                  'ordinal': entry.ordinal } for entry in exports],
+                })
+            address = (address + span + 65535) & ~65535
+    if address > 0x05000000:
+        raise SystemExit('The original content images exceed their reserved guest range.')
+    return module_specs, game_imports
+
+
+def write_registry(stage, modules, game_imports):
+    definitions, records = [], []
+    for index, module in enumerate(modules):
+        definitions.append(f'static const struct content_export toy_exports_{index}[] = {{\n'
+            + ''.join(f'    {{{json.dumps(item["name"])}, {item["address"]}u, {item["ordinal"]}u}},\n'
+                      for item in module['exports']) + '    {0}\n};\n')
+        path = module['path']
+        records.append(f'    {{{json.dumps(Path(path).name)}, {json.dumps(path)}, toy_exports_{index}, '
+                       f'{module["base"]}u, {module["span"]}u, 0}},\n')
+    registry = stage / 'petz2-content-registry.inc'
+    registry.write_text(
+        ''.join(definitions) + 'static const struct game_import game_imports[] = {\n'
+        + ''.join(f'    {{{json.dumps(name)}, {address}u}},\n' for name, address in sorted(game_imports.items()))
+        + '    {0}\n};\nstatic const struct runtime_import runtime_imports[] = {{0}};\n'
+        + 'static struct content_module content_modules[] = {\n' + ''.join(records) + '    {0}\n};\n',
+        encoding='utf-8',
+    )
+
+
+def lift_module(binary, tools):
+    for directory in ('lift', 'pe', 'disasm', 'cpp'):
+        sys.path.insert(0, str(tools / directory))
+    import drive32
+
+    lift_code = runpy.run_path(str(Path(__file__).with_name('lift-petz2.py')))['lift_code']
+    with pefile.PE(str(binary)) as image:
+        base = image.OPTIONAL_HEADER.ImageBase
+        seeds = {base + symbol.address for symbol in image.DIRECTORY_ENTRY_EXPORT.symbols
+                 if image.get_section_by_rva(symbol.address).IMAGE_SCN_MEM_EXECUTE}
+        if image.OPTIONAL_HEADER.AddressOfEntryPoint:
+            seeds.add(base + image.OPTIONAL_HEADER.AddressOfEntryPoint)
+    directory = binary.parent
+    units, addresses, stats = lift_code(binary, tools, drive32, directory / 'aot-c', directory / 'functions.json', seeds)
+    (directory / 'translation.json').write_text(json.dumps({
+        'rebased_sha256': hashlib.sha256(binary.read_bytes()).hexdigest(),
+        'units': [file.name for file in units], 'addresses': sorted(addresses), 'stats': stats,
+    }), encoding='utf-8')
+
+
+def compile_stock_content(executable, stage, tools, flags, temporary, main_addresses, jobs):
+    modules, game_imports = stage_content(executable, stage, tools, main_addresses)
+
+    def compile_one(module):
+        binary = stage / module['file']
+        directory = binary.parent
+        evidence = directory / 'translation.json'
+        translation = json.loads(evidence.read_text(encoding='utf-8')) if evidence.is_file() else {}
+        if translation.get('rebased_sha256') != module['rebased_sha256']:
+            subprocess.run([sys.executable, '-B', __file__, str(binary), str(tools)], check=True, env=temporary)
+            translation = json.loads(evidence.read_text(encoding='utf-8'))
+        objects = directory / 'wasm-objects'
+        objects.mkdir(exist_ok=True)
+        compiled = []
+        for name in translation['units']:
+            source = directory / 'aot-c' / name
+            target = objects / (source.stem + '.o')
+            if not target.is_file() or target.stat().st_mtime_ns < source.stat().st_mtime_ns:
+                subprocess.run([*flags, '-c', str(source), '-o', str(target)], check=True, env=temporary)
+            compiled.append(target)
+        module['translation'] = translation['stats']
+        return compiled, translation['addresses']
+
+    compiled, addresses = [], set(main_addresses)
+    with ThreadPoolExecutor(max_workers=jobs) as compiler:
+        for objects, module_addresses in compiler.map(compile_one, modules):
+            if addresses.intersection(module_addresses):
+                raise SystemExit('The original content addresses overlap another translated module.')
+            addresses.update(module_addresses)
+            compiled.extend(objects)
+    write_registry(stage, modules, game_imports)
+    return compiled, addresses, modules
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('binary', type=Path)
+    parser.add_argument('tools', type=Path)
+    args = parser.parse_args()
+    lift_module(args.binary, args.tools)

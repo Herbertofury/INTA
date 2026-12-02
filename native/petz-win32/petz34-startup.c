@@ -1,0 +1,318 @@
+/* Win32 startup bindings around the original ahead-of-time Petz 3/4 engine. */
+#include <stdio.h>
+#include <string.h>
+#include <strings.h>
+#include <time.h>
+#include <emscripten/heap.h>
+#include "win32hle.h"
+#include "host.h"
+#include "petz34-image.h"
+#ifdef PETZ_NATIVE_CONTENT
+#include "petz2-content.h"
+#endif
+
+enum { crt_base = 0x00900000 };
+void eh32_standalone_init(void);
+void petz2_dispatch_cxx_throw(void);
+static uint32_t on_exit_handlers[64];
+static size_t on_exit_count;
+static uint32_t random_seed = 1;
+static _Thread_local uint32_t sort_comparator;
+
+static void set_app_type(void) { MEM32(crt_base + 4) = A32(0); RET(0, 0); }
+static void fmode_address(void) { RET(crt_base + 8, 0); }
+static void commode_address(void) { RET(crt_base + 12, 0); }
+static void math_error_handler(void) { MEM32(crt_base + 72) = A32(0); RET(0, 0); }
+
+static void main_arguments(void) {
+    MEM32(A32(0)) = 1;
+    MEM32(A32(1)) = crt_base + 20;
+    MEM32(A32(2)) = crt_base + 28;
+    RET(0, 0);
+}
+
+static void initialize_constructors(void) {
+    const uint32_t first = A32(0), end = A32(1);
+    int in_image = first >= PETZ_IMAGE_BASE && end <= PETZ_IMAGE_BASE + PETZ_IMAGE_SIZE;
+#ifdef PETZ_NATIVE_CONTENT
+    if (!in_image) in_image = petz2_content_range(first, end);
+#endif
+    if (first > end || !in_image)
+        hle_fatal("Original CRT constructor table is outside the qualified image");
+    for (uint32_t slot = first; slot < end; slot += 4) {
+        const uint32_t constructor = MEM32(slot);
+        if (constructor) hle_call_guest(constructor, 0, NULL);
+    }
+    RET(0, 0);
+}
+
+static void control_fp(void) {
+    const uint32_t mask = A32(1) & 0x030b031fu;
+    const uint32_t value = (MEM32(crt_base + 64) & ~mask) | (A32(0) & mask);
+    MEM32(crt_base + 64) = value;
+    RET(value, 0);
+}
+
+static void add_exit_handler(void) {
+    const uint32_t handler = A32(0);
+    if (!handler || on_exit_count >= sizeof on_exit_handlers / sizeof on_exit_handlers[0]) RET(0, 0);
+    on_exit_handlers[on_exit_count++] = handler;
+    RET(handler, 0);
+}
+
+static void exit_process(void) {
+    const uint32_t code = A32(0);
+    while (on_exit_count) hle_call_guest(on_exit_handlers[--on_exit_count], 0, NULL);
+    exit(code);
+}
+
+static void allocate_memory(void) { RET((uintptr_t)calloc(A32(0), A32(1)), 0); }
+static void allocate_uninitialized(void) { RETP(malloc(A32(0)), 0); }
+static void release_memory(void) { free(hle_ptr(A32(0))); RET(0, 0); }
+static void compare_ignore_case(void) { RET(strcasecmp(ASTR(0), ASTR(1)), 0); }
+static void search_character(void) { RET((uintptr_t)strchr(ASTR(0), A32(1)), 0); }
+static void search_last_character(void) { RET((uintptr_t)strrchr(ASTR(0), A32(1)), 0); }
+static void move_memory(void) { RET((uintptr_t)memmove(hle_ptr(A32(0)), hle_ptr(A32(1)), A32(2)), 0); }
+
+static int compare_guest_elements(const void *left, const void *right) {
+    const uint32_t arguments[] = {hle_va(left), hle_va(right)};
+    return (int32_t)hle_call_guest(sort_comparator, 2, arguments);
+}
+
+static void sort_guest_array(void) {
+    const uint32_t base = A32(0), count = A32(1), width = A32(2), comparator = A32(3);
+    if (count < 2) RET(0, 0);
+    const size_t heap = emscripten_get_heap_size();
+    if (!base || !width || !comparator || base >= heap || count > (heap - base) / width)
+        hle_fatal("Invalid original Petz qsort range");
+    const uint32_t previous = sort_comparator;
+    sort_comparator = comparator;
+    qsort(hle_ptr(base), count, width, compare_guest_elements);
+    sort_comparator = previous;
+    RET(0, 0);
+}
+static void seed_random(void) { random_seed = A32(0); RET(0, 0); }
+static void get_random(void) {
+    random_seed = random_seed * 214013u + 2531011u;
+    RET((random_seed >> 16) & 0x7fffu, 0);
+}
+
+static void get_time(void) {
+    const uint32_t seconds = (uint32_t)time(NULL);
+    if (A32(0)) MEM32(A32(0)) = seconds;
+    RET(seconds, 0);
+}
+
+static void truncate_float(void) {
+    const double value = fp_pop_impl(g_st, &g_fp_top);
+    const int64_t result = value >= -0x1p63 && value < 0x1p63 ? (int64_t)value : INT64_MIN;
+    g_edx = (uint32_t)((uint64_t)result >> 32);
+    RET((uint32_t)result, 0);
+}
+
+static void create_information_context(void) {
+    const char *driver = ASTR(0);
+    if (driver && strcasecmp(driver, "DISPLAY")) RET(0, 4);
+    const uint32_t arguments[] = {0};
+    const uint32_t context = hle_call_guest(hle_resolve("CreateCompatibleDC"), 1, arguments);
+    RET(context, 4);
+}
+
+static void set_map_mode(void) { RET(A32(0) && A32(1) == 1 ? 1 : 0, 2); }
+
+static void system_parameters(void) {
+    const uint32_t rectangle = A32(2);
+    if (A32(0) != 0x30 || !rectangle) { hle_set_last_error(87); RET(0, 4); }
+    const uint32_t metrics = hle_resolve("GetSystemMetrics");
+    MEM32(rectangle) = MEM32(rectangle + 4) = 0;
+    MEM32(rectangle + 8) = hle_call_guest(metrics, 1, (const uint32_t[]){0});
+    MEM32(rectangle + 12) = hle_call_guest(metrics, 1, (const uint32_t[]){1});
+    RET(1, 4);
+}
+
+static void create_dibitmap(void) {
+    const uint32_t header = A32(1), source = A32(3), info = A32(4);
+    const size_t heap_size = emscripten_get_heap_size();
+    if (!header || !info || header > heap_size - 40 || info > heap_size - 40 || A32(5)) RET(0, 6);
+    const int32_t width = MEM32(header + 4), height = MEM32(header + 8);
+    const uint32_t bpp = MEM16(header + 14), compression = MEM32(info + 16);
+    if (width <= 0 || width > 8192 || !height || height < -8192 || height > 8192 ||
+        (bpp != 1 && bpp != 4 && bpp != 8 && bpp != 16 && bpp != 24 && bpp != 32) ||
+        (compression != 0 && compression != 3)) RET(0, 6);
+    const uint32_t rows = height < 0 ? -height : height;
+    const uint32_t size = ((width * bpp + 31) / 32) * 4 * rows;
+    const int initialize = (A32(2) & 4) != 0;
+    if (initialize && (!source || source > heap_size || size > heap_size - source)) RET(0, 6);
+    uint32_t *pixels = NULL;
+    const uint32_t bitmap = hle_gdi_dib_section(hle_ptr(info), &pixels);
+    if (bitmap && pixels && initialize) memcpy(pixels, hle_ptr(source), size);
+    RET(bitmap, 6);
+}
+static void format_string(void) {
+    char output[4096];
+    const int length = hle_guest_format(output, sizeof output, ASTR(1), g_esp + 12);
+    if (length < 0 || length >= sizeof output) hle_fatal("Petz CRT format exceeds buffer capacity");
+    memcpy(hle_ptr(A32(0)), output, length + 1);
+    RET(length, 0);
+}
+
+static void scan_string(void) {
+    const char *format = ASTR(1);
+    unsigned assignments = 0;
+    for (const char *token = format; *token; token++) {
+        if (*token == '%' && token[1] && *++token != '%' && *token != '*') assignments++;
+    }
+    if (assignments > 12) hle_fatal("Petz CRT scan exceeds destination capacity");
+    RET(sscanf(ASTR(0), format, APTR(2), APTR(3), APTR(4), APTR(5), APTR(6), APTR(7),
+               APTR(8), APTR(9), APTR(10), APTR(11), APTR(12), APTR(13)), 0);
+}
+
+static void open_file(void) {
+    const char *name = ASTR(0), *mode = ASTR(1);
+    char path[1024];
+    const int writing = strpbrk(mode, "wa+") != NULL;
+    const int available = writing ? hle_host_path_for_write(name, path, sizeof path, strchr(mode, 'w') == NULL)
+                                  : hle_host_path(name, path, sizeof path);
+    FILE *file = available ? fopen(path, mode) : NULL;
+    if (file && writing) hle_path_changed();
+    fprintf(stderr, "[%s] Original file %s: %s\n", PETZ_TITLE, name, file ? "opened" : "unavailable");
+    RETP(file, 0);
+}
+
+static void close_file(void) { RET(fclose(APTR(0)), 0); }
+static void read_file(void) { RET(fread(APTR(0), A32(1), A32(2), APTR(3)), 0); }
+static void write_file(void) { RET(fwrite(APTR(0), A32(1), A32(2), APTR(3)), 0); }
+static void seek_file(void) { RET(fseek(APTR(0), (int32_t)A32(1), A32(2)), 0); }
+static void tell_file(void) { RET(ftell(APTR(0)), 0); }
+static void read_file_line(void) { RETP(fgets(APTR(0), A32(1), APTR(2)), 0); }
+static void read_file_character(void) { RET(fgetc(APTR(0)), 0); }
+
+#ifdef PETZ_NATIVE_CONTENT
+static void disable_thread_library_calls(void) {
+    if (!petz2_content_handle(A32(0))) { hle_set_last_error(6); RET(0, 1); }
+    // Every qualified content PE has no static TLS and receives process attach only.
+    RET(1, 1);
+}
+
+static void load_library(void) {
+    const uint32_t native = petz2_load_content(ASTR(0), crt_base);
+    if (native) RET(native, 1);
+    for (const win32hle_shim *shim = win32hle_module; shim->name; shim++) {
+        if (!strcmp(shim->name, "LoadLibraryA")) { shim->fn(); return; }
+    }
+    hle_fatal("Missing Win32 LoadLibraryA resolver");
+}
+#endif
+
+static void load_library_data(void) {
+    if (A32(1) || (A32(2) & ~3u)) { hle_set_last_error(87); RET(0, 3); }
+    const uint32_t arguments[] = {A32(0)};
+    RET(hle_call_guest(hle_resolve("LoadLibraryA"), 1, arguments), 3);
+}
+
+static uint32_t resource_banks[7];
+#define BANK_VERSION(number) static void bank_version_##number(void) { RET(MEM32(resource_banks[number] + 0x3010), 0); }
+BANK_VERSION(0)
+BANK_VERSION(1)
+BANK_VERSION(2)
+BANK_VERSION(3)
+BANK_VERSION(4)
+BANK_VERSION(5)
+BANK_VERSION(6)
+#undef BANK_VERSION
+
+static const struct {
+    const char *file;
+    const char *symbol;
+    uint32_t export_rva;
+} version_banks[] = {
+    {"Catz " PETZ_EDITION " Rez.dll", "PetzBankVersion0", 0x1010},
+    {"Catz " PETZ_EDITION " Snd.dll", "PetzBankVersion1", 0x1010},
+    {"Dogz " PETZ_EDITION " Rez.dll", "PetzBankVersion2", 0x1010},
+    {"Dogz " PETZ_EDITION " Snd.dll", "PetzBankVersion3", 0x1010},
+    {"Petz " PETZ_EDITION " Rez.dll", "PetzBankVersion4", 0x1010},
+    {"Petz " PETZ_EDITION " Snd.dll", "PetzBankVersion5", 0x1010},
+    {"Intro Retail.dll", "PetzBankVersion6", 0x1006},
+};
+
+static void get_proc_address(void) {
+    const uint32_t module = A32(0), name = A32(1);
+#ifdef PETZ_NATIVE_CONTENT
+    const uint32_t native = petz2_content_export(module, name);
+    if (native) RET(native, 2);
+#endif
+    if (module && name >= 0x10000 && !strcmp(hle_ptr(name), "GetDLLVersion")) {
+        const uint32_t mark = hle_scratch_mark(), path = hle_scratch(512);
+        const uint32_t arguments[] = {module, path, 512};
+        const uint32_t length = hle_call_guest(hle_resolve("GetModuleFileNameA"), 3, arguments);
+        const char *basename = hle_ptr(path);
+        const char *separator = strrchr(basename, '\\');
+        if (separator) basename = separator + 1;
+        uint32_t result = 0;
+        for (unsigned i = 0; length && i < sizeof version_banks / sizeof version_banks[0]; i++) {
+            if (strcasecmp(basename, version_banks[i].file)) continue;
+            const uint32_t address = module + version_banks[i].export_rva;
+            // This stock export only loads its relocated version field and returns.
+            if (MEM8(address) != 0xa1 || MEM32(address + 1) != module + 0x3010 || MEM8(address + 5) != 0xc3)
+                hle_fatal("Unexpected original GetDLLVersion body in %s", basename);
+            resource_banks[i] = module;
+            result = hle_resolve(version_banks[i].symbol);
+            break;
+        }
+        hle_scratch_release(mark);
+        if (result) RET(result, 2);
+    }
+    for (const win32hle_shim *shim = win32hle_module; shim->name; shim++) {
+        if (!strcmp(shim->name, "GetProcAddress")) { shim->fn(); return; }
+    }
+    hle_fatal("Missing Win32 GetProcAddress resolver");
+}
+
+static const win32hle_shim petz_crt[] = {
+    {"__set_app_type", set_app_type}, {"__p__fmode", fmode_address}, {"__p__commode", commode_address},
+    {"__getmainargs", main_arguments}, {"_initterm", initialize_constructors},
+    {"__setusermatherr", math_error_handler}, {"_controlfp", control_fp},
+    {"_onexit", add_exit_handler}, {"exit", exit_process}, {"_CxxThrowException", petz2_dispatch_cxx_throw},
+    {"calloc", allocate_memory}, {"free", release_memory}, {"sprintf", format_string}, {"sscanf", scan_string},
+    {"malloc", allocate_uninitialized},
+    {"_stricmp", compare_ignore_case}, {"strchr", search_character}, {"strrchr", search_last_character},
+    {"memmove", move_memory}, {"qsort", sort_guest_array},
+    {"srand", seed_random}, {"rand", get_random}, {"time", get_time},
+    {"_ftol", truncate_float},
+    {"CreateICA", create_information_context}, {"SetMapMode", set_map_mode},
+    {"SystemParametersInfoA", system_parameters},
+    {"CreateDIBitmap", create_dibitmap},
+    {"fopen", open_file}, {"fclose", close_file}, {"fread", read_file}, {"fwrite", write_file},
+    {"fseek", seek_file}, {"ftell", tell_file}, {"fgets", read_file_line}, {"fgetc", read_file_character},
+#ifdef PETZ_NATIVE_CONTENT
+    {"LoadLibraryA", load_library}, {"DisableThreadLibraryCalls", disable_thread_library_calls},
+#endif
+    {"LoadLibraryExA", load_library_data}, {"GetProcAddress", get_proc_address},
+    {"PetzBankVersion0", bank_version_0}, {"PetzBankVersion1", bank_version_1},
+    {"PetzBankVersion2", bank_version_2}, {"PetzBankVersion3", bank_version_3},
+    {"PetzBankVersion4", bank_version_4}, {"PetzBankVersion5", bank_version_5}, {"PetzBankVersion6", bank_version_6},
+    {NULL, NULL},
+};
+
+int main(void) {
+    FILE *game = fopen("/" PETZ_FILENAME, "rb");
+    uint8_t header[2] = {0};
+    if (!game || fread(header, 1, sizeof header, game) != sizeof header) return 63;
+    fclose(game);
+    fprintf(stderr, "[%s] Original executable signature %02x %02x\n", PETZ_TITLE, header[0], header[1]);
+    if (hle_vm_reserve(crt_base, 0x10000u) != crt_base) return 64;
+    MEM32(crt_base + 16) = crt_base + 80;
+    MEM32(crt_base + 20) = crt_base + 32;
+    MEM32(crt_base + 64) = 0x0009001fu;
+    memcpy(hle_ptr(crt_base + 32), PETZ_FILENAME, sizeof PETZ_FILENAME);
+    memcpy(hle_ptr(crt_base + 80), "\"" PETZ_FILENAME "\"", sizeof("\"" PETZ_FILENAME "\""));
+    eh32_standalone_init();
+    win32hle_register(petz_crt);
+    recomp_host_init();
+    if (recomp_host_boot_permissive("/" PETZ_FILENAME)) return 65;
+    MEM32(PETZ_ADJUST_FDIV_IAT) = crt_base;
+    MEM32(PETZ_ACMDLN_IAT) = crt_base + 16;
+    if (hle_screen_open(PETZ_TITLE, 0, 0)) return 66;
+    fprintf(stderr, "[%s] Calling original startup at %08x\n", PETZ_TITLE, recomp_host_entry());
+    return recomp_host_run();
+}

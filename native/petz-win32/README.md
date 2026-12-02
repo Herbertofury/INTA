@@ -17,7 +17,7 @@ py -B native/petz-win32/serve-petz2.py --stage $petz2 --executable $exe --resour
 
 Set `$resource` to the original installation's `Resource` directory. The optional font path reads Microsoft Sans Serif and Times New Roman from the local Windows installation. Open `http://localhost:4281/` in Chrome. The native adapter supports the two ADPCM formats found in the original sound banks. Both decoded with actual Catz II samples, including partial final blocks.
 
-Chrome initialized all 20 stock Catz II toy modules and all five base breeds, displayed the original Welcome artwork and supply shelf, and responded to the original Done button by opening the retail serial dialog. The other five Catz II breed files provide companion resources. Dogz II has its own `--edition dogz` input. Adoption, breed parity and saves still require verification.
+Chrome initialized all 20 stock Catz II toy modules and all five base breeds, displayed the original Welcome artwork and supply shelf, and responded to the original Done button. A private test entered an existing local registration through the game's own serial field and verified that the original dialog closed. The other five Catz II breed files provide companion resources. Dogz II has its own `--edition dogz` input. Adoption, breed parity and saves still require verification.
 
 ## Translate the retail Petz 3 and 4 executables
 

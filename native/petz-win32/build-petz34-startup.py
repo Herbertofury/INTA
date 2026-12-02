@@ -1,0 +1,165 @@
+"""Compile the SHA-qualified Petz 3 or Petz 4 lift for a strict browser host."""
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import subprocess
+
+import pefile
+
+
+def prepare_dispatch(stage, evidence):
+    source = stage / 'aot-c'
+    dispatch_source = (source / 'recomp_part.c').read_text(encoding='utf-8').split('__declspec(dllexport)', 1)[0]
+    names = re.findall(r'^    \{ 0x[0-9A-F]+u, (sub_[0-9A-F]+) \},$', dispatch_source, re.M)
+    if len(set(names)) != evidence['dispatch_entries']:
+        raise SystemExit('The translated address table does not match the qualified lift.')
+    write_if_changed(stage / 'recomp_funcs.h', '#pragma once\n' + ''.join(f'void {name}(void);\n' for name in names))
+    dispatch = stage / 'hle-dispatch.c'
+    write_if_changed(dispatch, dispatch_source.replace('static const recomp_dispatch_entry_t part[]',
+                                                       'const recomp_dispatch_entry_t recomp_dispatch_table[]')
+                     + f'const uint32_t recomp_dispatch_count = {len(names)};\n')
+    return dispatch
+
+
+def write_if_changed(target, content):
+    if not target.is_file() or target.read_text(encoding='utf-8') != content:
+        target.write_text(content, encoding='utf-8')
+
+
+def compile_units(stage, runtime, emcc, evidence, jobs):
+    temporary = {**os.environ, 'TEMP': str(stage), 'TMP': str(stage), 'TMPDIR': str(stage)}
+    flags = [str(emcc), '-std=gnu11', '-O1', '-pthread', '-fno-strict-aliasing', '-DRECOMP_FLAT_MEMORY',
+             '-fwasm-exceptions', '-sSUPPORT_LONGJMP=wasm', f'-I{runtime / "recomp32"}', f'-I{stage}']
+    dispatch = prepare_dispatch(stage, evidence)
+    objects = stage / 'wasm-objects'
+    objects.mkdir(exist_ok=True)
+    sources = [stage / 'aot-c' / f'recomp_{index:04}.c' for index in range(evidence['translation']['files'])]
+
+    def compile_one(source):
+        target = objects / f'{source.stem}.o'
+        header = stage / 'recomp_funcs.h'
+        if not target.is_file() or target.stat().st_mtime_ns < max(source.stat().st_mtime_ns, header.stat().st_mtime_ns):
+            subprocess.run([*flags, '-c', str(source), '-o', str(target)], check=True, env=temporary)
+            print(f'{target.name} {target.stat().st_size:,} bytes', flush=True)
+        return target
+
+    with ThreadPoolExecutor(max_workers=jobs) as compiler:
+        return flags, temporary, dispatch, list(compiler.map(compile_one, sources))
+
+
+def build(stage, executable, pcrecomp, emsdk, jobs, native_content):
+    evidence = json.loads((stage / 'lift-evidence.json').read_text(encoding='utf-8'))
+    if hashlib.sha256(executable.read_bytes()).hexdigest() != evidence['executable_sha256']:
+        raise SystemExit('The supplied executable differs from the qualified translation.')
+    emcc = emsdk / 'upstream/emscripten' / ('emcc.exe' if os.name == 'nt' else 'emcc')
+    runtime = pcrecomp / 'runtime'
+    flags, temporary, dispatch, objects = compile_units(stage, runtime, emcc, evidence, jobs)
+    prepare_image_header(stage, executable, evidence)
+    host = runtime / 'win32hle'
+    sources = sorted(path for path in host.glob('*.c')
+                     if not path.name.endswith('_selftest.c') and path.name not in {'module.c', 'user32.c'})
+    startup = Path(__file__).with_name('petz34-startup.c')
+    helpers = runpy.run_path(str(Path(__file__).with_name('lift-petz2.py')))
+    exceptions = helpers['prepare_exception_host'](pcrecomp, stage)
+    user = prepare_menu_host(host, stage)
+    module = prepare_module_host(host, stage)
+    content, content_metadata = [], []
+    if native_content:
+        if int(evidence['entry'], 16) != 0x00574250:
+            raise SystemExit('This stock content inventory has been qualified for Petz 3 only.')
+        adapters = runpy.run_path(str(Path(__file__).with_name('prepare-petz34-content.py')))
+        addresses = {int(address, 16) for address in re.findall(r'\{ 0x([\dA-F]+)u, sub_',
+                     dispatch.read_text(encoding='utf-8'))}
+        content_objects, addresses, content_metadata = adapters['compile_stock_content'](
+            executable, stage, pcrecomp / 'tools', flags, temporary, addresses, jobs,
+        )
+        dispatch = helpers['write_dispatch'](stage, addresses)
+        objects.extend(content_objects)
+        content = ['-DPETZ_NATIVE_CONTENT=1', str(Path(__file__).with_name('petz2-content.c'))]
+    global_base = 0x05000000 if native_content else 0x01000000
+    memory = 320 if native_content else 128
+    wasm_loader = stage / 'petz34-browser.js'
+    subprocess.run([
+        *flags, f'-I{host}', *content, str(startup), str(exceptions), str(user), str(module), str(dispatch),
+        *map(str, sources), *map(str, objects),
+        '-sUSE_SDL=2', '-sUSE_SDL_TTF=2', f'-sGLOBAL_BASE={global_base}', f'-DHLE_FIXED_END={global_base}',
+        '-sSTACK_SIZE=4MB', '-sPTHREAD_POOL_SIZE=4', '-sPROXY_TO_PTHREAD=1',
+        f'-sINITIAL_MEMORY={memory}MB', f'-sMAXIMUM_MEMORY={memory}MB',
+        '-sMODULARIZE=1', '-sEXPORT_ES6=1', '-sEXPORTED_RUNTIME_METHODS=FS', '-Wl,--threads=1', '--profiling-funcs',
+        '-o', str(wasm_loader),
+    ], check=True, env=temporary)
+    (stage / 'startup-evidence.json').write_text(json.dumps({
+        'executable_sha256': evidence['executable_sha256'], 'entry': evidence['entry'],
+        'linked_wasm_sha256': hashlib.sha256(wasm_loader.with_suffix('.wasm').read_bytes()).hexdigest(),
+        'content': content_metadata,
+    }, indent=2) + '\n', encoding='utf-8')
+    print(wasm_loader, flush=True)
+
+
+def prepare_menu_host(host, stage):
+    source = (host / 'user32.c').read_text(encoding='utf-8')
+    start = source.index('static uint32_t parse_menu(')
+    end = source.index('static void u_CreateMenu(', start)
+    parser = Path(__file__).with_name('petz34-menu.inc').read_text(encoding='utf-8')
+    source = source[:start] + parser + '\n' + source[end:]
+    start = source.index('    uint32_t data = hle_resource_data', source.index('static void u_LoadMenuA('))
+    end = source.index('\n}', start)
+    loader = '''    uint32_t bytes = 0;
+    uint32_t data = hle_resource_data(A32(0), hr, &bytes);
+    if (!data || bytes < 4) RET(0, 2);
+    const uint8_t *p = hle_ptr(data), *end = p + bytes;
+    const uint16_t version = p[0] | (p[1] << 8), offset = p[2] | (p[3] << 8);
+    if (version || offset > bytes - 4) RET(0, 2);
+    p += 4 + offset;
+    RET(parse_menu(&p, end, 0), 2);'''
+    source = source[:start] + loader + source[end:]
+    source = source.replace('uint32_t id, flags, sub; char text[64];', 'uint32_t id, flags, sub; char text[128];')
+    target = stage / 'petz34-user32.c'
+    write_if_changed(target, source)
+    return target
+
+
+def prepare_module_host(host, stage):
+    source = (host / 'module.c').read_text(encoding='utf-8')
+    source, matches = re.subn(r'^#define MAX_MODULES 32$', '#define MAX_MODULES 256', source, flags=re.M)
+    if matches != 1:
+        raise SystemExit('The pinned Win32 module table has changed.')
+    target = stage / 'petz34-module.c'
+    write_if_changed(target, source)
+    return target
+
+
+def prepare_image_header(stage, executable, evidence):
+    with pefile.PE(str(executable)) as image:
+        base = image.OPTIONAL_HEADER.ImageBase
+        if base + image.OPTIONAL_HEADER.AddressOfEntryPoint != int(evidence['entry'], 16):
+            raise SystemExit('The supplied executable differs from the translated entry point.')
+        imports = {entry.name: entry.address for library in image.DIRECTORY_ENTRY_IMPORT
+                   if library.dll.lower() == b'msvcrt.dll' for entry in library.imports}
+        defines = {
+            'PETZ_IMAGE_BASE': hex(base),
+            'PETZ_IMAGE_SIZE': hex(image.OPTIONAL_HEADER.SizeOfImage),
+            'PETZ_ADJUST_FDIV_IAT': hex(imports[b'_adjust_fdiv']),
+            'PETZ_ACMDLN_IAT': hex(imports[b'_acmdln']),
+            'PETZ_FILENAME': json.dumps(executable.name),
+            'PETZ_TITLE': json.dumps(executable.stem),
+            'PETZ_EDITION': json.dumps(executable.stem[-1]),
+        }
+    write_if_changed(stage / 'petz34-image.h', ''.join(f'#define {key} {value}\n' for key, value in defines.items()))
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ('stage', 'executable', 'pcrecomp', 'emsdk'):
+        parser.add_argument(f'--{name}', type=Path, required=True)
+    parser.add_argument('--jobs', type=int, default=4)
+    parser.add_argument('--native-content', action='store_true')
+    args = parser.parse_args()
+    build(args.stage.resolve(strict=True), args.executable.resolve(strict=True),
+          args.pcrecomp.resolve(strict=True), args.emsdk.resolve(strict=True), args.jobs, args.native_content)

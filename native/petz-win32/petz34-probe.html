@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Original Petz Win32 startup probe</title>
+  <link rel="icon" href="data:,">
+  <style>
+    body { margin: 1rem; background: #20252c; color: #fff; font: 1rem system-ui; }
+    canvas { display: block; max-width: 100%; }
+    pre { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1 id="title">Original Petz Win32 startup probe</h1>
+  <canvas id="canvas" width="640" height="480" aria-label="Original Petz display"></canvas>
+  <pre id="result" role="log">Loading the qualified game</pre>
+  <script type="module">
+    import createPetz from './petz34-browser.js';
+
+    const output = document.querySelector('#result');
+    const canvas = document.querySelector('#canvas');
+    const lines = [];
+    function append(line) {
+      lines.push(line);
+      if (lines.length > 600) lines.shift();
+      output.textContent = lines.join('\n');
+    }
+
+    async function readAsset(name, format) {
+      const response = await fetch(name);
+      if (!response.ok) throw new Error(`${name} HTTP ${response.status}`);
+      return format === 'json' ? await response.json() : new Uint8Array(await response.arrayBuffer());
+    }
+
+    try {
+      const manifest = await readAsset('manifest.json', 'json');
+      document.querySelector('#title').textContent = `Original ${manifest.title} startup probe`;
+      const files = await Promise.all(manifest.files.map(async name => [name, await readAsset(name)]));
+      await createPetz({
+        canvas,
+        print: append,
+        printErr: append,
+        onAbort: append,
+        preRun: [engine => {
+          engine.FS.mkdirTree('/Adopted Petz');
+          for (const [name, bytes] of files) {
+            engine.FS.mkdirTree(name.slice(0, name.lastIndexOf('/') + 1));
+            engine.FS.writeFile(name, bytes);
+            if (name.endsWith('.exe')) append(`Mounted ${bytes.byteLength} executable bytes (${bytes[0]}, ${bytes[1]})`);
+          }
+        }],
+      });
+    } catch (error) {
+      append(error.message);
+    }
+  </script>
+</body>
+</html>
