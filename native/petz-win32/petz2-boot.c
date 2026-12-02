@@ -12,6 +12,7 @@
 #include "petz2-content.h"
 
 enum { image_base = 0x00400000, image_size = 0x001ea000, guest_size = 0x00800000, crt_base = 0x00700000 };
+enum { exception_vtable = crt_base + 0x400, exception_message = crt_base + 0x460 };
 void eh32_standalone_init(void);
 void petz2_dispatch_cxx_throw(void);
 void petz2_register_audio(void);
@@ -23,6 +24,71 @@ static uint32_t random_seed = 1;
 static void missing_import(const char *name) {
     fprintf(stderr, "Missing native import: %s at Petz II function %08x\n", name, g_cur_func);
     abort();
+}
+
+static void make_cpp_exception(void) {
+    MEM32(g_ecx) = exception_vtable;
+    MEM32(g_ecx + 4) = 0;
+    MEM32(g_ecx + 8) = 0;
+    RET(g_ecx, 0);
+}
+
+static void copy_cpp_exception(void) {
+    uint32_t other = A32(0);
+    const char *message = hle_ptr(MEM32(other + 4));
+    uint32_t owns_message = MEM32(other + 8);
+    MEM32(g_ecx) = exception_vtable;
+    MEM32(g_ecx + 4) = owns_message && message ? hle_va(strdup(message)) : hle_va(message);
+    MEM32(g_ecx + 8) = owns_message;
+    RET(g_ecx, 1);
+}
+
+static void release_cpp_exception(uint32_t object) {
+    MEM32(object) = exception_vtable;
+    if (MEM32(object + 8)) free(hle_ptr(MEM32(object + 4)));
+}
+
+static void destroy_cpp_exception(void) {
+    release_cpp_exception(g_ecx);
+    RETV(0);
+}
+
+static void delete_cpp_exception(void) {
+    uint32_t object = g_ecx, flags = A32(0);
+    if (flags & 2u) {
+        uint32_t allocation = object - 4u;
+        uint32_t count = MEM32(allocation);
+        while (count) release_cpp_exception(object + 12u * --count);
+        free(hle_ptr(allocation));
+    } else {
+        release_cpp_exception(object);
+        if (flags & 1u) free(hle_ptr(object));
+    }
+    RET(object, 1);
+}
+
+static void cpp_exception_message(void) {
+    uint32_t message = MEM32(g_ecx + 4);
+    RET(message ? message : exception_message, 0);
+}
+
+static void initialize_cpp_exception_vtable(void) {
+    const uint32_t locator = crt_base + 0x408, hierarchy = crt_base + 0x41c;
+    const uint32_t bases = crt_base + 0x42c, base = crt_base + 0x430, type = crt_base + 0x480;
+    MEM32(exception_vtable - 4) = locator;
+    MEM32(exception_vtable) = hle_resolve("PetzIIExceptionDelete");
+    MEM32(exception_vtable + 4) = hle_resolve("?what@exception@@UBEPBDXZ");
+    MEM32(locator + 12) = type;
+    MEM32(locator + 16) = hierarchy;
+    MEM32(hierarchy + 8) = 1;
+    MEM32(hierarchy + 12) = bases;
+    MEM32(bases) = base;
+    MEM32(base) = type;
+    MEM32(base + 12) = UINT32_MAX; /* This base does not use a virtual-base table. */
+    const char name[] = ".?AVexception@@";
+    const char message[] = "Unknown exception";
+    memcpy(hle_ptr(type + 8), name, sizeof(name));
+    memcpy(hle_ptr(exception_message), message, sizeof(message));
 }
 
 static void set_app_type(void) {
@@ -515,6 +581,33 @@ static void parse_decimal_integer(void) {
     g_esp += 4;
 }
 
+static void format_argument_list(void) {
+    g_eax = hle_guest_format(ASTR(0), 1024, ASTR(1), A32(2));
+    g_esp += 4;
+}
+
+static void integer_to_string(void) {
+    uint32_t value = A32(0), radix = A32(2);
+    char *target = ASTR(1);
+    g_eax = 0;
+    if (target && radix >= 2 && radix <= 36) {
+        if (radix == 10 && (int32_t)value < 0) {
+            *target++ = '-';
+            value = 0u - value;
+        }
+        char reversed[33];
+        size_t length = 0;
+        do {
+            reversed[length++] = "0123456789abcdefghijklmnopqrstuvwxyz"[value % radix];
+            value /= radix;
+        } while (value);
+        while (length) *target++ = reversed[--length];
+        *target = 0;
+        g_eax = A32(1);
+    }
+    g_esp += 4;
+}
+
 static void absolute_integer(void) {
     uint32_t value = A32(0);
     g_eax = (int32_t)value < 0 ? 0u - value : value;
@@ -778,6 +871,11 @@ static const win32hle_shim petz2_shims[] = {
     {"__dllonexit", dll_on_exit},
     {"_EH_prolog", exception_prolog},
     {"_CxxThrowException", petz2_dispatch_cxx_throw},
+    {"??0exception@@QAE@XZ", make_cpp_exception},
+    {"??0exception@@QAE@ABV0@@Z", copy_cpp_exception},
+    {"??1exception@@UAE@XZ", destroy_cpp_exception},
+    {"?what@exception@@UBEPBDXZ", cpp_exception_message},
+    {"PetzIIExceptionDelete", delete_cpp_exception},
     {"srand", seed_random},
     {"rand", next_random},
     {"calloc", calloc_memory},
@@ -786,6 +884,8 @@ static const win32hle_shim petz2_shims[] = {
     {"free", release_memory},
     {"??3@YAXPAX@Z", release_memory},
     {"sprintf", format_string},
+    {"vsprintf", format_argument_list},
+    {"_itoa", integer_to_string},
     {"strcpy", copy_string},
     {"strlen", string_length},
     {"strcmp", compare_string},
@@ -869,6 +969,7 @@ int main(void) {
     petz2_register_audio();
     win32hle_register(petz2_shims);
     recomp_host_init();
+    initialize_cpp_exception_vtable();
     if (recomp_host_boot_permissive("/Petz II.exe")) return 65;
     MEM32(0x00517960) = crt_base;
     petz2_bind_runtime(crt_base);

@@ -19,6 +19,8 @@ Set `$resource` to the original installation's `Resource` directory. The optiona
 
 Chrome initialized all 20 stock Catz II toy modules and all five base breeds, displayed the original Welcome artwork and supply shelf, and responded to the original Done button. A private test entered an existing local registration through the game's own serial field and verified that the original dialog closed. The other five Catz II breed files provide companion resources. Dogz II has its own `--edition dogz` input. Adoption, breed parity and saves still require verification.
 
+For the original Dogz II installer extraction, pass `--dogz-installer $installer` to the probe server in place of `--resource`. Chrome initialized all 21 stock Dogz II toy modules and the five base breeds, reached DirectSound, and drew the original Dogz desktop and shelf. The test also mounted the five companion breed files and 34 stock wallpapers. Adoption and saves still need verification.
+
 ## Translate the retail Petz 3 and 4 executables
 
 Use the supplied retail `Petz 3.exe` or `Petz 4.exe` for `$exe` and select `petz3` or `petz4` for `$edition`.

@@ -9,6 +9,13 @@ from urllib.parse import unquote, urlsplit
 
 
 EXE_DIGEST = '152bacbe3151bae162d827beb34fd95f235d586d3929b8bac27360ef18461b15'
+DOGZ_INSTALLER_BANKS = {
+    'dir_0': ('Intro Retail.dll', 'Petz II Fullscreen.dll', 'Petz II Rez.dll', 'Petz II RezX.dll',
+              'Petz II Snd.dll', 'Petz II SndX.dll'),
+    'dir_10': ('Dogz II Rez.dll', 'Dogz II RezX.dll', 'Dogz II Snd.dll', 'Dogz II SndX.dll',
+               'dogzsplash.txt', 'petzsplash.txt'),
+}
+DOGZ_INSTALLER_FOLDERS = {'Dogz': 'dir_12', 'Toyz': 'dir_13', 'Wallpaper': 'dir_11'}
 
 
 def compiled_content(stage):
@@ -30,7 +37,7 @@ def compiled_content(stage):
     return sources
 
 
-def serve(stage, executable, resource, port, fonts=None):
+def serve(stage, executable, resource, port, fonts=None, dogz_installer=None):
     if hashlib.sha256(executable.read_bytes()).hexdigest() != EXE_DIGEST:
         raise SystemExit('Expected the SHA-qualified original Petz II executable.')
 
@@ -40,16 +47,31 @@ def serve(stage, executable, resource, port, fonts=None):
         '/hle-browser.wasm': stage / 'hle-browser.wasm',
         '/original-petz-ii.exe': executable,
     }
-    resources = {
-        f'/Resource/{path.name}': path for path in resource.iterdir()
-        if path.is_file() and path.suffix.lower() in {'.dll', '.txt', '.bmp'}
-    }
+    if dogz_installer is None:
+        resources = {
+            f'/Resource/{path.name}': path for path in resource.iterdir()
+            if path.is_file() and path.suffix.lower() in {'.dll', '.txt', '.bmp'}
+        }
+    else:
+        resources = {}
+        for cabinet, filenames in DOGZ_INSTALLER_BANKS.items():
+            for name in filenames:
+                original = dogz_installer / cabinet / name
+                if not original.is_file():
+                    raise SystemExit(f'Missing original Dogz II installer resource: {cabinet}/{name}')
+                resources[f'/Resource/{name}'] = original
     native = compiled_content(stage)
     directories = {'Wallpaper': '.bmp'}
     if not native:
         directories.update(Catz='.cat', Dogz='.dog', Toyz='.toy')
     for directory, extension in directories.items():
-        folder = resource / directory
+        if dogz_installer is not None:
+            cabinet = DOGZ_INSTALLER_FOLDERS.get(directory)
+            if cabinet is None:
+                continue
+            folder = dogz_installer / cabinet
+        else:
+            folder = resource / directory
         if folder.is_dir():
             resources.update({
                 f'/Resource/{directory}/{path.name}': path for path in folder.iterdir()
@@ -98,8 +120,10 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--stage', type=Path, required=True)
     parser.add_argument('--executable', type=Path, required=True)
-    parser.add_argument('--resource', type=Path, required=True)
+    resources = parser.add_mutually_exclusive_group(required=True)
+    resources.add_argument('--resource', type=Path, help='original installed Petz II Resource directory')
+    resources.add_argument('--dogz-installer', type=Path, help='extracted original Dogz II retail installer directory')
     parser.add_argument('--port', type=int, default=4281)
     parser.add_argument('--fonts', type=Path, help='optional local Windows fonts directory')
     options = parser.parse_args()
-    serve(options.stage.resolve(), options.executable, options.resource, options.port, options.fonts)
+    serve(options.stage.resolve(), options.executable, options.resource, options.port, options.fonts, options.dogz_installer)
