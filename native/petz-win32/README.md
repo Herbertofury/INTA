@@ -105,6 +105,8 @@ The original names and full-edition guest addresses are retained. The browser lo
 
 The inspected installer matches 392 code-bearing stock modules across breeds, toys, clothing and playscenes. All passed translation and linked into one native WebAssembly build. In the Wild West playscene, the preparation step uses a SHA-qualified entry for the original imported JMP. A relocation byte inside that instruction had been misidentified as a separate function. After the documented WebAssembly tail-call pass, private Chromium opened the full-stock original Adoption Center and played original sound. Full-library gameplay still needs verification.
 
+Package the verified browser build with `package-petz5.py --build <recomp-output> --installer-map <installer-file-map.json> --executable <Petz 5.exe> --out <artifact-directory>`. The manifest maps every original install path to its verified bytes and deduplicates equal files before compression. The largest archive piece contains at most 8 MiB before compression. The website stages files into OPFS only when requested and verifies each compressed piece and each original file. Keep the archive in a release asset store. The GitHub Pages and Sites launchers use the same manifest and original engine.
+
 ## Verify original startup in Chromium
 
 Use the supplied `data1.hdr` and existing extracted installer files. The inventory matches local files against the installer record’s size and MD5 and reconstructs group directories such as `Resource/Area` and `Skinz`. The MD5 check identifies installer entries. SHA-256 qualifies rebased module bytes before they enter the browser. [InstallShield file format implementation](https://github.com/twogood/unshield)

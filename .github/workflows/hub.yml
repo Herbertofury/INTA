@@ -97,6 +97,7 @@ jobs:
         run: |
           gh release download catz-1996-r1 --repo Herbertofury/INTA --dir site/customer/petz-media --pattern 'catz-game-*.pack.gz' --pattern 'catz-image-*.bin.gz'
           gh release download catz-1996-r5 --repo Herbertofury/INTA --dir site/customer/petz-media
+          gh release download petz-5-native-v1 --repo Herbertofury/INTA --dir site/customer/petz5-media
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
           import {createHash} from 'node:crypto';
@@ -104,6 +105,14 @@ jobs:
           const manifest = JSON.parse(readFileSync('customer/petz-release.json', 'utf8'));
           for (const {file, size, sha256} of Object.values(manifest.artifacts)) {
             const bytes = readFileSync(`site/customer/petz-media/${file}`);
+            assert.equal(bytes.length, size, file);
+            assert.equal(createHash('sha256').update(bytes).digest('hex'), sha256, file);
+          }
+          const petz5 = JSON.parse(readFileSync('site/customer/petz5-media/petz5-release.json', 'utf8'));
+          assert.equal(petz5.product, 'petz-5');
+          for (const {file, size, sha256} of [petz5.loader, petz5.data, ...petz5.engine, ...petz5.media]) {
+            assert.match(file, /^[a-f0-9]{64}\.(js|data|gz)$/u);
+            const bytes = readFileSync(`site/customer/petz5-media/${file}`);
             assert.equal(bytes.length, size, file);
             assert.equal(createHash('sha256').update(bytes).digest('hex'), sha256, file);
           }

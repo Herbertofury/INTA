@@ -11,6 +11,11 @@ def replace_exact(source, old, new):
     return source.replace(old, new)
 
 
+def write_overlay(path, source):
+    if not path.is_file() or path.read_text(encoding="utf-8") != source:
+        path.write_text(source, encoding="utf-8")
+
+
 def strict_cpu(source):
     for header in ('#include "interp.h"\n', '#include "thunks.h"\n'):
         source = replace_exact(source, header, "")
@@ -93,6 +98,32 @@ def browser_loader(source):
             found = read_file(m.path.c_str(), file);
         }
         if (!found && configured.compare(0, root.size(), root) == 0) {
+""",
+    )
+
+
+def browser_host_ui(source):
+    source = replace_exact(source, '#include "../game_path.h"\n', '#include "host/game_path.h"\n')
+    source = replace_exact(
+        source,
+        "int platform_ui_default_overlay() {\n#ifdef __ANDROID__\n",
+        "int platform_ui_default_overlay() {\n#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)\n",
+    )
+    source = replace_exact(source, '#include "platform_ui.h"\n',
+                           '#include "platform_ui.h"\n#include <emscripten.h>\n')
+    return replace_exact(
+        source,
+        "void platform_ui_process_exit(int code) {\n#ifdef __ANDROID__\n",
+        """extern "C" EMSCRIPTEN_KEEPALIVE int inta_petz5_request_quit() {
+    SDL_Event event{};
+    event.type = SDL_EVENT_QUIT;
+    return SDL_PushEvent(&event) ? 1 : 0;
+}
+
+void platform_ui_process_exit(int code) {
+#if defined(__EMSCRIPTEN__)
+    MAIN_THREAD_EM_ASM({ Module['intaPetz5Closed']?.($0); }, code);
+#elif defined(__ANDROID__)
 """,
     )
 
@@ -181,16 +212,18 @@ def main():
     if any(symbol in cpu or symbol in table for symbol in ("interp_call(", "recomp_run_thunk(")):
         raise SystemExit("A dynamic x86 decoding call remains in the strict dispatch.")
     args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / "cpu.cpp").write_text(cpu, encoding="utf-8")
-    (args.out / "table.c").write_text(table, encoding="utf-8")
+    write_overlay(args.out / "cpu.cpp", cpu)
+    write_overlay(args.out / "table.c", table)
     platform = browser_platform((args.kit / "platform" / "os_posix.cpp").read_text(encoding="utf-8"))
-    (args.out / "os_posix.cpp").write_text(platform, encoding="utf-8")
+    write_overlay(args.out / "os_posix.cpp", platform)
     loader = browser_loader((args.kit / "runtime" / "loader.cpp").read_text(encoding="utf-8"))
-    (args.out / "loader.cpp").write_text(loader, encoding="utf-8")
+    write_overlay(args.out / "loader.cpp", loader)
+    host_ui = browser_host_ui((args.kit / "host" / "sdl" / "platform_ui_desktop.cpp").read_text(encoding="utf-8"))
+    write_overlay(args.out / "platform-ui.cpp", host_ui)
     input_source = browser_input((args.kit / "host" / "input.cpp").read_text(encoding="utf-8"))
-    (args.out / "input.cpp").write_text(input_source, encoding="utf-8")
+    write_overlay(args.out / "input.cpp", input_source)
     present = browser_present((args.kit / "host" / "present.cpp").read_text(encoding="utf-8"))
-    (args.out / "desktop-present.cpp").write_text(present, encoding="utf-8")
+    write_overlay(args.out / "desktop-present.cpp", present)
     keep_browser_desktop_capture(args.generated)
     count = keep_terminal_transfers(args.generated)
     print(f"Prepared strict runtime sources in {args.out} and {count} terminal transfers.")

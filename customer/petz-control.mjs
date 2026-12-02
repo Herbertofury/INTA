@@ -10,9 +10,37 @@ const playpenStage = document.getElementById('petz-playpen-stage');
 const returnToSite = document.getElementById('petz-return-to-site');
 const fullscreen = document.getElementById('petz-fullscreen');
 const stopFromPlaypen = document.getElementById('petz-stop-from-playpen');
+const edition = new URL(location.href).searchParams.get('petz');
 let session;
 let loading = false;
 let scene = true;
+let switchTo;
+
+function openEdition(next) {
+  const url = new URL(location.href);
+  url.searchParams.set('petz', next);
+  location.assign(url);
+}
+
+async function addEditionSwitch() {
+  if (dock.querySelector('[data-petz-edition]')) return;
+  const source = new URL('./petz5-media/petz5-release.json', import.meta.url);
+  const response = await fetch(source, {method: 'HEAD'}).catch(() => null);
+  if (!session || !response?.ok || !response.headers.get('Content-Type')?.includes('application/json')) return;
+  const button = document.createElement('button');
+  button.className = 'petz-launch';
+  button.type = 'button';
+  button.dataset.petzEdition = '5';
+  button.title = 'Save and switch to the original Petz 5';
+  button.textContent = 'Petz 5';
+  button.addEventListener('click', () => {
+    if (!session) return;
+    switchTo = '5';
+    button.disabled = true;
+    session.stop();
+  });
+  dock.append(button);
+}
 
 function tell(message) {
   status.textContent = message;
@@ -20,6 +48,7 @@ function tell(message) {
 }
 
 function reset(message = '') {
+  if (message) switchTo = undefined;
   session = undefined;
   loading = false;
   launch.disabled = false;
@@ -29,6 +58,8 @@ function reset(message = '') {
   adopt.hidden = true;
   playpen.hidden = true;
   scene = true;
+  const editionSwitch = dock.querySelector('[data-petz-edition]');
+  if (editionSwitch) editionSwitch.disabled = false;
   if (document.fullscreenElement === playpen) void document.exitFullscreen().catch(() => {});
   tell(message);
 }
@@ -61,6 +92,16 @@ launch.addEventListener('click', async () => {
   }
   loading = true;
   launch.disabled = true;
+  if (edition === '5') {
+    tell('Opening original Petz 5…');
+    try {
+      const {openPetz5OnSite} = await import('./petz5-session.mjs');
+      await openPetz5OnSite({tell, launch, label, onFailure: error => reset(error.message)});
+    } catch (error) {
+      reset(error instanceof Error ? error.message : 'Petz 5 could not open.');
+    }
+    return;
+  }
   tell('Opening original Catz…');
   try {
     const response = await fetch(new URL('./petz-release.json', import.meta.url), {cache: 'no-cache'});
@@ -75,6 +116,7 @@ launch.addEventListener('click', async () => {
         launch.setAttribute('aria-pressed', 'true');
         label.textContent = 'Put Petz Away';
         tell('');
+        void addEditionSwitch();
       },
       onScene(desktop) {
         const moved = desktop !== scene;
@@ -88,9 +130,17 @@ launch.addEventListener('click', async () => {
         } else returnToSite.focus({preventScroll: true});
       },
       onAdoption: available => { adopt.hidden = !available; },
-      onSaveError: () => tell('Your browser could not save Catz progress.'),
+      onSaveError() {
+        switchTo = undefined;
+        tell('Your browser could not save Catz progress.');
+      },
       onFailure: error => reset(error instanceof Error ? error.message : 'Catz closed unexpectedly.'),
-      onStopped: () => reset(),
+      onStopped() {
+        const next = switchTo;
+        switchTo = undefined;
+        reset();
+        if (next) openEdition(next);
+      },
     });
   } catch (error) {
     reset(error instanceof Error ? error.message : 'Catz could not open.');
