@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {companionViewport,companionPosition,companionBubble,companionDestination,companionCue,safeOverlayOffset,companionApproach} from '../companion-layout.mjs';
+import {companionViewport,companionPosition,companionBubble,companionDestination,companionCue,safeOverlayOffset,companionApproach,companionFollowPlan} from '../companion-layout.mjs';
 test('page companion reaches both sides while remaining within the viewport',()=>{
   const viewport={width:1280,height:800},actor={width:124,height:108};
   assert.deepEqual(companionPosition(-500,-500,viewport,actor),{x:8,y:8});
@@ -95,4 +95,13 @@ test('a nearby mascot only yields when motion leads through it toward a control'
   assert.equal(companionApproach(from,{...current,t:190},[button],[mascot]),null);
   assert.equal(companionApproach(current,{x:60,y:61,t:60},[button],[mascot]),null);
   assert.equal(companionApproach(from,current,[{...button,left:35,right:48}],[mascot]),null);
+});
+
+test('classic follows normal controls sooner without requiring helpful hints',()=>{
+  const base={enabled:true,roam:true,control:true,hasHint:false};
+  assert.deepEqual(companionFollowPlan({...base,style:'classic'}),{delay:240,hint:false});
+  assert.equal(companionFollowPlan({...base,style:'smart'}),null);
+  assert.equal(companionFollowPlan({...base,style:'classic',roam:false}),null);
+  assert.equal(companionFollowPlan({...base,style:'classic',enabled:false}),null);
+  assert.deepEqual(companionFollowPlan({...base,style:'smart',hasHint:true}),{delay:550,hint:true});
 });

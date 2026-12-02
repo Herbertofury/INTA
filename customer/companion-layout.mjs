@@ -132,3 +132,10 @@ export function companionApproach(previous, point, controls, surfaces) {
   return {target,left:Math.min(start.x,end.x)-pad,right:Math.max(start.x,end.x)+pad,
     top:Math.min(start.y,end.y)-pad,bottom:Math.max(start.y,end.y)+pad,weight:80};
 }
+
+/** Classic closes in on hovered controls; Smart retains the original hint dwell. */
+export function companionFollowPlan({style,roam,enabled,hasHint,control}={}) {
+  if(!enabled)return null;
+  if(style==='classic'&&roam&&control)return {delay:240,hint:Boolean(hasHint)};
+  return hasHint?{delay:550,hint:true}:null;
+}

@@ -79,7 +79,7 @@ function applySettings({forceCharacter=false}={}){
   document.documentElement.dataset.motion=motion;
   $$('.arcade-nav').forEach(el=>el.hidden=!settings.games);
   $('#companion-return').hidden=settings.companion;
-  const companionSettings={enabled:settings.companion,motion:settings.motion!=='off',hints:settings.hints,idleReactions:settings.idleReactions,roam:settings.roam,size:settings.size,voice:settings.voice,sounds:settings.characterSounds};
+  const companionSettings={enabled:settings.companion,motion:settings.motion!=='off',hints:settings.hints,idleReactions:settings.idleReactions,roam:settings.roam,followStyle:settings.followStyle,size:settings.size,voice:settings.voice,sounds:settings.characterSounds};
   if(forceCharacter||!companion?.getState().imported)companionSettings.character=settings.character;
   companion?.setSettings(companionSettings);
   arcade?.setSettings({sound:settings.sound,motion:motion!=='off',games:settings.games,character:COMPANION_CATALOG.find(c=>c.name===settings.character)?.id||'clippy'});workstation?.setSettings({...settings,motion:motion!=='off'});homeSaver?.setSettings({...settings,motion:motion!=='off'});helpGuide?.setSettings({hints:settings.hints});discovery?.setSettings({motion:motion!=='off',hints:settings.hints});
@@ -174,10 +174,10 @@ function syncHintTitles(){
 }
 
 document.body.append($('#mascot-root'));$('#mascot-root').classList.add('page-companion-host');
-companion=mountMascot({container:$('#mascot-root'),onAction:action,onQuestion:issue=>openGuide({issue}),roaming:true,settings:{enabled:settings.companion,character:settings.character,motion:settings.motion!=='off',hints:settings.hints,idleReactions:settings.idleReactions,roam:settings.roam,size:settings.size,voice:settings.voice,sounds:settings.characterSounds}});
+companion=mountMascot({container:$('#mascot-root'),onAction:action,onQuestion:issue=>openGuide({issue}),roaming:true,settings:{enabled:settings.companion,character:settings.character,motion:settings.motion!=='off',hints:settings.hints,idleReactions:settings.idleReactions,roam:settings.roam,followStyle:settings.followStyle,size:settings.size,voice:settings.voice,sounds:settings.characterSounds}});
 document.addEventListener('inta:companion-settings',event=>{
   const next=event.detail;
-  const change={companion:next.enabled,voice:next.voice,characterSounds:next.sounds,hints:next.hints,idleReactions:next.idleReactions,roam:next.roam,size:next.size};
+  const change={companion:next.enabled,voice:next.voice,characterSounds:next.sounds,hints:next.hints,idleReactions:next.idleReactions,roam:next.roam,followStyle:next.followStyle,size:next.size};
   if(!next.imported)change.character=COMPANION_CATALOG.find(c=>c.id===next.character)?.name||settings.character;
   if(!next.motion)change.motion='off';else if(settings.motion==='off')change.motion='calm';
   updatePreferences(change);
@@ -313,7 +313,7 @@ async function ensureHomeSaver(){
 
 function showGuideResult(id){const s=SERVICES.find(s=>s.id===id);if(!s)return;openInfo(s.name,`<p>Here’s a useful place to start.</p><div class="guide-result"><ol>${s.steps.map(step=>`<li>${esc(step)}</li>`).join('')}</ol></div><div class="account-actions"><button class="button primary" id="guide-request">Get a hand with this</button><button class="button secondary" id="guide-back">Something different</button></div><p class="field-note">Need a person now? <a href="tel:+17206219202">Call 720-621-9202</a>.</p>`,'ONE STEP AT A TIME');$('#guide-request').addEventListener('click',()=>{hideDialog(infoDialog);openRequest(id);});$('#guide-back').addEventListener('click',openGuide);}
 
-function syncSettingsForm(){const f=$('#settings-form');for(const [key,value]of Object.entries(settings)){const control=f.elements.namedItem(key);if(!control)continue;if(control.type==='checkbox')control.checked=value;else control.value=value;}const imported=companion?.getState().imported;$('#imported-character-note').hidden=!imported;if(imported)$('#imported-character-note').textContent=`${companion.getState().importedName} is visiting from your local ACS file. Choose a built-in companion and save to replace it.`;}
+function syncSettingsForm(){const f=$('#settings-form');for(const [key,value]of Object.entries(settings)){const control=f.elements.namedItem(key);if(!control)continue;if(control.type==='checkbox')control.checked=value;else control.value=value;}f.elements.followStyle.disabled=!settings.roam||!settings.companion;const imported=companion?.getState().imported;$('#imported-character-note').hidden=!imported;if(imported)$('#imported-character-note').textContent=`${companion.getState().importedName} is visiting from your local ACS file. Choose a built-in companion and save to replace it.`;}
 function openSettings(){if(settingsDialog.open)return;previewEdits.clear();refreshSavedSettings();settings={...savedSettings};syncSettingsForm();showDialog(settingsDialog);}
 $$('.settings-open').forEach(button=>button.addEventListener('click',openSettings));
 $('#settings-form').addEventListener('change',event=>{

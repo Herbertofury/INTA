@@ -1,4 +1,4 @@
-import {companionViewport,companionPosition,companionBubble,companionDestination,companionCue,safeOverlayOffset,companionApproach} from './companion-layout.mjs';
+import {companionViewport,companionPosition,companionBubble,companionDestination,companionCue,safeOverlayOffset,companionApproach,companionFollowPlan} from './companion-layout.mjs';
 import {prepareMascotAtlas,mascotAtlasFrame} from './mascot-atlas.mjs';
 import {safeHelpURL} from './help-data.mjs';
 /* INTA companion — a dependency-free browser adapter for the shared Agent actions.
@@ -29,7 +29,7 @@ export const CHARACTERS = Object.freeze([
   { id: 'monkey-king', name: 'Monkey King', description: 'The companion from Chinese Office' },
 ]);
 
-const DEFAULTS = Object.freeze({ enabled: true, character: 'clippy', motion: true, voice: false, sounds: true, hints: true, idleReactions: true, roam: true, size: 'normal' });
+const DEFAULTS = Object.freeze({ enabled: true, character: 'clippy', motion: true, voice: false, sounds: true, hints: true, idleReactions: true, roam: true, followStyle:'smart', size: 'normal' });
 const SIZES = Object.freeze({ small: .78, normal: 1, large: 1.18 });
 const TIPS = Object.freeze([
   'A restart can clear temporary glitches. Save your open work first.',
@@ -105,6 +105,7 @@ export function normalizeCompanionSettings(value = {}) {
   settings.character = CHARACTERS.find(c => c.id === requested || c.name.toLowerCase() === requested)?.id || 'clippy';
   for (const key of ['enabled', 'motion', 'voice', 'sounds', 'hints', 'idleReactions', 'roam']) settings[key] = settings[key] !== false;
   settings.voice = value.voice === true;
+  settings.followStyle = settings.followStyle==='classic'?'classic':'smart';
   settings.sounds = typeof value.sounds === 'boolean' ? value.sounds : DEFAULTS.sounds;
   settings.size = Object.hasOwn(SIZES, settings.size) ? settings.size : 'normal';
   return settings;
@@ -744,11 +745,15 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   }
   function syncSettings() {
     root.hidden = !settings.enabled; root.dataset.motion = String(settings.motion && !reduced.matches);
+    root.dataset.followStyle=settings.followStyle;
     sizeSelect.value=settings.size;
     menu.querySelectorAll('[role="menuitemcheckbox"]').forEach(item => item.setAttribute('aria-checked', String(settings[item.dataset.setting])));
   }
   function setSettings(update = {}, emit = false) {
     const before = settings; settings = normalizeCompanionSettings({ ...settings, ...update }); syncSettings();
+    if(before.followStyle!==settings.followStyle||before.roam!==settings.roam){
+      clearTimeout(hintTimer);hintTimer=null;pointerSample=null;travel=null;lastHint='';scheduleLayout();
+    }
     if (before.sounds && !settings.sounds) playbackEpoch++;
     if (!settings.enabled) { generation++;clearTimeout(bubbleTimer);bubbleTimer=null;stop(); importCancel?.(); closeMenu(); closeStudio(); }
     else if (settings.character !== before.character || (imported && Object.hasOwn(update,'character')) || (!before.enabled && !imported)) loadCharacter();
@@ -1035,7 +1040,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
 
   }
   if(roaming)on(document,'pointermove',event=>{
-    if(event.pointerType!=='mouse'||event.buttons||!settings.enabled||drag||actionMenuOpen||studioOpen)return;
+    if(event.pointerType!=='mouse'||event.buttons||!settings.enabled||!settings.roam||settings.followStyle==='classic'||drag||actionMenuOpen||studioOpen)return;
     const point={x:event.clientX,y:event.clientY,t:event.timeStamp};
     const previous=pointerSample;pointerSample=point;
     if(root.contains(event.target))return;
@@ -1150,19 +1155,29 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   on(actor, 'lostpointercapture', () => { drag = null; scheduleLayout(); });
   on(document, 'visibilitychange', visibility);
   if (reduced.addEventListener) on(reduced, 'change', () => { syncSettings(); visibility(); });
+  const classicTargets='button:not([disabled]),a[href],summary,[role=button]:not([aria-disabled=true])';
+  function followTarget(node){
+    return node?.closest?.(settings.followStyle==='classic'&&roaming&&settings.roam?classicTargets+', [data-mascot-hint]':'[data-mascot-hint]');
+  }
   on(document, 'pointerover', event => {
-    const target = event.target.closest?.('[data-mascot-hint]');
-    const message = target?.dataset.mascotHint;
-    if(!message||message===lastHint||!settings.hints||!settings.enabled||root.contains(target)||target.contains(event.relatedTarget)||(bubbleExpanded&&speechBubble.contains(document.activeElement)))return;
+    const target=followTarget(event.target);
+    if(!target||event.pointerType!=='mouse'||root.contains(target)||target.contains(event.relatedTarget)||popup||
+      (bubbleExpanded&&speechBubble.contains(document.activeElement)))return;
+    const message=target.dataset.mascotHint;
+    const plan=companionFollowPlan({style:settings.followStyle,roam:roaming&&settings.roam,enabled:settings.enabled,
+      hasHint:Boolean(message&&message!==lastHint&&settings.hints),control:target.matches(classicTargets)});
+    if(!plan)return;
     clearTimeout(hintTimer);
     hintTimer=setTimeout(()=>{
       hintTimer=null;
-      if(!target.isConnected||!target.matches(':hover')||!settings.enabled||!settings.hints||paused)return;
-      lastHint=message;visit(target,message);
-    },550);
+      if(!target.isConnected||!target.matches(':hover')||!settings.enabled||paused||popup)return;
+      const hint=plan.hint&&settings.hints?message:undefined;
+      if(hint)lastHint=hint;
+      void visit(target,hint);
+    },plan.delay);
   });
   on(document,'pointerout',event=>{
-    const target=event.target.closest?.('[data-mascot-hint]');
+    const target=followTarget(event.target);
     if(target&&!target.contains(event.relatedTarget)){clearTimeout(hintTimer);hintTimer=null;}
   });
   const relayout=()=>data?resizeCharacter():positionAt(intended.x,intended.y);
