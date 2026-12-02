@@ -108,13 +108,19 @@ jobs:
             assert.equal(bytes.length, size, file);
             assert.equal(createHash('sha256').update(bytes).digest('hex'), sha256, file);
           }
-          const petz5 = JSON.parse(readFileSync('site/customer/petz5-media/petz5-release.json', 'utf8'));
-          assert.equal(petz5.product, 'petz-5');
-          for (const {file, size, sha256} of [petz5.loader, petz5.data, ...petz5.engine, ...petz5.media]) {
-            assert.match(file, /^[a-f0-9]{64}\.(js|data|gz)$/u);
-            const bytes = readFileSync(`site/customer/petz5-media/${file}`);
-            assert.equal(bytes.length, size, file);
-            assert.equal(createHash('sha256').update(bytes).digest('hex'), sha256, file);
+          const verified = new Set();
+          for (const name of ['petz5-release.json', 'petz5-release-v2.json']) {
+            const petz5 = JSON.parse(readFileSync(`site/customer/petz5-media/${name}`, 'utf8'));
+            assert.equal(petz5.product, 'petz-5');
+            for (const {file, size, sha256} of [petz5.loader, petz5.data, ...petz5.engine, ...petz5.media]) {
+              assert.match(file, /^[a-f0-9]{64}\.(js|data|gz)$/u);
+              assert.equal(file.split('.')[0], sha256, file);
+              if (verified.has(file)) continue;
+              const bytes = readFileSync(`site/customer/petz5-media/${file}`);
+              assert.equal(bytes.length, size, file);
+              assert.equal(createHash('sha256').update(bytes).digest('hex'), sha256, file);
+              verified.add(file);
+            }
           }
           NODE
       - uses: actions/upload-pages-artifact@v4

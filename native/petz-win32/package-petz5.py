@@ -93,7 +93,10 @@ def main():
     parser.add_argument('--installer-map', type=Path, required=True)
     parser.add_argument('--executable', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--release', type=int, default=1)
     args = parser.parse_args()
+    if args.release < 1:
+        parser.error('--release must be a positive integer')
     build = args.build.resolve(strict=True)
     output = args.out.resolve()
     output.mkdir(exist_ok=True)
@@ -112,7 +115,8 @@ def main():
         'media': package_stream(output, sources),
         'files': files,
     }
-    write_atomic(output / 'petz5-release.json', (json.dumps(manifest, separators=(',', ':')) + '\n').encode('utf-8'))
+    manifest_name = 'petz5-release.json' if args.release == 1 else f'petz5-release-v{args.release}.json'
+    write_atomic(output / manifest_name, (json.dumps(manifest, separators=(',', ':')) + '\n').encode('utf-8'))
     stored = sum(item['size'] for role in ('engine', 'media') for item in manifest[role])
     print(f"Packaged {len(files)} original paths and {len(manifest['engine']) + len(manifest['media'])} chunks ({stored:,} bytes).")
 

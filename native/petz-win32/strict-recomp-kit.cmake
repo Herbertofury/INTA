@@ -46,10 +46,11 @@ function(inta_petz_static_dispatch)
   endforeach()
 
   if(EMSCRIPTEN)
-    if(NOT EXISTS "${RECOMP_STRICT_OVERLAY_DIR}/os_posix.cpp" OR
-       NOT EXISTS "${RECOMP_STRICT_OVERLAY_DIR}/input.cpp")
-      message(FATAL_ERROR "The strict overlay is missing the browser platform or input source.")
-    endif()
+    foreach(browser_source IN ITEMS os_posix input platform-ui sdl-main)
+      if(NOT EXISTS "${RECOMP_STRICT_OVERLAY_DIR}/${browser_source}.cpp")
+        message(FATAL_ERROR "Run prepare-strict-aot.py to generate the browser ${browser_source} source.")
+      endif()
+    endforeach()
     get_target_property(platform_dir recomp_platform SOURCE_DIR)
     set_property(TARGET recomp_platform PROPERTY SOURCES
       "${RECOMP_STRICT_OVERLAY_DIR}/os_posix.cpp"
@@ -57,8 +58,11 @@ function(inta_petz_static_dispatch)
     target_include_directories(recomp_platform PRIVATE "${platform_dir}")
 
     get_target_property(app_sources recomp_app SOURCES)
-    list(FILTER app_sources EXCLUDE REGEX "(^|/)(input|platform_ui_desktop)\\.cpp$")
-    list(APPEND app_sources "${RECOMP_STRICT_OVERLAY_DIR}/input.cpp" "${RECOMP_STRICT_OVERLAY_DIR}/platform-ui.cpp")
+    list(FILTER app_sources EXCLUDE REGEX "(^|/)(input|platform_ui_desktop|sdl/main)\\.cpp$")
+    list(APPEND app_sources
+      "${RECOMP_STRICT_OVERLAY_DIR}/input.cpp"
+      "${RECOMP_STRICT_OVERLAY_DIR}/platform-ui.cpp"
+      "${RECOMP_STRICT_OVERLAY_DIR}/sdl-main.cpp")
     get_target_property(host_dir recomp_app SOURCE_DIR)
     target_include_directories(recomp_app PRIVATE "${host_dir}/sdl")
     if(EXISTS "${RECOMP_STRICT_OVERLAY_DIR}/desktop-present.cpp")

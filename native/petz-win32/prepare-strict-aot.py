@@ -143,6 +143,42 @@ void platform_ui_process_exit(int code) {
     )
 
 
+def browser_host_main(source):
+    source = re.sub(r'^#include "\.\./\.\./([^"\n]+)"$', r'#include "\1"', source, flags=re.M)
+    source = re.sub(r'^#include "\.\./([^"\n]+)"$', r'#include "host/\1"', source, flags=re.M)
+    source = replace_exact(
+        source,
+        "std::atomic<bool> g_web_guest_done{false};\n",
+        "std::atomic<bool> g_web_guest_done{false};\n"
+        "int g_web_guest_exit_code = 0; // Published with g_web_guest_done.\n",
+    )
+    source = replace_exact(
+        source,
+        "    if (g_web_guest_done.load())\n        emscripten_cancel_main_loop();\n",
+        "    if (g_web_guest_done.load()) {\n"
+        "        emscripten_cancel_main_loop();\n"
+        "        platform_ui_process_exit(g_web_guest_exit_code);\n"
+        "    }\n",
+    )
+    source = replace_exact(
+        source,
+        "        g_web_guest_done.store(true);\n        return;\n",
+        "        g_web_guest_exit_code = 2;\n"
+        "        g_web_guest_done.store(true);\n"
+        "        return;\n",
+    )
+    return replace_exact(
+        source,
+        "    boot_run();\n    g_web_guest_done.store(true);\n",
+        "    boot_run();\n"
+        "    if (process_exited())\n"
+        "        g_web_guest_exit_code = static_cast<int>(process_exit_code());\n"
+        "    if (boot_forced_stop() || !sched_guest_threads_stopped())\n"
+        "        g_web_guest_exit_code = 4;\n"
+        "    g_web_guest_done.store(true);\n",
+    )
+
+
 def browser_input(source):
     return replace_exact(
         source,
@@ -237,6 +273,8 @@ def main():
     write_overlay(args.out / "user32.cpp", dialogs)
     host_ui = browser_host_ui((args.kit / "host" / "sdl" / "platform_ui_desktop.cpp").read_text(encoding="utf-8"))
     write_overlay(args.out / "platform-ui.cpp", host_ui)
+    host_main = browser_host_main((args.kit / "host" / "sdl" / "main.cpp").read_text(encoding="utf-8"))
+    write_overlay(args.out / "sdl-main.cpp", host_main)
     input_source = browser_input((args.kit / "host" / "input.cpp").read_text(encoding="utf-8"))
     write_overlay(args.out / "input.cpp", input_source)
     present = browser_present((args.kit / "host" / "present.cpp").read_text(encoding="utf-8"))

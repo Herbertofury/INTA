@@ -11,6 +11,7 @@ const returnToSite = document.getElementById('petz-return-to-site');
 const fullscreen = document.getElementById('petz-fullscreen');
 const stopFromPlaypen = document.getElementById('petz-stop-from-playpen');
 const edition = new URL(location.href).searchParams.get('petz');
+const petz5Manifest = new URL('./petz5-media/petz5-release-v2.json', import.meta.url);
 let session;
 let loading = false;
 let scene = true;
@@ -19,13 +20,13 @@ let switchTo;
 function openEdition(next) {
   const url = new URL(location.href);
   url.searchParams.set('petz', next);
+  sessionStorage.setItem('petz-edition-launch', next);
   location.assign(url);
 }
 
 async function addEditionSwitch() {
   if (dock.querySelector('[data-petz-edition]')) return;
-  const source = new URL('./petz5-media/petz5-release.json', import.meta.url);
-  const response = await fetch(source, {method: 'HEAD'}).catch(() => null);
+  const response = await fetch(petz5Manifest, {method: 'HEAD'}).catch(() => null);
   if (!session || !response?.ok || !response.headers.get('Content-Type')?.includes('application/json')) return;
   const button = document.createElement('button');
   button.className = 'petz-launch';
@@ -96,7 +97,7 @@ launch.addEventListener('click', async () => {
     tell('Opening original Petz 5…');
     try {
       const {openPetz5OnSite} = await import('./petz5-session.mjs');
-      await openPetz5OnSite({tell, launch, label, onFailure: error => reset(error.message)});
+      await openPetz5OnSite({manifest: petz5Manifest, tell, launch, label, onFailure: error => reset(error.message)});
     } catch (error) {
       reset(error instanceof Error ? error.message : 'Petz 5 could not open.');
     }
@@ -146,3 +147,9 @@ launch.addEventListener('click', async () => {
     reset(error instanceof Error ? error.message : 'Catz could not open.');
   }
 });
+
+if (edition === '5' && (sessionStorage.getItem('petz-edition-launch') === edition ||
+  (crossOriginIsolated && sessionStorage.getItem('petz5-isolation-attempt')))) {
+  sessionStorage.removeItem('petz-edition-launch');
+  queueMicrotask(() => launch.click());
+}

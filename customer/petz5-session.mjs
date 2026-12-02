@@ -62,12 +62,7 @@ async function playPetz5({source, canvas, signal, onProgress, onStatus, onReady,
     locateFile: name => name.endsWith('.wasm') ? wasmUrl : new URL(name, release.loader).href,
     getPreloadedPackage: (name, size) => name.endsWith('.data') && size === data.byteLength ? data.buffer : undefined,
     print: message => log?.(message),
-    printErr(message) {
-      log?.(message);
-      // Browser presenter teardown can outlive the original guest's ExitProcess.
-      const exit = /^\[recomp\] guest process exited with code (\d+)$/u.exec(message.trim());
-      if (exit) stopped(Number(exit[1]));
-    },
+    printErr: message => log?.(message),
     setStatus: text => onStatus?.(text),
     onAbort: reason => failed(`The original Petz 5 engine stopped: ${reason}`),
     intaPetz5Closed: stopped,
@@ -108,7 +103,7 @@ function startPetz5(options) {
   });
 }
 
-export async function openPetz5OnSite({tell, launch, label, onFailure}) {
+export async function openPetz5OnSite({manifest, tell, launch, label, onFailure}) {
   if (globalThis.Module) {
     // Reload the document before retrying an aborted SDL worker.
     location.reload();
@@ -199,7 +194,7 @@ export async function openPetz5OnSite({tell, launch, label, onFailure}) {
   try {
     let percentage = -1;
     await startPetz5({
-      source: new URL('./petz5-media/', import.meta.url),
+      source: manifest,
       canvas,
       onProgress(loaded, total) {
         const next = Math.floor(loaded / total * 100);

@@ -3,7 +3,7 @@ import {handleCustomerApi} from './server/api.mjs';
 
 const CATZ_RELEASES = 'https://github.com/Herbertofury/INTA/releases/download/';
 const CATZ_FILES = /^(?:catz-release\.json|catz-loader-[a-f0-9]{64}\.mjs|catz-engine-[a-f0-9]{64}\.wasm\.gz|catz-image-[a-f0-9]{64}\.bin\.gz|catz-game-[a-f0-9]{64}\.pack\.gz)$/u;
-const PETZ5_ASSET = /^\/petz5-media\/(petz5-release\.json|[a-f0-9]{64}\.(?:js|data|gz))$/u;
+const PETZ5_ASSET = /^\/petz5-media\/(petz5-release(?:-v\d+)?\.json|[a-f0-9]{64}\.(?:js|data|gz))$/u;
 
 export function catzArtifactPath(pathname) {
   const prefix = '/petz-media/';

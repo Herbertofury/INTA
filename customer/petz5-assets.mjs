@@ -105,10 +105,11 @@ async function writeFile(directory, path, bytes) {
   }
 }
 
-export async function openPetz5Release(base, {signal, progress} = {}) {
-  base = new URL(base, location.href);
-  if (base.origin !== location.origin || !base.pathname.endsWith('/')) throw new Error('Petz 5 downloads must use this website.');
-  const response = await fetch(new URL('petz5-release.json', base), {signal, redirect: 'error', cache: 'no-cache'});
+export async function openPetz5Release(index, {signal, progress} = {}) {
+  const manifestUrl = new URL(index, location.href);
+  if (manifestUrl.origin !== location.origin) throw new Error('Petz 5 downloads must use this website.');
+  const base = new URL('./', manifestUrl);
+  const response = await fetch(manifestUrl, {signal, redirect: 'error', cache: 'no-cache'});
   if (!response.ok) throw new Error('The original Petz 5 download is temporarily unavailable.');
   const manifest = await response.json();
   if (manifest?.product !== 'petz-5' || manifest.formatVersion !== 1 ||
