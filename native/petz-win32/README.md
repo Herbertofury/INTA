@@ -77,17 +77,17 @@ The upstream browser host also needs a secure, cross-origin-isolated page and a 
 
 ## Qualify optional content modules
 
-Use the upstream `rebase_content.py` against the supplied Petz 5 content tree. This example selects the original Adoption Center, Family Room, and Editor scenes, the Alley Cat breed, and the Auto-Rolling Ball toy. Pass the original extracted game-content directory as `$content`.
+Use the upstream `rebase_content.py` against the supplied Petz 5 content tree. This example selects the original Adoption Center, Family Room, and Editor scenes, five original breeds, and the Auto-Rolling Ball toy. Pass the original extracted game-content directory as `$content`.
 
 ```powershell
-$modules = @('Adoption Center.env', 'Alley Cat.cat', 'Auto-Rolling Ball.toy', 'Family Room.env', 'Editor.env')
+$modules = @('Adoption Center.env', 'Family Room.env', 'Editor.env', 'Alley Cat.cat', 'Calico.cat', 'Tabby.cat', 'Mutt.dog', 'Scottie.dog', 'Auto-Rolling Ball.toy')
 $only = foreach ($name in $modules) { '--only'; $name }
 py -B "$upstream/tools/rebase_content.py" $content --out "$probe/aux-media" --toml "$probe/aux-media/modules.toml" @only
 foreach ($name in $modules) {
   py -B "$refs/pcrecomp/tools/disasm/disasm32.py" "$probe/aux-media/$name" --output "$probe/aux-media/$name.functions.json"
 }
 py -B "$source/prepare-recomp-kit.py" --executable $exe --upstream $upstream --reuse-listings "$probe/kit-stage/listings" --aux-fragment "$probe/aux-media/modules.toml" --stage "$probe/aux-stage"
-foreach ($id in @('adoption_center_env', 'alley_cat_cat', 'auto_rolling_ball_toy', 'family_room_env', 'editor_env')) {
+foreach ($id in @('adoption_center_env', 'family_room_env', 'editor_env', 'alley_cat_cat', 'calico_cat', 'tabby_cat', 'mutt_dog', 'scottie_dog', 'auto_rolling_ball_toy')) {
   py -B "$kit/tools/recomp/translate.py" --game "$probe/aux-stage" --module $id --out "$probe/aux-gen/aux-$id" --report "$probe/aux-gen/$id.json"
   New-Item -ItemType Junction -Path "$probe/kit-gen/aux-$id" -Target "$probe/aux-gen/aux-$id"
 }
@@ -105,9 +105,11 @@ Use the supplied `data1.hdr` and existing extracted installer files. The invento
 
 ```powershell
 py -B "$source/map-install-media.py" --header $header --extracted $content --modules "$probe/aux-media/modules.toml" --upstream $upstream --out "$probe/installer-file-map.json"
-node "$source/test-browser-startup.mjs" $probe $exe $playwright $chrome play
+node "$source/test-browser-startup.mjs" $probe $exe $playwright $chrome play-adopt
 ```
 
 Set `$header` to the original disc’s `data1.hdr`, `$playwright` to the path of an installed Playwright or Playwright Core package, and `$chrome` to the Chrome executable. The test uses a loopback-only origin, Chrome’s isolated test profile, and the original upstream player. It writes a trace under `$probe` and a screenshot under `$probe/playwright`. The original files stay read-only. Native warnings and missing methods remain visible in the trace. A browser start, splash frame, or window title alone does not establish gameplay.
 
-On the inspected retail build, the strict browser host mapped the actual executable and content modules, called the original startup entry `0x0059449a`, created the Petz 5 window through the native USER32 shim, and painted the original Catz 5 / Dogz 5 startup screen through GDI. Chromium then completed the original Welcome dialog, opened the original Adoption Center scene, and played the original DirectSound audio through the browser mixer. The probe covers the translated startup and selected game modules.
+On the inspected retail build, the strict browser host called the original startup entry `0x0059449a`, painted the original Catz 5 / Dogz 5 startup screen through GDI, and played original DirectSound audio. The original Adoption Pledge accepted a pet, wrote an original `.pet` in the isolated browser profile, and opened Family Room. Chromium restored the same original save after refresh. The automated run captured the native name tag and the same SHA-256 for the saved file before and after reload.
+
+Chrome also dragged the original Auto-Rolling Ball out of the supply case. The stock ball displayed its own tooltip and rolled across the Family Room floor as the pet and mice moved independently. The original Go To menu selected the built-in Desktop area. Its browser presentation still needs transparent compositing. The remaining original breeds, toys, and scenes need gameplay tests.

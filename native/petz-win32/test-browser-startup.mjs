@@ -12,21 +12,26 @@ const {chromium} = createRequire(import.meta.url)(playwrightPackage);
 const build = join(root, 'web/recomp');
 const artifacts = join(root, 'playwright');
 const gameName = 'Petz 5.exe';
-const profileName = 'profile-' + mode;
+const adopt = mode === 'play-adopt' || mode.startsWith('play-adopt-');
+const profileName = 'profile-' + mode + (adopt ? '-' + Date.now().toString(36) : '');
 const digest = '908052f1321f70533e1369c748c92462da24089af6b1fd97939a2b2caa6872ab';
 const manifest = [{id: 'catz5', title: 'Petz 5', executable: gameName}];
-const auxiliary = ['Adoption Center.env', 'Alley Cat.cat', 'Auto-Rolling Ball.toy', 'Family Room.env', 'Editor.env'];
+const auxiliary = new Map([
+  ['Adoption Center.env', 'Area'], ['Family Room.env', 'Area'], ['Editor.env', 'Area'],
+  ['Alley Cat.cat', 'Catz'], ['Calico.cat', 'Catz'], ['Tabby.cat', 'Catz'],
+  ['Mutt.dog', 'Dogz'], ['Scottie.dog', 'Dogz'], ['Auto-Rolling Ball.toy', 'Toyz'],
+]);
 const resources = ['Intro Retail.dll', 'Catz 5 Rez.dll', 'Dogz 5 Rez.dll', 'Petz 5 Rez.dll',
   'Catz 5 Snd.dll', 'Dogz 5 Snd.dll', 'Petz 5 Snd.dll', 'petzsplash.txt', 'catzsplash.txt', 'dogzsplash.txt'];
 const originals = originalExe.replace(/[\\/]CATZ5PETZ5[\\/][^\\/]+$/iu, '/Extracted');
 const supplemental = new Map([
-  ...auxiliary.map(name => [name, join(root, 'aux-media', name)]),
+  ...[...auxiliary].flatMap(([name, category]) => {
+    const source = join(root, 'aux-media', name);
+    return [[name, source], [`Resource/${category}/${name}`, source]];
+  }),
   ...resources.map(name => [`Resource/${name}`, join(originals, name)]),
   ['Skinz/default.bmp', join(originals, 'Default.bmp')],
   ['Skinz/default.pal', join(originals, 'default.pal')],
-  ['Resource/Area/Adoption Center.env', join(root, 'aux-media', 'Adoption Center.env')],
-  ['Resource/Catz/Alley Cat.cat', join(root, 'aux-media', 'Alley Cat.cat')],
-  ['Resource/Toyz/Auto-Rolling Ball.toy', join(root, 'aux-media', 'Auto-Rolling Ball.toy')],
   ['Resource/translationkit.txt', join(originals, 'TranslationKit.txt')],
   ['Resource/translationkitunicode.txt', join(originals, 'TranslationKitUnicode.txt')],
 ]);
@@ -35,7 +40,7 @@ const staged = new Map(installer.files.map(({path, source}) => [path.toLowerCase
 for (const [name, source] of supplemental) staged.set(name.toLowerCase(), [name, source]);
 const browserInputs = await Promise.all([...staged.values()].map(async ([name, path]) => ({
   name, size: statSync(path).size,
-  sha256: auxiliary.some(module => module.toLowerCase() === name.split('/').at(-1).toLowerCase())
+  sha256: auxiliary.has(name.split('/').at(-1))
     ? createHash('sha256').update(await readFile(path)).digest('hex') : undefined,
 })));
 const extensions = new Map([['.html','text/html'],['.js','text/javascript'],['.wasm','application/wasm']]);
@@ -77,8 +82,8 @@ await new Promise((resolve, reject) => {
   server.once('error', reject);
   server.listen(4197, '127.0.0.1', resolve);
 });
-async function findOriginalFrame(page, samples) {
-  const deadline = Date.now() + 45000;
+async function findOriginalFrame(page, samples, timeout = 45000) {
+  const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
     const frame = await page.screenshot();
     const matches = await page.evaluate(async ({encoded, samples}) => {
@@ -86,15 +91,101 @@ async function findOriginalFrame(page, samples) {
       const context = new OffscreenCanvas(1280, 720).getContext('2d', {willReadFrequently: true});
       context.drawImage(image, 0, 0, 1280, 720);
       image.close();
-      return samples.every(([x, y, colors, tolerance]) => {
+      return samples.every(([x, y, colors, tolerance, changed = false]) => {
         const pixel = context.getImageData(x, y, 1, 1).data;
-        return colors.every((channel, index) => Math.abs(pixel[index] - channel) <= tolerance);
+        const matches = colors.every((channel, index) => Math.abs(pixel[index] - channel) <= tolerance);
+        return changed ? !matches : matches;
       });
     }, {encoded: frame.toString('base64'), samples});
     if (matches) return frame;
     await new Promise(resolve => setTimeout(resolve, 800));
   }
   return null;
+}
+
+async function requireOriginalFrame(page, tag, samples, timeout) {
+  const frame = await findOriginalFrame(page, samples, timeout);
+  if (!frame) {
+    await page.screenshot({path: join(artifacts, `petz5-${mode}-awaiting-${tag}.png`)});
+    throw new Error(`The original Petz 5 ${tag} never appeared.`);
+  }
+  await writeFile(join(artifacts, `petz5-${mode}-${tag}.png`), frame);
+}
+
+async function clickOriginal(page, x, y, delay = 300, hover = 0) {
+  const canvas = await page.locator('canvas').boundingBox();
+  if (!canvas) throw new Error('The original game canvas is missing.');
+  const screenX = canvas.x + canvas.width * x / 1280;
+  const screenY = canvas.y + canvas.height * y / 720;
+  if (hover) {
+    // WinMenu suppresses a click at the first point it sees after opening.
+    await page.mouse.move(screenX, screenY, {steps: 12});
+    await page.waitForTimeout(hover);
+  }
+  await page.mouse.click(screenX, screenY, {delay});
+}
+
+async function dismissWelcome(page) {
+  await requireOriginalFrame(page, 'welcome', [[850, 137, [10, 36, 106], 10], [412, 155, [212, 208, 200], 6]], 160000);
+  await clickOriginal(page, 640, 561);
+}
+
+async function savedPetz(page) {
+  return page.evaluate(async profile => {
+    const root = await navigator.storage.getDirectory();
+    const game = await root.getDirectoryHandle('catz5');
+    const directory = await game.getDirectoryHandle(profile);
+    try {
+      const saves = await directory.getDirectoryHandle('Adopted Petz');
+      const pets = [];
+      for await (const [name, entry] of saves.entries()) {
+        if (entry.kind !== 'file' || !/\.pet$/iu.test(name)) continue;
+        const file = await entry.getFile();
+        const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()));
+        pets.push({name, size: file.size, sha256: Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('')});
+      }
+      return pets;
+    } catch (error) {
+      if (error.name === 'NotFoundError') return [];
+      throw error;
+    }
+  }, profileName);
+}
+
+async function verifyOriginalAdoption(page) {
+  const familyRoom = [[511, 225, [135, 47, 33], 18], [304, 376, [201, 177, 139], 18], [325, 420, [7, 18, 57], 10]];
+  await requireOriginalFrame(page, 'adoption-center', [[362, 249, [11, 96, 158], 12], [631, 242, [11, 96, 158], 12], [420, 198, [255, 255, 252], 12]]);
+  await clickOriginal(page, 382, 283, 3600);
+  await requireOriginalFrame(page, 'breed-menu', [[438, 271, [240, 240, 240], 6], [486, 317, [240, 240, 240], 6]]);
+  await clickOriginal(page, 460, 294, 650, 2200);
+  // The stock pet comes out through an original animation after selection.
+  await page.waitForTimeout(3500);
+  // The original popup owns capture until it receives an outside click.
+  await clickOriginal(page, 643, 252);
+  await clickOriginal(page, 643, 252, 1800, 1200);
+  await requireOriginalFrame(page, 'name-dialog', [[518, 247, [212, 208, 200], 6], [757, 474, [212, 208, 200], 6]]);
+  await clickOriginal(page, 574, 446);
+  await requireOriginalFrame(page, 'adoption-pledge', [[386, 158, [235, 237, 167], 8], [454, 185, [235, 237, 167], 8]]);
+  await clickOriginal(page, 580, 567);
+  await requireOriginalFrame(page, 'family-room', familyRoom);
+  const pets = await savedPetz(page);
+  if (pets.length !== 1 || pets[0].size === 0) throw new Error('The original engine did not save one adopted pet.');
+
+  await clickOriginal(page, 243, 450, 550);
+  await page.reload();
+  await dismissWelcome(page);
+  await requireOriginalFrame(page, 'reopened-family-room', familyRoom);
+  const restored = await savedPetz(page);
+  const pet = restored.find(pet => pet.name === pets[0].name && pet.size > 0);
+  if (!pet) throw new Error('The original pet file was absent after reload.');
+  const occupiedTag = await findOriginalFrame(page, [[206, 448, [11, 96, 158], 8, true], [208, 450, [11, 96, 158], 8, true]], 15000);
+  if (occupiedTag) {
+    await writeFile(join(artifacts, `petz5-${mode}-restored-name-tag.png`), occupiedTag);
+  } else {
+    await clickOriginal(page, 239, 450, 900, 1000);
+    await requireOriginalFrame(page, 'restored-pet-menu', [[278, 442, [240, 240, 240], 6], [280, 455, [240, 240, 240], 6]]);
+  }
+  return {profileName, saved: pets[0], reopened: pet, nativeView: occupiedTag ? 'name-tag' : 'pick-menu'};
 }
 
 
@@ -156,44 +247,26 @@ try {
   const events=[];
   page.on('console', m => events.push([m.type(),m.text()]));
   page.on('pageerror', e => events.push(['pageerror',e.message]));
-    const profileDir = '/opfs/catz5/' + profileName;
+  const profileDir = '/opfs/catz5/' + profileName;
   const launch = new URLSearchParams({RECOMP_LOG: '1', RECOMP_PROFILE_DIR: profileDir,
     RECOMP_DISCOVERY: profileDir + '/discovered.txt'});
   await page.goto(origin + '/catz5/?' + launch);
+  let adoption;
   if (mode === 'play' || mode.startsWith('play-')) {
     await page.waitForFunction(() => (window.recompLog ?? []).some(line => line.includes('[host] display mode ')),
       undefined, {timeout: 45000});
-    const welcome = await findOriginalFrame(page, [[850, 137, [10, 36, 106], 10], [412, 155, [212, 208, 200], 6]]);
-    if (!welcome) throw new Error('The original Welcome to Petz 5 dialog never appeared.');
-    await writeFile(join(artifacts, 'petz5-before-done.png'), welcome);
-
-    const canvas = await page.locator('canvas').boundingBox();
-    if (!canvas) throw new Error('The original game canvas is missing.');
-    await page.mouse.click(canvas.x + canvas.width * 640 / 1280, canvas.y + canvas.height * 561 / 720);
-    console.log('Clicked the original Petz 5 Done button.');
-    if (mode.startsWith('play-adopt')) {
-      const adoption = await findOriginalFrame(page, [
-        [362, 249, [11, 96, 158], 12], [631, 242, [11, 96, 158], 12], [420, 198, [255, 255, 252], 12],
-      ]);
-      if (adoption) {
-        await writeFile(join(artifacts, 'petz5-before-adopt.png'), adoption);
-        await page.mouse.click(canvas.x + canvas.width * 642 / 1280, canvas.y + canvas.height * 252 / 720);
-        console.log('Clicked Adopt Now in the original Petz 5 Adoption Center.');
-      } else {
-        console.warn('The original Adoption Center pixels did not appear in the allotted time.');
-      }
-    }
-
+    await dismissWelcome(page);
+    if (adopt) adoption = await verifyOriginalAdoption(page);
   }
 
   await page.waitForFunction(() => /stopped|missing|not available|error|no adapter/i.test(document.querySelector('#status').textContent)
-    || (window.recompLog ?? []).some(line => /no static entry for indirect|guest process exited|unhandled exception|unreachable|maximum call stack/i.test(line)), undefined, {timeout: 45000}).catch(() => {});
+    || (window.recompLog ?? []).some(line => /no static entry for indirect|guest process exited|unhandled exception|unreachable|maximum call stack/i.test(line)), undefined, {timeout: adopt ? 8000 : 45000}).catch(() => {});
   const display = await page.evaluate(() => ({
     status:document.querySelector('#status').textContent,
     canvas:[document.querySelector('canvas').width,document.querySelector('canvas').height],
     log:(window.recompLog ?? []),
   }));
-  const output = {mode, inputs, display, events:events.slice(-250)};
+  const output = {mode, inputs, adoption, display, events:events.slice(-250)};
   await writeFile(join(root, 'browser-' + mode + '-startup.json'), JSON.stringify(output,null,2));
   if (display.canvas[0] > 300) await page.screenshot({path: join(artifacts, 'petz5-' + mode + '.png')});
   console.log(JSON.stringify({...output,display:{...display,log:display.log.slice(-22)},events:events.slice(-15)}));
