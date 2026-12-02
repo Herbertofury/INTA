@@ -96,6 +96,8 @@ Do not move up this table by implication. A clean scan does not establish comple
 
 Record the date of a real source review. Keep release publication date, retrieval date, editorial review date and runtime-test date distinct. [Manual freshness review](https://github.com/Herbertofury/INTA/wiki/Job-preventive-maintenance) requires checking the applicable release, platform, material behavior and known limitations. A successful HTTP response alone must not advance `reviewedAt` or create an invented version.
 
+The generated knowledge-health snapshot uses the pinned UTC cutoff `knowledgeSnapshotAsOf` in `data/meta.json`. If a verified item is reviewed after that cutoff, advance only the cutoff to cover that evidence. Keep the hub-wide `reviewedAt` and unchanged items’ review dates as they are. Use the live knowledge checker for current review-age arithmetic.
+
 Use the catalog's core, specialist and evaluate tiers as workflow guidance. Research candidates remain clearly labeled until [stable-release promotion](https://github.com/Herbertofury/INTA/wiki/Job-preventive-maintenance) has adequate evidence. Preserve previous useful knowledge and provenance when an upstream moves or a product changes scope.
 
 ## 🗂 7. Canonical inputs produce every surface

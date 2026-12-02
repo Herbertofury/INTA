@@ -47,6 +47,30 @@ class OrganizedKnowledge(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Duplicate normalized tool name'):
             self.validate()
 
+    def test_snapshot_cutoff_accepts_newer_evidence_without_restamping_reviews(self):
+        self.jobs[0]["reviewedAt"] = "2026-12-01"
+        meta = {"reviewedAt": "2026-11-27", "knowledgeSnapshotAsOf": "2026-12-01"}
+        today = date(2026, 12, 1)
+        with self.assertRaisesRegex(ValueError, "Future review date: guide/example-job"):
+            self.report(meta["reviewedAt"])
+        snapshot = health.snapshot_as_of(meta, utc_today=today)
+        self.assertEqual(self.report(snapshot)["asOf"], "2026-12-01")
+        self.assertEqual(meta["reviewedAt"], "2026-11-27")
+        self.assertEqual(self.tools[0]["reviewedAt"], "2026-11-26")
+
+    def test_snapshot_cutoff_is_pinned_and_rejects_invalid_future_or_stale_values(self):
+        today = date(2026, 12, 1)
+        meta = {"reviewedAt": "2026-11-27"}
+        self.assertEqual(health.snapshot_as_of(meta, utc_today=today), date(2026, 11, 27))
+        for cutoff, error in (
+            ("20261201", "ISO YYYY-MM-DD"),
+            (None, "ISO YYYY-MM-DD"),
+            ("2026-12-02", "future"),
+            ("2026-11-26", "cannot precede"),
+        ):
+            with self.subTest(cutoff=cutoff), self.assertRaisesRegex(ValueError, error):
+                health.snapshot_as_of(dict(meta, knowledgeSnapshotAsOf=cutoff), utc_today=today)
+
     def test_scenario_choices_get_due_dates_without_rewriting_evidence(self):
         quick = {'items': [{'id': 'example-case', 'label': 'Fix the observed fault', 'choices': [{
             'toolId': 'example-tool', 'role': 'Confirm the cause', 'reviewedAt': '2026-11-26',

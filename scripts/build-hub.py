@@ -1524,8 +1524,10 @@ def build_outputs() -> dict[str, str]:
     validate_tool_access(tool_access, tools)
     validate_quick_start(quick_start, tools, jobs, tool_access["tools"])
     validate_job_workspaces(job_workspaces, jobs, tools, tool_access["tools"])
-    health_report = knowledge_module().knowledge_report(knowledge_policy, research_queue, tools, jobs, layout,
-                                                       field_notes, job_workspaces, tool_access["tools"], meta["reviewedAt"], quick_start)
+    knowledge = knowledge_module()
+    health_report = knowledge.knowledge_report(knowledge_policy, research_queue, tools, jobs, layout,
+                                               field_notes, job_workspaces, tool_access["tools"],
+                                               knowledge.snapshot_as_of(meta), quick_start)
     if not (ROOT / "docs/free-tool-picks.md").is_file():
         raise ValueError("Quick-start selections require docs/free-tool-picks.md for their evidence and limits")
     linker = link_module()

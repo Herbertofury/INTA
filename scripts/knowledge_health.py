@@ -6,7 +6,7 @@ are a review queue, not a claim that a product is broken or unsafe.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 import re
 import unicodedata
 from urllib.parse import urlsplit, urlunsplit
@@ -130,6 +130,26 @@ def validate_organization(policy, queue, tools, jobs, layout, field_notes):
         if covered[kind] != targets[kind]:
             raise ValueError(f"Research queue must cover every {kind}: missing {sorted(targets[kind] - covered[kind])}")
     validate_field_notes(field_notes, jobs, tools)
+
+
+def snapshot_as_of(meta, *, utc_today=None):
+    """Validate the pinned reporting date without relabeling editorial reviews."""
+    parsed = {}
+    for key, value in (("reviewedAt", meta["reviewedAt"]),
+                       ("knowledgeSnapshotAsOf", meta.get("knowledgeSnapshotAsOf", meta["reviewedAt"]))):
+        try:
+            day = date.fromisoformat(value)
+        except (TypeError, ValueError):
+            raise ValueError(f"{key} must be an ISO YYYY-MM-DD date") from None
+        if day.isoformat() != value:
+            raise ValueError(f"{key} must be an ISO YYYY-MM-DD date")
+        parsed[key] = day
+    snapshot = parsed["knowledgeSnapshotAsOf"]
+    if snapshot < parsed["reviewedAt"]:
+        raise ValueError("knowledgeSnapshotAsOf cannot precede the hub editorial review")
+    if snapshot > (utc_today or datetime.now(timezone.utc).date()):
+        raise ValueError("knowledgeSnapshotAsOf cannot be in the future (UTC)")
+    return snapshot
 
 
 def knowledge_report(policy, queue, tools, jobs, layout, field_notes, workspaces, access, as_of, quick_start=None):
