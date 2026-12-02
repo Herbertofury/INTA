@@ -36,14 +36,14 @@ struct runtime_import {
 
 static uint32_t adjust_fdiv_address;
 
-#ifdef PETZ4_NATIVE_RUNTIME
-uint32_t petz4_crt_data(const char *name);
+#ifdef PETZ34_NATIVE_FILES
+uint32_t petz34_crt_data(const char *name);
 #endif
 
 static uint32_t resolve_content_import(const char *name) {
     if (!strcmp(name, "_adjust_fdiv")) return adjust_fdiv_address;
-#ifdef PETZ4_NATIVE_RUNTIME
-    const uint32_t data = petz4_crt_data(name);
+#ifdef PETZ34_NATIVE_FILES
+    const uint32_t data = petz34_crt_data(name);
     if (data) return data;
 #endif
     for (struct content_module *module = content_modules; module->name; module++) {

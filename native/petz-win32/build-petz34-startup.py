@@ -74,6 +74,7 @@ def build(stage, executable, pcrecomp, emsdk, jobs, native_content):
     gdi = helpers['prepare_gdi_host'](host, stage, 'petz34-gdidc.c')
     petz4 = int(evidence['entry'], 16) == 0x005852c6
     if petz4:
+        prepare_catz4_popup_labels(user)
         prepare_catz4_draw_state(gdi)
     module = prepare_module_host(host, stage, 512 if petz4 and native_content else 256)
     content, content_metadata = [], []
@@ -87,7 +88,7 @@ def build(stage, executable, pcrecomp, emsdk, jobs, native_content):
         dispatch = helpers['write_dispatch'](stage, addresses)
         objects.extend(content_objects)
         content = [
-            '-DPETZ_NATIVE_CONTENT=1', '-DPETZ_NATIVE_AUDIO=1',
+            '-DPETZ_NATIVE_CONTENT=1', '-DPETZ_NATIVE_AUDIO=1', '-DPETZ34_NATIVE_FILES=1',
             str(Path(__file__).with_name('petz2-content.c')), str(Path(__file__).with_name('petz2-audio.c')),
         ]
         if petz4:
@@ -160,6 +161,36 @@ def prepare_module_host(host, stage, limit):
     target = stage / 'petz34-module.c'
     write_if_changed(target, source)
     return target
+
+
+def prepare_catz4_popup_labels(user_host):
+    source = user_host.read_text(encoding='utf-8')
+    item_layout = 'char text[128]; } mitem;'
+    parsed_item = '        menu_add(menu, flags, id, label);'
+    set_info = 'static void u_SetMenuItemInfoA(void) {'
+    apply_info = '    RET(item && menu_update_info(item, info), 4);'
+    insert_info = '    if (!menu_update_info(&item, info)) RET(0, 4);'
+    copy_label = '''        for (size_t j = 0; j < sizeof item->text - 1 && item->text[j]; j++) {
+            const unsigned char character = item->text[j];'''
+    if any(source.count(marker) != 1 for marker in (item_layout, parsed_item, set_info, apply_info, insert_info, copy_label)):
+        raise SystemExit('The pinned Win32 menu and popup implementation has changed.')
+    # Owner-drawn commands replace guest-visible text with opaque dwItemData.
+    # Keep text from the PE resource and the original owner-draw name table for the browser menu.
+    source = source.replace(item_layout, 'char text[128], popup_label[128]; } mitem;')
+    source = source.replace(parsed_item, parsed_item + '''
+        mitem *parsed = &menu->it[menu->n - 1];
+        memcpy(parsed->popup_label, label, length + 1);''')
+    names = Path(__file__).with_name('petz4-menu-labels.inc').read_text(encoding='utf-8')
+    source = source.replace(set_info, names + '\n' + set_info)
+    source = source.replace(apply_info, '''    if (!item || !menu_update_info(item, info)) RET(0, 4);
+    catz4_copy_owner_label(item);
+    RET(1, 4);''')
+    source = source.replace(insert_info, insert_info + '\n    catz4_copy_owner_label(&item);')
+    source = source.replace(copy_label, '''        const char *text = (item->flags & menu_type_owner_draw) && item->popup_label[0]
+            ? item->popup_label : item->text;
+        for (size_t j = 0; j < sizeof item->text - 1 && text[j]; j++) {
+            const unsigned char character = text[j];''')
+    write_if_changed(user_host, source)
 
 
 def prepare_catz4_draw_state(gdi):

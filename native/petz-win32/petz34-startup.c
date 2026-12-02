@@ -78,6 +78,13 @@ static void allocate_uninitialized(void) { RETP(malloc(A32(0)), 0); }
 static void release_memory(void) { free(hle_ptr(A32(0))); RET(0, 0); }
 static void move_memory(void) { RET((uintptr_t)memmove(hle_ptr(A32(0)), hle_ptr(A32(1)), A32(2)), 0); }
 
+static void begin_thread(void) {
+    const uint32_t start = A32(0), stack_size = A32(1), parameter = A32(2);
+    const uint32_t arguments[] = {0, stack_size, start, parameter, 0, 0};
+    const uint32_t thread = start ? hle_call_guest(hle_resolve("CreateThread"), 6, arguments) : 0;
+    RET(thread ? thread : UINT32_MAX, 0);
+}
+
 static int guest_range(uint32_t address, size_t bytes) {
     const size_t heap = emscripten_get_heap_size();
     return address >= 0x10000 && address <= heap && bytes <= heap - address;
@@ -91,8 +98,8 @@ static char *guest_string(uint32_t address, size_t limit) {
     return string;
 }
 
-#ifdef PETZ4_NATIVE_RUNTIME
-#include "petz4-crt-files.inc"
+#ifdef PETZ34_NATIVE_FILES
+#include "petz34-crt-files.inc"
 #endif
 
 static void compare_ignore_case(void) { RET(strcasecmp(guest_string(A32(0), SIZE_MAX), guest_string(A32(1), SIZE_MAX)), 0); }
@@ -684,15 +691,18 @@ static void get_proc_address(void) {
 }
 
 static const win32hle_shim petz_crt[] = {
+#ifdef PETZ34_NATIVE_FILES
+    {"_sopen", shared_open}, {"_read", read_descriptor},
+    {"_write", write_descriptor}, {"_lseek", seek_descriptor},
+    {"_fstat", stat_descriptor}, {"_close", close_descriptor},
+#endif
 #ifdef PETZ4_NATIVE_RUNTIME
-    {"_sopen", petz4_shared_open}, {"_read", petz4_read_descriptor},
-    {"_write", petz4_write_descriptor}, {"_lseek", petz4_seek_descriptor},
-    {"_fstat", petz4_stat_descriptor},
-    {"_close", petz4_close_descriptor}, {"memcpy", petz4_copy_bytes},
+    {"memcpy", petz4_copy_bytes},
     {"strlen", petz4_string_length}, {"strcpy", petz4_copy_string},
     {"_putenv", petz4_put_environment}, {"getenv", petz4_get_environment},
-    {"_strupr", petz4_uppercase_string}, {"_beginthread", petz4_begin_thread},
+    {"_strupr", petz4_uppercase_string},
 #endif
+    {"_beginthread", begin_thread},
     {"__set_app_type", set_app_type}, {"__p__fmode", fmode_address}, {"__p__commode", commode_address},
     {"__getmainargs", main_arguments}, {"_initterm", initialize_constructors},
     {"__setusermatherr", math_error_handler}, {"_controlfp", control_fp},

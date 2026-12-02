@@ -70,7 +70,8 @@ def serve(stage, executable, port, fonts=None):
         '/petz34-browser.wasm': stage / 'petz34-browser.wasm',
         **assets,
     }
-    profile = 'catz4' if edition == '4' and build['content'] else None
+    profiles = {'3': 'petz3', '4': 'catz4'}
+    profile = profiles.get(edition) if build['content'] else None
     manifest = json.dumps({'title': executable.stem, 'profile': profile, 'files': sorted(assets)}).encode('utf-8')
 
     class ProbeHandler(SimpleHTTPRequestHandler):
