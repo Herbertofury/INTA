@@ -1120,7 +1120,7 @@
         {
           "id": "vpn-map-office-drive",
           "label": "User session: restore only the affected drive mapping",
-          "shell": "Command Prompt",
+          "shell": "CMD",
           "purpose": "After original UNC opens in Explorer, replace a stale O: mapping with the exact approved path.",
           "safety": "Run non-elevated as the affected user. Replace fictional example domain/share with original path; close files on O: first. Skip deletion if mapping is healthy; stop on errors.",
           "code": "net use\nnet use O: /delete /y\nnet use O: \\\\ad.example\\Office /persistent:yes\nexplorer.exe O:\\",
