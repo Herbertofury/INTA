@@ -298,6 +298,8 @@ export function buildCustomer({pages = false} = {}) {
   if (worker.includes("from './server/api.mjs'")) throw Error('Worker API import was not normalized for the deployment.');
   writeFileSync(join(dist, 'server/index.js'), worker);
   for (const name of ['api.mjs','customer-auth.mjs','oauth4webapi.mjs','oauth4webapi.LICENSE.md']) copy(join(SOURCE,'server',name),join(dist,'server',name));
+  copy(join(SOURCE, 'time-capsule-films.mjs'), join(dist, 'server/time-capsule-films.mjs'));
+  copy(join(SOURCE, 'time-capsule-availability.mjs'), join(dist, 'server/time-capsule-availability.mjs'));
   copy(join(ROOT, '.openai/hosting.json'), join(dist, '.openai/hosting.json'));
   const migrations = prepareMigrations();
   cpSync(migrations, join(dist, '.openai/drizzle'), {recursive: true, dereference: false});

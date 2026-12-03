@@ -1,6 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {SCREEN_SAVERS} from '../classic-screensavers.mjs';
+import {FILMS, FILM_CANDIDATES, FILM_RELEASE, filmSource} from '../time-capsule-films.mjs';
+import {fetchFilm} from '../worker.mjs';
 import {normalizeCapsulePreferences, pickIdleItems, shuffleCapsule, TIME_CAPSULE_CATALOG} from '../time-capsule.mjs';
 
 test('the canonical catalog preserves every original monitor screensaver and surface defaults', () => {
@@ -15,22 +17,41 @@ test('the canonical catalog preserves every original monitor screensaver and sur
   assert.deepEqual(pickIdleItems(selected, 'mystify').map(item => item.id), ['stars']);
 });
 
-test('idle policy distinguishes unverified video, shuffle, ordered playlist and disabled playback', () => {
-  const items = [...TIME_CAPSULE_CATALOG, {id: 'verified-demo', kind: 'video'}];
+test('idle policy distinguishes films, shuffle, ordered playlist and disabled playback', () => {
+  const items = TIME_CAPSULE_CATALOG;
   const pick = input => pickIdleItems(normalizeCapsulePreferences(input), 'pipes', items).map(item => item.id);
   assert.deepEqual(pick({mode: 'screensavers'}), SCREEN_SAVERS.map(item => item.id));
-  assert.deepEqual(pick({mode: 'videos'}), ['verified-demo']);
+  assert.deepEqual(pick({mode: 'videos'}), FILMS.map(item => item.id));
   assert.deepEqual(pick({mode: 'mixed'}), items.map(item => item.id));
   assert.deepEqual(pick({mode: 'playlist', playlist: ['mystify', 'pipes', 'mystify', 'bad']}), ['mystify', 'pipes']);
   assert.deepEqual(pick({mode: 'off', selected: 'stars'}), []);
-  assert.deepEqual(pickIdleItems(normalizeCapsulePreferences({mode: 'videos'}), 'pipes'), []);
 });
 
 test('shuffle bags contain each entry once and never immediately repeat a previous draw', () => {
   const picks = shuffleCapsule(TIME_CAPSULE_CATALOG, 'pipes', () => .99);
   assert.notEqual(picks[0].id, 'pipes');
   assert.deepEqual(new Set(picks), new Set(TIME_CAPSULE_CATALOG));
-  assert.deepEqual(TIME_CAPSULE_CATALOG.map(item => item.id), SCREEN_SAVERS.map(item => item.id));
+  assert.equal(new Set(TIME_CAPSULE_CATALOG.map(item => item.id)).size, TIME_CAPSULE_CATALOG.length);
+});
+
+test('film delivery preserves byte ranges without forwarding visitor data', async () => {
+  const film = FILM_CANDIDATES[0];
+  const filename = film.id + '.mp4';
+  assert.equal(filmSource(film, 'herbertofury.github.io'), FILM_RELEASE + filename);
+  assert.equal(filmSource(film, 'localhost'), film.src);
+  const request = new Request('https://inta.example/' + film.src, {headers: {
+    Range: 'bytes=0-3', Authorization: 'test', Cookie: 'test', Referer: 'https://inta.example/account',
+  }});
+  const result = await fetchFilm(filename, request, (url, init) => {
+    assert.equal(url, FILM_RELEASE + filename);
+    assert.deepEqual([...init.headers], [['range', 'bytes=0-3']]);
+    return new Response('test', {status: 206, headers: {'Content-Range': 'bytes 0-3/32', 'Set-Cookie': 'test'}});
+  });
+  assert.equal(result.status, 206);
+  assert.equal(result.headers.get('content-range'), 'bytes 0-3/32');
+  assert.equal(result.headers.get('content-type'), 'video/mp4');
+  assert.equal(result.headers.get('set-cookie'), null);
+  assert.equal(await result.text(), 'test');
 });
 
 test('stored preference data is validated and cannot turn unknown titles into launch targets', () => {

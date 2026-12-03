@@ -1,5 +1,33 @@
 /** Sites dispatch owns sign-in and injects trusted visitor identity. */
 import {handleCustomerApi} from './server/api.mjs';
+import {FILMS, FILM_CANDIDATES, FILM_RELEASE} from './time-capsule-films.mjs';
+
+const filmPaths = items => new Map(items.map(item => ['/' + item.src, item.id + '.mp4']));
+const filmsByPath = filmPaths(FILMS);
+const previewFilmsByPath = filmPaths(FILM_CANDIDATES);
+
+export async function fetchFilm(filename, request, fetchAsset = fetch) {
+  const headers = new Headers();
+  for (const key of ['Range', 'If-Range']) {
+    if (request.headers.has(key)) headers.set(key, request.headers.get(key));
+  }
+  // Never forward the visitor's cookies, credentials or referring page to the asset host.
+  let response;
+  try {
+    response = await fetchAsset(FILM_RELEASE + filename, {method: request.method, headers, signal: request.signal});
+  } catch {
+    return new Response(null, {status: 503});
+  }
+  if (![200, 206, 416].includes(response.status)) {
+    await response.body?.cancel();
+    return new Response(null, {status: 503});
+  }
+  const playbackHeaders = new Headers({'Content-Type': 'video/mp4', 'Cache-Control': 'public, max-age=31536000, immutable'});
+  for (const key of ['Accept-Ranges', 'Content-Range', 'Content-Length', 'ETag', 'Last-Modified']) {
+    if (response.headers.has(key)) playbackHeaders.set(key, response.headers.get(key));
+  }
+  return new Response(response.body, {status: response.status, headers: playbackHeaders});
+}
 
 const CATZ_RELEASES = 'https://github.com/Herbertofury/INTA/releases/download/';
 const CATZ_FILES = /^(?:catz-release\.json|catz-loader-[a-f0-9]{64}\.mjs|catz-engine-[a-f0-9]{64}\.wasm\.gz|catz-image-[a-f0-9]{64}\.bin\.gz|catz-game-[a-f0-9]{64}\.pack\.gz)$/u;
@@ -57,6 +85,13 @@ export default {
     if (api) return secureResponse(api);
     if (!['GET', 'HEAD'].includes(request.method)) return secureResponse(new Response('Method not allowed', {status: 405, headers: {'Allow': 'GET, HEAD'}}));
     const url = new URL(request.url);
+    const paths = env.INTA_DEVELOPMENT && env.FILM_PREVIEW ? previewFilmsByPath : filmsByPath;
+    const film = paths.get(url.pathname);
+    if (film) {
+      const media = env.INTA_DEVELOPMENT && env.FILM_PREVIEW
+        ? await env.FILM_PREVIEW(request, film) : await fetchFilm(film, request);
+      return secureResponse(media);
+    }
     const catz = catzArtifactPath(url.pathname);
     if (catz && !env.INTA_DEVELOPMENT) return secureResponse(await fetchCatzArtifact(catz, request, env.ASSETS));
     const petz5 = PETZ5_ASSET.exec(url.pathname)?.[1];

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** Managed preview entry; the Sites daemon starts and owns this process. */
 import {createServer} from 'node:http';
-import {readFileSync} from 'node:fs';
+import {createReadStream, lstatSync, readFileSync} from 'node:fs';
 import {Readable} from 'node:stream';
 import {join, resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -30,7 +30,26 @@ export async function fetchCustomerAsset(request) {
     return new Response(request.method === 'HEAD' ? null : page, {headers: {'Content-Type': script ? 'text/javascript; charset=utf-8' : 'text/html; charset=utf-8', 'Cache-Control': 'no-store'}});
   }
 
-  const asset = customerAsset(new URL(request.url).pathname);
+  const pathname = new URL(request.url).pathname;
+  if (process.env.INTA_FILM_STAGE && pathname === '/time-capsule-availability.mjs') {
+    const available = previewFilmIds();
+    const module = 'export const AVAILABLE_FILMS = ' + JSON.stringify(available) + ';\n';
+    return new Response(request.method === 'HEAD' ? null : module, {
+      headers: {'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store'},
+    });
+  }
+  if (process.env.INTA_FILM_STAGE && /^\/assets\/time-capsule\/[a-z0-9-]+\.jpg$/u.test(pathname)) {
+    const id = pathname.split('/').at(-1).slice(0, -4);
+    if (previewFilmIds().includes(id)) {
+      try {
+        const image = readFileSync(join(process.env.INTA_FILM_STAGE, id + '.jpg'));
+        return new Response(request.method === 'HEAD' ? null : image, {
+          headers: {'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store'},
+        });
+      } catch {}
+    }
+  }
+  const asset = customerAsset(pathname);
   if (!asset) return new Response('Not found', {status: 404, headers: {'Content-Type': 'text/plain; charset=utf-8'}});
   let data;
   try { data = asset.data || readFileSync(asset.path); }
@@ -41,6 +60,40 @@ export async function fetchCustomerAsset(request) {
     headers.set('Content-Disposition', `attachment; filename="${character}.acs"`);
   }
   return new Response(request.method === 'HEAD' ? null : data, {headers});
+}
+
+function previewFilmIds() {
+  try {
+    const index = JSON.parse(readFileSync(join(process.env.INTA_FILM_STAGE, 'preview-films.json'), 'utf8'));
+    if (!Array.isArray(index)) return [];
+    return index.filter(id => typeof id === 'string' && /^[a-z0-9-]+$/u.test(id));
+  } catch { return []; }
+}
+
+function stagedFilm(request, filename) {
+  if (!previewFilmIds().includes(filename.slice(0, -4))) return new Response(null, {status: 404});
+  const file = join(process.env.INTA_FILM_STAGE, filename);
+  let size;
+  try {
+    const details = lstatSync(file);
+    if (!details.isFile() || !details.size) return new Response(null, {status: 404});
+    size = details.size;
+  } catch { return new Response(null, {status: 404}); }
+  const range = request.headers.get('Range');
+  const headers = new Headers({'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store'});
+  let start = 0, end = size - 1;
+  if (range) {
+    const match = /^bytes=(\d*)-(\d*)$/u.exec(range);
+    const invalid = () => new Response(null, {status: 416, headers: {'Content-Range': 'bytes */' + size}});
+    if (!match || !match[1] && !match[2]) return invalid();
+    start = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2]));
+    end = match[1] && match[2] ? Math.min(end, Number(match[2])) : end;
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start > end) return invalid();
+    headers.set('Content-Range', `bytes ${start}-${end}/${size}`);
+  }
+  headers.set('Content-Length', String(end - start + 1));
+  const body = request.method === 'HEAD' ? null : Readable.toWeb(createReadStream(file, {start, end}));
+  return new Response(body, {status: range ? 206 : 200, headers});
 }
 
 function startPreview() {
@@ -56,11 +109,15 @@ function startPreview() {
     else if (arg === '--strictPort') { /* all binds are strict; never silently choose another port */ }
     else throw Error(`Unsupported preview argument: ${arg}`);
   }
+  if (process.env.INTA_FILM_STAGE && !['127.0.0.1', 'localhost', '::1'].includes(host)) {
+    throw Error('Bind the original-media preview to a loopback address.');
+  }
   if (!host || !Number.isInteger(port) || port < 1 || port > 65535) throw Error('Provide a valid preview host and port.');
 
   const schema = ['0001_service_requests.sql','0002_customer_profiles.sql','0003_shared_activity.sql','0004_customer_continuity.sql'].map(name=>readFileSync(join(ROOT,'customer/server/migrations',name),'utf8')).join('\n');
   const DB = createSqliteD1({schema});
   const env = {DB, INTA_DEVELOPMENT: true, ASSETS: {fetch: fetchCustomerAsset}};
+  if (process.env.INTA_FILM_STAGE) env.FILM_PREVIEW = stagedFilm;
   const server = createServer(async (incoming, outgoing) => {
     try {
       const authority = incoming.headers.host || `localhost:${port}`;
@@ -83,7 +140,12 @@ function startPreview() {
       outgoing.statusCode = response.status;
       for (const [name, value] of response.headers) outgoing.setHeader(name, value);
       if (!response.body || incoming.method === 'HEAD') outgoing.end();
-      else Readable.fromWeb(response.body).pipe(outgoing);
+      else {
+        const body = Readable.fromWeb(response.body);
+        outgoing.once('close', () => body.destroy());
+        body.on('error', () => outgoing.destroy());
+        body.pipe(outgoing);
+      }
     } catch {
       outgoing.statusCode = 500;
       outgoing.setHeader('Content-Type', 'text/plain; charset=utf-8');

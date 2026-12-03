@@ -448,7 +448,7 @@ async function ensureHomeSaver(){
     });
     const picker = document.createElement('span');
     $('.desk-launch button').before(picker);
-    mountTimeCapsuleLibrary(picker, id => homeSaver.play(id));
+    mountTimeCapsuleLibrary(picker, (id, playlist) => homeSaver.play(id, playlist));
     if (currentView !== 'home') homeSaver.pause();
     else syncCompanionLifecycle();
   } catch {}

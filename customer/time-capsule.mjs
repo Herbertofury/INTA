@@ -1,4 +1,5 @@
 import {SCREEN_SAVERS, createScreensaverRenderer} from './classic-screensavers.mjs';
+import {FILMS, filmSource} from './time-capsule-films.mjs';
 
 const STORE = 'inta.customer.time-capsule.v1';
 const MODES = ['legacy', 'screensavers', 'videos', 'mixed', 'playlist', 'off'];
@@ -16,9 +17,8 @@ export const TIME_CAPSULE_COLLECTIONS = Object.freeze([
 
 // Add video entries only after the master and a seekable browser rendition
 // have been verified. Browser renditions are requested only on playback.
-const VERIFIED_VIDEOS = [];
 export const TIME_CAPSULE_CATALOG = Object.freeze([
-  ...VERIFIED_VIDEOS,
+  ...FILMS,
   ...SCREEN_SAVERS.map(({id, name}) => Object.freeze({id, title: name, collection: 'classic', kind: 'screensaver'})),
 ]);
 
@@ -100,7 +100,8 @@ export function mountTimeCapsuleLibrary(host, play, {folder = false} = {}) {
       select.append(group);
     }
     select.addEventListener('change', () => {
-      play(select.value);
+      const item = itemById.get(select.value);
+      if (item) play(item.id, TIME_CAPSULE_CATALOG.filter(entry => entry.collection === item.collection).map(entry => entry.id));
       select.value = '';
     });
     host.replaceChildren(select);
@@ -118,7 +119,16 @@ export function mountTimeCapsuleLibrary(host, play, {folder = false} = {}) {
     const list = make(doc, 'ul');
     for (const item of items) {
       const entry = make(doc, 'li');
-      entry.append(menuButton(doc, item.title, () => play(item.id)));
+      const button = menuButton(doc, item.title, () => play(item.id, ids));
+      if (item.poster) {
+        const image = make(doc, 'img');
+        image.alt = '';
+        image.loading = 'lazy';
+        image.src = item.poster;
+        image.width = 64;
+        button.prepend(image);
+      }
+      entry.append(button);
       list.append(entry);
     }
     const ids = items.map(item => item.id);
@@ -135,7 +145,33 @@ export function mountTimeCapsuleLibrary(host, play, {folder = false} = {}) {
     return group;
   });
   host.classList.add('time-capsule-folder');
-  host.replaceChildren(...sections);
+  const filter = make(doc, 'input');
+  filter.type = 'search';
+  filter.placeholder = 'Find a title';
+  filter.setAttribute('aria-label', 'Find a Time Capsule title');
+  const empty = make(doc, 'p', 'No matching titles.');
+  empty.hidden = true;
+  const openBeforeSearch = new Set();
+  let searching = false;
+  filter.addEventListener('input', () => {
+    const query = filter.value.trim().toLowerCase();
+    if (query && !searching) {
+      openBeforeSearch.clear();
+      sections.filter(section => section.open).forEach(section => openBeforeSearch.add(section));
+    }
+    for (const section of sections) {
+      const collectionMatches = section.querySelector('summary').textContent.toLowerCase().includes(query);
+      const entries = [...section.querySelectorAll('li')];
+      for (const entry of entries) entry.hidden = !collectionMatches && !entry.textContent.toLowerCase().includes(query);
+      section.hidden = Boolean(query) && !entries.some(entry => !entry.hidden);
+      section.open = query ? !section.hidden : openBeforeSearch.has(section);
+      const actions = section.querySelector('.time-capsule-group-actions');
+      if (actions) actions.hidden = Boolean(query) && !collectionMatches;
+    }
+    searching = Boolean(query);
+    empty.hidden = sections.some(section => !section.hidden);
+  });
+  host.replaceChildren(filter, ...sections, empty);
 }
 
 export function mountTimeCapsuleSettings(host) {
@@ -418,6 +454,13 @@ export function mountTimeCapsule(surface, {
       menuButton(doc, 'Fullscreen', toggleFullscreen),
       menuButton(doc, 'Stop', () => stop({focus: true})),
     );
+    if (item.kind === 'video') {
+      const sound = menuButton(doc, 'Unmute', () => {
+        if (video) video.muted = !video.muted;
+      });
+      sound.dataset.capsuleSound = '';
+      actions.insertBefore(sound, actions.lastElementChild);
+    }
     controls.append(title, actions);
     if (item.credits) controls.append(make(doc, 'small', item.credits));
     (controlsHost || overlay).append(controls);
@@ -467,7 +510,11 @@ export function mountTimeCapsule(surface, {
       video.playsInline = true;
       video.preload = 'metadata';
       video.controls = manual;
-      video.muted = !manual;
+      video.muted = true;
+      const sound = controls?.querySelector('[data-capsule-sound]');
+      if (sound) video.addEventListener('volumechange', () => {
+        sound.textContent = video.muted ? 'Unmute' : 'Mute';
+      });
       if (item.poster) video.poster = item.poster;
       video.setAttribute('aria-label', item.title);
       video.addEventListener('error', () => recover(errorAttempt), {once: true});
@@ -478,7 +525,7 @@ export function mountTimeCapsule(surface, {
         video.append(track);
       }
       overlay.prepend(video);
-      video.src = item.src;
+      video.src = filmSource(item, win.location.hostname);
       video.play().catch(error => {
         if (!manual || error.name !== 'NotAllowedError') recover(errorAttempt);
       });

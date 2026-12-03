@@ -147,3 +147,6 @@
 @media (max-width: 600px) {
   .desk-launch .time-capsule-picker { margin-top: .65rem; }
 }
+
+.time-capsule-folder [hidden] { display: none; }
+.time-capsule-folder li button img { vertical-align: middle; margin-inline-end: .5rem; }
