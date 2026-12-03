@@ -7,17 +7,27 @@ const animusic = [
   'Pipe Dream 2', 'Fiber Bundles', 'Gyro Drums', 'Heavy Light',
 ];
 
+const eyewitnessSeasons = [
+  ['Amphibian', 'Bird', 'Cat', 'Dinosaur', 'Dog', 'Elephant', 'Fish', 'Horse', 'Insect', 'Jungle', 'Reptile', 'Shark', 'Skeleton'],
+  ['Ape', 'Arctic and Antarctic', 'Butterfly and Moth', 'Desert', 'Mammal', 'Pond and River', 'Prehistoric Life', 'Rock and Mineral', 'Seashore', 'Shell', 'Tree', 'Volcano', 'Weather'],
+  ['Bear', 'Flight', 'Human Machine', 'Island', 'Life', 'Monster', 'Mountain', 'Natural Disasters', 'Ocean', 'Planets', 'Plant', 'Sight', 'Survival'],
+];
+
 export const FILM_CANDIDATES = Object.freeze([
   {id: 'minds-eye-1990', title: "The Mind's Eye: A Computer Animation Odyssey", collection: 'minds-eye',
     credits: '1990 · Jan Nickman · Music by James Reynolds · VHS transfer'},
   {id: 'dk-museum-opening', title: 'Eyewitness museum opening', collection: 'dk-eyewitness',
     credits: 'DK Vision · Music by Guy Michelmore'},
-  {id: 'dk-amphibian', title: 'Amphibian', collection: 'dk-eyewitness',
-    credits: 'DK Vision · 1994 · U.S. edition'},
   ...animusic.map((title, index) => ({
     id: `animusic-${String(index + 1).padStart(2, '0')}-${title.toLowerCase().replaceAll(' ', '-')}`,
     title, collection: 'animusic-hd', credits: 'Animusic HD · 2010 Blu-ray · Animusic',
   })),
+  ...eyewitnessSeasons.flatMap((titles, season) => titles.map((title, episode) => ({
+    id: 'dk-' + title.toLowerCase().replaceAll(' ', '-'),
+    title,
+    collection: 'dk-eyewitness',
+    credits: 'DK Vision · Season ' + (season + 1) + ' · Episode ' + (episode + 1),
+  }))),
 ].map(item => Object.freeze({...item, kind: 'video', src: `time-capsule-media/${item.id}.mp4`,
   poster: `assets/time-capsule/${item.id}.jpg`})));
 

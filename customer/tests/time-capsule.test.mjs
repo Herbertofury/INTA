@@ -34,6 +34,13 @@ test('shuffle bags contain each entry once and never immediately repeat a previo
   assert.equal(new Set(TIME_CAPSULE_CATALOG.map(item => item.id)).size, TIME_CAPSULE_CATALOG.length);
 });
 
+test('all original Time Capsule titles use stable distinct library and transport IDs', () => {
+  assert.equal(FILM_CANDIDATES.length, 50);
+  assert.equal(new Set(FILM_CANDIDATES.map(film => film.src)).size, 50);
+  assert.equal(FILM_CANDIDATES.filter(film => film.collection === 'animusic-hd').length, 9);
+  assert.equal(FILM_CANDIDATES.filter(film => film.collection === 'dk-eyewitness').length, 40);
+});
+
 test('film delivery preserves byte ranges without forwarding visitor data', async () => {
   const film = FILM_CANDIDATES[0];
   const filename = film.id + '.mp4';
