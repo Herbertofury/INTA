@@ -22,10 +22,10 @@ const symbol = name => {
 /** Adds presentation and local browser apps to the existing window manager. */
 export function mountAdaptiveEnvironment(root, { openApp, onHelp, onRequest, onAction, announce, download, onResize } = {}) {
   const doc = root.ownerDocument, win = doc.defaultView;
-  let detected = localEnvironment(win.navigator), preferences = { ...DEFAULTS }, resolved;
+  let detected = localEnvironment(win.navigator), preferences = { ...DEFAULTS, os: 'windows-xp' }, resolved;
   let session = createBrowserSession(), bookmarks, browserElement = null, settingsElement = null;
   let paused = false, disposed = false, clockTimer = null, allowDemoNotifications = true, downloads = [];
-  try { preferences = normalizeEnvironment(JSON.parse(win.localStorage.getItem(STORAGE))); } catch {}
+  try { const saved = win.localStorage.getItem(STORAGE); if (saved !== null) preferences = normalizeEnvironment(JSON.parse(saved)); } catch {}
   try { bookmarks = normalizeBookmarks(JSON.parse(win.localStorage.getItem(BOOKMARK_STORAGE))); } catch { bookmarks = normalizeBookmarks(); }
   const bar = doc.createElement('div');
   bar.className = 'ws-environment-bar';

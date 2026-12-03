@@ -358,3 +358,30 @@
 .inta-workstation:is([data-os=linux],[data-os=windows-7],[data-os=windows-8],[data-os=windows-10],[data-os=windows-11],[data-os=windows]) .ws-welcome{color:#fff8ef;opacity:1;text-shadow:0 1px 3px #102239b3,0 3px 18px #15253e66}
 .inta-workstation:is([data-os=linux],[data-os=windows-7],[data-os=windows-8],[data-os=windows-10],[data-os=windows-11],[data-os=windows]) .ws-welcome small{color:#f1edf5;text-shadow:0 1px 3px #102239d9}
 .inta-workstation[data-os=unknown] .ws-welcome,.inta-workstation[data-os=unknown] .ws-welcome small{color:#11242a}
+
+/* Native image assets for representative OS appearances. Source and attribution: assets/wallpapers/README.md. */
+.inta-workstation[data-os=windows-xp] .ws-wallpaper{background: url("./assets/wallpapers/windows-xp-bliss.jpg") center / cover no-repeat #20354a}
+.inta-workstation[data-os=windows-xp] .ws-wallpaper::before,.inta-workstation[data-os=windows-xp] .ws-wallpaper::after{content:none}
+.inta-workstation[data-os=windows-xp] .ws-wallpaper :is(.ws-hill,.ws-cloud){display:none}
+.inta-workstation[data-os=windows-7] .ws-wallpaper{background: url("./assets/wallpapers/windows-7.jpg") center / cover no-repeat #20354a}
+.inta-workstation[data-os=windows-7] .ws-wallpaper::before,.inta-workstation[data-os=windows-7] .ws-wallpaper::after{content:none}
+.inta-workstation[data-os=windows-7] .ws-wallpaper :is(.ws-hill,.ws-cloud){display:none}
+.inta-workstation[data-os=windows-8] .ws-wallpaper{background: url("./assets/wallpapers/windows-8-1.jpg") center / cover no-repeat #20354a}
+.inta-workstation[data-os=windows-8] .ws-wallpaper::before,.inta-workstation[data-os=windows-8] .ws-wallpaper::after{content:none}
+.inta-workstation[data-os=windows-8] .ws-wallpaper :is(.ws-hill,.ws-cloud){display:none}
+.inta-workstation[data-os=windows-10] .ws-wallpaper{background: url("./assets/wallpapers/windows-10.jpg") center / cover no-repeat #20354a}
+.inta-workstation[data-os=windows-10] .ws-wallpaper::before,.inta-workstation[data-os=windows-10] .ws-wallpaper::after{content:none}
+.inta-workstation[data-os=windows-10] .ws-wallpaper :is(.ws-hill,.ws-cloud){display:none}
+.inta-workstation[data-os=windows-11] .ws-wallpaper{background: url("./assets/wallpapers/windows-11.jpg") center / cover no-repeat #20354a}
+.inta-workstation[data-os=windows-11] .ws-wallpaper::before,.inta-workstation[data-os=windows-11] .ws-wallpaper::after{content:none}
+.inta-workstation[data-os=windows-11] .ws-wallpaper :is(.ws-hill,.ws-cloud){display:none}
+.inta-workstation[data-os=windows] .ws-wallpaper{background: url("./assets/wallpapers/windows-11.jpg") center / cover no-repeat #20354a}
+.inta-workstation[data-os=windows] .ws-wallpaper::before,.inta-workstation[data-os=windows] .ws-wallpaper::after{content:none}
+.inta-workstation[data-os=windows] .ws-wallpaper :is(.ws-hill,.ws-cloud){display:none}
+.inta-workstation[data-os=android] .ws-wallpaper{background: url("./assets/wallpapers/android-aosp.png") center / cover no-repeat #20354a}
+.inta-workstation[data-os=android] .ws-wallpaper::before,.inta-workstation[data-os=android] .ws-wallpaper::after{content:none}
+.inta-workstation[data-os=android] .ws-wallpaper :is(.ws-hill,.ws-cloud){display:none}
+.inta-workstation[data-os=linux] .ws-wallpaper{background: url("./assets/wallpapers/linux-ubuntu-budgie.jpg") center / cover no-repeat #20354a}
+.inta-workstation[data-os=linux] .ws-wallpaper::before,.inta-workstation[data-os=linux] .ws-wallpaper::after{content:none}
+.inta-workstation[data-os=linux] .ws-wallpaper :is(.ws-hill,.ws-cloud){display:none}
+.inta-workstation[data-os=windows-xp] .ws-welcome,.inta-workstation[data-os=windows-xp] .ws-welcome small{color:#fff;text-shadow:0 1px 4px #123c57,0 2px 12px #123c57}

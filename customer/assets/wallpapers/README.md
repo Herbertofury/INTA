@@ -1,0 +1,15 @@
+# Authentic desktop wallpapers
+
+Owner-requested priority 1 for the customer computer (#113, #121). New visitors start with the classic XP desktop; explicit saved choices and Match my device remain available. Assets are stored locally, not hotlinked. These are byte-for-byte copies of the listed upstream Git blobs, not AI replacements. Windows 8.1 represents the current undifferentiated Windows 8 preset; Windows (modern, unknown version) uses the Windows 11 image. Linux uses the actual Ubuntu Budgie default Xplo, not a claim of one universal Linux wallpaper. Android uses the AOSP default, not a claim about each OEM.
+
+| Asset | Description | Source | Upstream Git blob SHA |
+|---|---|---|---|
+| windows-xp-bliss.jpg | Windows XP — Bliss | [Source](https://github.com/tdcosta100/WindowsXP/blob/master/images/Wallpapers/Bliss.jpg) | `4d6e36d7c53887458a03b4caa4a502e3d02681c7` |
+| windows-7.jpg | Windows 7 — Windows default | [Source](https://github.com/bartekl1/windows-ui-assets/blob/main/Wallpapers/Windows%207/Desktop/Windows/img0.jpg) | `a418814680c8a126bec52459e0040702f6983cf9` |
+| windows-8-1.jpg | Windows 8.1 — representative for current Windows 8 family preset | [Source](https://github.com/bartekl1/windows-ui-assets/blob/main/Wallpapers/Windows%208.1/Desktop/Windows/img0.jpg) | `1d12496647bd6b740243e7c087fdfe4a1a1e4072` |
+| windows-10.jpg | Windows 10 — Windows default | [Source](https://github.com/bartekl1/windows-ui-assets/blob/main/Wallpapers/Windows%2010/Desktop/Windows/img0.jpg) | `6816c10eea33cc853f721635b3abf422195d2754` |
+| windows-11.jpg | Windows 11 — Windows default | [Source](https://github.com/bartekl1/windows-ui-assets/blob/main/Wallpapers/Windows%2011/Desktop/Windows/img0.jpg) | `6569fdd746fc35ff5c45bac8430d6052244ccc50` |
+| android-aosp.png | Android — AOSP framework default | [Source](https://github.com/aosp-mirror/platform_frameworks_base/blob/master/core/res/res/drawable-nodpi/default_wallpaper.png) | `f366ce667f31642f6af28ce3a3d27953bd61153b` |
+| linux-ubuntu-budgie.jpg | Linux — Ubuntu Budgie Xplo, Hugo Cliff; representative of the general Linux preset | [Source](https://github.com/UbuntuBudgie/budgie-wallpapers/blob/master/Xplo_by_Hugo_Cliff.jpg) | `19315de9cba189bac6b07164e74446126b99cb6b` |
+
+Windows artwork remains owned by its original rights holders; the archival repository's MIT documentation license does not license Microsoft images. AOSP and Ubuntu Budgie artwork retain their original upstream licensing and attribution. Verify applicable publishing rights and retain notices before deploying on the public customer site. XP JPEG is a preserved web copy of Bliss; compare with original masters and higher-resolution authentic scans before claiming maximum available fidelity. Pending: macOS, ChromeOS, iOS, iPadOS images and version-specific distro/default choices; retain current styles for those until verified assets are available. The Generic desktop profile has no original operating-system wallpaper. No video masters are included in this change; see #125 for priority 2. Browser and live deployment verification remain pending.
