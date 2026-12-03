@@ -66,4 +66,3 @@ export function createDVDRenderer(canvas, ctx) {
     getState: () => ({...state, mode: 'dvd-video', frames, stopped}),
   };
 }
-

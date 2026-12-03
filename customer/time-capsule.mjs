@@ -343,10 +343,10 @@ export function mountTimeCapsule(surface, {
   function resize() {
     if (active?.item.kind !== 'screensaver' || !available()) return;
     if (active.item.id === 'dvd-video') {
-      const rect = canvas.getBoundingClientRect();
-      const scale = Math.min(1, 1600 / Math.max(1, rect.width, rect.height));
-      canvas.width = Math.max(2, Math.round(rect.width * scale));
-      canvas.height = Math.max(2, Math.round(rect.height * scale));
+      const width = canvas.clientWidth, height = canvas.clientHeight;
+      const scale = Math.min(1, 1600 / Math.max(1, width, height));
+      canvas.width = Math.max(2, Math.round(width * scale));
+      canvas.height = Math.max(2, Math.round(height * scale));
       if (painter) painter.resize();
       else painter = createScreensaverRenderer(canvas, active.item.id);
       if (frame !== null) win.cancelAnimationFrame(frame);
