@@ -125,6 +125,8 @@ await writeFile(join(source,'sources','inta-bridge.css'), [
   "@font-face{font-family:'Amatic SC';src:url('../static/fonts/amatic-sc.ttf') format('truetype');font-weight:700;font-display:block}",
   "@font-face{font-family:Nunito;src:url('../static/fonts/nunito.ttf') format('truetype');font-weight:200 1000;font-display:block}",
   '.inta-world-start{position:absolute;z-index:100;inset-block-end:1rem;inset-inline-start:1rem;padding:.55rem .8rem;border:0;border-radius:.4rem;background:#f9f2e6;color:#292c37;font:inherit;cursor:pointer}',
+  '.game .menu-trigger,.game .map-trigger{right:auto;left:0}',
+  'html:not(.is-mode-touch) .game :is(.menu-trigger,.map-trigger):hover .button-inner{transform:translateX(4px)}',
   '.inta-destinations{display:flex;flex-wrap:wrap;gap:.5rem;margin-block:.75rem}',
   '.inta-destinations button{padding:.45rem .65rem;font:inherit;cursor:pointer;touch-action:manipulation}',
 ].join('\n'));
