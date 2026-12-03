@@ -435,7 +435,23 @@ async function ensureFreeRoam(){
 }
 async function ensureHomeSaver(){
   if(homeSaver){syncCompanionLifecycle();return;}
-  try{const {mountScreenSaverPreview}=await import('./time-capsule.mjs');if(homeSaver||!mountScreenSaverPreview)return;const host=document.createElement('span');host.className='home-screen-saver';$('.monitor-screen').append(host);homeSaver=mountScreenSaverPreview(host,{settings:{...settings,motion:!reduced.matches&&settings.motion!=='off'}});if(currentView!=='home')homeSaver.pause?.();else syncCompanionLifecycle();}catch{}
+  try {
+    const {mountScreenSaverPreview, mountTimeCapsuleLibrary} = await import('./time-capsule.mjs');
+    if (homeSaver) return;
+    const host = document.createElement('span');
+    host.className = 'home-screen-saver';
+    $('.monitor-screen').append(host);
+    const controlsHost = document.createElement('div');
+    $('.desk-launch').after(controlsHost);
+    homeSaver = mountScreenSaverPreview(host, {
+      settings: {...settings, motion: !reduced.matches && settings.motion !== 'off'}, controlsHost,
+    });
+    const picker = document.createElement('span');
+    $('.desk-launch button').before(picker);
+    mountTimeCapsuleLibrary(picker, id => homeSaver.play(id));
+    if (currentView !== 'home') homeSaver.pause();
+    else syncCompanionLifecycle();
+  } catch {}
 }
 async function ensureTimeCapsuleSettings(){
   if(timeCapsuleSettings||timeCapsuleSettingsPending)return;

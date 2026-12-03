@@ -1,6 +1,6 @@
 # Time Capsule acquisition and playback
 
-This checkpoint implements the shared monitor playback lifecycle for [#125](https://github.com/Herbertofury/INTA/issues/125) and [#130 T037](https://github.com/Herbertofury/INTA/issues/130). The four existing built-in monitor renderers are Pipes, Starfield, Mystify and Flying words. The existing Screensaver Studio remains available through its original entry point. No video entry is registered until an original source and a browser rendition pass qualification.
+This checkpoint implements the shared monitor playback lifecycle for [#125](https://github.com/Herbertofury/INTA/issues/125) and [#130 T037](https://github.com/Herbertofury/INTA/issues/130). Both monitors offer Pipes, Starfield, Mystify, Flying words and [DVD VIDEO](DVD_VIDEO.md). The existing Screensaver Studio remains available through its original entry point. No video entry is registered until an original source and a browser rendition pass qualification.
 
 ## Original source inventory
 

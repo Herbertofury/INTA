@@ -1,9 +1,12 @@
-export const SCREEN_SAVERS=Object.freeze([{id:'pipes',name:'Pipes'},{id:'stars',name:'Starfield'},{id:'mystify',name:'Mystify'},{id:'marquee',name:'Flying words'}]);
+import {createDVDRenderer} from './dvd-video.mjs';
+
+export const SCREEN_SAVERS=Object.freeze([{id:'pipes',name:'Pipes'},{id:'stars',name:'Starfield'},{id:'mystify',name:'Mystify'},{id:'marquee',name:'Flying words'},{id:'dvd-video',name:'DVD VIDEO'}]);
 const clamp=(v,min,max)=>Math.min(Math.max(Number(v)||0,min),Math.max(min,max));
 
 /** Shared, timer-free painter used by both the illustrated home PC and desktop. */
 export function createScreensaverRenderer(canvas,kind='pipes'){
   const ctx=canvas?.getContext?.('2d');if(!ctx)throw new TypeError('A 2D canvas is required.');
+  if(kind==='dvd-video')return createDVDRenderer(canvas,ctx);
   const mode=SCREEN_SAVERS.some(item=>item.id===kind)?kind:'pipes';let data=null,ticks=0,stopped=false;
   const w=canvas.width,h=canvas.height,scale=Math.max(.35,Math.min(1.3,w/650));
   if(mode==='stars')data=Array.from({length:Math.max(30,Math.min(90,Math.round(w/7)))},()=>({x:(Math.random()-.5)*w,y:(Math.random()-.5)*h,z:Math.random()*w+1}));

@@ -39,10 +39,12 @@ test('calculator rejects code, malformed input, zero division and excessive expr
 });
 
 function canvasStub(){
-  let calls=0;const context={beginPath(){calls++;},closePath(){},moveTo(){},lineTo(){},fillRect(){calls++;},stroke(){calls++;},fill(){calls++;},arc(x,y,r){assert.ok(Number.isFinite(x)&&Number.isFinite(y)&&r>0);},fillText(){calls++;},measureText(text){return {width:text.length*10};}};
+  let calls=0;const context={save(){},restore(){},scale(){},translate(){},beginPath(){calls++;},closePath(){},moveTo(){},lineTo(){},fillRect(){calls++;},stroke(){calls++;},fill(){calls++;},arc(x,y,r){assert.ok(Number.isFinite(x)&&Number.isFinite(y)&&r>0);},fillText(){calls++;},measureText(text){return {width:text.length*10};}};
   return {width:320,height:220,getContext:name=>name==='2d'?context:null,calls:()=>calls};
 }
-test('all shared screensaver painters are finite-call renderers and stop irreversibly',()=>{
+test('all shared screensaver painters are finite-call renderers and stop irreversibly',t=>{
+  globalThis.Path2D = class {};
+  t.after(() => delete globalThis.Path2D);
   for(const {id}of SCREEN_SAVERS){const canvas=canvasStub(),painter=createScreensaverRenderer(canvas,id);for(let i=0;i<300;i++)painter.draw();assert.equal(painter.getState().frames,300);assert.ok(canvas.calls()>1);painter.destroy();const count=canvas.calls();painter.draw();assert.equal(canvas.calls(),count);assert.equal(painter.getState().stopped,true);}
   assert.throws(()=>createScreensaverRenderer({getContext:()=>null}));
 });

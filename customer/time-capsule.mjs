@@ -227,7 +227,7 @@ export function mountTimeCapsuleSettings(host) {
 /** One playback lifecycle for either physical monitor. */
 export function mountTimeCapsule(surface, {
   overlay, canvas, label, settings = {}, legacySaver = 'pipes', legacyDelay = 45000,
-  shouldSuspendIdle = () => false, onPlayback = () => {}, onError = () => {}, home = false,
+  shouldSuspendIdle = () => false, onPlayback = () => {}, onError = () => {}, home = false, controlsHost = null,
 } = {}) {
   const doc = surface.ownerDocument;
   const win = doc.defaultView;
@@ -253,6 +253,7 @@ export function mountTimeCapsule(surface, {
   let guardTimer = null;
   let manualQueue = TIME_CAPSULE_CATALOG;
   let attempt = 0;
+  let controls = null;
 
   function prepareOverlay() {
     if (overlay) return;
@@ -296,6 +297,7 @@ export function mountTimeCapsule(surface, {
     advanceTimer = null;
     if (frame !== null) win.cancelAnimationFrame(frame);
     frame = null;
+    if (canvas) sizeObserver?.unobserve(canvas);
     painter?.destroy();
     painter = null;
     if (video) {
@@ -316,10 +318,11 @@ export function mountTimeCapsule(surface, {
     if (!home) surface.classList.remove('time-capsule-covered');
     if (doc.fullscreenElement === overlay) void doc.exitFullscreen().catch(() => {});
     overlay.classList.remove('time-capsule-expanded');
-    overlay.querySelector('.time-capsule-controls')?.remove();
+    controls?.remove();
+    controls = null;
     if (players.get(doc) === api) players.delete(doc);
     onPlayback(false);
-    if (focus && !home) {
+    if (focus && (!home || controlsHost)) {
       const target = focusBefore?.isConnected && !focusBefore.closest('[hidden]') ? focusBefore : surface;
       target.focus({preventScroll: true});
     }
@@ -330,8 +333,8 @@ export function mountTimeCapsule(surface, {
   function paint(time = 0) {
     frame = null;
     if (!active || !available()) return;
-    if (!time || time - lastFrame >= 33) {
-      painter?.draw();
+    if (active.item.id === 'dvd-video' || !time || time - lastFrame >= 33) {
+      painter?.draw(time && lastFrame ? Math.max(0, time - lastFrame) : 0);
       lastFrame = time;
     }
     if (!noMotion()) frame = win.requestAnimationFrame(paint);
@@ -339,6 +342,18 @@ export function mountTimeCapsule(surface, {
 
   function resize() {
     if (active?.item.kind !== 'screensaver' || !available()) return;
+    if (active.item.id === 'dvd-video') {
+      const rect = canvas.getBoundingClientRect();
+      const scale = Math.min(1, 1600 / Math.max(1, rect.width, rect.height));
+      canvas.width = Math.max(2, Math.round(rect.width * scale));
+      canvas.height = Math.max(2, Math.round(rect.height * scale));
+      if (painter) painter.resize();
+      else painter = createScreensaverRenderer(canvas, active.item.id);
+      if (frame !== null) win.cancelAnimationFrame(frame);
+      lastFrame = 0;
+      paint();
+      return;
+    }
     const rect = surface.getBoundingClientRect();
     canvas.width = home ? Math.max(120, Math.round(rect.width)) : Math.max(320, Math.min(1200, Math.round(rect.width)));
     canvas.height = home ? Math.max(80, Math.round(rect.height)) : Math.max(220, Math.min(900, Math.round(rect.height)));
@@ -364,21 +379,32 @@ export function mountTimeCapsule(surface, {
     }
   }
 
+  function placeControls() {
+    if (!controls || !controlsHost) return;
+    const expanded = doc.fullscreenElement === overlay || overlay.classList.contains('time-capsule-expanded');
+    const host = expanded ? overlay : controlsHost;
+    if (controls.parentNode !== host) host.append(controls);
+  }
   function toggleFullscreen() {
     if (overlay.classList.contains('time-capsule-expanded')) {
       overlay.classList.remove('time-capsule-expanded');
     } else if (doc.fullscreenElement === overlay) {
       void doc.exitFullscreen().catch(() => {});
     } else if (overlay.requestFullscreen && !doc.fullscreenElement) {
-      overlay.requestFullscreen().catch(() => overlay.classList.add('time-capsule-expanded'));
+      overlay.requestFullscreen().catch(() => {
+        overlay.classList.add('time-capsule-expanded');
+        placeControls();
+      });
     } else if (!doc.fullscreenElement) {
       overlay.classList.add('time-capsule-expanded');
     }
+    placeControls();
   }
   function renderControls(item) {
-    overlay.querySelector('.time-capsule-controls')?.remove();
-    const controls = make(doc, 'div');
+    controls?.remove();
+    controls = make(doc, 'div');
     controls.className = 'time-capsule-controls';
+    controls.addEventListener('click', event => event.stopPropagation());
     const title = make(doc, 'strong', item.title);
     const actions = make(doc, 'div');
     actions.append(
@@ -394,7 +420,8 @@ export function mountTimeCapsule(surface, {
     );
     controls.append(title, actions);
     if (item.credits) controls.append(make(doc, 'small', item.credits));
-    overlay.append(controls);
+    (controlsHost || overlay).append(controls);
+    placeControls();
     if (!controls.contains(doc.activeElement)) actions.lastElementChild.focus({preventScroll: true});
   }
 
@@ -424,8 +451,11 @@ export function mountTimeCapsule(surface, {
       label.hidden = manual;
       label.textContent = `${item.title}${noMotion() ? ' · still preview' : ''} · click or press a key to return`;
     }
+    if (manual) renderControls(item);
+    else { controls?.remove(); controls = null; }
     if (item.kind === 'screensaver') {
       canvas.hidden = false;
+      if (item.id === 'dvd-video') sizeObserver?.observe(canvas);
       try { resize(); }
       catch { stop(); onError('Your browser could not draw the screensaver.'); return; }
       if (!manual && !explicitPreview && preferences.mode !== 'legacy') {
@@ -453,11 +483,7 @@ export function mountTimeCapsule(surface, {
         if (!manual || error.name !== 'NotAllowedError') recover(errorAttempt);
       });
     }
-    if (manual) renderControls(item);
-    else {
-      overlay.querySelector('.time-capsule-controls')?.remove();
-      if (explicitPreview && !home) overlay.focus({preventScroll: true});
-    }
+    if (!manual && explicitPreview && !home) overlay.focus({preventScroll: true});
   }
   function nextIdle() {
     const items = idleItems();
@@ -498,7 +524,10 @@ export function mountTimeCapsule(surface, {
         }
       } else stop();
     } else if (active?.manual) {
-      if (painter && frame === null) paint();
+      if (painter && frame === null) {
+        if (active.item.id === 'dvd-video') resize();
+        else paint();
+      }
       if (video && videoResume) {
         videoResume = false;
         video.play().catch(() => {});
@@ -530,9 +559,10 @@ export function mountTimeCapsule(surface, {
     }
     const withinMonitor = wakeTarget.contains(event.target);
     if (active?.manual) {
-      if (withinMonitor && event.type === 'keydown' && event.key === 'Escape') {
+      if ((withinMonitor || controlsHost?.contains(event.target)) && event.type === 'keydown' && event.key === 'Escape') {
         if (overlay.classList.contains('time-capsule-expanded')) {
           overlay.classList.remove('time-capsule-expanded');
+          placeControls();
         } else if (doc.fullscreenElement !== overlay) stop({focus: true});
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -565,14 +595,15 @@ export function mountTimeCapsule(surface, {
     handleVisibility();
   }) : null;
   observer?.observe(surface);
-  const sizeObserver = !home && win.ResizeObserver ? new win.ResizeObserver(() => {
-    if (active?.item.kind !== 'screensaver') return;
+  const sizeObserver = win.ResizeObserver ? new win.ResizeObserver(() => {
+    if (active?.item.kind !== 'screensaver' || (home && active.item.id !== 'dvd-video')) return;
     try { resize(); } catch { stop(); }
   }) : null;
   sizeObserver?.observe(surface);
   for (const type of ['pointerdown', 'pointermove', 'click', 'keydown']) {
     doc.addEventListener(type, interact, {capture: true, signal});
   }
+  doc.addEventListener('fullscreenchange', placeControls, {signal});
   doc.addEventListener('visibilitychange', handleVisibility, {signal});
   reduced?.addEventListener('change', () => setSettings({}, true), {signal});
   win.addEventListener(EVENT, event => applyPreferences(event.detail), {signal});
@@ -613,7 +644,7 @@ export function mountTimeCapsule(surface, {
   return api;
 }
 
-export function mountScreenSaverPreview(container, {settings, delay, saver, shouldSuspendIdle} = {}) {
+export function mountScreenSaverPreview(container, {settings, delay, saver, shouldSuspendIdle, controlsHost} = {}) {
   if (!container?.ownerDocument) throw new TypeError('A screen container is required.');
   const inlineCanvas = container.tagName.toLowerCase() === 'canvas';
   if (inlineCanvas) {
@@ -622,9 +653,9 @@ export function mountScreenSaverPreview(container, {settings, delay, saver, shou
     container.classList.add('time-capsule-home-stage', 'ws-home-saver-canvas');
     container.hidden = true;
     return mountTimeCapsule(surface, {overlay: container, canvas: container, settings,
-      legacyDelay: delay, legacySaver: saver, shouldSuspendIdle, home: true});
+      legacyDelay: delay, legacySaver: saver, shouldSuspendIdle, controlsHost, home: true});
   }
   container.classList.add('time-capsule-home-surface');
   return mountTimeCapsule(container, {settings, legacyDelay: delay, legacySaver: saver,
-    shouldSuspendIdle, home: true});
+    shouldSuspendIdle, controlsHost, home: true});
 }
