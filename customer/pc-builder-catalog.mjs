@@ -1,5 +1,6 @@
 // Manufacturer specifications checked on 2026-12-03. Listings identify exact
 // US products and carry no price, stock, delivery or seller assertions.
+import {archivePart, searchSnapshot} from './pc-builder-snapshot.mjs';
 export const CATALOG_REVIEWED_ON = '2026-12-03';
 
 export const BUILD_SLOTS = Object.freeze({
@@ -140,7 +141,7 @@ export const BUILD_CATALOG = Object.freeze(products);
 const byId = new Map(BUILD_CATALOG.map(part => [part.id, part]));
 
 export function getBuildPart(id) {
-  return byId.get(id);
+  return byId.get(id) ?? archivePart(id);
 }
 
 export function searchBuildCatalog(query = '', slot = '') {
@@ -155,5 +156,5 @@ export function searchBuildCatalog(query = '', slot = '') {
     const offeredCapacities = Array.from(searchText.matchAll(capacityPattern), match => `${match[1]} ${match[2]}`);
     return capacities.every(value => offeredCapacities.includes(value)) &&
       words.every(word => /^\d+$/u.test(word) ? terms.includes(word) : searchText.includes(word));
-  });
+  }).concat(searchSnapshot(query, slot));
 }

@@ -1,10 +1,11 @@
+import {loadSnapshot, SNAPSHOT_URL} from './pc-builder-snapshot.mjs';
 import { BUILD_CATALOG, BUILD_SLOTS, CATALOG_REVIEWED_ON, getBuildPart, searchBuildCatalog } from './pc-builder-catalog.mjs';
 import {
-  BUILD_STORAGE_KEY, compareBuildPart, createBuild, getBuildCompatibility, normalizeBuild, readActiveBuild, readBuildLibrary,
+  CONFIG_SLOTS, UPGRADE_INTENTS, reviseBuild, undoBuild, BUILD_STORAGE_KEY, compareBuildPart, createBuild, getBuildCompatibility, normalizeBuild, readActiveBuild, readBuildLibrary,
   saveActiveBuild, summarizeBuild,
 } from './build-config.mjs';
 import { compareInventory, inspectBrowserHints, readBuildInventory, saveBuildInventory } from './build-inventory.mjs';
-import { WINDOWS_REPORT_MAX_BYTES, WINDOWS_REPORT_SOURCE, readWindowsReport } from './build-windows-report.mjs';
+import { WINDOWS_REPORT_MAX_BYTES, previewHardwareReport } from './build-windows-report.mjs';
 
 const STATUS = Object.freeze({
   compatible: 'Fits published specifications',
@@ -45,6 +46,7 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
         </div>
         <div class="pc-builder-actions">
           <button type="button" class="button secondary" data-build-new>New build</button>
+          <button type="button" class="button secondary" data-build-undo>Undo edit</button>
           <button type="button" class="button secondary" data-build-copy>Save a copy</button>
           <button type="button" class="button secondary" data-build-desktop>Open in Interactive PC</button>
         </div>
@@ -56,6 +58,7 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
           </div>
         </details>
         <div class="pc-builder-slots" data-build-slots></div>
+        <ul data-build-extras></ul>
         <details class="pc-builder-details pc-builder-compatibility">
           <summary>Compatibility <strong data-build-compatibility role="status"></strong></summary>
           <ul data-build-checks></ul>
@@ -71,8 +74,13 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
           <label>Category <select data-catalog-filter aria-label="Category"></select></label>
         </div>
         <p class="pc-builder-note">Specifications checked against manufacturer sources on <time datetime="${CATALOG_REVIEWED_ON}">December 3, 2026</time>. Check linked listings for current seller, price, and availability.</p>
+        <p class="pc-builder-note">Historical catalog prices are from the July 2025 snapshot. Exact SKU, fit, stock and current price require confirmation. <a href="${SNAPSHOT_URL}">Source snapshot</a> · <a href="${new URL('./assets/pc-part-dataset/LICENSE.txt', import.meta.url)}">MIT license</a></p>
+        <label>Price order <select data-price-sort><option value="">Catalog order</option><option value="asc">Historical price, lowest first</option><option value="desc">Historical price, highest first</option></select></label>
+        <p role="status" data-snapshot-status>Loading historical catalog…</p>
+        <button type="button" hidden data-snapshot-retry>Retry missing categories</button>
         <p class="pc-builder-result-count" role="status" data-catalog-count></p>
         <div class="pc-builder-results" data-catalog-results></div>
+        <nav aria-label="Parts result pages"><button type="button" data-catalog-prev>Previous</button> <span data-catalog-page></span> <button type="button" data-catalog-next>Next</button></nav>
       </section>
       <section class="pc-builder-panel pc-builder-inventory" hidden aria-labelledby="pc-builder-inventory-title" data-inventory-panel>
         <div class="pc-builder-heading"><h2 id="pc-builder-inventory-title">Current computer</h2></div>
@@ -82,18 +90,19 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
           <div class="pc-builder-actions">
             <button class="button primary" type="submit">Save current inventory</button>
             <button class="button secondary" type="button" data-inventory-use>Add matched parts to draft</button>
-            <button class="button secondary" type="button" data-inventory-hints>Show this browser’s hardware hints</button>
+            <button class="button secondary" type="button" data-inventory-hints>Show this browserâ€™s hardware hints</button>
           </div>
           <p class="pc-builder-note" data-inventory-hint-text hidden></p>
         </form>
         <details class="pc-builder-details pc-builder-report">
           <summary>Import a Windows hardware report</summary>
           <p class="pc-builder-note">In Windows System Information, open File and choose Export. Select an English text report up to 8 MB from the computer you want to upgrade. Only the component model names you approve are saved here.</p>
-          <label>Windows System Information report <input type="file" accept=".txt,text/plain" data-report-input></label>
-          <div data-report-preview hidden>
+          <label>Windows System Information, DxDiag or CIM report <input type="file" accept=".json,.txt,application/json,text/plain" data-report-input></label>
+          <p>Alternatively, use Save All Information in DxDiag, or <a href="${new URL('./assets/windows-inventory.ps1.txt', import.meta.url)}" download="inta-inventory.ps1">download the read-only Windows PowerShell scanner</a>. Review the script, run it locally and redirect its output to a JSON file. No administrator access is required. Review the fields below before saving.</p>
+          <div data-report-preview hidden><p data-report-facts></p>
             <h3>Review detected models</h3>
             <div class="pc-builder-slots" data-report-parts></div>
-            <p class="pc-builder-note">Verify graphics-card variants and disk roles. The report cannot identify individual memory modules, the power supply, the case, or the cooler.</p>
+            <p class="pc-builder-note">Verify graphics-card variants and disk roles. Case dimensions, PSU model, cabling and cooler clearance require physical or OEM confirmation.</p>
             <div class="pc-builder-actions">
               <button class="button primary" type="button" data-report-apply>Apply selected to current inventory</button>
               <button class="button secondary" type="button" data-report-cancel>Cancel report import</button>
@@ -101,6 +110,9 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
           </div>
         </details>
         <h3>Current versus proposed</h3>
+        <button type="button" data-capture>Use saved inventory as original</button>
+        <p data-baseline></p><label>Upgrade goal <input data-goal maxlength="120"></label>
+        <label>Budget with currency <input data-budget maxlength="40"></label>
         <ul class="pc-builder-comparison" data-inventory-comparison></ul>
       </section>
     </div>`;
@@ -122,7 +134,16 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
   const picks = {};
   const inventoryInputs = {};
 
-  let draft = readActiveBuild() ?? createBuild();
+  const draftKey = 'inta:pc-builder:draft:v1';
+  let draft;
+  let recovered = false;
+  try {
+    const cached = localStorage.getItem(draftKey);
+    if (cached) { draft = normalizeBuild(JSON.parse(cached)); recovered = true; }
+  } catch { /* The saved library can still be opened. */ }
+  draft ??= readActiveBuild() ?? createBuild();
+  let page = 0;
+  let lastPage = 0;
   let inventory = readBuildInventory();
   let dirty = false;
   let reportGeneration = 0;
@@ -166,6 +187,15 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
   }
 
   function renderChecks() {
+    if (dirty) {
+      try { localStorage.setItem(draftKey, JSON.stringify(currentDraft())); }
+      catch { say('Draft could not be stored. Export a copy to keep your edits.'); }
+    }
+    find('[data-build-undo]').disabled = !draft.history.length;
+    find('[data-build-extras]').replaceChildren(...Object.entries(draft.parts).filter(([slot]) => !BUILD_SLOTS[slot]).map(([slot,id]) => {
+      const row = make('li', CONFIG_SLOTS[slot] + ' · ' + (getBuildPart(id)?.name ?? id) + ' ');
+      const remove = make('button','Remove'); remove.type = 'button'; remove.onclick = () => changePart(slot,''); row.append(remove); return row;
+    }));
     const { status, checks } = getBuildCompatibility(draft.parts);
     const title = find('[data-build-compatibility]');
     title.textContent = STATUS[status];
@@ -185,19 +215,55 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
 
   function renderInventoryComparison() {
     if (inventoryPanel.hidden) return;
-    const rows = compareInventory(inventory, draft.parts);
+    const original = draft.upgrade.capturedAt ? {parts:draft.upgrade.original} : inventory;
+    const rows = compareInventory(original, draft.parts);
+    find('[data-baseline]').textContent = draft.upgrade.capturedAt ? 'Original saved ' + draft.upgrade.capturedAt + '. Latest inventory edits stay separate until you capture again.' : 'Comparing the latest saved inventory.';
+    find('[data-goal]').value = draft.upgrade.goal;
+    find('[data-budget]').value = draft.upgrade.budget;
     find('[data-inventory-comparison]').replaceChildren(...rows.map(item => {
       const row = make('li');
       row.append(make('strong', item.label), make('span', `Current: ${item.current}`),
         make('span', `Proposed: ${item.proposed}`), make('span', item.status));
+      const select = make('select');
+      select.setAttribute('aria-label', item.label + ' upgrade decision');
+      select.append(option('Choose action', ''), ...UPGRADE_INTENTS.map(intent => option(intent,intent)));
+      select.value = draft.upgrade.decisions[item.slot] ?? '';
+      select.onchange = () => {
+        const intent = select.value;
+        const track = {...draft.upgrade, decisions:{...draft.upgrade.decisions,[item.slot]:intent}};
+        const parts = {...draft.parts};
+        if (intent === 'Keep' && original.parts[item.slot]) {
+          if (item.partId) parts[item.slot] = item.partId;
+          else delete parts[item.slot];
+        }
+        draft = reviseBuild(draft, {upgrade: track, parts});
+        dirty = true;
+        updatePartSelects(draft);
+        renderChecks();
+        if (intent && intent !== 'Keep') {
+          filter.value = item.slot; search.value = intent === 'Find exact replacement' ? original.parts[item.slot] ?? '' : '';
+          page = 0; renderCatalog(); search.focus();
+        }
+      };
+      row.append(select);
       return row;
     }));
   }
 
+  function editUpgrade(change) {
+    draft = reviseBuild(draft, {upgrade:{...draft.upgrade,...change}});
+    dirty = true; renderChecks();
+  }
+  find('[data-capture]').onclick = () => {
+    if (!inventory.updatedAt) { say('Save the current inventory first.'); return; }
+    editUpgrade({original:{...inventory.parts},capturedAt:inventory.updatedAt});
+  };
+  for (const field of ['goal','budget']) find('[data-' + field + ']').onchange = event => editUpgrade({[field]:event.target.value});
+
   function renderLibrary() {
     const library = readBuildLibrary();
     saved.replaceChildren(option('Choose a saved build', ''), ...library.builds.map(build =>
-      option(`${build.name}${build.id === library.activeId ? ' · active' : ''}`, build.id)));
+      option(`${build.name}${build.id === library.activeId ? ' Â· active' : ''}`, build.id)));
     saved.value = library.builds.some(build => build.id === draft.id) ? draft.id : '';
     saved.disabled = !library.builds.length;
   }
@@ -205,25 +271,36 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
   function loadDraft(build) {
     draft = build;
     dirty = false;
+    try { localStorage.removeItem(draftKey); } catch {}
     name.value = build.name;
+    updatePartSelects(build);
+    renderLibrary();
+    renderChecks();
+  }
+
+  function updatePartSelects(build) {
     for (const [slot, select] of Object.entries(picks)) {
       select.querySelector('[data-unavailable-part]')?.remove();
       const id = build.parts[slot] ?? '';
       if (id && !Array.from(select.options).some(entry => entry.value === id)) {
-        const unavailable = option(`Unverified part (${id})`, id);
+        const unavailable = option(getBuildPart(id)?.name ?? `Unverified part (${id})`, id);
         unavailable.dataset.unavailablePart = '';
         select.append(unavailable);
       }
       select.value = id;
     }
-    renderLibrary();
-    renderChecks();
   }
 
   function changePart(slot, id) {
-    if (id) draft.parts[slot] = id;
-    else delete draft.parts[slot];
-    picks[slot].value = id;
+    const parts = {...draft.parts};
+    if (id) parts[slot] = id;
+    else delete parts[slot];
+    draft = reviseBuild(draft, {parts});
+    const select = picks[slot];
+    if (select) {
+      if (id && !Array.from(select.options).some(item => item.value === id)) select.append(option(getBuildPart(id)?.name ?? id,id));
+      select.value = id;
+    }
     dirty = true;
     renderChecks();
   }
@@ -233,7 +310,7 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
     const { status, checks } = compareBuildPart(part.id, draft.parts);
     const content = details.querySelector('div');
     content.replaceChildren(
-      make('p', selected ? `In your list: ${selected.manufacturer} ${selected.name} · ${selected.description}` : 'This slot is empty in your parts list.'),
+      make('p', selected ? `In your list: ${selected.manufacturer} ${selected.name} Â· ${selected.description}` : 'This slot is empty in your parts list.'),
       make('strong', STATUS[status]),
       ...checks.map(item => make('p', item.message)),
     );
@@ -241,14 +318,24 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
 
   function renderCatalog() {
     const rows = searchBuildCatalog(search.value, filter.value);
+    const order = find('[data-price-sort]').value;
+    if (order) rows.sort((a,b) => a.price == null ? Number(b.price != null) : b.price == null ? -1 : (a.price - b.price) * (order === 'asc' ? 1 : -1));
+    lastPage = Math.max(0,Math.ceil(rows.length / 32)-1);
+    page = Math.min(page,lastPage);
+    find('[data-catalog-page]').textContent = 'Page ' + (page+1) + ' of ' + (lastPage+1);
+    find('[data-catalog-prev]').disabled = !page;
+    find('[data-catalog-next]').disabled = page === lastPage;
     find('[data-catalog-count]').textContent = rows.length === 1 ? '1 part' : `${rows.length} parts`;
-    catalog.replaceChildren(...rows.map(part => {
+    catalog.replaceChildren(...rows.slice(page*32,(page+1)*32).map(part => {
       const entry = make('article', '', 'pc-builder-product');
       const heading = make('h3', `${part.manufacturer} ${part.name}`);
       const model = make('p', part.model, 'pc-builder-model');
       const details = make('p', part.description);
       const links = make('div', '', 'pc-builder-product-links');
-      links.append(link('Manufacturer specifications', part.source));
+      if (part.historical) {
+        links.append(link('Original category data', part.source));
+        details.append(make('p', part.price == null ? 'Historical price unavailable' : 'Historical price (July 2025): $' + part.price.toFixed(2)));
+      } else links.append(link('Manufacturer specifications', part.source));
       const listings = part.retailer ? [part.retailer, ...(part.additionalListings ?? [])] : [];
       for (const listing of listings) links.append(link(`View at ${listing.name}`, listing.url));
       const use = make('button', 'Use in parts list', 'button secondary');
@@ -256,7 +343,7 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
       use.setAttribute('aria-label', `Use ${part.manufacturer} ${part.name} in parts list`);
       use.addEventListener('click', () => {
         changePart(part.slot, part.id);
-        say(`${part.name} selected for ${BUILD_SLOTS[part.slot].toLowerCase()}.`);
+        say(`${part.name} selected for ${CONFIG_SLOTS[part.slot].toLowerCase()}.`);
       });
       entry.append(heading, model, details);
       if (part.notes) entry.append(make('p', part.notes, 'pc-builder-note'));
@@ -312,8 +399,16 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
   for (const button of modeButtons) {
     button.addEventListener('click', () => setMode(button.dataset.mode));
   }
-  search.addEventListener('input', renderCatalog);
-  filter.addEventListener('change', renderCatalog);
+  for (const [slot,label] of Object.entries(CONFIG_SLOTS)) if (!BUILD_SLOTS[slot]) filter.append(option(label,slot));
+  const resetPage = () => {page = 0; renderCatalog();};
+  search.addEventListener('input', resetPage);
+  filter.addEventListener('change', resetPage);
+  find('[data-price-sort]').onchange = resetPage;
+  find('[data-catalog-prev]').onclick = () => {if(page) page--; renderCatalog();};
+  find('[data-catalog-next]').onclick = () => {if(page < lastPage) page++; renderCatalog();};
+  find('[data-build-undo]').onclick = () => {
+    const next = undoBuild(currentDraft()); loadDraft(next); dirty = true; renderChecks();
+  };
   name.addEventListener('input', () => {
     dirty = true;
     renderChecks();
@@ -342,7 +437,7 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
   });
   find('[data-build-copy]').addEventListener('click', () => keep(() => {
     const build = currentDraft();
-    loadDraft(saveActiveBuild(createBuild(`${build.name.slice(0, 73)} copy`, build.parts)));
+    loadDraft(saveActiveBuild({...build, ...{id:createBuild().id, name:`${build.name.slice(0,73)} copy`, updatedAt:null}}));
     say(`${draft.name} saved and selected for Interactive PC.`);
   }));
   find('[data-build-desktop]').hidden = typeof onOpenInteractivePC !== 'function';
@@ -367,9 +462,9 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
     const file = input.files?.[0];
     if (!file) return;
     try {
-      if (file.size > 128 * 1024) throw Error('Choose a PC Builder JSON file no larger than 128 KB.');
+      if (file.size > 8 * 1024 * 1024) throw Error('Choose a PC Builder JSON file no larger than 8 MB.');
       const build = normalizeBuild(JSON.parse(await file.text()));
-      loadDraft(createBuild(build.name, build.parts));
+      loadDraft({...build,id:createBuild().id,updatedAt:null}); dirty = true; renderChecks();
       say('Build imported as a new draft. Save to keep it in this browser.');
     } catch (error) {
       say(error instanceof SyntaxError ? 'This file is not valid PC Builder JSON.' : error.message);
@@ -400,6 +495,7 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
     element.textContent = inspectBrowserHints(document.defaultView.navigator);
   });
 
+  let reportSource;
   const reportInput = find('[data-report-input]');
   const reportPreview = find('[data-report-preview]');
   const reportParts = find('[data-report-parts]');
@@ -434,8 +530,12 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
     const generation = reportGeneration;
     try {
       if (file.size > WINDOWS_REPORT_MAX_BYTES) throw Error('Choose a Windows System Information text export up to 8 MB.');
-      const candidates = readWindowsReport(await file.arrayBuffer());
-      if (generation === reportGeneration) reviewReport(candidates);
+      const report = previewHardwareReport(await file.arrayBuffer());
+      if (generation === reportGeneration) {
+        reportSource = report.source;
+        find('[data-report-facts]').textContent = [report.scannedAt, ...report.facts].filter(Boolean).join(' · ');
+        reviewReport(report.candidates);
+      }
     } catch (error) {
       if (generation === reportGeneration) say(error.message || 'The selected report could not be read.');
     }
@@ -455,7 +555,7 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
     const sources = { ...inventory.sources };
     for (const select of selected) {
       parts[select.name] = select.value;
-      sources[select.name] = WINDOWS_REPORT_SOURCE;
+      sources[select.name] = reportSource;
     }
     inventory = saveBuildInventory(parts, undefined, sources);
     for (const { name: slot } of selected) inventoryInputs[slot].value = inventory.parts[slot];
@@ -477,8 +577,20 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
     if (event.key === BUILD_STORAGE_KEY) refresh();
   });
   loadDraft(draft);
+  if (recovered) {dirty = true; renderChecks();}
   setMode('build');
   renderCatalog();
   if (readBuildLibrary().unreadable) say('Saved builds could not be read in this browser. You can still plan and export a build.');
-  return { refresh };
+  async function fetchCatalog() {
+    const failures = await loadSnapshot();
+    find('[data-snapshot-status]').textContent = failures ? failures + ' snapshot categories unavailable.' : 'All 25 snapshot categories loaded.';
+    find('[data-snapshot-retry]').hidden = !failures;
+    for (const select of Object.values(picks)) {
+      const item = select.querySelector('[data-unavailable-part]');
+      if (item && getBuildPart(item.value)) item.textContent = getBuildPart(item.value).name;
+    }
+    renderCatalog(); renderChecks();
+  }
+  find('[data-snapshot-retry]').onclick = fetchCatalog;
+  fetchCatalog();
 }

@@ -1,3 +1,4 @@
+import {CIM_SOURCE, DXDIAG_SOURCE} from './build-cim-inventory.mjs';
 import { BUILD_CATALOG, BUILD_SLOTS, getBuildPart } from './pc-builder-catalog.mjs';
 import { WINDOWS_REPORT_SOURCE } from './build-windows-report.mjs';
 
@@ -12,8 +13,8 @@ function normalizeInventory(parts) {
 }
 
 function normalizeSources(parts, sources) {
-  return Object.fromEntries(Object.keys(parts).filter(slot => sources?.[slot] === WINDOWS_REPORT_SOURCE)
-    .map(slot => [slot, WINDOWS_REPORT_SOURCE]));
+  return Object.fromEntries(Object.keys(parts).filter(slot => [WINDOWS_REPORT_SOURCE, CIM_SOURCE, DXDIAG_SOURCE].includes(sources?.[slot]))
+    .map(slot => [slot, sources[slot]]));
 }
 
 export function readBuildInventory(storage) {
@@ -56,7 +57,13 @@ export function compareInventory(inventory, proposed = {}) {
   return Object.entries(BUILD_SLOTS).map(([slot, label]) => {
     const observed = inventory.parts[slot];
     const proposedId = proposed[slot];
-    const imported = inventory.sources?.[slot] === WINDOWS_REPORT_SOURCE;
+    const source = inventory.sources?.[slot];
+    const sourceLabel = {
+      [WINDOWS_REPORT_SOURCE]: 'from Windows System Information',
+      [CIM_SOURCE]: 'from CIM inventory',
+      [DXDIAG_SOURCE]: 'from DxDiag',
+    }[source];
+    const imported = Boolean(sourceLabel);
     const matches = observed ? BUILD_CATALOG.filter(part => part.slot === slot && modelMatches(part, observed, imported)) : [];
     const exact = matches.length === 1 ? matches[0] : null;
     const candidate = getBuildPart(proposedId);
@@ -70,7 +77,7 @@ export function compareInventory(inventory, proposed = {}) {
       slot,
       label,
       partId: exact?.id ?? null,
-      current: observed ? `${observed} · ${imported ? 'from Windows System Information' : 'entered manually'}` : 'Unknown',
+      current: observed ? `${observed} · ${sourceLabel ?? 'entered manually'}` : 'Unknown',
       proposed: selected ? `${selected.manufacturer} ${selected.name}` : proposedId ? 'Unverified model' : 'None selected',
       status,
     };

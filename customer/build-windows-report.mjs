@@ -1,3 +1,4 @@
+import {parseCimInventory, DXDIAG_SOURCE} from './build-cim-inventory.mjs';
 export const WINDOWS_REPORT_MAX_BYTES = 8 * 1024 * 1024;
 export const WINDOWS_REPORT_SOURCE = 'windows-system-information';
 const headings = /^\[([^\]]{1,80})\]$/u;
@@ -35,7 +36,10 @@ function decodeReport(buffer) {
 }
 
 export function readWindowsReport(buffer) {
-  const text = decodeReport(buffer);
+  return parseSystemInformation(decodeReport(buffer));
+}
+
+function parseSystemInformation(text) {
   const candidates = { cpu: new Set(), motherboard: new Set(), gpu: new Set(), bootStorage: new Set() };
   const boardManufacturers = new Set();
   let section = '';
@@ -75,4 +79,22 @@ export function readWindowsReport(buffer) {
   const detected = Object.fromEntries(Object.entries(candidates).map(([slot, values]) => [slot, Array.from(values)]));
   if (!Object.values(detected).some(values => values.length)) throw Error('The report had no supported component model names. You can enter them manually.');
   return detected;
+}
+
+export function previewHardwareReport(buffer) {
+  const text = decodeReport(buffer);
+  if (text.trimStart().startsWith('{')) return parseCimInventory(JSON.parse(text));
+  if (/^System Information\s*$/imu.test(text) && /^\s*DxDiag Version:/imu.test(text)) {
+    const candidates = {cpu: [], gpu: []};
+    for (const line of text.split(/\r?\n/u)) {
+      const match = /^\s*(Processor|Card name):\s*(.+)$/iu.exec(line);
+      if (!match) continue;
+      const cpu = match[1].toLowerCase() === 'processor';
+      const name = cpu ? cpuModel(match[2].split(/,|\s+\(\d+ CPUs?\)/iu)[0]) : displayModel(match[2]);
+      if (name && !candidates[cpu ? 'cpu' : 'gpu'].includes(name)) candidates[cpu ? 'cpu' : 'gpu'].push(name);
+    }
+    if (!candidates.cpu.length && !candidates.gpu.length) throw Error('No supported processor or display model in DxDiag report.');
+    return {source:DXDIAG_SOURCE, candidates, facts:[], scannedAt:null};
+  }
+  return {source:WINDOWS_REPORT_SOURCE,candidates:parseSystemInformation(text),facts:[],scannedAt:null};
 }
