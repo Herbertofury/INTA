@@ -249,7 +249,8 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
       const details = make('p', part.description);
       const links = make('div', '', 'pc-builder-product-links');
       links.append(link('Manufacturer specifications', part.source));
-      if (part.retailer) links.append(link(`View at ${part.retailer.name}`, part.retailer.url));
+      const listings = part.retailer ? [part.retailer, ...(part.additionalListings ?? [])] : [];
+      for (const listing of listings) links.append(link(`View at ${listing.name}`, listing.url));
       const use = make('button', 'Use in parts list', 'button secondary');
       use.type = 'button';
       use.setAttribute('aria-label', `Use ${part.manufacturer} ${part.name} in parts list`);
