@@ -245,7 +245,7 @@ function buildClient(destination, version) {
   }
 }
 
-function prepareMigrations() {
+export function prepareMigrations() {
   const source = join(SOURCE, 'server/migrations');
   const output = join(ROOT, 'drizzle');
   ensureDirectory(join(output, 'meta'));
@@ -297,7 +297,7 @@ export function buildCustomer({pages = false} = {}) {
   const worker = readFileSync(join(SOURCE, 'worker.mjs'), 'utf8').replace("from './server/api.mjs'", "from './api.mjs'");
   if (worker.includes("from './server/api.mjs'")) throw Error('Worker API import was not normalized for the deployment.');
   writeFileSync(join(dist, 'server/index.js'), worker);
-  copy(join(SOURCE, 'server/api.mjs'), join(dist, 'server/api.mjs'));
+  for (const name of ['api.mjs','customer-auth.mjs','oauth4webapi.mjs','oauth4webapi.LICENSE.md']) copy(join(SOURCE,'server',name),join(dist,'server',name));
   copy(join(ROOT, '.openai/hosting.json'), join(dist, '.openai/hosting.json'));
   const migrations = prepareMigrations();
   cpSync(migrations, join(dist, '.openai/drizzle'), {recursive: true, dereference: false});

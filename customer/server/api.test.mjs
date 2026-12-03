@@ -5,7 +5,7 @@ import {handleCustomerApi, validateRequest, getRequestIdentity} from './api.mjs'
 import {createSqliteD1} from './sqlite-d1.mjs';
 
 const ORIGIN = 'https://inta.example';
-const SCHEMA = ['0001_service_requests.sql','0002_customer_profiles.sql','0003_shared_activity.sql'].map(name=>readFileSync(new URL('./migrations/'+name,import.meta.url),'utf8')).join('\n');
+const SCHEMA = ['0001_service_requests.sql','0002_customer_profiles.sql','0003_shared_activity.sql','0004_customer_continuity.sql'].map(name=>readFileSync(new URL('./migrations/'+name,import.meta.url),'utf8')).join('\n');
 const example = () => ({name: 'Test Customer', email: 'customer@example.com', phone: '', service: 'printer', mode: 'remote', customerType: 'household', preferredDate: '', preferredTime: 'anytime', timezone: 'America/Denver', contactMethod: 'email', message: 'My test printer is not printing.', consent: true});
 
 function fixture(t) {
@@ -267,4 +267,37 @@ test('real account, help request, feedback and chosen guide outcomes cross sessi
   }
   f.DB.sqlite.exec('UPDATE inta_public_activity SET bucket=bucket-96');
   assert.deepEqual(await (await f.call('/api/activity',{user:null})).json(),{items:[]});
+});
+
+test('private save compare-and-swap, replay, recovery and owner checks use the actual SQL schema', async t=>{
+  const f=fixture(t), path='/api/saves/preferences', alice=await f.session(), bob=await f.session('bob');
+  const put=(user,state,base,value,key=crypto.randomUUID(),owner=user)=>f.call(path,{user,method:'PUT',headers:{
+    Origin:ORIGIN,'Content-Type':'application/json',Cookie:state.cookie,'X-INTA-CSRF':state.token,'Idempotency-Key':key
+  },body:JSON.stringify({schema:1,owner,base,value})});
+  const key=crypto.randomUUID(), first={motion:'calm'};
+  assert.equal((await put('alice',alice,0,first,key)).status,201);
+  assert.equal((await put('alice',alice,0,first,key)).status,200);
+  assert.equal((await put('alice',alice,0,{motion:'off'},key)).status,409);
+  const concurrent=await Promise.all([put('alice',alice,1,{motion:'off'}),put('alice',alice,1,{motion:'full'})]);
+  assert.deepEqual(concurrent.map(r=>r.status).sort(),[201,409]);
+  const old=await (await f.call(path+'?revision=1')).json();
+  assert.deepEqual(old.value,first);
+  assert.equal((await f.call(path+'?revision=1',{user:'bob'})).status,404);
+  assert.equal((await put('bob',bob,0,first,crypto.randomUUID(),'alice')).status,409);
+  assert.equal((await f.call(path,{user:null})).status,401);
+  assert.equal((await put('alice',{...alice,token:''},2,null)).status,403);
+  assert.equal((await put('alice',alice,2,null)).status,201);
+  assert.equal((await (await f.call(path)).json()).value,null);
+  assert.equal((await (await f.call(path,{user:'bob'})).json()).revision,0);
+});
+
+test('unconfigured providers stay disabled and callback failures never create identities',async t=>{
+  const f=fixture(t);
+  const config=await (await f.call('/api/config')).json();
+  assert.equal(config.account.externalProviders.length,8);
+  assert.ok(config.account.externalProviders.every(p=>p.available===false));
+  const response=await f.call('/api/auth/callback?code=unexpected',{user:null});
+  assert.equal(response.status,303);
+  assert.equal(response.headers.get('location'),'/?accountLogin=retry#account');
+  assert.equal(f.DB.sqlite.prepare('SELECT count(*) AS n FROM inta_provider_subjects').get().n,0);
 });
