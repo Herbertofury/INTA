@@ -9,6 +9,38 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SOURCE = join(ROOT, 'customer');
 const OWNER = 'inta-customer-build-v1';
+const WORLD_PATH = 'flagship/free-roam/';
+const WORLD_DIRECTORY = join(ROOT, 'outputs', 'flagship-upstream', 'free-roam-runtime');
+const WORLD_REVISION = '70764a94756cc4de564e493c8ba46c4b5fe03ed1';
+let worldInventoryCache;
+
+function freeRoamInventory() {
+  const manifest = join(WORLD_DIRECTORY, 'manifest.json');
+  if (!regularFile(manifest)) return null;
+  const info = lstatSync(manifest);
+  const stamp = `${info.mtimeMs}:${info.size}`;
+  if (worldInventoryCache?.stamp === stamp) return worldInventoryCache;
+  const parsed = JSON.parse(readFileSync(manifest, 'utf8'));
+  if (parsed.schema !== 1 || parsed.revision !== WORLD_REVISION || parsed.entry !== 'index.html' || !Array.isArray(parsed.files)) {
+    throw Error('Free Roam source must match the pinned world revision.');
+  }
+  const files = new Map();
+  for (const part of parsed.files) {
+    if (typeof part.path !== 'string' || !/^[a-z0-9_@/ .-]+$/iu.test(part.path)
+      || part.path.split('/').some(name => !name || name.startsWith('.') || name.trim() !== name || name.endsWith('.'))
+      || files.has(part.path) || part.path === 'manifest.json'
+      || !Number.isSafeInteger(part.bytes) || part.bytes < 0 || part.bytes > 25 * 1024 ** 2
+      || !/^[a-f0-9]{64}$/u.test(part.sha256)) throw Error('Invalid Free Roam runtime inventory.');
+    files.set(part.path, part);
+  }
+  if (!files.has('index.html')) throw Error('Free Roam runtime entry is missing.');
+  worldInventoryCache = {stamp, manifest, files};
+  return worldInventoryCache;
+}
+
+function revealFreeRoam(html) {
+  return html.replace('data-free-roam-nav hidden', 'data-free-roam-nav');
+}
 const TOP_EXTENSIONS = new Set(['.html', '.css', '.js', '.mjs', '.json', '.webmanifest', '.wasm']);
 const ASSET_EXTENSIONS = new Set(['.png', '.gif', '.jpg', '.jpeg', '.svg', '.webp', '.avif', '.ico', '.woff', '.woff2', '.json', '.txt', '.wasm', '.wav', '.pcm']);
 const CORE_EXTENSIONS = new Set(['.wasm', '.js', '.json']);
@@ -103,6 +135,17 @@ export function customerAsset(pathname) {
   if (!decoded.startsWith('/') || decoded.includes('\\') || decoded.includes('\0') || decoded.split('/').some(part => part === '..' || part.startsWith('.'))) return null;
   const route = decoded === '/' ? 'index.html' : decoded.slice(1);
   if (route === 'game-engines/card-tools.json') return {data: Buffer.from(`${JSON.stringify(cardToolCatalog())}\n`), extension: '.json'};
+  if (route.startsWith(WORLD_PATH)) {
+    const world = freeRoamInventory();
+    const name = route.slice(WORLD_PATH.length);
+    if (!world || (name !== 'manifest.json' && !world.files.has(name))) return null;
+    const path = join(WORLD_DIRECTORY, name);
+    if (!regularFile(path) || !realpathSync(path).startsWith(`${realpathSync(WORLD_DIRECTORY)}${sep}`)) return null;
+    return {path, extension: extname(path).toLowerCase()};
+  }
+  if (route === 'index.html' && freeRoamInventory()) {
+    return {data: Buffer.from(revealFreeRoam(readFileSync(join(SOURCE, route), 'utf8'))), extension: '.html'};
+  }
   if (route.startsWith('game-engines/')) {
     const name = route.slice('game-engines/'.length);
     return ENGINE_FILES.includes(name) ? {path: join(ROOT, 'portal', name), extension: extname(name)} : null;
@@ -175,7 +218,23 @@ function buildClient(destination, version) {
   catch { /* Build output can be prepared from a source export without Git. */ }
   writeJson(join(destination, 'build-info.json'), {owner: OWNER, product: 'INTA customer website', version, apiVersion: 1, sourceRevision});
   if (!regularFile(join(destination, 'index.html'))) throw Error('Customer index.html has not been authored yet.');
-  const html = readFileSync(join(destination, 'index.html'), 'utf8');
+  const index = join(destination, 'index.html');
+  let html = readFileSync(index, 'utf8');
+  const world = freeRoamInventory();
+  if (world) {
+    assertRegularTree(WORLD_DIRECTORY);
+    for (const {path, bytes, sha256} of world.files.values()) {
+      const input = join(WORLD_DIRECTORY, path);
+      const content = readFileSync(input);
+      if (content.length !== bytes || createHash('sha256').update(content).digest('hex') !== sha256) {
+        throw Error(`Free Roam runtime inventory mismatch: ${path}`);
+      }
+      copy(input, join(destination, WORLD_PATH, path));
+    }
+    copy(world.manifest, join(destination, WORLD_PATH, 'manifest.json'));
+    html = revealFreeRoam(html);
+    writeFileSync(index, html);
+  }
   for (const match of html.matchAll(/(?:src|href)=["']([^"'#?]+)(?:[?#][^"']*)?["']/gu)) {
     const route = match[1];
     if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/iu.test(route) || route.startsWith('/')) continue;

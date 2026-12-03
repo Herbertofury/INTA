@@ -1,0 +1,144 @@
+.pc-builder {
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.pc-builder :is(h2, h3, p) { margin: 0; }
+.pc-builder h2 { font-size: clamp(1.35rem, 2.6vw, 1.85rem); }
+.pc-builder h3 { font: 600 1rem/1.4 var(--serif); }
+
+.pc-builder-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: .85rem;
+}
+
+.pc-builder-panel {
+  display: grid;
+  align-content: start;
+  gap: .8rem;
+  min-width: 0;
+  padding: clamp(.75rem, 2vw, 1.15rem);
+  border: 1px solid var(--line);
+  border-radius: var(--radius, 8px);
+  background: var(--panel);
+}
+
+.pc-builder :is(.pc-builder-heading, .pc-builder-actions, .pc-builder-product-links, .pc-builder-modes) {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  flex-wrap: wrap;
+}
+
+.pc-builder-heading { justify-content: space-between; }
+.pc-builder-modes button {
+  min-height: 44px;
+  padding: .45rem .75rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.pc-builder-modes button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent-text);
+  background: var(--accent);
+}
+
+.pc-builder :is(.pc-builder-library, .pc-builder-slots) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .6rem;
+}
+
+.pc-builder :is(input, select) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: .4rem .5rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  background: var(--field);
+}
+
+.pc-builder label { color: var(--muted); font-size: .875rem; }
+.pc-builder label :is(input, select) { margin-top: .23rem; font-size: 1rem; }
+.pc-builder .button { min-height: 44px; padding: .42rem .7rem; font-size: .9rem; }
+.pc-builder .button:disabled { cursor: default; }
+.pc-builder .pc-builder-notice { min-block-size: 1.5em; margin-block: .25rem; }
+.pc-builder :is(.pc-builder-note, .pc-builder-model, .pc-builder-result-count) { color: var(--muted); font-size: .875rem; }
+.pc-builder-model { overflow-wrap: anywhere; }
+.pc-builder .pc-builder-inventory { grid-column: 1 / -1; }
+.pc-builder-inventory form { display: grid; gap: .65rem; }
+.pc-builder .pc-builder-import { width: min(100%, 19rem); }
+
+.pc-builder-details {
+  padding: .4rem .6rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.pc-builder-details > summary {
+  min-height: 28px;
+  cursor: pointer;
+  line-height: 1.75;
+}
+.pc-builder-details > summary:focus-visible { outline: 2px solid var(--accent); }
+.pc-builder-details > summary strong { margin-inline-start: .2rem; font-size: .875rem; color: var(--muted); }
+.pc-builder-details > summary strong[data-status="incompatible"] { color: var(--accent); }
+.pc-builder-details[open] .pc-builder-actions { margin-block: .5rem; }
+.pc-builder-details ul, .pc-builder-comparison {
+  display: grid;
+  gap: .55rem;
+  margin: .5rem 0;
+  padding: 0;
+  list-style: none;
+}
+.pc-builder-details li {
+  display: grid;
+  padding-inline: .5rem;
+  border-inline-start: 2px solid var(--line);
+  font-size: .9rem;
+}
+
+.pc-builder-results {
+  display: grid;
+  gap: .65rem;
+  max-block-size: max(18rem, calc(100svh - 25rem));
+  overflow: auto;
+  padding: .2rem .35rem .35rem .2rem;
+  scrollbar-gutter: stable;
+}
+.pc-builder-product {
+  display: grid;
+  justify-items: start;
+  gap: .25rem;
+  padding: .72rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.pc-builder-product-links a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; }
+.pc-builder-product .pc-builder-details { width: 100%; margin-top: .15rem; font-size: .9rem; }
+.pc-builder-product .pc-builder-details > div { display: grid; gap: .35rem; }
+.pc-builder-report[open] > :is(label, p, div) { display: block; margin-block: .55rem; }
+.pc-builder-report [data-report-preview] > * { margin-block: .55rem; }
+.pc-builder-comparison li {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .45rem;
+  padding: .55rem 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 780px) {
+  .pc-builder-workspace { grid-template-columns: minmax(0, 1fr); }
+  .pc-builder-comparison li { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 380px) {
+  .pc-builder-modes { gap: .3rem; }
+  .pc-builder-modes button { padding-inline: .45rem; font-size: .875rem; }
+  .pc-builder :is(.pc-builder-library, .pc-builder-slots) { grid-template-columns: minmax(0, 1fr); }
+}

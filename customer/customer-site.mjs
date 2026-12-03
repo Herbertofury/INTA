@@ -24,7 +24,28 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const form=$('#request-form'), requestDialog=$('#request-dialog'), settingsDialog=$('#settings-dialog'), infoDialog=$('#info-dialog'),helpDialog=$('#help-dialog');
 const requestFields=['service','mode','message','customerType','name','email','phone','contactMethod','preferredDate','preferredTime'];
 const hostedOrigin='https://inta-computer-services.workspace-902914.chatgpt.site';
-let pendingComputerApp=null,infoGeneration=0;
+let pendingComputerApp=null,pendingMacGuest=null,infoGeneration=0;
+let pcBuilder=null,pcBuilderPending=null,timeCapsuleSettings=null,timeCapsuleSettingsPending=null;
+let freeRoam=null,freeRoamPending=null;
+const freeRoamEnabled=!$('[data-free-roam-nav]').hidden;
+const navMenu=$('.site-menu-toggle'),mainNav=$('#main-navigation');
+const compactNavigation=matchMedia('(max-width: 820px)');
+function setNavigationOpen(open){
+  navMenu.hidden=!compactNavigation.matches;
+  navMenu.setAttribute('aria-expanded',String(open));
+  mainNav.hidden=compactNavigation.matches&&!open;
+}
+setNavigationOpen(false);
+compactNavigation.addEventListener('change',()=>setNavigationOpen(false));
+navMenu.addEventListener('click',()=>setNavigationOpen(navMenu.getAttribute('aria-expanded')!=='true'));
+mainNav.addEventListener('click',event=>{
+  if(event.target.closest('a'))setNavigationOpen(false);
+});
+$('.site-header').addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||navMenu.getAttribute('aria-expanded')!=='true')return;
+  setNavigationOpen(false);
+  navMenu.focus();
+});
 function updateHomeEnvironment(environment){
   const os=environment.os==='windows'?'Windows':environment.osLabel;
   $('#desk-environment-label').textContent=`${os} · ${environment.browserLabel}`;
@@ -115,8 +136,8 @@ function syncCompanionLifecycle(){
   const blocked=document.hidden||!!topDialog;
   if(topDialog&&!document.hidden)companion?.enterPopup?.(topDialog);else companion?.leavePopup?.();
   if(document.hidden)companion?.pause();else companion?.resume();
-  if(blocked){workstation?.pause?.();homeSaver?.pause?.();}
-  else{if(currentView==='workstation')workstation?.resume?.();if(currentView==='home')homeSaver?.resume?.();}
+  if(blocked){workstation?.pause?.();homeSaver?.pause?.();freeRoam?.pause?.();}
+  else{if(currentView==='workstation')workstation?.resume?.();if(currentView==='home')homeSaver?.resume?.();if(currentView==='free-roam')freeRoam?.resume?.();}
   renderRequestTip(topDialog===requestDialog&&formStep===0&&!form.hidden);
   helpGuide?.refreshTip?.(!document.hidden&&topDialog===helpDialog);
 }
@@ -143,11 +164,17 @@ $('#open-screensaver-library').addEventListener('click',async()=>{
 });
 function openComputerLab(){
   for(const dialog of [...modalOrder].reverse())if(dialog.open)dialog.close();
+  pendingMacGuest='';
   pendingComputerApp='emulator';
   if(currentView==='workstation')ensureWorkstation();
   else location.hash='workstation';
 }
 $$('[data-open-computer-lab]').forEach(button=>button.addEventListener('click',openComputerLab));
+$$('[data-open-mac-guest]').forEach(button=>button.addEventListener('click',()=>{
+  pendingMacGuest=button.dataset.openMacGuest;
+  if(currentView==='workstation')void ensureWorkstation();
+  else location.hash='workstation';
+}));
 
 function action(name){
   if(['discover','workstation','build-pc','computer-settings','games'].includes(name)&&(name!=='games'||settings.games)){
@@ -158,7 +185,8 @@ function action(name){
   else if(name==='web-design')location.hash='web-design';
   else if(name==='request-web-design')openRequest('web-design');
   else if(name==='discover')location.hash='discover';
-  else if(name==='workstation'||name==='build-pc'){pendingPart=name==='build-pc'?'cpu':null;location.hash='workstation';if(currentView==='workstation'&&pendingPart){workstation?.selectPart(pendingPart);pendingPart=null;}}
+  else if(name==='workstation'){pendingPart=null;location.hash='workstation';}
+  else if(name==='build-pc')location.hash='pc-builder';
   else if(name==='computer-settings'){pendingComputerApp='environment';if(settingsDialog.open)hideDialog(settingsDialog);location.hash='workstation';if(currentView==='workstation')ensureWorkstation();}
   else if(name==='album')openPhotoAlbum();
   else if(name==='games'){if(!settings.games){toast('The arcade is switched off. Turn it on in website settings to play.');return;}location.hash='arcade';}
@@ -210,17 +238,25 @@ document.addEventListener('inta:arcade-settings',event=>{
 $('.skip-link').addEventListener('click',event=>{event.preventDefault();$('#main').focus({preventScroll:true});$('#main').scrollIntoView({block:'start',behavior:'instant'});});
 
 async function route(){
-  const hash=location.hash.slice(1).split('?')[0];const view=['home','services','web-design','workstation','discover','about','arcade','account'].includes(hash)?hash:'home';
+  const hash=location.hash.slice(1).split('?')[0];
+  const routes=['home','services','web-design','workstation','pc-builder','discover','technology-museum','about','arcade','account'];
+  if(freeRoamEnabled)routes.push('free-roam');
+  const view=routes.includes(hash)?hash:'home';
   if(view==='arcade'&&!settings.games){location.hash='home';return;}
   if(currentView==='arcade'&&view!=='arcade'){arcade?.pause?.();}if(currentView==='discover'&&view!=='discover')discovery?.pause?.();
   if(currentView==='workstation'&&view!=='workstation')workstation?.pause?.();if(view!=='home')homeSaver?.pause?.();
+  if(view!=='free-roam')freeRoam?.pause?.();
   if(currentView==='account'&&view!=='account'){accountRenderSequence++;requestReadSequence++;$('#account-content').replaceChildren();}
   currentView=view;
   document.documentElement.dataset.view=view;
   $('#companion-travel-dock').hidden=true;
   $$('.view').forEach(el=>el.hidden=el.id!==`view-${view}`);
-  $('#quick-help').hidden=['arcade','account','discover','workstation','web-design'].includes(view);
-  $$('.main-nav a').forEach(link=>{const active=link.hash===`#${view}`;link.classList.toggle('active',active);active?link.setAttribute('aria-current','page'):link.removeAttribute('aria-current');});
+  $('#quick-help').hidden=['arcade','account','discover','technology-museum','workstation','pc-builder','free-roam','web-design'].includes(view);
+  $$('.main-nav a').forEach(link=>{
+    const current=link.hash===`#${view}`?'page':view==='technology-museum'&&link.hash==='#discover'?'location':null;
+    link.classList.toggle('active',Boolean(current));
+    current?link.setAttribute('aria-current',current):link.removeAttribute('aria-current');
+  });
   const accountLink=$('.account-link');if(view==='account')accountLink.setAttribute('aria-current','page');else accountLink.removeAttribute('aria-current');
   companion?.setContext(view==='arcade'?'games':view,settings.hints?(view==='discover'?'A world to understand. Pick a chapter and let’s explore it together.':view==='about'?'Familiar faces, good stories and a little INTA history.':undefined):undefined);
   syncCompanionLifecycle();
@@ -230,11 +266,13 @@ async function route(){
   }
   if(view==='discover'&&!discovery&&!discoveryPending){$('#discover-root').innerHTML='<p role="status">Opening the book of possibilities…</p>';discoveryPending=import('./discover.js').then(({mountDiscovery})=>{discovery=mountDiscovery($('#discover-root'),{onAction:action,onSpeak:text=>companion?.speak(text,'Explain'),settings:{motion:!reduced.matches&&settings.motion!=='off',hints:settings.hints}});if(currentView!=='discover')discovery.pause?.();}).catch(()=>{$('#discover-root').innerHTML='<h1>A little curiosity goes a long way.</h1><p>The Discovery room couldn’t load. Refresh to try again, or ask us for a hand.</p><button class="button primary" data-action="schedule">Get help</button>';}).finally(()=>discoveryPending=null);}
   if(view==='workstation')await ensureWorkstation();
+  if(view==='pc-builder')void ensurePCBuilder();
+  if(view==='free-roam')void ensureFreeRoam();
   if(currentView!==view)return;
   if(view==='home')ensureHomeSaver();
   if(view==='account')renderAccount();
   if(view==='about')renderTestimonials();
-  document.title=`${{home:'A little help. A lot less hassle.',services:'How we help','web-design':'Professional web design',workstation:'Your interactive computer',discover:'The Discovery room',about:'Meet INTA',arcade:'The arcade',account:'My space'}[view]} · INTA Computer Services`;
+  document.title=`${{home:'A little help. A lot less hassle.',services:'How we help','web-design':'Professional web design',workstation:'Interactive PC','pc-builder':'PC Builder',discover:'The Discovery room','technology-museum':'Technology Museum',about:'Meet INTA',arcade:'The arcade','free-roam':'Free Roam',account:'My space'}[view]} · INTA Computer Services`;
 }
 window.addEventListener('hashchange',()=>{route();$('#main').focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});});
 
@@ -254,7 +292,7 @@ document.addEventListener('visibilitychange',updateLocalClock);
 
 let pointerFrame=null,pointerValue=0;
 document.addEventListener('pointermove',event=>{if(settings.motion==='off'||reduced.matches||settings.background!=='prism'||document.hidden)return;pointerValue=(event.clientX/innerWidth-.5)*(settings.motion==='full'?2.5:1);if(pointerFrame===null)pointerFrame=requestAnimationFrame(()=>{document.documentElement.style.setProperty('--pointer-x',pointerValue);pointerFrame=null;});},{passive:true});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){if(pointerFrame!==null)cancelAnimationFrame(pointerFrame);pointerFrame=null;arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();companion?.pause();}else syncCompanionLifecycle();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(pointerFrame!==null)cancelAnimationFrame(pointerFrame);pointerFrame=null;arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();freeRoam?.pause?.();companion?.pause();}else syncCompanionLifecycle();});
 mountDeskLamp($('#desk-lamp-rig'),$('#desktop-scene'),$('#scene-hint'));
 let plantClicks=0,plantTimer;
 $('#scene-plant').addEventListener('click',()=>{plantClicks++;const plant=$('#scene-plant');plant.classList.remove('growing');void plant.offsetWidth;if(settings.motion!=='off'&&!reduced.matches)plant.classList.add('growing');clearTimeout(plantTimer);plantTimer=setTimeout(()=>plant.classList.remove('growing'),1200);const text=['A little attention goes a long way.','Thriving. Unlike that printer, perhaps.','Thanks for making this corner a little greener.'][Math.min(plantClicks-1,2)];$('#scene-hint').textContent=text;companion?.speak(text,'Pleased');});
@@ -342,17 +380,76 @@ function requestFromContext(context={}){
 }
 async function ensureWorkstation(){
   if(!workstation&&!workstationPending){$('#workstation-root').innerHTML='<p role="status">Setting up your desk…</p>';workstationPending=import('./workstation.js').then(({mountWorkstation})=>{workstation=mountWorkstation($('#workstation-root'),{onHelp:context=>openGuide({...context,issue:context.issue||context.message}),onRequest:requestFromContext,onAction:action,onSpeak:text=>companion?.speak(text,'Explain'),settings:{...settings,motion:!reduced.matches&&settings.motion!=='off'}});}).catch(()=>{$('#workstation-root').innerHTML='<p>The computer needs another moment. Refresh to try again, or ask us for help.</p><button class="button primary" data-action="guide">Get step-by-step help</button>';}).finally(()=>workstationPending=null);}
-  if(workstationPending)await workstationPending;if(currentView==='workstation'){syncCompanionLifecycle();if(pendingPart){workstation?.selectPart(pendingPart);pendingPart=null;}if(pendingComputerApp){workstation?.openApp(pendingComputerApp);pendingComputerApp=null;}}else workstation?.pause?.();
+  if(workstationPending)await workstationPending;
+  if(currentView!=='workstation'){workstation?.pause?.();return;}
+  syncCompanionLifecycle();
+  if(pendingPart){workstation?.selectPart(pendingPart);pendingPart=null;}
+  if(pendingMacGuest!==null){
+    const guest=pendingMacGuest;
+    pendingMacGuest=null;
+    if(workstation?.openMacGuest?.(guest)&&guest)$('#workstation-root .ws-screen').scrollIntoView({block:'nearest'});
+  }
+  if(pendingComputerApp){workstation?.openApp(pendingComputerApp);pendingComputerApp=null;}
+}
+async function ensurePCBuilder(){
+  if(pcBuilder){pcBuilder.refresh?.();return;}
+  if(pcBuilderPending)return pcBuilderPending;
+  const host=$('#pc-builder-content');
+  host.innerHTML='<p role="status">Opening PC Builder…</p>';
+  pcBuilderPending=import('./pc-builder.mjs').then(({mountPCBuilder})=>{
+    pcBuilder=mountPCBuilder(host,{
+      onOpenInteractivePC:()=>{location.hash='workstation';},
+      onRequestReview:({summary})=>requestFromContext({topic:'hardware',message:summary}),
+    });
+  }).catch(()=>{
+    const message=document.createElement('p'),retry=document.createElement('button');
+    message.textContent='PC Builder could not load.';
+    retry.type='button';
+    retry.className='button secondary';
+    retry.textContent='Try again';
+    retry.addEventListener('click',()=>void ensurePCBuilder());
+    host.replaceChildren(message,retry);
+  }).finally(()=>{pcBuilderPending=null;});
+  return pcBuilderPending;
+}
+async function ensureFreeRoam(){
+  if(freeRoam){syncCompanionLifecycle();return;}
+  if(freeRoamPending)return freeRoamPending;
+  const host=$('#free-roam-content');
+  host.innerHTML='<p role="status">Opening Free Roam…</p>';
+  freeRoamPending=Promise.all([import('./free-roam.mjs'),import('./build-config.mjs')]).then(([world,builds])=>{
+    freeRoam=world.mountFreeRoam(host,{
+      getActiveBuild:builds.readActiveBuild,
+      onNavigate:destination=>{
+        if(destination==='games'||destination==='arcade')action('games');
+        else if(['home','workstation','pc-builder','discover','technology-museum','services'].includes(destination))location.hash=destination;
+      },
+    });
+    if(currentView!=='free-roam')freeRoam.pause?.();
+    else syncCompanionLifecycle();
+  }).catch(()=>{
+    host.innerHTML='<h1>Free Roam</h1><p>The world could not load.</p><a class="button secondary" href="#home">Back to INTA</a>';
+  }).finally(()=>{freeRoamPending=null;});
+  return freeRoamPending;
 }
 async function ensureHomeSaver(){
   if(homeSaver){syncCompanionLifecycle();return;}
-  try{const {mountScreenSaverPreview}=await import('./workstation.js');if(homeSaver||!mountScreenSaverPreview)return;const host=document.createElement('span');host.className='home-screen-saver';$('.monitor-screen').append(host);homeSaver=mountScreenSaverPreview(host,{settings:{...settings,motion:!reduced.matches&&settings.motion!=='off'}});if(currentView!=='home')homeSaver.pause?.();else syncCompanionLifecycle();}catch{}
+  try{const {mountScreenSaverPreview}=await import('./time-capsule.mjs');if(homeSaver||!mountScreenSaverPreview)return;const host=document.createElement('span');host.className='home-screen-saver';$('.monitor-screen').append(host);homeSaver=mountScreenSaverPreview(host,{settings:{...settings,motion:!reduced.matches&&settings.motion!=='off'}});if(currentView!=='home')homeSaver.pause?.();else syncCompanionLifecycle();}catch{}
+}
+async function ensureTimeCapsuleSettings(){
+  if(timeCapsuleSettings||timeCapsuleSettingsPending)return;
+  timeCapsuleSettingsPending=import('./time-capsule.mjs').then(({mountTimeCapsuleSettings})=>{
+    const host=document.createElement('div');
+    host.id='time-capsule-settings';
+    settingsDialog.querySelector('.settings-information').before(host);
+    timeCapsuleSettings=mountTimeCapsuleSettings(host)||true;
+  }).catch(()=>{}).finally(()=>{timeCapsuleSettingsPending=null;});
 }
 
 function showGuideResult(id){const s=SERVICES.find(s=>s.id===id);if(!s)return;openInfo(s.name,`<p>Here’s a useful place to start.</p><div class="guide-result"><ol>${s.steps.map(step=>`<li>${esc(step)}</li>`).join('')}</ol></div><div class="account-actions"><button class="button primary" id="guide-request">Get a hand with this</button><button class="button secondary" id="guide-back">Something different</button></div><p class="field-note">Need a person now? <a href="tel:+17206219202">Call 720-621-9202</a>.</p>`,'ONE STEP AT A TIME');$('#guide-request').addEventListener('click',()=>{hideDialog(infoDialog);openRequest(id);});$('#guide-back').addEventListener('click',openGuide);}
 
 function syncSettingsForm(){const f=$('#settings-form');for(const [key,value]of Object.entries(settings)){const control=f.elements.namedItem(key);if(!control)continue;if(control.type==='checkbox')control.checked=value;else control.value=value;}f.elements.followStyle.disabled=!settings.companion;const imported=companion?.getState().imported;$('#imported-character-note').hidden=!imported;if(imported)$('#imported-character-note').textContent=`${companion.getState().importedName} is visiting from your local ACS file. Choose a built-in companion and save to replace it.`;}
-function openSettings(){if(settingsDialog.open)return;previewEdits.clear();refreshSavedSettings();settings={...savedSettings};syncSettingsForm();showDialog(settingsDialog);}
+function openSettings(){if(settingsDialog.open)return;previewEdits.clear();refreshSavedSettings();settings={...savedSettings};syncSettingsForm();showDialog(settingsDialog);void ensureTimeCapsuleSettings();}
 $$('.settings-open').forEach(button=>button.addEventListener('click',openSettings));
 $('#settings-form').addEventListener('change',event=>{
   const control=event.target,key=control.name;
@@ -541,6 +638,6 @@ function showSavedReceipt(request){companion?.setRequestState?.('confirm');form.
 function downloadText(filename,text){const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'})),link=document.createElement('a');link.href=url;link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 async function copyText(text){try{await navigator.clipboard.writeText(text);toast('Copied.');}catch{openInfo('Copy this when you’re ready.',`<textarea readonly rows="6" aria-label="Text to copy">${esc(text)}</textarea><p class="field-note">Select the text and use your device’s Copy command.</p>`);}}
 document.addEventListener('click',event=>{const button=event.target.closest('[data-copy]');if(button)copyText(button.dataset.copy);});
-window.addEventListener('pagehide',()=>{arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();companion?.pause();});
+window.addEventListener('pagehide',()=>{arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();freeRoam?.pause?.();companion?.pause();});
 window.addEventListener('pageshow',event=>{if(event.persisted){syncCompanionLifecycle();if(currentView==='account')renderAccount();}});
 route();

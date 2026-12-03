@@ -6,6 +6,8 @@ on:
       - 'customer/**'
       - 'native/inta-companion-core/**'
       - 'scripts/build-customer.mjs'
+      - 'scripts/build-free-roam.mjs'
+      - 'scripts/free-roam-*.mjs'
       - 'scripts/customer-dev-server.mjs'
       - 'portal/card-game.js'
       - 'portal/card-game.css'
@@ -22,6 +24,8 @@ on:
       - 'customer/**'
       - 'native/inta-companion-core/**'
       - 'scripts/build-customer.mjs'
+      - 'scripts/build-free-roam.mjs'
+      - 'scripts/free-roam-*.mjs'
       - 'scripts/customer-dev-server.mjs'
       - 'portal/card-game.js'
       - 'portal/card-game.css'
@@ -70,6 +74,8 @@ jobs:
         run: |
           rustc --edition=2021 --test native/inta-companion-core/src/lib.rs -o "$RUNNER_TEMP/inta-customer-core-tests"
           "$RUNNER_TEMP/inta-customer-core-tests"
+      - name: Prepare the pinned Free Roam world
+        run: npm run build:free-roam
       - name: Build the Worker and the public Pages customer directory
         run: node scripts/build-customer.mjs --pages
       - name: Preserve the tested customer web build

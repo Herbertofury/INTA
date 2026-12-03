@@ -9,6 +9,7 @@ export const WINDOWS_APPS=Object.freeze({
   calculator:{label:'Calculator',icon:'calculator',tone:'steel',aliases:'calculate maths'},
   environment:{label:'Settings',icon:'settings',tone:'steel',aliases:'personalize computer clock display'},
   display:{label:'Screensavers',icon:'display',tone:'violet',aliases:'screensaver sleep display'},
+  'time-capsule':{label:'Time Capsule',icon:'folder',tone:'amber',aliases:'classic screensavers films animation'},
   arcade:{label:'Games',icon:'games',tone:'mint',aliases:'arcade play'},
   emulator:{label:'Vintage computer',icon:'computer',tone:'steel',aliases:'virtual machine emulator'},
   explorer:{label:'File Explorer',icon:'folder',tone:'amber',aliases:'documents folders files downloads storage'},
@@ -32,7 +33,7 @@ function shortcut(id,where=''){
 }
 export function installWindowsShell(root){
   const desktop=root.querySelector('.ws-desktop-icons'),menu=root.querySelector('.ws-start-menu'),taskbar=root.querySelector('.ws-taskbar');
-  desktop.insertAdjacentHTML('afterend',`<div class="win-desktop-shortcuts">${['explorer','email','printer','help'].map(id=>shortcut(id)).join('')}</div><div class="win-practice-badge" aria-hidden="true">INTA LAB <span>Windows 11 practice desktop</span></div>`);
+  desktop.insertAdjacentHTML('afterend',`<div class="win-desktop-shortcuts">${['explorer','email','printer','help','time-capsule'].map(id=>shortcut(id)).join('')}</div><div class="win-practice-badge" aria-hidden="true">INTA LAB <span>Windows 11 practice desktop</span></div>`);
   menu.insertAdjacentHTML('afterbegin',`<div class="win-start-content"><label class="win-search">${fluent('search','plain')}<input type="search" aria-label="Search practice apps and settings" placeholder="Search apps and settings" maxlength="80" data-win-query autocomplete="off"></label><div class="win-start-label"><b>Pinned apps</b><span>Practice workspace</span></div><div class="win-start-grid">${Object.keys(WINDOWS_APPS).map(id=>shortcut(id,'data-win-result')).join('')}</div><p data-win-no-results role="status" hidden>No matching practice apps.</p><div class="win-start-footer">${fluent('person','plain')}<span>Local practice session</span><button type="button" data-ws-action="show-desktop">Show desktop</button></div></div>`);
   taskbar.querySelector('.ws-start').insertAdjacentHTML('afterend',`<div class="win-task-pinned"><button type="button" data-ws-action="win-search" aria-label="Taskbar search" title="Search">${fluent('search','plain')}</button>${PINNED_WINDOWS_APPS.map(id=>shortcut(id,'data-win-pin')).join('')}</div>`);
   taskbar.querySelector('.ws-screen-expand').insertAdjacentHTML('beforebegin',`<button class="win-quick" type="button" data-ws-app="network" aria-label="Quick Settings" title="Quick Settings">${fluent('wifi','plain')}</button>`);

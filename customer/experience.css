@@ -28,6 +28,27 @@ body::before { height: 3px; background: var(--accent); opacity: .75; }
 .main-nav { gap: 24px; }
 .main-nav > a { font-size: .875rem; padding: 35px 0; }
 .main-nav > a.active::after { height: 2px; bottom: 22px; }
+.main-nav[hidden], .main-nav > [hidden], .site-menu-toggle[hidden] { display: none; }
+.site-menu-toggle { text-align: left; }
+.discovery-museum-link { display: inline-block; margin-bottom: 1rem; }
+.museum-exhibits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+.museum-exhibits article {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: .75rem;
+  padding: 1.2rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.museum-exhibits h2, .museum-exhibits p { margin: 0; }
+.museum-exhibits .button { min-height: 44px; }
 .header-actions { gap: 12px; }
 .account-link { font-size: .875rem; border: 1px solid var(--line); border-radius: 6px; padding: 9px 13px; }
 .account-link:hover { background: var(--panel); }
@@ -268,6 +289,29 @@ html[data-theme="home"] .page-companion { --companion-panel: #fffaf0; --companio
   .settings-actions .button { flex: 1; }
   .contact-option { gap: 8px; }
   .contact-option a b { font-size: .875rem; }
+}
+@media (max-width: 820px) {
+  .site-menu-toggle {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: start;
+    padding: 0 8px;
+    min-height: 44px;
+  }
+  .main-nav:not([hidden]) {
+    grid-row: 3;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 .75rem;
+    padding: 0 0 .5rem;
+  }
+  .main-nav > a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    white-space: normal;
+    padding: .25rem .5rem;
+  }
 }
 @media (max-width: 350px) {
   .site-shell { padding: 0 16px; }

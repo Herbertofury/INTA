@@ -1,0 +1,45 @@
+import { Howler } from 'howler';
+import { Game } from './Game/Game.js';
+
+const parentOrigin = location.origin;
+const report = (type, data = {}) => {
+  if (parent !== window) parent.postMessage({ type, ...data }, parentOrigin);
+};
+let active = true;
+
+function renderBuild(build) {
+  const name = document.querySelector('[data-inta-build]');
+  const list = document.querySelector('[data-inta-build-parts]');
+  name.textContent = build ? build.name : 'Choose a build in PC Builder.';
+  list.replaceChildren(...(build?.parts || []).map(part => {
+    const item = document.createElement('li');
+    item.textContent = part.label + ' · ' + part.name;
+    return item;
+  }));
+}
+
+function setActive(visible) {
+  const game = Game.getInstance();
+  if (visible === active || !game?.rendering?.renderer) return;
+  active = visible;
+  game.rendering.renderer.setAnimationLoop(visible ? time => game.ticker.update(time) : null);
+  const audio = game.audio;
+  if (audio) {
+    Howler.mute(!visible || audio.mute.active);
+    const track = audio.playlist?.current?.sound;
+    if (visible && !audio.mute.active && track && !track.playing()) track.play();
+    else if (!visible) track?.pause();
+  }
+}
+
+window.addEventListener('message', event => {
+  if (event.source !== parent || event.origin !== parentOrigin || event.data?.type !== 'inta:free-roam-state') return;
+  setActive(event.data.visible === true && !document.hidden);
+  if (event.data.visible) renderBuild(event.data.build);
+});
+window.addEventListener('inta-world-ready', () => report('inta:free-roam-ready'), { once: true });
+window.addEventListener('inta-world-error', () => report('inta:free-roam-error'), { once: true });
+document.addEventListener('click', event => {
+  const destination = event.target.closest('[data-inta-destination]')?.dataset.intaDestination;
+  if (destination) report('inta:free-roam-navigate', { destination });
+});
