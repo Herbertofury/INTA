@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { OS, BROWSERS, DEVICES, detectEnvironment, normalizeEnvironment, resolveEnvironment } from '../environment.mjs';
+import { OS, BROWSERS, DEVICES, detectEnvironment, ENVIRONMENT_STORAGE_KEY, readEnvironmentPreferences, normalizeEnvironment, resolveEnvironment } from '../environment.mjs';
 import { createBrowserSession, activeBrowserTab, navigateBrowser, browserHistoryStep, addBrowserTab, closeBrowserTab, normalizeBookmarks, resolveLocalAddress } from '../environment-browser.mjs';
 import { makeWorkstationHelpContext } from '../workstation.js';
 import { createHelpState } from '../help-data.mjs';
@@ -33,6 +33,19 @@ test('client hints distinguish browsers while manual appearances always win', ()
   const result = resolveEnvironment({ os: 'windows-xp', browser: 'ie', device: 'laptop' }, detected);
   assert.equal(result.os, 'windows-xp'); assert.equal(result.browser, 'ie'); assert.equal(result.device, 'laptop');
   assert.deepEqual(result.automatic, { os: false, browser: false, device: false });
+});
+
+test('welcome and workstation use XP only when no usable appearance was saved', () => {
+  const read = value => readEnvironmentPreferences({localStorage:{getItem(key){
+    assert.equal(key, ENVIRONMENT_STORAGE_KEY);
+    return value;
+  }}});
+  for (const value of [null,'bad-json','null','[]','42']) assert.equal(read(value).os,'windows-xp');
+  assert.equal(readEnvironmentPreferences({get localStorage(){ throw Error('blocked'); }}).os,'windows-xp');
+  assert.equal(read('{"os":"windows-11"}').os,'windows-11');
+  const detected={os:'linux',browser:'firefox',device:'desktop'};
+  assert.equal(resolveEnvironment(read(null),detected).os,'windows-xp');
+  assert.equal(resolveEnvironment(read('{"os":"auto"}'),detected).os,'linux');
 });
 
 test('saved appearances cannot escape the supported choices or retain invalid zones', () => {
