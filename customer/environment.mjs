@@ -3,6 +3,14 @@ export const OS=Object.freeze({"windows":"Windows (modern, version unknown)","wi
 export const BROWSERS=Object.freeze({"chrome":"Google Chrome","edge":"Microsoft Edge","firefox":"Mozilla Firefox","safari":"Safari","opera":"Opera","brave":"Brave","vivaldi":"Vivaldi","chromium":"Chromium","ie":"Internet Explorer","unknown":"Generic browser"});
 export const DEVICES=Object.freeze({"desktop":"Desktop computer","laptop":"Laptop","tablet":"Tablet","phone":"Phone","unknown":"Unspecified device"});
 export const DEFAULTS=Object.freeze({os:"auto",browser:"auto",device:"auto",regionMode:"auto",region:"",timeZone:""});
+export const ENVIRONMENT_STORAGE_KEY='inta.customer.environment.v1';
+export function readEnvironmentPreferences(win){
+  try{
+    const saved=JSON.parse(win.localStorage.getItem(ENVIRONMENT_STORAGE_KEY));
+    if(saved&&typeof saved==='object'&&!Array.isArray(saved))return normalizeEnvironment(saved);
+  }catch{}
+  return {...DEFAULTS,os:'windows-xp'};
+}
 function cleanLabel(value,max=80){return typeof value==="string"?value.replace(/[\u0000-\u001f\u007f-\u009f]/g,"").trim().slice(0,max):"";}
 function validZone(value){const zone=cleanLabel(value);if(!zone)return "";try{return new Intl.DateTimeFormat("en",{timeZone:zone}).resolvedOptions().timeZone;}catch{return "";}}
 export function detectEnvironment(nav={},system={}){
