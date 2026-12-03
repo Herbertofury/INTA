@@ -6,6 +6,8 @@ import {createHash} from 'node:crypto';
 import {dirname, extname, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
+import {ANATOMY_PREFIX, anatomyAsset, copyAnatomy} from './pc-anatomy-assets.mjs';
+
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SOURCE = join(ROOT, 'customer');
 const OWNER = 'inta-customer-build-v1';
@@ -135,6 +137,7 @@ export function customerAsset(pathname) {
   if (!decoded.startsWith('/') || decoded.includes('\\') || decoded.includes('\0') || decoded.split('/').some(part => part === '..' || part.startsWith('.'))) return null;
   const route = decoded === '/' ? 'index.html' : decoded.slice(1);
   if (route === 'game-engines/card-tools.json') return {data: Buffer.from(`${JSON.stringify(cardToolCatalog())}\n`), extension: '.json'};
+  if (route.startsWith(ANATOMY_PREFIX)) return anatomyAsset(route.slice(ANATOMY_PREFIX.length));
   if (route.startsWith(WORLD_PATH)) {
     const world = freeRoamInventory();
     const name = route.slice(WORLD_PATH.length);
@@ -174,6 +177,7 @@ function resetOwnedOutput(directory, markerRelative) {
 
 function buildClient(destination, version) {
   ensureDirectory(destination);
+  copyAnatomy(destination);
   for (const item of readdirSync(SOURCE, {withFileTypes: true})) {
     if (!item.isFile() || !publicSourcePath(item.name)) continue;
     const input = join(SOURCE, item.name), output = join(destination, item.name);

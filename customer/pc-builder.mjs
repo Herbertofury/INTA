@@ -1,3 +1,4 @@
+import {mountAnatomy} from './pc-anatomy.mjs';
 import {loadSnapshot, SNAPSHOT_URL} from './pc-builder-snapshot.mjs';
 import { BUILD_CATALOG, BUILD_SLOTS, CATALOG_REVIEWED_ON, getBuildPart, searchBuildCatalog } from './pc-builder-catalog.mjs';
 import {
@@ -58,6 +59,7 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
           </div>
         </details>
         <div class="pc-builder-slots" data-build-slots></div>
+        <div data-builder-anatomy></div>
         <ul data-build-extras></ul>
         <details class="pc-builder-details pc-builder-compatibility">
           <summary>Compatibility <strong data-build-compatibility role="status"></strong></summary>
@@ -147,6 +149,7 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
   let inventory = readBuildInventory();
   let dirty = false;
   let reportGeneration = 0;
+  const anatomy = mountAnatomy(find('[data-builder-anatomy]'), {build: draft});
 
   function make(tag, text = '', className = '') {
     const element = document.createElement(tag);
@@ -187,6 +190,7 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
   }
 
   function renderChecks() {
+    anatomy.update({build: draft});
     if (dirty) {
       try { localStorage.setItem(draftKey, JSON.stringify(currentDraft())); }
       catch { say('Draft could not be stored. Export a copy to keep your edits.'); }

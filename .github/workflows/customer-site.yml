@@ -7,6 +7,9 @@ on:
       - 'native/inta-companion-core/**'
       - 'scripts/build-customer.mjs'
       - 'scripts/build-free-roam.mjs'
+      - 'scripts/build-pc-anatomy.mjs'
+      - 'scripts/pc-anatomy-assets.mjs'
+      - 'scripts/anatomy/**'
       - 'scripts/free-roam-*.mjs'
       - 'scripts/customer-dev-server.mjs'
       - 'portal/card-game.js'
@@ -25,6 +28,9 @@ on:
       - 'native/inta-companion-core/**'
       - 'scripts/build-customer.mjs'
       - 'scripts/build-free-roam.mjs'
+      - 'scripts/build-pc-anatomy.mjs'
+      - 'scripts/pc-anatomy-assets.mjs'
+      - 'scripts/anatomy/**'
       - 'scripts/free-roam-*.mjs'
       - 'scripts/customer-dev-server.mjs'
       - 'portal/card-game.js'
@@ -74,6 +80,8 @@ jobs:
         run: |
           rustc --edition=2021 --test native/inta-companion-core/src/lib.rs -o "$RUNNER_TEMP/inta-customer-core-tests"
           "$RUNNER_TEMP/inta-customer-core-tests"
+      - name: Build the pinned PC Anatomy workspace
+        run: npm run build:pc-anatomy
       - name: Prepare the pinned Free Roam world
         run: npm run build:free-roam
       - name: Build the Worker and the public Pages customer directory

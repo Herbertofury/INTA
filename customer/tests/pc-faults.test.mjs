@@ -141,3 +141,12 @@ test('invalid or repeated operations do not replace the last meaningful undo ste
   assert.equal(experiment.dispatch('undo'), true);
   assert.deepEqual(experiment.getState().disconnected, []);
 });
+
+test('removing the only memory module prevents POST while a second installed module permits boot', () => {
+  for (const modules of [1, 2]) {
+    const experiment = createPCFaultExperiment({modules});
+    experiment.dispatch('disconnect', 'dimm');
+    experiment.dispatch('start');
+    assert.equal(experiment.getState().stage, modules === 1 ? 'no-post' : 'running');
+  }
+});

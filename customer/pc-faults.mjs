@@ -1,7 +1,13 @@
+import {mountAnatomy} from './pc-anatomy.mjs';
 import {BUILD_CHANGE_EVENT, BUILD_STORAGE_KEY, readActiveBuild} from './build-config.mjs';
 import {BUILD_SLOTS, getBuildPart} from './pc-builder-catalog.mjs';
 
 const FAULT_PARTS = Object.freeze({
+  motherboard: {name: 'Motherboard', disconnect: 'Remove board', repair: 'Install board'},
+  cpu: {name: 'Processor', disconnect: 'Remove processor', repair: 'Reseat processor'},
+  gpu: {name: 'Graphics card', disconnect: 'Remove graphics card', repair: 'Reseat graphics card'},
+  displayCable: {name: 'Display cable', disconnect: 'Unplug display cable', repair: 'Reconnect display cable'},
+  dimm: {name: 'One memory module', disconnect: 'Remove one module', repair: 'Install module'},
   powerSupply: {name: 'Power supply', disconnect: 'Disconnect power', repair: 'Reconnect power'},
   memory: {name: 'Memory', disconnect: 'Unseat all memory', repair: 'Reseat memory'},
   bootStorage: {name: 'Boot drive', disconnect: 'Disconnect boot drive', repair: 'Reconnect boot drive'},
@@ -40,7 +46,7 @@ const MONITOR_MESSAGES = {
  * One session, one simulated machine. Missing slots come from the starting
  * build snapshot. Disconnections and the last undo step belong to this session.
  */
-export function createPCFaultExperiment({missing = []} = {}) {
+export function createPCFaultExperiment({missing = [], modules = 2} = {}) {
   const missingSlots = new Set(missing);
   let machine = INITIAL_MACHINE;
   let previous = null;
@@ -53,7 +59,7 @@ export function createPCFaultExperiment({missing = []} = {}) {
     if (unavailable('powerSupply')) return 'no-power';
     if (machine.heat >= SHUTDOWN_HEAT) return 'thermal-shutdown';
     if (unavailable('motherboard') || unavailable('cpu')) return 'incomplete-board';
-    if (unavailable('memory')) return 'no-post';
+    if (unavailable('memory') || (modules === 1 && unavailable('dimm'))) return 'no-post';
     if (unavailable('bootStorage')) return 'no-boot-device';
     return 'running';
   }
@@ -70,7 +76,8 @@ export function createPCFaultExperiment({missing = []} = {}) {
     let {stage} = machine;
     if (disconnect && stage !== 'off') {
       if (part === 'powerSupply') stage = 'no-power';
-      else if (stage === 'running' && part === 'memory') stage = 'memory-interrupted';
+      else if (part === 'cpu' || part === 'motherboard') stage = 'incomplete-board';
+      else if (stage === 'running' && (part === 'memory' || (part === 'dimm' && modules === 1))) stage = 'memory-interrupted';
       else if (stage === 'running' && part === 'bootStorage') stage = 'storage-interrupted';
     }
     const disconnected = disconnect ? [...machine.disconnected, part] : machine.disconnected.filter(id => id !== part);
@@ -117,14 +124,19 @@ export function createPCFaultExperiment({missing = []} = {}) {
 
 function snapshotBuild(build) {
   const selected = build?.parts ?? {};
-  const missing = build ? [...PART_IDS, 'motherboard', 'cpu'].filter(id => !selected[id]) : [];
+  const missing = build ? Object.keys(BUILD_SLOTS).filter(id => !selected[id]) : [];
+  const memory = getBuildPart(selected.memory)?.specs;
+  const modules = build ? memory?.modules : 2;
+  if (build && !modules) missing.push('dimm');
+  const capacity = build ? memory?.capacity : 16;
+  const integrated = Boolean(getBuildPart(selected.cpu)?.specs?.integratedGraphics && getBuildPart(selected.motherboard)?.specs?.integratedGraphicsOutput);
   const models = Object.fromEntries(PART_IDS.map(id => {
     const model = getBuildPart(selected[id]);
     const label = model?.slot === id ? `${model.manufacturer} ${model.name}` : selected[id] ? 'Unverified model' : '';
     return [id, label];
   }));
   const key = build ? JSON.stringify([build.id, build.name, ...Object.keys(BUILD_SLOTS).map(id => selected[id])]) : '';
-  return {name: build?.name || 'Demo tower', models, missing, key};
+  return {build, modules, capacity, integrated, name: build?.name || 'Demo tower', models, missing, key};
 }
 
 const STEP_MESSAGES = {
@@ -158,8 +170,8 @@ export function mountPCFaults(root, {onOverlayChange = () => {}} = {}) {
   panel.setAttribute('aria-labelledby', `${id}-title`);
   panel.innerHTML = `
     <h3 id="${id}-title" tabindex="-1">Hardware fault simulation</h3>
-    <p>Practice on a virtual PC. The model covers power, POST, boot storage and cooling. Your computer, desktop apps, guest systems and saved builds are separate from this exercise.</p>
-    <p data-fault-build></p>
+    <p>Practice on a virtual PC. The model covers power, display, POST, boot storage and cooling. Your computer, desktop apps, guest systems and saved builds are separate from this exercise.</p>
+    <p data-fault-build></p><div data-fault-anatomy></div>
     <p data-fault-missing hidden>Select any missing parts in <a href="#pc-builder">PC Builder</a> and reopen the simulation.</p>
     <ul class="ws-fault-parts" role="list" aria-label="Simulated hardware">
       ${PART_IDS.map(part => `
@@ -183,11 +195,15 @@ export function mountPCFaults(root, {onOverlayChange = () => {}} = {}) {
   const buildLabel = panel.querySelector('[data-fault-build]');
   const result = panel.querySelector('[data-fault-result]');
   const partRows = [...panel.querySelectorAll('[data-fault-part]')];
+  let anatomy = null;
   let experiment = null;
   let selection = null;
 
   function renderMonitor(stage) {
-    const message = MONITOR_MESSAGES[stage];
+    const detached = experiment?.getState().disconnected || [];
+    const unavailable = id => selection?.missing.includes(id) || detached.includes(id);
+    const noDisplay = stage === 'running' && (unavailable('displayCable') || (unavailable('gpu') && !selection.integrated));
+    const message = noDisplay ? 'No display signal. Check the cable and graphics path.' : MONITOR_MESSAGES[stage];
     const blocked = Boolean(message);
     const changed = overlay.hidden === blocked;
     monitorStatus.textContent = message || '';
@@ -223,12 +239,17 @@ export function mountPCFaults(root, {onOverlayChange = () => {}} = {}) {
     const canHeat = stage === 'running' && (selection.missing.includes('cooler') || disconnected.includes('cooler'));
     panel.querySelector('[data-fault-action="thermal-step"]').setAttribute('aria-disabled', String(!canHeat && heat === 0));
     const temperature = throttled ? 'High heat. Performance is throttled.' : `${HEAT_MESSAGES[heat]}.`;
-    result.textContent = [message, STAGE_MESSAGES[stage], temperature].filter(Boolean).join(' ');
+    const count = disconnected.includes('memory') ? 0 : Math.max(0, (selection.modules || 0) - Number(disconnected.includes('dimm')));
+    const memory = selection.modules ? `Memory installed: ${count} of ${selection.modules} modules (${selection.capacity * count / selection.modules} GB).` : '';
+    anatomy?.update({build:selection.build, disconnected});
+    result.textContent = [message, STAGE_MESSAGES[stage], memory, temperature].filter(Boolean).join(' ');
     renderMonitor(stage);
   }
 
   function toggle() {
     if (experiment) {
+      anatomy?.destroy();
+      anatomy = null;
       experiment = null;
       selection = null;
       panel.hidden = true;
@@ -239,7 +260,8 @@ export function mountPCFaults(root, {onOverlayChange = () => {}} = {}) {
       return;
     }
     selection = snapshotBuild(readActiveBuild());
-    experiment = createPCFaultExperiment({missing: selection.missing});
+    experiment = createPCFaultExperiment(selection);
+    anatomy = mountAnatomy(panel.querySelector('[data-fault-anatomy]'), {build:selection.build});
     panel.querySelector('[data-fault-missing]').hidden = !selection.missing.length;
     panel.hidden = false;
     entry.textContent = 'Exit hardware simulation';
@@ -277,6 +299,7 @@ export function mountPCFaults(root, {onOverlayChange = () => {}} = {}) {
   screen.append(overlay);
 
   return {destroy() {
+    anatomy?.destroy();
     win.removeEventListener(BUILD_CHANGE_EVENT, onBuildChange);
     win.removeEventListener('storage', onBuildChange);
     entry.removeEventListener('click', toggle);

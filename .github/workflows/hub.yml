@@ -89,6 +89,7 @@ jobs:
           NODE
           rustc --edition=2021 --test native/inta-companion-core/src/lib.rs -o "$RUNNER_TEMP/inta-customer-core-tests"
           "$RUNNER_TEMP/inta-customer-core-tests"
+          npm run build:pc-anatomy
           npm run build:free-roam
           node scripts/build-customer.mjs --pages
       - name: Add the original Catz release to the customer site
