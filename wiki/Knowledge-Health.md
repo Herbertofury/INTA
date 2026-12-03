@@ -2,7 +2,7 @@
 
 # 🧭 Knowledge health
 
-**Published coverage snapshot: 2026-12-01.** Structural checks passed for this build. This is an editorial-age report, not live vendor monitoring or proof that a repair worked on client hardware.
+**Published coverage snapshot: 2026-12-02.** Structural checks passed for this build. This is an editorial-age report, not live vendor monitoring or proof that a repair worked on client hardware.
 
 **8 service areas · 22 complete guides · 95 specific fixes · 260 tools · 58 research tasks**
 
