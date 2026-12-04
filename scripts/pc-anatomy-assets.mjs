@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 export const ANATOMY_REVISION = 'f73dce974db8f6c7ca4c0244d855c4f472557289';
 export const ANATOMY_PREFIX = 'flagship/pc-anatomy/';
 const stage = process.env.INTA_ANATOMY_STAGE || fileURLToPath(new URL('../outputs/flagship-upstream/pc-anatomy-runtime/',import.meta.url));
-const approved = /^(?:index\.html|entry\.js|anatomy\.css|(?:credits|LICENSE|dependency-licenses)\.txt|chunks\/[\w.-]+\.js|models\/(?:avr|case_fans|cpu|cpu_fan|gpu|hdd|m\.2|monitor|motherboard|mouse|psu|ssd_solid_state_drive|system_unit_update)\.glb)$/u;
+const approved = /^(?:index\.html|(?:entry|inspection)\.js|anatomy\.css|(?:credits|LICENSE|dependency-licenses)\.txt|chunks\/[\w.-]+\.js|models\/(?:avr|case_fans|cpu|cpu_fan|gpu|hdd|m\.2|monitor|motherboard|mouse|psu|ssd_solid_state_drive|system_unit_update)\.glb)$/u;
 function inventory() {
   const manifest = join(stage,'manifest.json');
   if (!existsSync(manifest)) return null;

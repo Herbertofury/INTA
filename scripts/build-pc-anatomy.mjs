@@ -50,7 +50,11 @@ for (const [name, hash] of Object.entries(pinned)) {
 }
 const aliases = {'@':src, 'next/dynamic':join(adapter,'dynamic.jsx'), 'next/image':join(adapter,'image.jsx'), 'next/link':join(adapter,'link.jsx'), 'inta-tower':join(adapter,'model-state.jsx')};
 for (const pkg of ['react/jsx-runtime','react-dom/client','react']) aliases[pkg] = require.resolve(pkg);
-const bundle = await build({configFile:false,root:source,logLevel:'error',base:'./',publicDir:false,resolve:{alias:aliases},
+const bundle = await build({configFile:false,root:source,logLevel:'error',base:'./',publicDir:false,resolve:{alias:[
+    {find: /^three\/addons\//u, replacement: join(source,'node_modules','three','examples','jsm') + '/'},
+    {find: /^three$/u, replacement: join(source,'node_modules','three','build','three.module.js')},
+    ...Object.entries(aliases).filter(([name]) => name !== 'three').map(([find,replacement])=>({find,replacement})),
+  ]},
   plugins:[{name:'inta-anatomy-paths', enforce:'pre', transform(code,id) {
     if (!id.replaceAll('\\','/').includes('/src/')) return;
     let next = code.replaceAll('"/models/', '"./models/');
@@ -65,7 +69,7 @@ export function ComponentViewer(props: ComponentViewerProps) {
 }`;
     }
     return next;
-  }}],build:{write:false,license:{fileName:'dependency-licenses.txt'},rolldownOptions:{input:join(adapter,'entry.jsx'),output:{entryFileNames:'entry.js',chunkFileNames:'chunks/[name]-[hash].js'}}}});
+  }}],build:{write:false,license:{fileName:'dependency-licenses.txt'},rolldownOptions:{preserveEntrySignatures:'strict',input:{entry:join(adapter,'entry.jsx'),inspection:join(adapter,'inspection.js')},output:{entryFileNames:'[name].js',chunkFileNames:'chunks/[name]-[hash].js'}}}});
 const files = {};
 function emit(name, bytes, original) {
   mkdirSync(dirname(join(runtime,name)),{recursive:true});

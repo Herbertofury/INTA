@@ -122,6 +122,14 @@ await writeFile(join(source,'sources','index.html'),html);
 await writeFile(join(source,'sources','index.js'),"import './inta-bridge.js'\n" + archived('sources/index.js'));
 await copyFile(join(root,'scripts','free-roam-bridge.mjs'),join(source,'sources','inta-bridge.js'));
 await copyFile(join(root,'scripts','free-roam-campus.mjs'),join(source,'sources','inta-campus.js'));
+await copyFile(join(root,'scripts','free-roam-brand.mjs'),join(source,'sources','inta-brand.js'));
+await copyFile(join(root,'scripts','free-roam-wordmark.json'),join(source,'sources','inta-wordmark.json'));
+await copyFile(join(root,'assets','inta-brand','application-192.png'),join(source,'static','inta-application.png'));
+const landingFile = 'sources/Game/World/Areas/LandingArea.js';
+const landing = patch(archived(landingFile), /    setLetters\(\)[\s\S]*?\n    setKiosk\(\)/u,
+  '    setLetters()\n    {\n        void installLandingBrand(this).catch(error => console.error("INTA landmark", error));\n    }\n\n    setKiosk()');
+await writeFile(join(source,landingFile), "import { installLandingBrand } from '../../../inta-brand.js';\n" + landing);
+
 await writeFile(join(source,'sources','inta-bridge.css'), [
   "@font-face{font-family:'Amatic SC';src:url('../static/fonts/amatic-sc.ttf') format('truetype');font-weight:700;font-display:block}",
   "@font-face{font-family:Nunito;src:url('../static/fonts/nunito.ttf') format('truetype');font-weight:200 1000;font-display:block}",

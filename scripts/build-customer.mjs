@@ -99,6 +99,7 @@ function publicSourcePath(route) {
   if (privateSourcePath(route) || /^assets\/mascots\/(?:dot|saeko)\/map\.png$/u.test(route)) return false;
   const extension = extname(route).toLowerCase();
   if (!route.includes('/')) return route !== 'worker.mjs' && TOP_EXTENSIONS.has(extension);
+  if (/^open-cadet\/(?:index\.html|surface\.(?:js|css)|SpaceCadetPinball\.(?:js|wasm|data)|(?:MIT-LICENSE|CC0-LICENSE|PROVENANCE)\.txt)$/u.test(route)) return true;
   if (COMPANION_RUNTIME.has(route)) return true;
   if (EMULATOR_RUNTIME.has(route)) return true;
   if (extension === '.acs') return companionSourceFiles().includes(route);
@@ -191,6 +192,7 @@ function buildClient(destination, version) {
   }
   copyTree(join(SOURCE, 'assets'), join(destination, 'assets'));
   copyTree(join(SOURCE, 'core'), join(destination, 'core'));
+  copyTree(join(SOURCE, 'open-cadet'), join(destination, 'open-cadet'));
   // Exercise the actual worker dependency graph during every build. A newly
   // added parser import must be deliberately made public before publication.
   for (const route of COMPANION_RUNTIME_FILES) {

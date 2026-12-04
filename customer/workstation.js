@@ -1,3 +1,4 @@
+import {mountHardwareInspection} from './hardware-inspection.mjs';
 import {SCREEN_SAVERS} from './classic-screensavers.mjs';
 import {mountTimeCapsule, mountTimeCapsuleLibrary} from './time-capsule.mjs';
 export {SCREEN_SAVERS, createScreensaverRenderer} from './classic-screensavers.mjs';
@@ -178,7 +179,11 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
     root.querySelector('.ws-part-details').innerHTML=`<div class="ws-detail-title"><span class="ws-part-badge">${esc(part.short)}</span><div><p class="ws-eyebrow">${esc(part.role)}</p><h3>${esc(part.name)}</h3></div></div><p>${esc(part.description)}</p><div class="ws-part-select">${selection}</div><div class="ws-part-actions"><button type="button" data-ws-action="help-part">Having trouble with this?</button><button type="button" data-ws-action="request-part">Ask about a replacement</button></div><label class="ws-case-choice" for="${id}-case">Tower style <select id="${id}-case" data-ws-setting="case"><option value="beige" ${build.case==='beige'?'selected':''}>Classic beige</option><option value="glass" ${build.case==='glass'?'selected':''}>Gaming glass</option></select></label>`;
     if(focusedId)doc.getElementById(focusedId)?.focus({preventScroll:true});
   }
-  function selectPart(part){if(!WORKSTATION_PARTS.some(item=>item.id===part))return;selectedPart=part;renderPart();announce(`${WORKSTATION_PARTS.find(item=>item.id===part).name} selected.`,true);}
+  const inspection = mountHardwareInspection(root.querySelector('.ws-tower'), {
+    parts: {cpu:'cpu', board:'motherboard', ram:'ram', gpu:'gpu', storage:'m2-ssd', power:'psu', cooling:'radiator'},
+    onSelect: selectPart,
+  });
+  function selectPart(part){if(!WORKSTATION_PARTS.some(item=>item.id===part))return;selectedPart=part;renderPart();inspection.select(part);announce(`${WORKSTATION_PARTS.find(item=>item.id===part).name} selected.`,true);}
   async function handoff(kind,context={}){
     stopSaver();pause();
     if(doc.fullscreenElement&&(root.contains(doc.fullscreenElement)||doc.fullscreenElement===root))try{await doc.exitFullscreen();}catch{}
@@ -431,5 +436,7 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
   const observer=typeof win.IntersectionObserver==='function'?new win.IntersectionObserver(entries=>{visible=entries[0].isIntersecting;updateVisibleSession();},{threshold:0}):null;observer?.observe(screen);
   const resizeObserver=typeof win.ResizeObserver==='function'?new win.ResizeObserver(resize):null;resizeObserver?.observe(screen);
   renderBuild();setSettings(prefs);scheduleIdle();
-  return {openApp,selectPart,pause,resume,setSettings,openMacGuest:macGuests.selectGuest,getEnvironment:adaptive.getEnvironment,setEnvironment:adaptive.setEnvironment,previewScreensaver:()=>startSaver(true),getState:()=>({environment:adaptive.getEnvironment(),build:{...build},selectedPart,apps:[...windows.keys()],activeApp:activeWindow,screensaver:timeCapsule.getState(),paused,visible,expanded}),destroy(){if(disposed)return;pause();disposed=true;pcFaults.destroy();macGuests.destroy();adaptive.destroy();emulator?.destroy?.();emulator=null;observer?.disconnect();resizeObserver?.disconnect();timeCapsule.destroy();doc.removeEventListener('visibilitychange',visibility);doc.removeEventListener('fullscreenchange',fullscreenChanged);win.removeEventListener('resize',resize);media?.removeEventListener('change',motionChanged);if(expanded)toggleExpanded(false);for(const [url,timer]of downloadReleases){win.clearTimeout(timer);win.URL.revokeObjectURL(url);}downloadReleases.clear();root.remove();windows.clear();paintHistory=[];}};
+  const getPracticeNotepad=()=>windows.get('notes')?.element.querySelector('.ws-notepad')??null;
+  const openPracticeNotepad=()=>{if(disposed)return null;openApp('notes');return getPracticeNotepad();};
+  return {openApp,getPracticeNotepad,openPracticeNotepad,selectPart,pause,resume,setSettings,openMacGuest:macGuests.selectGuest,getEnvironment:adaptive.getEnvironment,setEnvironment:adaptive.setEnvironment,previewScreensaver:()=>startSaver(true),getState:()=>({environment:adaptive.getEnvironment(),build:{...build},selectedPart,apps:[...windows.keys()],activeApp:activeWindow,screensaver:timeCapsule.getState(),paused,visible,expanded}),destroy(){if(disposed)return;pause();disposed=true;inspection.destroy();pcFaults.destroy();macGuests.destroy();adaptive.destroy();emulator?.destroy?.();emulator=null;observer?.disconnect();resizeObserver?.disconnect();timeCapsule.destroy();doc.removeEventListener('visibilitychange',visibility);doc.removeEventListener('fullscreenchange',fullscreenChanged);win.removeEventListener('resize',resize);media?.removeEventListener('change',motionChanged);if(expanded)toggleExpanded(false);for(const [url,timer]of downloadReleases){win.clearTimeout(timer);win.URL.revokeObjectURL(url);}downloadReleases.clear();root.remove();windows.clear();paintHistory=[];}};
 }

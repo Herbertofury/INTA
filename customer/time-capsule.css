@@ -49,20 +49,47 @@
 }
 .time-capsule-controls {
   z-index: 1;
-  color: #f7eee3;
+  min-width: 0;
+  padding: .65rem .8rem;
+  color: #fff7ed;
   background: #162127;
-  padding: .4rem .6rem;
+  color-scheme: dark;
 }
 .time-capsule-controls > div {
   display: flex;
   flex-wrap: wrap;
-  gap: .25rem;
-  margin-top: .3rem;
+  align-items: center;
+  gap: .4rem;
+  margin-top: .45rem;
 }
+.time-capsule-controls button,
 .inta-workstation .time-capsule-controls button {
-  font-size: .85rem;
-  min-height: 2rem;
-  padding: .2rem .5rem;
+  min-height: 2.4rem;
+  padding: .28rem .7rem;
+  border: 1px solid #84939a;
+  border-radius: .38rem;
+  color: inherit;
+  background: #26373f;
+  font: inherit;
+  font-size: .82rem;
+}
+.time-capsule-controls button:hover:not(:disabled) {
+  background: #3d515b;
+}
+.time-capsule-controls button[aria-pressed="true"] {
+  border-color: #ffdbac;
+  color: #1a2529;
+  background: #ffdbac;
+}
+.time-capsule-controls button:focus-visible,
+.time-capsule-picker select:focus-visible {
+  outline: 2px solid #e19350;
+  outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  .time-capsule-controls button, .inta-workstation .time-capsule-controls button {
+    min-height: 44px;
+  }
 }
 .ws-screensaver.time-capsule-expanded, .time-capsule-home-stage.time-capsule-expanded {
   position: fixed;
@@ -77,8 +104,9 @@
 }
 .time-capsule-picker select {
   max-width: 100%;
-  min-height: 2rem;
-  border: 1px solid currentColor;
+  min-height: 2.5rem;
+  padding: .34rem .65rem;
+  border: 1px solid #918574;
   border-radius: 4px;
   background: var(--ws-paper, #f5ead9);
   color: var(--ws-ink, #293332);
@@ -143,7 +171,7 @@
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
 }
-.desk-launch .time-capsule-picker { flex-shrink: 0; }
+.desk-launch .time-capsule-picker { flex: 0 1 auto; max-width: 100%; }
 @media (max-width: 600px) {
   .desk-launch .time-capsule-picker { margin-top: .65rem; }
 }

@@ -3,11 +3,7 @@ import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-// A data URL loads this portable browser module without changing the repository's
-// CommonJS game-engine semantics or requiring a browser global during import.
-const base=new URL('../arcade.js',import.meta.url);
-const source=(await readFile(base,'utf8')).replace("'./mascot-atlas.mjs'",JSON.stringify(new URL('./mascot-atlas.mjs',base).href));
-const {createPinballState,launchPinball,stepPinball,nudgePinball,createFrameLoop,cardDestination}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const {createPinballState,launchPinball,stepPinball,nudgePinball,createFrameLoop,cardDestination}=await import('../arcade.js');
 
 test('pinball requires a deliberate launch and rejects duplicate launches',()=>{
   const state=createPinballState();

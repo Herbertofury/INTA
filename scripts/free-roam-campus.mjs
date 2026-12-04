@@ -1,16 +1,53 @@
 import * as THREE from 'three/webgpu';
 import { InteractivePoints } from './Game/InteractivePoints.js';
 
-// Each desk sits beside an original fast-travel point, facing the approach.
-// Keep the author's rooms, moving machinery, physics and game triggers intact.
+// Look for verges beyond the fast-travel pad, with a free approach from the pad.
 export const stations = [
-  ['projects', 'PC workshop', 'pc-builder', -3.4, 1.9],
-  ['lab', 'PC repair lab', 'workstation', 2.8, -2.2],
-  ['timeMachine', 'Technology Museum', 'technology-museum', -2.8, 1.9],
-  ['bowling', 'Arcade', 'arcade', -3.1, 1.8],
-  ['landing', 'Support desk', 'services', -3.0, -1.9],
-  ['behindTheScene', 'Discovery room', 'discover', -2.8, 2.0],
+  ['projects', 'PC workshop', 'pc-builder', [-.9, .9, 1.7, -1.7]],
+  ['lab', 'PC repair lab', 'workstation', [.9, -.9, 1.7, -1.7]],
+  ['timeMachine', 'Technology Museum', 'technology-museum', [-.9, .9, 1.7, -1.7]],
+  ['bowling', 'Arcade', 'arcade', [-.9, .9, 1.7, -1.7]],
+  ['landing', 'Support desk', 'services', [.9, -.9, 1.7, -1.7]],
+  ['behindTheScene', 'Discovery room', 'discover', [-.9, .9, 1.7, -1.7]],
 ];
+
+function siteForStation(game, spawn, angles, personal) {
+  const {world} = game.physics;
+  const {Cuboid, Ray, QueryFilterFlags} = game.RAPIER;
+  const terrain = game.world.floor?.physical.colliders[0];
+  if (!terrain) return null;
+  const width = personal ? 1.23 : .66;
+  const depth = personal ? .58 : .24;
+  const footprint = new Cuboid(width + .35, .64, depth + .35);
+  const approach = new Cuboid(.65, .55, .65);
+  const up = THREE.Object3D.DEFAULT_UP;
+  const groundAt = point => {
+    const distance = terrain.castRay(new Ray({x:point.x,y:6,z:point.z}, {x:0,y:-1,z:0}), 10, false);
+    return distance >= 0 ? 6 - distance : NaN;
+  };
+  for (const offset of angles) {
+    for (const distance of [6, 7.5, 9, 10.5]) {
+      const bearing = spawn.rotation + offset;
+      const position = new THREE.Vector3(
+        spawn.position.x + Math.sin(bearing) * distance, 0,
+        spawn.position.z + Math.cos(bearing) * distance,
+      );
+      position.y = groundAt(position);
+      if (!Number.isFinite(position.y)) continue;
+      const direction = spawn.position.clone().sub(position).setY(0).normalize();
+      const rotation = new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(direction.x, direction.z));
+      const front = position.clone().addScaledVector(direction, depth + 1.25);
+      const floor = groundAt(front);
+      if (Math.abs(position.y) > 1.4 || !Number.isFinite(floor) || Math.abs(floor - position.y) > .26) continue;
+      const overlaps = (center, shape) => world.intersectionWithShape(center, rotation, shape,
+        QueryFilterFlags.EXCLUDE_SENSORS, undefined, terrain);
+      const occupied = overlaps(position.clone().addScaledVector(up, .78), footprint);
+      const obstructed = overlaps(front.clone().setY(floor + .75), approach);
+      if (!occupied && !obstructed) return {position, rotation, front: front.setY(floor + 1.65), width, depth};
+    }
+  }
+  return null;
+}
 
 function makePlaque(label, logo) {
   const canvas = document.createElement('canvas');
@@ -48,30 +85,38 @@ export function installCampus(game, navigate) {
   };
   logo.onload = refresh;
   logo.src = './inta-icon.png';
-  for (const [area, label, route, dx, dz] of stations) {
-    const spawn = game.respawns.getByName(area).position;
+  for (const [area, label, route, angles] of stations) {
+    const spawn = game.respawns.getByName(area);
+    const personal = area === 'projects';
+    const site = siteForStation(game, spawn, angles, personal);
+    if (!site) continue;
+    const {position, rotation, front, width, depth} = site;
     const group = new THREE.Group();
     group.name = 'INTA ' + label;
-    const position = new THREE.Vector3(spawn.x + dx, 0, spawn.z + dz);
     const block = (material, x, y, z, width, height, depth) => {
       const mesh = new THREE.Mesh(unit, material);
       mesh.scale.set(width, height, depth);
       mesh.position.set(x, y, z);
       group.add(mesh);
     };
-    const personal = area === 'projects';
     const plaque = makePlaque(label, logo);
     plaques.push({ plaque, personal });
-    block(wood, -1.02, .46, 0, .18, .92, .9);
-    block(wood, 1.02, .46, 0, .18, .92, .9);
-    block(top, 0, .99, 0, 2.45, .18, 1.12);
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(2.35, .59), plaque.material);
-    plate.position.set(0, .71, .575);
+    if (personal) {
+      block(wood, -1.02, .46, 0, .18, .92, .9);
+      block(wood, 1.02, .46, 0, .18, .92, .9);
+      block(top, 0, .99, 0, 2.45, .18, 1.12);
+    } else {
+      block(wood, 0, .5, 0, .14, 1, .14);
+      block(top, 0, 1.03, 0, 1.32, .46, .15);
+    }
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(personal ? 2.35 : 1.26, personal ? .59 : .315), plaque.material);
+    plate.position.set(0, personal ? .71 : 1.04, personal ? .575 : .079);
     group.add(plate);
     game.objects.add({ model: group, updateMaterials: false }, {
-      type: 'fixed', position, colliders: [{shape:'cuboid', parameters:[1.23,.54,.57], position:{x:0,y:.54,z:0}}]
+      type: 'fixed', position, rotation,
+      colliders: [{shape:'cuboid', parameters:[width,.62,depth], position:{x:0,y:.62,z:0}}]
     });
-    const approach = position.clone().add(new THREE.Vector3(0, 1.7, 1.2));
+    const approach = front;
     const buttons = game.inputs.interactiveButtons;
     const remove = () => buttons.removeItems(['interact']);
     const target = personal ? 'inspect-build' : route;
@@ -100,6 +145,7 @@ export function installCampus(game, navigate) {
       }, 12);
     }
   }
+  document.documentElement.dataset.intaStations = String(plaques.length);
   refresh();
   return build => { currentBuild = build; refresh(); };
 }

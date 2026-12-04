@@ -178,12 +178,17 @@ $$('[data-open-mac-guest]').forEach(button=>button.addEventListener('click',()=>
   else location.hash='workstation';
 }));
 
+let inputLabPending;
 function action(name){
   if(['discover','workstation','build-pc','computer-settings','games'].includes(name)&&(name!=='games'||settings.games)){
     for(const dialog of [...modalOrder].reverse())if(dialog.open)dialog.close();
     syncCompanionLifecycle();
   }
-  if(name==='schedule')openRequest();
+  if(name==='input-lab'){
+    if(currentView==='workstation')void openInputLab();
+    else {pendingComputerApp='input-lab';location.hash='workstation';}
+  }
+  else if(name==='schedule')openRequest();
   else if(name==='web-design')location.hash='web-design';
   else if(name==='request-web-design')openRequest('web-design');
   else if(name==='discover')location.hash='discover';
@@ -395,7 +400,7 @@ async function ensureWorkstation(){
     pendingMacGuest=null;
     if(workstation?.openMacGuest?.(guest)&&guest)$('#workstation-root .ws-screen').scrollIntoView({block:'nearest'});
   }
-  if(pendingComputerApp){workstation?.openApp(pendingComputerApp);pendingComputerApp=null;}
+  if(pendingComputerApp){const app=pendingComputerApp;pendingComputerApp=null;if(app==='input-lab')void openInputLab();else workstation?.openApp(app);}
 }
 async function ensurePCBuilder(){
   if(pcBuilder){pcBuilder.refresh?.();return;}
@@ -468,6 +473,27 @@ async function ensureTimeCapsuleSettings(){
     settingsDialog.querySelector('.settings-information').before(host);
     timeCapsuleSettings=mountTimeCapsuleSettings(host)||true;
   }).catch(()=>{}).finally(()=>{timeCapsuleSettingsPending=null;});
+}
+
+async function openInputLab(){
+  const lab=$('#workstation-input-lab');
+  lab.hidden=false;
+  if(!lab.dataset.ready&&!inputLabPending){
+    lab.textContent='Setting up the keyboard and mouse…';
+    inputLabPending=import('./desk-input-lab.mjs').then(({mountInputLab})=>{
+      mountInputLab(lab,{
+        openNotepad:()=>workstation?.openPracticeNotepad(),
+        findNotepad:()=>workstation?.getPracticeNotepad(),
+        onHelp:context=>openGuide({issue:context.message}),
+        onRequest:requestFromContext,
+      });
+      lab.dataset.ready='true';
+    }).catch(()=>{lab.textContent='The practice controls could not load. Try opening them again.';}).finally(()=>{inputLabPending=null;});
+  }
+  if(inputLabPending)await inputLabPending;
+  if(currentView!=='workstation')return;
+  lab.scrollIntoView({block:'start',behavior:'instant'});
+  lab.focus({preventScroll:true});
 }
 
 function showGuideResult(id){const s=SERVICES.find(s=>s.id===id);if(!s)return;openInfo(s.name,`<p>Here’s a useful place to start.</p><div class="guide-result"><ol>${s.steps.map(step=>`<li>${esc(step)}</li>`).join('')}</ol></div><div class="account-actions"><button class="button primary" id="guide-request">Get a hand with this</button><button class="button secondary" id="guide-back">Something different</button></div><p class="field-note">Need a person now? <a href="tel:+17206219202">Call 720-621-9202</a>.</p>`,'ONE STEP AT A TIME');$('#guide-request').addEventListener('click',()=>{hideDialog(infoDialog);openRequest(id);});$('#guide-back').addEventListener('click',openGuide);}

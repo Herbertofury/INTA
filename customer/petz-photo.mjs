@@ -99,6 +99,7 @@ export function createCatzPhotos() {
         savedNames.add(filename.toLowerCase());
         url = URL.createObjectURL(new Blob([bytes], {type: 'image/bmp'}));
         const preview = document.createElement('img');
+        preview.className = 'petz-photo-preview';
         preview.alt = 'Photo captured by Catz';
         preview.src = url;
         preview.addEventListener('error', () => { preview.hidden = true; });

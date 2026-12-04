@@ -1,3 +1,4 @@
+import {mountOpenCadet} from './open-cadet.mjs';
 import {prepareMascotAtlas,mascotAtlasFrame} from './mascot-atlas.mjs';
 /* INTA customer arcade. Original pinball, with thin adapters over the shared
  * Cyber Survivors and Packet Duel engines. No game starts before Play.
@@ -82,6 +83,7 @@ export function createArcadeCharacter({assetBase,fetcher=(...args)=>fetch(...arg
 }
 
 const CHARACTER_CUES = Object.freeze({
+  cadet:{start:['Ready for launch. Hold the plunger, and enjoy the table.','Wave'],launch:['You’re off! Keep that ball in play.','Congratulate']},
   pinball:{start:['Three balls, one familiar friend. Let’s keep the signal alive.','Wave'],circuit:['Circuit complete! Your multiplier is growing.','Congratulate'],'ball-lost':['Another ball, another chance. Try timing the flipper a little later.','Explain'],defeat:['Good game. Your best score stays here whenever you return.','Acknowledge']},
   survivors:{start:['I’m in the arena with you. Keep moving; your defenses fire automatically.','Wave'],level:['Choose the defense that covers the threats you are seeing.','Thinking'],victory:['Environment secured. Open the field notes to see the real defensive lessons.','Congratulate'],defeat:['We can try a different security stack. Every run teaches something.','Explain']},
   cards:{start:['I’ll watch your side of the table. Keep a balance of affordable cards and defenses.','Wave'],turn:['Check your energy and your opponent’s Guard before choosing a target.','Thinking'],victory:['Signal secured! Careful trades made the difference.','Congratulate'],defeat:['A fresh opening hand can change the match. Let’s try again.','Explain'],draw:['A close match. Try another opening to break the tie.','Acknowledge']},
@@ -387,7 +389,7 @@ export function mountArcade(container,{onExit=()=>{},onCompanionEvent=()=>{},set
   let active=null,current='pinball',destroyed=false,catalog=[],requestedCharacter='',portraitAction='idle';
   let prefs={sound:false,motion:!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,games:true,character:'clippy',...settings};
   const panes=new Map(),audio=audioSystem(),record=readRecord();audio.set(prefs.sound);
-  container.innerHTML=`<section class="inta-arcade" aria-label="INTA after-hours arcade"><header class="inta-arcade-header"><div><span class="inta-arcade-kicker">INTA AFTER HOURS</span><h2>A little play, while you stay.</h2></div><button type="button" data-arcade-exit title="Leave the arcade and return to the INTA customer website.">Back to INTA</button></header><div class="inta-arcade-bar"><div class="inta-arcade-tabs" role="tablist" aria-label="Choose a game"><button type="button" role="tab" aria-selected="true" data-game="pinball" id="inta-game-pinball" aria-controls="inta-game-panel">Packet Pinball<span>THE CLASSIC</span></button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-game="survivors" id="inta-game-survivors" aria-controls="inta-game-panel">Cyber Survivors<span>REAL-TIME ACTION</span></button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-game="cards" id="inta-game-cards" aria-controls="inta-game-panel">Packet Duel<span>STRATEGY CARDS</span></button></div><button class="inta-arcade-sound" type="button" data-arcade-sound aria-pressed="${!!prefs.sound}" title="Optional synthesized game sounds. Off by default.">${prefs.sound?'Sound on':'Sound off'}</button></div><div class="inta-arcade-companion"><canvas width="88" height="88" data-character-preview aria-hidden="true"></canvas><label>Play with a familiar friend<select data-arcade-character aria-label="Choose your playable character and game companion" title="The selected character is your Survivors avatar and your companion in Pinball and Packet Duel."><option value="clippy">Clippy</option></select></label><div class="inta-arcade-companion-words"><p data-character-cue role="status">Your companion joins every game. In Survivors, you play as the character you choose.</p><small data-character-status>Loading the character catalog…</small><button type="button" data-character-retry hidden>Retry character</button></div></div><div class="inta-arcade-panel" id="inta-game-panel" role="tabpanel" aria-labelledby="inta-game-pinball"></div></section>`;
+  container.innerHTML=`<section class="inta-arcade" aria-label="INTA after-hours arcade"><header class="inta-arcade-header"><div><span class="inta-arcade-kicker">INTA AFTER HOURS</span><h2>A little play, while you stay.</h2></div><button type="button" data-arcade-exit title="Leave the arcade and return to the INTA customer website.">Back to INTA</button></header><div class="inta-arcade-bar"><div class="inta-arcade-tabs" role="tablist" aria-label="Choose a game"><button type="button" role="tab" aria-selected="true" data-game="pinball" id="inta-game-pinball" aria-controls="inta-game-panel">Open Cadet<span>SPACE CADET PINBALL</span></button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-game="packet" id="inta-game-packet" aria-controls="inta-game-panel">Packet Pinball<span>INTA ORIGINAL</span></button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-game="survivors" id="inta-game-survivors" aria-controls="inta-game-panel">Cyber Survivors<span>REAL-TIME ACTION</span></button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-game="cards" id="inta-game-cards" aria-controls="inta-game-panel">Packet Duel<span>STRATEGY CARDS</span></button></div><button class="inta-arcade-sound" type="button" data-arcade-sound aria-pressed="${!!prefs.sound}" title="Optional synthesized game sounds. Off by default.">${prefs.sound?'Sound on':'Sound off'}</button></div><div class="inta-arcade-companion"><canvas width="88" height="88" data-character-preview aria-hidden="true"></canvas><label>Play with a familiar friend<select data-arcade-character aria-label="Choose your playable character and game companion" title="The selected character is your Survivors avatar and your companion in Pinball and Packet Duel."><option value="clippy">Clippy</option></select></label><div class="inta-arcade-companion-words"><p data-character-cue role="status">Your companion joins every game. In Survivors, you play as the character you choose.</p><small data-character-status>Loading the character catalog…</small><button type="button" data-character-retry hidden>Retry character</button></div></div><div class="inta-arcade-panel" id="inta-game-panel" role="tabpanel" aria-labelledby="inta-game-pinball"></div></section>`;
   const q=selector=>container.querySelector(selector),panel=q('.inta-arcade-panel'),select=q('[data-arcade-character]');
   const character=createArcadeCharacter({assetBase:characterBase,onChange({status}){
     if(destroyed)return;
@@ -398,7 +400,7 @@ export function mountArcade(container,{onExit=()=>{},onCompanionEvent=()=>{},set
   function paintPortrait(){const canvas=q('[data-character-preview]'),ctx=canvas?.getContext('2d');if(!ctx)return;ctx.clearRect(0,0,88,88);character.draw(ctx,44,66,72,650,portraitAction,prefs.motion!==false);}
   function react(game,type,details={}){
     const event=arcadeCompanionEvent(game,type,prefs.character,details);if(!event||destroyed)return;
-    portraitAction=type==='victory'||type==='circuit'?'celebrate':type==='defeat'||type==='ball-lost'?'recover':type==='start'?'start':'think';
+    portraitAction=type==='victory'||type==='circuit'||type==='launch'?'celebrate':type==='defeat'||type==='ball-lost'?'recover':type==='start'?'start':'think';
     q('[data-character-cue]').textContent=`${catalog.find(item=>item.id===prefs.character)?.name||'Your companion'}: ${event.text}`;paintPortrait();
     try{onCompanionEvent(event);}catch(error){console.warn('INTA game companion:',error.message);}
   }
@@ -420,14 +422,18 @@ export function mountArcade(container,{onExit=()=>{},onCompanionEvent=()=>{},set
   }).catch(()=>{if(!destroyed)q('[data-character-status]').textContent='The character catalog could not load. Games are still available.';});
   function sync(){container.querySelectorAll('.inta-arcade-tabs [data-game]').forEach(b=>{const chosen=b.dataset.game===current;b.setAttribute('aria-selected',String(chosen));b.tabIndex=chosen?0:-1;});panel.setAttribute('aria-labelledby',`inta-game-${current}`);q('[data-arcade-sound]').setAttribute('aria-pressed',String(!!prefs.sound));q('[data-arcade-sound]').textContent=prefs.sound?'Sound on':'Sound off';container.dataset.motion=String(prefs.motion!==false);}
   async function selectGame(name){
-    if(!['pinball','survivors','cards'].includes(name)||destroyed)return;
+    if(!['pinball','packet','survivors','cards'].includes(name)||destroyed)return;
     active?.pause();active=null;audio.stop();current=name;sync();
     for(const [key,pane] of panes){pane.host.hidden=key!==name;pane.host.inert=key!==name;}
     const cached=panes.get(name);if(cached){active=cached.controller;return;}
     const gameHost=document.createElement('div');gameHost.dataset.arcadeGame=name;panel.append(gameHost);
     const pane={host:gameHost,controller:null};panes.set(name,pane);
     function attach(controller){pane.controller=controller;if(current===name)active=controller;else controller.pause?.();}
-    if(name==='pinball'){attach(mountPinball(gameHost,{settings:prefs,audio,record,character,react:(type,details)=>react('pinball',type,details)}));return;}
+    if(name==='pinball'){
+      attach(mountOpenCadet(gameHost,{settings:prefs,react:(type,details)=>react('cadet',type,details)}));
+      return;
+    }
+    if(name==='packet'){attach(mountPinball(gameHost,{settings:prefs,audio,record,character,react:(type,details)=>react('pinball',type,details)}));return;}
     gameHost.innerHTML='<div class="inta-arcade-loading" role="status">Opening the game…</div>';
     try{
       const engines=await sharedEngines(engineBase);if(destroyed||panes.get(name)!==pane)return;
