@@ -63,6 +63,11 @@
     min-block-size: 19rem;
     border-radius: .6rem;
   }
+
+  body:has(.free-roam-stage.is-coast-map-open:not([hidden]):not([aria-hidden="true"])) :is(.page-companion, .page-companion *) {
+    visibility: hidden !important;
+    pointer-events: none !important;
+  }
 }
 
 .free-roam-stage .free-roam-fullscreen { display: inline-flex; align-items: center; gap: .45rem; }

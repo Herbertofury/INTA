@@ -128,6 +128,7 @@ export function mountFreeRoam(container, { getActiveBuild = readActiveBuild, onN
   let frame;
   let loaded = false;
   let active = true;
+  let coastMapOpen = false;
   const startupTimer = win.setTimeout(() => {
     if (!loaded) status.textContent = 'Free Roam is taking longer to start. You can use the site navigation while it finishes.';
   }, 45000);
@@ -136,6 +137,7 @@ export function mountFreeRoam(container, { getActiveBuild = readActiveBuild, onN
   function sendState() {
     if (!loaded || controller.signal.aborted) return;
     const visible = active && !doc.hidden && !inspection.open;
+    container.classList.toggle('is-coast-map-open',visible && coastMapOpen);
     if (inspection.open) {
       const build = getActiveBuild();
       const summary = describeFreeRoamBuild(build);
@@ -157,6 +159,7 @@ export function mountFreeRoam(container, { getActiveBuild = readActiveBuild, onN
   win.addEventListener('message', event => {
     if (!frame || event.origin !== RUNTIME_MANIFEST.origin || event.source !== frame.contentWindow) return;
     if (event.data?.type === 'inta:free-roam-ready') {
+      coastMapOpen = false;
       loaded = true;
       clearStartupTimer();
       status.hidden = true;
@@ -171,6 +174,9 @@ export function mountFreeRoam(container, { getActiveBuild = readActiveBuild, onN
                container.classList.contains('is-expanded')) {
       exitFullscreen();
       fullscreen.focus({preventScroll:true});
+    } else if (loaded && event.data?.type === 'inta:free-roam-coast-map') {
+      coastMapOpen = event.data.open === true;
+      container.classList.toggle('is-coast-map-open',active && !doc.hidden && !inspection.open && coastMapOpen);
     } else if (loaded && active && !doc.hidden && event.data?.type === 'inta:free-roam-navigate' && event.data.destination === 'inspect-build') {
       openInspection();
     } else if (loaded && active && event.data?.type === 'inta:free-roam-navigate' && DESTINATIONS.has(event.data.destination)) {
@@ -211,6 +217,6 @@ export function mountFreeRoam(container, { getActiveBuild = readActiveBuild, onN
   return {
     resume() { active = true; sendState(); },
     pause() { active = false; exitFullscreen(); if (inspection.open) inspection.close(); sendState(); },
-    destroy() { exitFullscreen(); releaseInspection(); clearStartupTimer(); controller.abort(); container.replaceChildren(); container.classList.remove('free-roam-stage'); },
+    destroy() { exitFullscreen(); releaseInspection(); clearStartupTimer(); controller.abort(); container.replaceChildren(); container.classList.remove('free-roam-stage','is-coast-map-open'); },
   };
 }

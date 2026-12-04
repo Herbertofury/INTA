@@ -49,6 +49,11 @@ window.addEventListener('message', event => {
 window.addEventListener('inta-world-ready', () => {
   const game = Game.getInstance();
   const coast = game.intaRegion;
+  if (coast) {
+    const map = game.modals.items.get('map');
+    map.events.on('open', () => report('inta:free-roam-coast-map', {open:true}));
+    map.events.on('close', () => report('inta:free-roam-coast-map', {open:false}));
+  }
   game.ticker.wait(1, () => {
     if (!coast) {
       campus = installCampus(game, destination => report('inta:free-roam-navigate', { destination }));
