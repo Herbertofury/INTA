@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { color, mix, positionWorld, texture, uniform } from 'three/tsl';
+import { color, uniform } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { InteractivePoints } from './Game/InteractivePoints.js';
 import { MeshDefaultMaterial } from './Game/Materials/MeshDefaultMaterial.js';
@@ -320,10 +320,29 @@ function arrivalPlaza(game, travel) {
   parts.add(new THREE.TorusGeometry(.83,.09,6,20).rotateX(-Math.PI / 2),cream,fountainX,1.57,fountainZ);
   parts.add(new THREE.CylinderGeometry(.16,.25,.36,9),stone,fountainX,1.72,fountainZ);
   parts.add(new THREE.OctahedronGeometry(.19),pigment(palette.honey,.31),fountainX,2.0,fountainZ);
-  const ripple = texture(game.noises.perlin,positionWorld.xz.mul(1.2).add(game.wind.localTime.mul(.12))).r;
-  const basin = new MeshDefaultMaterial({colorNode:mix(color('#1f7b7b'),color('#b0e3d3'),ripple.pow(3)),hasWater:false,hasLightBounce:false});
-  parts.add(new THREE.CircleGeometry(1.82,32).rotateX(-Math.PI / 2),basin,fountainX,.584,fountainZ);
-  parts.add(new THREE.CircleGeometry(.77,24).rotateX(-Math.PI / 2),basin,fountainX,1.55,fountainZ);
+  const basin = new MeshDefaultMaterial({colorNode:color('#459f9c'),hasWater:false,hasLightBounce:false,hasDropShadows:false});
+  const highlights = new THREE.MeshBasicMaterial({color:0xa7d9cf,transparent:true,opacity:.40,depthWrite:false});
+  const waveRings = [];
+  for (const [radius,y] of [[1.82,.584],[.77,1.558]]) {
+    const water = new THREE.Mesh(new THREE.CircleGeometry(radius,36),basin);
+    water.rotation.x = -Math.PI / 2;
+    water.position.set(fountainX,y,fountainZ);
+    structure.add(water);
+    for (const ratio of [.48,.69,.86]) {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(radius * ratio,radius * ratio + .014,36),highlights);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(fountainX,y + .003,fountainZ);
+      structure.add(ring);
+      waveRings.push(ring);
+    }
+  }
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  game.ticker.events.on('tick',() => {
+    if (reduceMotion.matches || Math.hypot(game.player.position.x - arrival.x,game.player.position.z - arrival.z) > 32) return;
+    const time = game.ticker.elapsed;
+    for (const [index,ring] of waveRings.entries()) ring.scale.setScalar(1 + Math.sin(time * 1.45 + index * .8) * .035);
+    highlights.opacity = .38 + Math.sin(time * 1.1) * .10;
+  },10);
   bays.push([fountainX,.31,fountainZ,3.9,.60,3.9]);
   parts.finish();
   fixed(game,structure,arrival.x,arrival.z,bays);
