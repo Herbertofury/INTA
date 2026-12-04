@@ -27,6 +27,46 @@ if (!galaxySource.includes(embeddedVisibility)) {
   writeFileSync(galaxyInput,galaxySource.replace(originalVisibility,embeddedVisibility));
 }
 
+const startIcon = join(checkout,'components/system/Taskbar/StartButton/StartButtonIcon.tsx');
+const startArtwork = '/inta-start.png';
+const startSource = readFileSync(startIcon,'utf8');
+if (!startSource.includes('viewBox="0 0 588.42 568.88"') && !startSource.includes(`src="${startArtwork}"`)) {
+  throw Error('The pinned Start button icon changed.');
+}
+copyFileSync(join(root,'assets/inta-brand/application-64.png'),join(checkout,'public',startArtwork.slice(1)));
+writeFileSync(startIcon,`import styled from "styled-components";
+
+const IntaMark = styled.img\`
+  display: block;
+  width: 22px;
+  height: 22px;
+  max-width: calc(100% - 8px);
+  max-height: calc(100% - 6px);
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 60%));
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition: transform 130ms ease-out;
+
+    button:hover &,
+    button:focus-visible & {
+      transform: translateY(-1px);
+    }
+
+    button:active & {
+      transform: translateY(1px);
+    }
+  }
+\`;
+
+const StartButtonIcon: FC = () => (
+  <IntaMark alt="" aria-hidden="true" draggable={false} src="${startArtwork}" />
+);
+
+export default StartButtonIcon;
+`);
+
 for (const collection of TIME_CAPSULE_COLLECTIONS) {
   const folder = join(timeCapsule, collection.title);
   mkdirSync(folder, {recursive:true});
