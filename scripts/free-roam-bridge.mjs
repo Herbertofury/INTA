@@ -4,7 +4,7 @@ import { Game } from './Game/Game.js';
 import { installCampus } from './inta-campus.js';
 import { installGarage } from './inta-garage.js';
 
-let updateDisplay;
+let campus;
 let currentBuild;
 let readGarage;
 const parentOrigin = location.origin;
@@ -17,7 +17,7 @@ function renderBuild(build) {
   const name = document.querySelector('[data-inta-build]');
   const list = document.querySelector('[data-inta-build-parts]');
   currentBuild = build;
-  updateDisplay?.(build);
+  campus?.updateBuild(build);
   name.textContent = build ? build.name : 'Choose a build in PC Builder.';
   list.replaceChildren(...(build?.parts || []).map(part => {
     const item = document.createElement('li');
@@ -48,13 +48,14 @@ window.addEventListener('message', event => {
 window.addEventListener('inta-world-ready', () => {
   const game = Game.getInstance();
   game.ticker.wait(1, () => {
-    updateDisplay = installCampus(game, destination => report('inta:free-roam-navigate', { destination }));
-    updateDisplay(currentBuild);
+    campus = installCampus(game, destination => report('inta:free-roam-navigate', { destination }));
+    campus.updateBuild(currentBuild);
     readGarage = installGarage(game);
   });
   window.render_game_to_text = () => JSON.stringify({
     position: game.player.position.toArray(), landmark: document.documentElement.dataset.intaLandmark,
     stations: Number(document.documentElement.dataset.intaStations || 0),
+    stationSigns: campus?.describe(),
     landmarkPositions: game.world.areas?.landing?.intaBrandBodies?.map(body => body.translation()),
     landmarkDynamicCount: game.world.areas?.landing?.intaBrandBodies?.filter(body => !body.isFixed()).length,
     landingCrates: game.world.explosiveCrates?.items.filter(({reference}) =>

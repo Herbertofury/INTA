@@ -2,14 +2,49 @@ import * as THREE from 'three/webgpu';
 import { color, mix, uniform, vec4 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshDefaultMaterial } from './Game/Materials/MeshDefaultMaterial.js';
+import { createPaintWheel, isPaintHex } from './inta-paint-wheel.js';
 
 const bayName = 'inta-garage';
 const preferenceKey = 'inta.freeRoam.paint';
+const effectsKey = 'inta.freeRoam.lights';
 const paints = {
   red: { label: 'INTA Red', swatch: '#ee4549' },
   'inta-green': { label: 'INTA Green', swatch: '#79ce38', shadow: '#236339' },
   'inta-blue': { label: 'INTA Blue', swatch: '#40aaff', shadow: '#253995' },
 };
+
+function makeVehicleLighting(vehicle) {
+  const glow = uniform(new THREE.Color());
+  const boost = uniform(new THREE.Color());
+  const glowMix = uniform(0);
+  const boostMix = uniform(0);
+  const preview = uniform(0);
+  const tint = (output, pigment, amount) => {
+    const peak = output.r.max(output.g).max(output.b);
+    return vec4(mix(output.rgb, pigment.mul(peak), amount), output.a);
+  };
+  vehicle.parts.chassis.traverse(mesh => {
+    if (!mesh.isMesh || !/^cellsEnergy/i.test(mesh.name)) return;
+    const material = mesh.material.clone();
+    material.outputNode = tint(tint(material.outputNode, glow, glowMix), boost, preview.mul(boostMix));
+    mesh.material = material;
+  });
+  const energy = vehicle.parts.energy;
+  if (energy?.material.outputNode) {
+    energy.material.outputNode = tint(energy.material.outputNode, boost, boostMix.mul(vehicle.boostAnimation.mixUniform));
+  }
+  const trails = vehicle.boostTrails.instance;
+  return (colors, showBoost) => {
+    if (colors.glow) glow.value.set(colors.glow);
+    if (colors.boost) {
+      boost.value.set(colors.boost);
+      trails.intaTint.value.copy(boost.value);
+    }
+    glowMix.value = colors.glow ? 1 : 0;
+    boostMix.value = trails.intaTintMix.value = colors.boost ? 1 : 0;
+    preview.value = showBoost ? 1 : 0;
+  };
+}
 
 // Paved verge on the inside of the northwest circuit bend.
 function findBay(game) {
@@ -157,15 +192,26 @@ export function installGarage(game) {
   const taskLight = uniform(0);
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let selection, applied, lastVehicle, original, originalMaterial, canopyOpen = 0, visited = false;
+  let lighting, savedLights = {glow:null, boost:null}, previewLights = savedLights;
   try {
     const saved = localStorage.getItem(preferenceKey);
     if (Object.hasOwn(paints, saved)) applied = saved;
+    const lights = JSON.parse(localStorage.getItem(effectsKey));
+    for (const channel of ['glow','boost'])
+      if (isPaintHex(lights?.[channel])) savedLights[channel] = lights[channel];
   } catch { /* Painting still works with storage unavailable. */ }
+  const resetWheel = createPaintWheel(dialog.querySelector('[data-inta-effect-wheel]'), (colors, channel, changed) => {
+    previewLights = colors;
+    lighting(colors, channel === 'boost');
+    if (changed) applyButton.disabled = false;
+  });
 
   function prepareVehicle() {
     const vehicle = game.world.visualVehicle;
     if (lastVehicle === vehicle) return;
     lastVehicle = vehicle;
+    lighting = makeVehicleLighting(vehicle);
+    lighting(savedLights, false);
     for (const [name, paint] of Object.entries(paints)) {
       const material = paint.shadow
         ? game.materials.createGradient(name, paint.swatch, paint.shadow)
@@ -208,6 +254,7 @@ export function installGarage(game) {
     highlight(original);
     applyButton.disabled = true;
     status.textContent = paints[original]?.label || '';
+    resetWheel(savedLights);
   });
   modal.events.on('close', () => {
     if (selection && originalMaterial) {
@@ -215,13 +262,20 @@ export function installGarage(game) {
       for (const wheel of lastVehicle.wheels.items)
         if (wheel.painted) wheel.painted.material = originalMaterial;
     }
+    previewLights = savedLights;
+    lighting(savedLights, false);
     game.canvasElement.focus({preventScroll:true});
   });
   applyButton.addEventListener('click', () => {
-    if (!selection) return;
-    original = applied = selection;
-    originalMaterial = lastVehicle.paints.choices[applied];
-    try { localStorage.setItem(preferenceKey, applied); } catch { /* Current paint still applies. */ }
+    if (selection) {
+      applied = selection;
+      originalMaterial = lastVehicle.paints.choices[applied];
+    }
+    savedLights = {...previewLights};
+    try {
+      if (applied) localStorage.setItem(preferenceKey, applied);
+      localStorage.setItem(effectsKey, JSON.stringify(savedLights));
+    } catch { /* Current choices still apply. */ }
     game.modals.close();
   });
   game.ticker.events.on('tick', () => {
@@ -249,6 +303,8 @@ export function installGarage(game) {
     approach: site.approach.toArray(),
     paint: Object.keys(lastVehicle.paints.choices).find(key => lastVehicle.paints.choices[key] === lastVehicle.parts.bodyPainted.material)
       || game.achievements.rewards.current.name,
+    lights: {...previewLights},
+    boostTrail: lastVehicle.boostTrails.left.alpha > 0,
     open: modal.isOpen,
   });
 }

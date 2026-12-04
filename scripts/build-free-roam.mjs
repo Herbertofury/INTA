@@ -142,10 +142,11 @@ html = patch(html, /<!-- Discord -->[\s\S]*?<!-- Map -->/u, [
   '<section class="js-modal modal inta-garage" data-name="inta-garage" role="dialog" aria-modal="true" aria-labelledby="inta-garage-title">',
   '<div class="content">',
   '<h2 class="js-main-focus" id="inta-garage-title" tabindex="-1">INTA Paintworks</h2>',
-  '<p>Choose a finish for your car.</p>',
+  '<p>Choose a finish and tune your lights.</p>',
   '<div class="inta-paint-options" data-inta-paints aria-label="Paint colors"></div>',
   '<p class="inta-paint-status" data-inta-paint-status role="status"></p>',
-  '<div class="inta-garage-actions"><button type="button" class="inta-paint-apply" data-inta-apply-paint>Apply paint</button>',
+  '<div class="inta-effect-wheel" data-inta-effect-wheel></div>',
+  '<div class="inta-garage-actions"><button type="button" class="inta-paint-apply" data-inta-apply-paint>Apply changes</button>',
   '<button type="button" class="js-close inta-paint-return">Back to driving</button></div>',
   '</div></section>',
   '<!-- Map -->',
@@ -156,6 +157,7 @@ await copyFile(join(root,'scripts','free-roam-bridge.mjs'),join(source,'sources'
 await copyFile(join(root,'scripts','free-roam-campus.mjs'),join(source,'sources','inta-campus.js'));
 await copyFile(join(root,'scripts','free-roam-brand.mjs'),join(source,'sources','inta-brand.js'));
 await copyFile(join(root,'scripts','free-roam-garage.mjs'),join(source,'sources','inta-garage.js'));
+await copyFile(join(root,'scripts','free-roam-paint-wheel.mjs'),join(source,'sources','inta-paint-wheel.js'));
 await copyFile(join(root,'scripts','free-roam-career.mjs'),join(source,'sources','inta-career.js'));
 await copyFile(join(root,'scripts','free-roam-profile.mjs'),join(source,'sources','inta-profile.js'));
 await copyFile(join(root,'scripts','free-roam-wordmark.json'),join(source,'sources','inta-wordmark.json'));
@@ -245,6 +247,11 @@ await writeFile(join(source,'sources','inta-bridge.css'), [
   '.inta-paint-options{display:grid;gap:.32rem}.inta-paint-options button{display:flex;align-items:center;gap:.66rem;text-align:left}.inta-paint-options button span{width:1.7rem;height:1.05rem;border-radius:.25rem;border:1px solid #fff5}',
   '.inta-garage button{font:750 .88rem Nunito,sans-serif;min-height:2.45rem;border-radius:.36rem;padding:.35rem .55rem;border:1px solid #9aafa586;background:#25404a;color:#fff2dc;cursor:pointer;touch-action:manipulation}',
   '.inta-paint-options button[aria-pressed="true"],.inta-garage button:focus-visible{outline:2px solid #8eedce;outline-offset:1px}.inta-garage-actions{display:flex;gap:.45rem;flex-wrap:wrap}.inta-garage button.inta-paint-apply{background:#a8ead4;color:#142e33}.inta-garage button:disabled{opacity:.5;cursor:default}',
+  '.modals .inta-garage .content{width:min(23.5rem,calc(100vw - 1.25rem));max-height:calc(100dvh - 1.25rem);overflow:auto}.inta-paint-options{grid-template-columns:repeat(3,minmax(0,1fr))}.inta-paint-options button{font-size:.77rem;gap:.4rem}.inta-paint-options button span{width:.8rem;flex-shrink:0}',
+  '.inta-effect-wheel{padding:.7rem;margin:.1rem 0 .7rem;border:1px solid #638e8c63;border-radius:.6rem;background:#081c24}.inta-effect-switch{display:flex;gap:.35rem;margin-bottom:.65rem}.inta-effect-switch button{flex:1;min-height:1.8rem}.inta-effect-switch [aria-pressed="true"]{background:#a8ead4;color:#122e31}',
+  '.inta-wheel-layout{display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1fr);align-items:center;gap:.65rem}.inta-color-wheel{aspect-ratio:1;border-radius:50%;margin:.15rem;position:relative;touch-action:none;cursor:crosshair;border:2px solid #e3faea;box-shadow:0 0 0 3px #32585c,0 6px 16px #030f19;background:radial-gradient(closest-side,#fff,transparent),conic-gradient(from 90deg,red,#ff0,#0f0,#0ff,blue,#f0f,red)}',
+  '.inta-color-wheel i{position:absolute;left:var(--pick-x,50%);top:var(--pick-y,50%);width:1rem;height:1rem;transform:translate(-50%,-50%);border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #182930;background:var(--sample);pointer-events:none}',
+  '.inta-wheel-fields{display:grid;gap:.2rem;min-width:0}.inta-wheel-fields label{font:700 .68rem Nunito,sans-serif;display:grid;grid-template-columns:4.2rem minmax(0,1fr);align-items:center}.inta-wheel-fields input[type=range]{width:100%;margin:0;accent-color:#96e9cf}.inta-hex-field{grid-template-columns:.92rem 1.65rem minmax(0,1fr)!important;gap:.25rem}.inta-hex-swatch{height:.83rem;border-radius:.18rem;background:var(--sample);border:1px solid #fff6}.inta-hex-field input{width:100%;background:#142e3a;color:#e8f7ed;border:1px solid #71a7a688;border-radius:.25rem;padding:.23rem .32rem;font:600 .72rem monospace}.inta-wheel-fields button{padding:.1rem .3rem;min-height:1.55rem;font-size:.72rem}',
   '@media(max-width:650px){.modals:has(.inta-garage.is-displayed){align-items:flex-end;justify-content:center;padding:.6rem;background:linear-gradient(0deg,#121b27e6,transparent 65%)}.modals .inta-garage .content{padding:.7rem}.inta-paint-options{grid-template-columns:repeat(3,minmax(0,1fr))}.inta-paint-options button{gap:.3rem;line-height:1.05}.inta-paint-options button span{width:.7rem;flex-shrink:0}}',
 ].join('\n'));
 const game = patch(archived('sources/Game/Game.js'), /this\.init\(\)/u, [
@@ -253,17 +260,20 @@ const game = patch(archived('sources/Game/Game.js'), /this\.init\(\)/u, [
   "            .catch(error => { console.error(error); window.dispatchEvent(new Event('inta-world-error')) })",
 ].join('\n'));
 await writeFile(join(source,'sources','Game','Game.js'),game);
-let map = archived('sources/Game/Map.js');
-for (const [original, room] of [['Projects','Workshop'],['Lab','Repair lab'],['Time Machine','Museum'],['Bowling','Arcade'],['Landing','Support desk'],['Behind<br /> the scene','Discovery'],['Career','INTA timeline'],['Social','Connect with INTA']]) {
-  map = patch(map, new RegExp("name: '" + original + "'"), "name: '" + original + "<br />" + room + "'");
-}
-map = patch(map, '        for(const item of this.locations.items)', [
+const map = patch(archived('sources/Game/Map.js'), '        for(const item of this.locations.items)', [
   "        if (this.game.respawns.getByName('inta-garage'))",
   "            this.locations.items.push({ name: 'INTA Paintworks', respawnName: 'inta-garage', offset: { x: 0, y: 0 } })",
   '',
   '        for(const item of this.locations.items)',
 ].join('\n'));
 await writeFile(join(source,'sources','Game','Map.js'),map);
+const trailsFile = 'sources/Game/Trails.js';
+let trails = patch(archived(trailsFile), '        this.emissiveMultiplier = uniform(5)',
+  '        this.emissiveMultiplier = uniform(5)\n        this.intaTint = uniform(new THREE.Color())\n        this.intaTintMix = uniform(0)');
+trails = patch(trails, 'modelViewMatrix, positionGeometry', 'modelViewMatrix, mix, positionGeometry');
+trails = patch(trails, 'return vec4(vec3(baseColor), ratio.oneMinus().mul(alpha))',
+  'return vec4(mix(baseColor, this.intaTint.mul(baseColor.r.max(baseColor.g).max(baseColor.b)), this.intaTintMix), ratio.oneMinus().mul(alpha))');
+await writeFile(join(source, trailsFile), trails);
 let reveal = patch(archived('sources/Game/Reveal.js'), /const next = \(\) =>\s*\{\s*this.updateStep\(1\)/u, [
   "const enter = document.querySelector('[data-inta-start]')",
   '                    let started = false',
