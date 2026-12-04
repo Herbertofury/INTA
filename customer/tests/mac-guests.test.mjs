@@ -25,3 +25,11 @@ test('world rendering can start decoder workers without changing the normal page
   assert.match(world, /worker-src 'self' blob:;/u);
   assert.match(regular, /frame-src [^;]*https:\/\/infinitemac\.org;/u);
 });
+
+test('only Free Roam can play user-selected HTTPS radio streams', () => {
+  const regular = secureResponse(new Response()).headers.get('content-security-policy');
+  const world = secureResponse(new Response(), false, true).headers.get('content-security-policy');
+  assert.match(regular,/media-src 'self' data: blob:;/u);
+  assert.match(world,/media-src 'self' data: blob: https:;/u);
+  assert.match(world,/connect-src [^;]*; media-src/u);
+});

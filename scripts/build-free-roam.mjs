@@ -16,6 +16,7 @@ const work = resolve(process.env.INTA_FLAGSHIP_UPSTREAM || join(root, 'outputs',
 const source = join(work, folder);
 const archive = join(work, folder + '.tar.gz');
 const runtime = join(work, 'free-roam-runtime');
+const herbie = process.env.INTA_FREE_ROAM_HERBIE === '1' ? join(work, 'herbie-runtime') : null;
 const fonts = {
   'amatic-sc.ttf': ['81e5d4b23540f0444ddc51fb2ca2b9db6a2820c0/ofl/amaticsc/AmaticSC-Bold.ttf','d367beadee66efbb657d24d3d8f30f3b60633e9d5c8ded7385541cf775cabb4d'],
   'amatic-sc-OFL.txt': ['81e5d4b23540f0444ddc51fb2ca2b9db6a2820c0/ofl/amaticsc/OFL.txt','301f77908df2b00141b4dcea50cc1a586c3afcee78843bd811088e8263623f9d'],
@@ -92,6 +93,62 @@ await copyFile(join(source,'license.md'),join(source,'static','folio-license.txt
 await copyFile(join(root,'assets','inta-brand','application-64.png'),join(source,'static','inta-icon.png'));
 await writeFile(join(source,'static','basis','basis_transcoder.js'),
   makeBasisCspCompatible(archived('static/basis/basis_transcoder.js')));
+const vehicleAssets = [];
+const herbieVariants = new Map([
+  ['bug_hrb_1969','1969 Herbie'], ['bug_hrb_1977','1977 Herbie'], ['bug_hrb_1980_rusty','1980 Rusty Herbie'],
+  ['bug_hrb_1997','1997 Herbie'], ['bug_hrb_2005','2005 Herbie'],
+]);
+const configurations = {};
+async function installConfiguration(directory,configuration) {
+  const converted = JSON.parse(await readFile(join(directory, 'manifest.json'), 'utf8'));
+  if (converted.configuration !== configuration || converted.releaseSha256 !== '5b0a3feaff6a0ab8379844cf52f6a6dae62c7d2c8d9680ad9ba5c2ccf3e1e78c') {
+    throw Error('Herbie build requires the original VW Type 1 v28 conversion');
+  }
+  const optimized = JSON.parse(await readFile(join(directory, 'web-manifest.json'), 'utf8'));
+  if (optimized.sourceSha256 !== converted.sha256 || await digest(join(directory, configuration + '.glb')) !== converted.sha256) {
+    throw Error('Herbie runtime was not built from the checked conversion');
+  }
+  const assetsByName = new Map();
+  const chunk = new RegExp(`^${configuration}-web\\.part[0-9]{2}\\.bin$`,'u');
+  for (const [name, sha256] of Object.entries(optimized.files)) {
+    const shared = configuration === 'bug_hrb_1969' &&
+      /^(?:(?:radio-snow|horn|wipers|glovebox-open|glovebox-close|window-down|window-up|fuel-cap-open|fuel-cap-close|requesting(?:-2)?|ragtop)\.ogg|dynamic_torque_graph\.csv)$/u.test(name);
+    if (!chunk.test(name) && !shared) throw Error('Unexpected Herbie runtime file: ' + name);
+    const input = join(directory, name);
+    if (!/^[\da-f]{64}$/u.test(sha256) || await digest(input) !== sha256) throw Error('Herbie runtime asset checksum failed: ' + name);
+    const path = `assets/inta-${sha256.slice(0, 12)}-${name}`;
+    const file = {name, input, path, bytes:(await lstat(input)).size, sha256, shared};
+    assetsByName.set(name,file);
+    vehicleAssets.push(file);
+  }
+  if (!Array.isArray(optimized.modelParts) || !optimized.modelParts.length) throw Error('Missing optimized Herbie model');
+  let modelBytes = 0;
+  const modelParts = optimized.modelParts.map((name, index) => {
+    const file = assetsByName.get(name);
+    if (!file || name !== `${configuration}-web.part${String(index).padStart(2,'0')}.bin`) throw Error('Invalid Herbie model chunk');
+    modelBytes += file.bytes;
+    return {url:'./' + file.path, bytes:file.bytes};
+  });
+  if (modelBytes !== optimized.modelBytes) throw Error('Invalid Herbie model length');
+  configurations[configuration] = {
+    name:herbieVariants.get(configuration),
+    modelParts, modelBytes,
+    sourcePaint:converted.sourcePaint?.baseColor?.slice(0,3),
+    hasRadio:converted.originalRadio ?? configuration !== 'bug_hrb_1997',
+    imperial:converted.selectedParts?.bug_odometer === 'bug_odometer_imperial',
+    speedometer:converted.selectedParts?.skin_speedometer,
+  };
+}
+if (herbie) {
+  await installConfiguration(herbie,'bug_hrb_1969');
+  const requested = new Set((process.env.INTA_FREE_ROAM_HERBIE_VARIANTS || '').split(',').map(name => name.trim()).filter(Boolean));
+  for (const configuration of requested) {
+    if (!herbieVariants.has(configuration) || configuration === 'bug_hrb_1969') throw Error('Unknown optional Herbie configuration: ' + configuration);
+    await installConfiguration(join(herbie,'variants',configuration),configuration);
+  }
+}
+await writeFile(join(source, 'sources', 'inta-herbie-assets.js'),
+  'export default ' + JSON.stringify({...Object.fromEntries(vehicleAssets.filter(file => file.shared).map(({name, path}) => [name, './' + path])), configurations}) + '\n');
 
 const head = [
   '<title>INTA Free Roam</title>',
@@ -121,6 +178,45 @@ let html = patch(patch(archived('sources/index.html'), /<title>Bruno's<\/title>[
 html = patch(html, /<body>/u, [
   '<body>',
   '<button type="button" class="inta-world-start" data-inta-start hidden>Start exploring</button>',
+  '<div class="inta-perspectives" data-inta-perspectives hidden role="group" aria-label="Free Roam vehicle and camera">',
+  '  <button type="button" data-inta-view>Top-down</button><button type="button" data-inta-walk>Exit vehicle</button>',
+  '  <button type="button" data-inta-herbie hidden>Drive Herbie</button>',
+  '  <button type="button" data-inta-radio hidden>Radio</button>',
+  '  <button type="button" data-inta-photo hidden>Take photo</button>',
+  '  <button type="button" data-inta-follow hidden>Call Herbie</button>',
+  '  <button type="button" data-inta-pointer-lock hidden>Lock mouse</button>',
+  '</div>',
+  '<div class="inta-walk-pad" data-inta-walk-pad hidden role="group" aria-label="Walk and jump controls">',
+  '  <button type="button" aria-label="Walk forward" data-inta-walk-move="forward">↑</button>',
+  '  <button type="button" aria-label="Walk left" data-inta-walk-move="left">←</button>',
+  '  <button type="button" aria-label="Walk backward" data-inta-walk-move="backward">↓</button>',
+  '  <button type="button" aria-label="Walk right" data-inta-walk-move="right">→</button>',
+  '  <button type="button" aria-label="Jump" data-inta-walk-move="suspensions">Jump</button>',
+  '  <button type="button" aria-label="Run" data-inta-walk-move="boost">Run</button>',
+  '  <button type="button" aria-label="Crouch" data-inta-walk-move="brake">Duck</button>',
+  '</div>',
+  '<div class="inta-perspective-status" data-inta-perspective-status role="status"></div>',
+  '<div class="inta-vehicle-hint" data-inta-vehicle-hint hidden aria-hidden="true"></div>',
+  '<dialog class="inta-radio-panel" data-inta-radio-dialog aria-labelledby="inta-radio-title">',
+  '  <div class="inta-radio-header"><h2 id="inta-radio-title">Herbie’s FM radio</h2><form method="dialog"><button aria-label="Close radio">×</button></form></div>',
+  '  <div class="inta-radio-display"><output data-radio-frequency></output><p data-radio-readout role="status"></p></div>',
+  '  <label>Tuning <input type="range" min="87.5" max="108" step="0.1" data-radio-tuning></label>',
+  '  <label>Volume <input type="range" min="0" max="1" step="0.01" data-radio-volume></label>',
+  '  <div class="inta-radio-presets" aria-label="Station presets">',
+  ...Array.from({length:5}, (_, index) => `    <button type="button" data-radio-preset="${index}">${index + 1}</button>`),
+  '  </div>',
+  '  <label><input type="checkbox" data-radio-store> Save current frequency to selected preset</label>',
+  '  <div class="inta-radio-transport"><button type="button" data-radio-power>Power on</button><button type="button" data-radio-previous>Previous</button><button type="button" data-radio-next>Next</button></div>',
+  '  <div class="inta-radio-transport"><button type="button" data-radio-seek-back>Previous station</button><button type="button" data-radio-seek-forward>Next station</button></div>',
+  '  <label><input type="checkbox" data-radio-shuffle> Shuffle tracks</label>',
+  '  <label class="inta-radio-import">Add local tracks to this frequency<input type="file" accept="audio/*" multiple data-radio-files></label>',
+  '  <details class="inta-radio-stream"><summary>Add an internet station</summary>',
+  '    <form data-radio-stream><label>Station name <input name="name" required maxlength="100"></label>',
+  '    <label>HTTPS audio stream <input name="url" type="url" required maxlength="2048"></label>',
+  '    <button type="submit">Save to this frequency</button></form>',
+  '  </details>',
+  '  <p class="inta-radio-note" role="status" data-radio-library-status>Music is stored on this device.</p>',
+  '</dialog>',
   '<div class="inta-crossing" data-inta-crossing hidden><div><p role="status"></p><button type="button" data-inta-region hidden>Return to mainland</button></div></div>',
   '<aside class="inta-lap" data-inta-lap hidden aria-label="Juniper Circuit time trial">',
   '  <div><strong>Time trial</strong><output aria-live="off" aria-label="Lap time">0:00.00</output></div>',
@@ -129,6 +225,14 @@ html = patch(html, /<body>/u, [
 ].join('\n'));
 html = patch(html, /<button class="js-menu-trigger/u, '<button aria-label="World menu" class="js-menu-trigger');
 html = patch(html, /<button class="js-map-trigger/u, '<button aria-label="World map" class="js-map-trigger');
+html = patch(html, /(<div class="title">Options<\/div>\s*<table class="options">\s*<tbody>)/u,
+  '$1' + [
+    '<tr><td><label for="inta-camera-mode">Camera</label></td><td><select id="inta-camera-mode" data-inta-camera-select></select></td></tr>',
+    '<tr><td><label for="inta-camera-fov">Field of view</label></td><td><input id="inta-camera-fov" data-inta-camera-fov type="range" min="-15" max="20" value="0"></td></tr>',
+    '<tr><td><label for="inta-camera-sensitivity">Look sensitivity</label></td><td><input id="inta-camera-sensitivity" data-inta-camera-sensitivity type="range" min="0.3" max="2.5" step="0.1" value="1"></td></tr>',
+    '<tr data-inta-personality-row hidden><td>Vehicle personality <output data-inta-trust></output></td><td><button type="button" data-inta-personality aria-pressed="true">Herbie mode</button></td></tr>',
+    '<tr data-inta-vehicle-row hidden><td><label for="inta-vehicle-configuration">Herbie edition</label></td><td><select id="inta-vehicle-configuration" data-inta-vehicle></select></td></tr>',
+  ].join('\n'));
 html = patch(html, '                <div class="js-map-container map-container">', [
   '                <div class="inta-region-nav" aria-label="Regions">',
   '                    <strong data-inta-coast-coordinates hidden>Juniper Coast</strong>',
@@ -182,6 +286,15 @@ await copyFile(join(root,'scripts','free-roam-campus.mjs'),join(source,'sources'
 await copyFile(join(root,'scripts','free-roam-brand.mjs'),join(source,'sources','inta-brand.js'));
 await copyFile(join(root,'scripts','free-roam-garage.mjs'),join(source,'sources','inta-garage.js'));
 await copyFile(join(root,'scripts','free-roam-paint-wheel.mjs'),join(source,'sources','inta-paint-wheel.js'));
+await copyFile(join(root,'scripts','free-roam-perspectives.mjs'),join(source,'sources','inta-perspectives.js'));
+await copyFile(join(root,'scripts','free-roam-herbie.mjs'),join(source,'sources','inta-herbie.js'));
+await copyFile(join(root,'scripts','free-roam-herbie-follow.mjs'),join(source,'sources','inta-herbie-follow.js'));
+await copyFile(join(root,'scripts','free-roam-herbie-lights.mjs'),join(source,'sources','inta-herbie-lights.js'));
+await copyFile(join(root,'scripts','free-roam-herbie-ragtop.mjs'),join(source,'sources','inta-herbie-ragtop.js'));
+await copyFile(join(root,'scripts','herbie-trust.mjs'),join(source,'sources','inta-herbie-trust.js'));
+await copyFile(join(root,'scripts','herbie-excitement.mjs'),join(source,'sources','inta-herbie-excitement.js'));
+await copyFile(join(root,'scripts','free-roam-herbie-radio.mjs'),join(source,'sources','inta-herbie-radio.js'));
+await copyFile(join(root,'scripts','herbie-odometer.mjs'),join(source,'sources','inta-herbie-odometer.js'));
 await copyFile(join(root,'scripts','free-roam-career.mjs'),join(source,'sources','inta-career.js'));
 await copyFile(join(root,'scripts','free-roam-profile.mjs'),join(source,'sources','inta-profile.js'));
 for (const module of ['regions','coast','coast-layout','coast-worker']) {
@@ -195,6 +308,25 @@ const landing = patch(archived(landingFile), /    setLetters\(\)[\s\S]*?\n    se
 await writeFile(join(source,landingFile), "import { installLandingBrand } from '../../../inta-brand.js';\n" + landing);
 const physicsFile = 'sources/Game/Physics/Physics.js';
 await writeFile(join(source, physicsFile), archived(physicsFile));
+const physicsVehicleFile = 'sources/Game/Physics/PhysicsVehicle.js';
+let vehiclePhysics = patch(archived(physicsVehicleFile),
+  '            this.controller.setWheelEngineForce(i, engineForce)',
+  '            this.controller.setWheelEngineForce(i, this.intaRearDrive ? (i >= 2 ? engineForce * 2 * this.intaTorqueScale : 0) : engineForce)');
+vehiclePhysics = patch(vehiclePhysics,
+  'this.controller.setWheelSuspensionRestLength(i, this.suspensionsHeights[this.game.player.suspensions[i]])',
+  'this.controller.setWheelSuspensionRestLength(i, this.suspensionsHeights[this.game.player.suspensions[i]] + (this.intaFrontHop?.[i] ?? 0) * 0.54)');
+await writeFile(join(source, physicsVehicleFile), vehiclePhysics);
+const playerFile = 'sources/Game/Player.js';
+let player = archived(playerFile);
+player = patch(player, "if(action.active)\n                this.honk()",
+  "if(action.active && !this.intaOnFoot && !this.intaParkedCamera)\n                this.honk()");
+player = patch(player, /const suspensionsUpdate = \(\) =>\n        \{\n            if\(this\.state !== Player\.STATE_DEFAULT\)/u,
+  'const suspensionsUpdate = () =>\n        {\n            if(this.intaOnFoot || this.intaParkedCamera || this.state !== Player.STATE_DEFAULT)');
+player = patch(player, /this\.game\.inputs\.nipple\.events\.on\('tap', \(\) =>\n        \{\n            this\.game\.inputs\.nipple\.jump\(\)/u,
+  "this.game.inputs.nipple.events.on('tap', () =>\n        {\n            if(this.intaOnFoot || this.intaParkedCamera) return\n            this.game.inputs.nipple.jump()");
+player = patch(player, '        this.braking = 0\n\n        if(this.state !== Player.STATE_DEFAULT)',
+  '        this.braking = 0\n        if(this.game.intaRadioOpen)\n        {\n            this.braking = 1\n            return\n        }\n\n        if(this.state !== Player.STATE_DEFAULT)');
+await writeFile(join(source, playerFile), player);
 
 const cratesFile = 'sources/Game/World/ExplosiveCrates.js';
 let crates = patch(archived(cratesFile), 'this.references = references', [
@@ -256,6 +388,19 @@ await writeFile(join(source,'sources','inta-bridge.css'), [
   "@font-face{font-family:'Amatic SC';src:url('../static/fonts/amatic-sc.ttf') format('truetype');font-weight:700;font-display:block}",
   "@font-face{font-family:Nunito;src:url('../static/fonts/nunito.ttf') format('truetype');font-weight:200 1000;font-display:block}",
   '.inta-world-start{position:absolute;z-index:100;inset-block-end:1rem;inset-inline-start:1rem;padding:.55rem .8rem;border:0;border-radius:.4rem;background:#f9f2e6;color:#292c37;font:inherit;cursor:pointer}',
+  '.inta-perspectives{position:fixed;z-index:8;right:max(.75rem,env(safe-area-inset-right));bottom:max(.7rem,env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:.25rem;justify-content:flex-end;max-width:calc(100% - 1.5rem);padding:.25rem;border:1px solid #a5bab16e;border-radius:.66rem;background:#172526eb;font:700 .8rem Nunito,sans-serif}',
+  '.inta-perspectives button{min-height:2.75rem;border:0;border-radius:.36rem;padding:.4rem .69rem;background:transparent;color:#fff0d3;cursor:pointer;font:inherit}.inta-perspectives button:hover,.inta-perspectives button:focus-visible{background:#355151}.inta-perspectives button:focus-visible{outline:2px solid #fff0bd}.inta-perspectives button:disabled{opacity:.55;cursor:default}',
+  '.inta-perspectives[hidden],.inta-perspectives button[hidden],html:not(.input-filter-wandering):not(.input-filter-racing) .inta-perspectives{display:none}.inta-perspective-status{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}',
+  '.inta-vehicle-hint{position:fixed;z-index:7;left:50%;bottom:4.5rem;transform:translateX(-50%);padding:.32rem .65rem;border:1px solid #cfbd92a8;border-radius:.34rem;background:#20251eee;color:#fff3d5;box-shadow:0 .25rem .8rem #12121077;font:750 .85rem Nunito,sans-serif;pointer-events:none}.inta-vehicle-hint[hidden],html:not(.input-filter-wandering):not(.input-filter-racing) .inta-vehicle-hint{display:none}',
+  '.inta-walk-pad{display:none;position:fixed;z-index:8;left:max(.5rem,env(safe-area-inset-left));bottom:max(4.5rem,calc(env(safe-area-inset-bottom) + 3.6rem));grid-template-columns:repeat(3,2.7rem);gap:.18rem;touch-action:none}.is-mode-touch.input-filter-wandering .inta-walk-pad:not([hidden]){display:grid}.inta-walk-pad button{min-height:2.7rem;border:1px solid #b6c3bb7d;border-radius:.34rem;background:#1a302ed9;color:#fff0d3;font:800 1.08rem Nunito,sans-serif;touch-action:none}.inta-walk-pad button:active{background:#436a60}.inta-walk-pad :first-child{grid-column:2}.inta-walk-pad :nth-child(2){grid-column:1}.inta-walk-pad :nth-child(n+5){font-size:.75rem}',
+  '@media(pointer:coarse){.input-filter-wandering .inta-walk-pad:not([hidden]){display:grid}}',
+  '@media(pointer:coarse){.inta-perspectives [data-inta-pointer-lock]{display:none}}',
+  '.options [data-inta-personality-row][hidden]{display:none}.options [data-inta-trust]{display:block;font-size:.84em}.options [data-inta-personality]{min-height:2.65rem;padding:.3rem .65rem;border:1px solid #c1baa6;background:#232c2a;color:#f8ecd5;border-radius:.35rem;font:inherit;cursor:pointer}',
+  '.options [data-inta-vehicle-row][hidden]{display:none}.options :is([data-inta-camera-select],[data-inta-vehicle]){min-height:2.65rem;max-width:100%;padding:.25rem;border:1px solid #c1baa6;background:#232c2a;color:#f8ecd5;border-radius:.35rem;font:inherit}.options :is([data-inta-camera-fov],[data-inta-camera-sensitivity]){width:min(100%,8rem);accent-color:#c7a96e}',
+  '.inta-radio-panel[open]{display:grid;gap:.68rem;width:min(24rem,calc(100vw - 2rem));max-height:calc(100dvh - 2rem);overflow:auto;margin:auto;padding:1rem;background:#272c29;color:#f9f2dc;border:1px solid #a99b78;border-radius:.75rem;box-shadow:0 .6rem 3rem #121311bb;font:650 .9rem Nunito,sans-serif}.inta-radio-panel::backdrop{background:#10181957}.inta-radio-panel:focus-visible{outline:2px solid #f7d29d}',
+  '.inta-radio-header,.inta-radio-presets,.inta-radio-transport{display:flex;align-items:center;gap:.36rem}.inta-radio-header{position:sticky;top:-1rem;z-index:1;justify-content:space-between;margin:-1rem -1rem 0;padding:.6rem 1rem;background:#272c29;border-bottom:1px solid #81734866}.inta-radio-header h2{font-size:1.19rem;margin:0}.inta-radio-panel button{min-height:2.55rem;border:1px solid #85775c;border-radius:.32rem;padding:.3rem .58rem;background:#3d3b2e;color:inherit;cursor:pointer;font:inherit}.inta-radio-presets button{flex:1}.inta-radio-panel button:focus-visible{outline:2px solid #f7d29d}.inta-radio-panel button:disabled{opacity:.5;cursor:default}',
+  '.inta-radio-display{padding:.6rem .74rem;border:1px solid #817348;border-radius:.27rem;background:#1a241f;color:#f0d19b}.inta-radio-display output{font:700 1.35rem monospace}.inta-radio-display p,.inta-radio-note{margin:.24rem 0 0;font-size:.81rem}.inta-radio-panel input[type=range],.inta-radio-import input{display:block;width:100%;margin:.17rem 0 0;accent-color:#dbb274}.inta-radio-note{color:#cfc8b4}',
+  '.inta-radio-stream summary{cursor:pointer}.inta-radio-stream form{display:grid;gap:.45rem;padding-top:.5rem}.inta-radio-stream input{display:block;width:100%;min-height:2.5rem;padding:.3rem .48rem;color:#f9f2dc;background:#1a241f;border:1px solid #85775c;border-radius:.32rem;font:inherit}',
   '.game .menu-trigger,.game .map-trigger{right:auto;left:0}',
   'html:not(.is-mode-touch) .game :is(.menu-trigger,.map-trigger):hover .button-inner{transform:translateX(4px)}',
   '.inta-destinations{display:flex;flex-wrap:wrap;gap:.5rem;margin-block:.75rem}',
@@ -274,6 +419,7 @@ await writeFile(join(source,'sources','inta-bridge.css'), [
   '.inta-paint-options{display:grid;gap:.32rem}.inta-paint-options button{display:flex;align-items:center;gap:.66rem;text-align:left}.inta-paint-options button span{width:1.7rem;height:1.05rem;border-radius:.25rem;border:1px solid #fff5}',
   '.inta-garage button{font:750 .88rem Nunito,sans-serif;min-height:2.45rem;border-radius:.36rem;padding:.35rem .55rem;border:1px solid #9aafa586;background:#25404a;color:#fff2dc;cursor:pointer;touch-action:manipulation}',
   '.inta-paint-options button[aria-pressed="true"],.inta-garage button:focus-visible{outline:2px solid #8eedce;outline-offset:1px}.inta-garage-actions{display:flex;gap:.45rem;flex-wrap:wrap}.inta-garage button.inta-paint-apply{background:#a8ead4;color:#142e33}.inta-garage button:disabled{opacity:.5;cursor:default}',
+  '.inta-paint-options button[hidden]{display:none}',
   '.modals .inta-garage .content{width:min(23.5rem,calc(100vw - 1.25rem));max-height:calc(100dvh - 1.25rem);overflow:auto}.inta-paint-options{grid-template-columns:repeat(3,minmax(0,1fr))}.inta-paint-options button{font-size:.77rem;gap:.4rem}.inta-paint-options button span{width:.8rem;flex-shrink:0}',
   '.inta-effect-wheel{padding:.7rem;margin:.1rem 0 .7rem;border:1px solid #638e8c63;border-radius:.6rem;background:#081c24}.inta-effect-switch{display:flex;gap:.35rem;margin-bottom:.65rem}.inta-effect-switch button{flex:1;min-height:1.8rem}.inta-effect-switch [aria-pressed="true"]{background:#a8ead4;color:#122e31}',
   '.inta-wheel-layout{display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1fr);align-items:center;gap:.65rem}.inta-color-wheel{aspect-ratio:1;border-radius:50%;margin:.15rem;position:relative;touch-action:none;cursor:crosshair;border:2px solid #e3faea;box-shadow:0 0 0 3px #32585c,0 6px 16px #030f19;background:radial-gradient(closest-side,#fff,transparent),conic-gradient(from 90deg,red,#ff0,#0f0,#0ff,blue,#f0f,red)}',
@@ -458,18 +604,23 @@ if (existing && process.env.INTA_FREE_ROAM_REUSE_STATIC === '1') {
   const bundle = join(source,'inta-bundle');
   const compiled = await inventory(bundle);
   await Promise.all(compiled.filter(file => file.path !== 'index.html').map(file => copyFile(join(bundle,file.path),join(runtime,file.path))));
+  for (const file of vehicleAssets) {
+    const target = join(runtime, file.path);
+    if (!(await info(target)) || await digest(target) !== file.sha256) await copyFile(file.input, target);
+  }
   await copyFile(join(bundle,'index.html'),join(runtime,'index.html'));
-  files = [...publicFiles,...compiled].sort((a,b) => a.path.localeCompare(b.path,'en'));
+  files = [...publicFiles,...compiled,...vehicleAssets.map(({path,bytes,sha256}) => ({path,bytes,sha256}))].sort((a,b) => a.path.localeCompare(b.path,'en'));
   const pendingManifest = join(runtime,'manifest.json.next');
   await writeFile(pendingManifest,manifestBytes(files));
   await rename(pendingManifest,join(runtime,'manifest.json'));
-  const retained = new Set(compiled.map(file => file.path));
+  const retained = new Set([...compiled,...vehicleAssets].map(file => file.path));
   for (const file of existing.files) {
     if (/^assets\/[\w.-]+$/u.test(file.path) && !retained.has(file.path)) await rm(join(runtime,file.path));
   }
 } else {
   npm(['run','build'],env);
   const dist = join(source,'dist');
+  for (const file of vehicleAssets) await copyFile(file.input, join(dist,file.path));
   for (const master of ['Baguira.wav','Boy.wav','Sudo.wav']) await rm(join(dist,'sounds','musics',master));
   files = await inventory(dist);
   await writeFile(join(dist,'manifest.json'),manifestBytes(files));

@@ -3,15 +3,20 @@ import { Game } from './Game/Game.js';
 
 import { installCampus } from './inta-campus.js';
 import { installGarage } from './inta-garage.js';
+import herbieAssets from './inta-herbie-assets.js';
+import { installPerspectives } from './inta-perspectives.js';
 import { nextRegion, regionId, regionNames, travelTo } from './inta-regions.js';
 
 let campus;
 let currentBuild;
 let readGarage;
+let activeVehicle;
+let perspectives;
 const parentOrigin = location.origin;
 const report = (type, data = {}) => {
   if (parent !== window) parent.postMessage({ type, ...data }, parentOrigin);
 };
+window.addEventListener('inta-radio-panel', event => report('inta:free-roam-radio-panel', {open:event.detail === true}));
 let active = true;
 
 function renderBuild(build) {
@@ -32,6 +37,7 @@ function setActive(visible) {
   if (visible === active || !game?.rendering?.renderer) return;
   active = visible;
   game.rendering.renderer.setAnimationLoop(visible ? time => game.ticker.update(time) : null);
+  if (!visible) activeVehicle?.()?.pause();
   const audio = game.audio;
   if (audio) {
     Howler.mute(!visible || audio.mute.active);
@@ -59,7 +65,11 @@ window.addEventListener('inta-world-ready', () => {
       campus = installCampus(game, destination => report('inta:free-roam-navigate', { destination }));
       campus.updateBuild(currentBuild);
     }
-    readGarage = installGarage(game,coast?.bay);
+    readGarage = installGarage(game,coast?.bay,() => activeVehicle?.()?.customization);
+    perspectives = installPerspectives(game, () => activeVehicle?.());
+    if (Object.keys(herbieAssets.configurations).length) import('./inta-herbie.js').then(({installHerbie}) => {
+      activeVehicle = installHerbie(game);
+    }).catch(error => console.error('Could not load the Herbie controls', error));
   });
   document.querySelectorAll('[data-inta-region]').forEach(button => {
     button.textContent = nextRegion === 'mainland' ? 'Return to mainland' : `Travel to ${regionNames[nextRegion]}`;
@@ -80,6 +90,8 @@ window.addEventListener('inta-world-ready', () => {
     dayProgress: game.dayCycles.progress,
     driving: game.player.accelerating,
     garage: readGarage?.(),
+    perspective: perspectives?.describe(),
+    vehicle: activeVehicle?.()?.describe(),
   });
   report('inta:free-roam-ready');
 }, { once: true });
@@ -102,6 +114,16 @@ document.addEventListener('click', event => {
   if (destination) report('inta:free-roam-navigate', { destination });
 });
 
+let radioEscape = false;
+let pointerReleasedAt = -Infinity;
+document.addEventListener('pointerlockchange', () => {
+  if (!document.pointerLockElement) pointerReleasedAt = performance.now();
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && (document.pointerLockElement || document.querySelector('[data-inta-radio-dialog]:modal'))) radioEscape = true;
+}, {capture:true});
 document.addEventListener('keyup', event => {
-  if (event.key === 'Escape' && !Game.getInstance()?.modals?.current) report('inta:free-roam-escape');
+  if (event.key !== 'Escape') return;
+  if (!radioEscape && performance.now() - pointerReleasedAt > 275 && !Game.getInstance()?.modals?.current) report('inta:free-roam-escape');
+  radioEscape = false;
 });

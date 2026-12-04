@@ -177,7 +177,7 @@ function buildBay(game, {anchor, rotation}) {
   return canopy;
 }
 
-export function installGarage(game, site = findBay(game)) {
+export function installGarage(game, site = findBay(game), getCustomization = () => null) {
   if (!site) return null;
   const canopy = buildBay(game, site);
   game.respawns.items.set(bayName, {
@@ -191,7 +191,11 @@ export function installGarage(game, site = findBay(game)) {
   const taskLight = uniform(0);
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let selection, applied, lastVehicle, original, originalMaterial, canopyOpen = 0, visited = false;
-  let lighting, savedLights = {glow:null, boost:null}, previewLights = savedLights;
+  const clearLights = {glow:null, boost:null};
+  let lighting, savedLights = {...clearLights}, previewLights = savedLights;
+  let activeCustomization = null;
+  let customLights = {...clearLights};
+  let customPaint = 'factory';
   try {
     const saved = localStorage.getItem(preferenceKey);
     if (Object.hasOwn(paints, saved)) applied = saved;
@@ -201,9 +205,35 @@ export function installGarage(game, site = findBay(game)) {
   } catch { /* Painting still works with storage unavailable. */ }
   const resetWheel = createPaintWheel(dialog.querySelector('[data-inta-effect-wheel]'), (colors, channel, changed) => {
     previewLights = colors;
-    lighting(colors, channel === 'boost');
+    updateLights(colors, channel === 'boost');
     if (changed) applyButton.disabled = false;
   });
+
+  function updateLights(colors, boost) {
+    lighting(colors,boost);
+    activeCustomization?.setLights(colors,boost);
+  }
+
+  function prepareCustomization() {
+    const next = getCustomization() ?? null;
+    if (activeCustomization === next) return;
+    activeCustomization = next;
+    customPaint = 'factory';
+    customLights = {...clearLights};
+    if (activeCustomization) {
+      try {
+        const saved = localStorage.getItem(`${preferenceKey}:${next.key}`);
+        if (Object.hasOwn(paints,saved)) customPaint = saved;
+        const lights = JSON.parse(localStorage.getItem(`${effectsKey}:${next.key}`));
+        for (const channel of ['glow','boost']) {
+          if (isPaintHex(lights?.[channel])) customLights[channel] = lights[channel];
+        }
+      } catch { /* Current choices continue to work for this page. */ }
+      activeCustomization.setPaint(customPaint,paints[customPaint]?.swatch);
+    }
+    previewLights = activeCustomization ? customLights : savedLights;
+    updateLights(previewLights,false);
+  }
 
   function prepareVehicle() {
     const vehicle = game.world.visualVehicle;
@@ -227,6 +257,21 @@ export function installGarage(game, site = findBay(game)) {
     for (const button of choices.children)
       button.setAttribute('aria-pressed', String(button.dataset.intaPaint === name));
   }
+  function paintPreview(name, label) {
+    selection = name;
+    if (activeCustomization) activeCustomization.setPaint(name,paints[name]?.swatch);
+    else lastVehicle.paints.changeTo(name);
+    highlight(name);
+    applyButton.disabled = false;
+    status.textContent = label + ' preview';
+  }
+  const factory = document.createElement('button');
+  factory.type = 'button';
+  factory.dataset.intaPaint = 'factory';
+  factory.textContent = 'Factory cream';
+  factory.hidden = true;
+  factory.addEventListener('click', () => paintPreview('factory',factory.textContent));
+  choices.append(factory);
   for (const [name, {label, swatch}] of Object.entries(paints)) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -235,37 +280,47 @@ export function installGarage(game, site = findBay(game)) {
     chip.style.backgroundColor = swatch;
     chip.setAttribute('aria-hidden', 'true');
     button.append(chip, label);
-    button.addEventListener('click', () => {
-      selection = name;
-      lastVehicle.paints.changeTo(name);
-      highlight(name);
-      applyButton.disabled = false;
-      status.textContent = label + ' preview';
-    });
+    button.addEventListener('click', () => paintPreview(name,label));
     choices.append(button);
   }
   modal.events.on('open', () => {
     prepareVehicle();
+    prepareCustomization();
+    factory.hidden = !activeCustomization;
+    factory.textContent = activeCustomization?.factoryLabel ?? 'Factory cream';
     const material = lastVehicle.parts.bodyPainted.material;
     originalMaterial = material;
-    original = Object.keys(lastVehicle.paints.choices).find(key => lastVehicle.paints.choices[key] === material) || 'red';
+    original = activeCustomization?.paint ??
+      (Object.keys(lastVehicle.paints.choices).find(key => lastVehicle.paints.choices[key] === material) || 'red');
     selection = undefined;
     highlight(original);
     applyButton.disabled = true;
-    status.textContent = paints[original]?.label || '';
-    resetWheel(savedLights);
+    status.textContent = original === 'factory' ? factory.textContent : paints[original]?.label || '';
+    resetWheel(activeCustomization ? customLights : savedLights);
   });
   modal.events.on('close', () => {
-    if (selection && originalMaterial) {
+    if (activeCustomization && selection) {
+      activeCustomization.setPaint(customPaint,paints[customPaint]?.swatch);
+    } else if (selection && originalMaterial) {
       lastVehicle.parts.bodyPainted.material = originalMaterial;
       for (const wheel of lastVehicle.wheels.items)
         if (wheel.painted) wheel.painted.material = originalMaterial;
     }
-    previewLights = savedLights;
-    lighting(savedLights, false);
+    previewLights = activeCustomization ? customLights : savedLights;
+    updateLights(previewLights, false);
     game.canvasElement.focus({preventScroll:true});
   });
   applyButton.addEventListener('click', () => {
+    if (activeCustomization) {
+      if (selection) customPaint = selection;
+      customLights = {...previewLights};
+      try {
+        localStorage.setItem(`${preferenceKey}:${activeCustomization.key}`,customPaint);
+        localStorage.setItem(`${effectsKey}:${activeCustomization.key}`,JSON.stringify(customLights));
+      } catch { /* Current choices still apply. */ }
+      game.modals.close();
+      return;
+    }
     if (selection) {
       applied = selection;
       originalMaterial = lastVehicle.paints.choices[applied];
@@ -279,6 +334,7 @@ export function installGarage(game, site = findBay(game)) {
   });
   game.ticker.events.on('tick', () => {
     prepareVehicle();
+    prepareCustomization();
     const p = game.player.position;
     const x = p.x - site.anchor.x, z = p.z - site.anchor.z;
     const target = modal.isOpen ? 1 : 0;
@@ -288,7 +344,7 @@ export function installGarage(game, site = findBay(game)) {
     canopy.position.z = -2.7 * .76 * canopyOpen;
     taskLight.value = Math.max(0, Math.min(1, (2 - z) * 1.4)) * .85 * canopyOpen;
     if (Math.abs(x) > 2.5 || Math.abs(z) > 3) visited = false;
-    if (visited || !game.inputs.filters.has('wandering') || game.modals.current || game.menu.current ||
+    if (visited || game.player.intaOnFoot || !game.inputs.filters.has('wandering') || game.modals.current || game.menu.current?.isOpen ||
         Math.abs(x) >= 1.25 || z < -1.65 || z > 1.38 ||
         Math.abs(p.y - site.anchor.y) > 1.4 || game.physicalVehicle.xzSpeed > 2.1) return;
     visited = true;
@@ -300,8 +356,8 @@ export function installGarage(game, site = findBay(game)) {
   return () => ({
     location: site.anchor.toArray(),
     approach: site.approach.toArray(),
-    paint: Object.keys(lastVehicle.paints.choices).find(key => lastVehicle.paints.choices[key] === lastVehicle.parts.bodyPainted.material)
-      || game.achievements.rewards.current.name,
+    paint: activeCustomization?.paint ?? (Object.keys(lastVehicle.paints.choices).find(key => lastVehicle.paints.choices[key] === lastVehicle.parts.bodyPainted.material)
+      || game.achievements.rewards.current.name),
     lights: {...previewLights},
     boostTrail: lastVehicle.boostTrails.left.alpha > 0,
     open: modal.isOpen,

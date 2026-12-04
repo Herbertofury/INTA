@@ -64,7 +64,13 @@
     border-radius: .6rem;
   }
 
-  body:has(.free-roam-stage.is-coast-map-open:not([hidden]):not([aria-hidden="true"])) :is(.page-companion, .page-companion *) {
+  .free-roam-stage .free-roam-fullscreen {
+    inset-inline: 0;
+    inline-size: max-content;
+    margin-inline: auto;
+  }
+
+  body:has(.free-roam-stage:is(.is-coast-map-open,.is-radio-open):not([hidden]):not([aria-hidden="true"])) :is(.page-companion, .page-companion *) {
     visibility: hidden !important;
     pointer-events: none !important;
   }
