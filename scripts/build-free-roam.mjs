@@ -139,6 +139,15 @@ html = patch(html, /<!-- Discord -->[\s\S]*?<!-- Map -->/u, [
   '<ul aria-label="Email addresses">',
   ...mailAddresses.map(address => `<li><a href="mailto:${address}">${address}</a></li>`),
   '</ul></div></section>',
+  '<section class="js-modal modal inta-garage" data-name="inta-garage" role="dialog" aria-modal="true" aria-labelledby="inta-garage-title">',
+  '<div class="content">',
+  '<h2 class="js-main-focus" id="inta-garage-title" tabindex="-1">INTA Paintworks</h2>',
+  '<p>Choose a finish for your car.</p>',
+  '<div class="inta-paint-options" data-inta-paints aria-label="Paint colors"></div>',
+  '<p class="inta-paint-status" data-inta-paint-status role="status"></p>',
+  '<div class="inta-garage-actions"><button type="button" class="inta-paint-apply" data-inta-apply-paint>Apply paint</button>',
+  '<button type="button" class="js-close inta-paint-return">Back to driving</button></div>',
+  '</div></section>',
   '<!-- Map -->',
 ].join('\n'));
 await writeFile(join(source,'sources','index.html'),html);
@@ -146,6 +155,7 @@ await writeFile(join(source,'sources','index.js'),"import './inta-bridge.js'\n" 
 await copyFile(join(root,'scripts','free-roam-bridge.mjs'),join(source,'sources','inta-bridge.js'));
 await copyFile(join(root,'scripts','free-roam-campus.mjs'),join(source,'sources','inta-campus.js'));
 await copyFile(join(root,'scripts','free-roam-brand.mjs'),join(source,'sources','inta-brand.js'));
+await copyFile(join(root,'scripts','free-roam-garage.mjs'),join(source,'sources','inta-garage.js'));
 await copyFile(join(root,'scripts','free-roam-career.mjs'),join(source,'sources','inta-career.js'));
 await copyFile(join(root,'scripts','free-roam-profile.mjs'),join(source,'sources','inta-profile.js'));
 await copyFile(join(root,'scripts','free-roam-wordmark.json'),join(source,'sources','inta-wordmark.json'));
@@ -229,6 +239,13 @@ await writeFile(join(source,'sources','inta-bridge.css'), [
   '.inta-story nav{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:1rem}.inta-story nav a{padding:.35rem .62rem;color:#ffdfb9;border:1px solid #d6ae8475;border-radius:2rem}.inta-story a:hover{background:#684b46}.inta-story :focus-visible{outline:2px solid #ffd4a5;outline-offset:3px}',
   '.modals .inta-story button.close{right:.75rem;top:.7rem;font-size:1.6rem;cursor:pointer}',
   '.inta-mail ul{padding:0;margin:0;list-style:none}.inta-mail li{display:block}.inta-mail a{display:block;color:#ffdfb9;padding:.35rem 0;overflow-wrap:anywhere}',
+  '.modals:has(.inta-garage.is-displayed){z-index:18;align-items:center;justify-content:flex-start;padding:clamp(.65rem,4vw,3rem);background:linear-gradient(90deg,#121b27e6,transparent 66%)}',
+  '.modals .inta-garage .content{width:min(22rem,calc(100vw - 2rem));padding:1.15rem;border-radius:.8rem;border:1px solid #a8ccbd77;background:#12252ef5;color:#ffefdb;box-shadow:0 .9rem 2.4rem #140d1b77}',
+  '.inta-garage h2{font:850 clamp(1.34rem,3vw,1.84rem)/1.1 Nunito,sans-serif;margin:0}.inta-garage p{margin:.33rem 0 .8rem;color:#dfdbcb}.inta-garage .inta-paint-status{font-size:.82rem;min-height:1.1rem;color:#aef3df;margin:.55rem 0}',
+  '.inta-paint-options{display:grid;gap:.32rem}.inta-paint-options button{display:flex;align-items:center;gap:.66rem;text-align:left}.inta-paint-options button span{width:1.7rem;height:1.05rem;border-radius:.25rem;border:1px solid #fff5}',
+  '.inta-garage button{font:750 .88rem Nunito,sans-serif;min-height:2.45rem;border-radius:.36rem;padding:.35rem .55rem;border:1px solid #9aafa586;background:#25404a;color:#fff2dc;cursor:pointer;touch-action:manipulation}',
+  '.inta-paint-options button[aria-pressed="true"],.inta-garage button:focus-visible{outline:2px solid #8eedce;outline-offset:1px}.inta-garage-actions{display:flex;gap:.45rem;flex-wrap:wrap}.inta-garage button.inta-paint-apply{background:#a8ead4;color:#142e33}.inta-garage button:disabled{opacity:.5;cursor:default}',
+  '@media(max-width:650px){.modals:has(.inta-garage.is-displayed){align-items:flex-end;justify-content:center;padding:.6rem;background:linear-gradient(0deg,#121b27e6,transparent 65%)}.modals .inta-garage .content{padding:.7rem}.inta-paint-options{grid-template-columns:repeat(3,minmax(0,1fr))}.inta-paint-options button{gap:.3rem;line-height:1.05}.inta-paint-options button span{width:.7rem;flex-shrink:0}}',
 ].join('\n'));
 const game = patch(archived('sources/Game/Game.js'), /this\.init\(\)/u, [
   'this.init()',
@@ -240,14 +257,31 @@ let map = archived('sources/Game/Map.js');
 for (const [original, room] of [['Projects','Workshop'],['Lab','Repair lab'],['Time Machine','Museum'],['Bowling','Arcade'],['Landing','Support desk'],['Behind<br /> the scene','Discovery'],['Career','INTA timeline'],['Social','Connect with INTA']]) {
   map = patch(map, new RegExp("name: '" + original + "'"), "name: '" + original + "<br />" + room + "'");
 }
+map = patch(map, '        for(const item of this.locations.items)', [
+  "        if (this.game.respawns.getByName('inta-garage'))",
+  "            this.locations.items.push({ name: 'INTA Paintworks', respawnName: 'inta-garage', offset: { x: 0, y: 0 } })",
+  '',
+  '        for(const item of this.locations.items)',
+].join('\n'));
 await writeFile(join(source,'sources','Game','Map.js'),map);
-const reveal = patch(archived('sources/Game/Reveal.js'), /const next = \(\) =>\s*\{\s*this.updateStep\(1\)/u, [
+let reveal = patch(archived('sources/Game/Reveal.js'), /const next = \(\) =>\s*\{\s*this.updateStep\(1\)/u, [
   "const enter = document.querySelector('[data-inta-start]')",
+  '                    let started = false',
   '                    const next = () =>',
   '                    {',
+  '                        if (started) return',
+  '                        started = true',
   '                        enter.hidden = true',
+  '                        this.game.canvasElement.tabIndex = 0',
+  '                        this.game.canvasElement.focus({preventScroll:true})',
   '                        this.updateStep(1)',
+  '                        for (const code of new Set(this.game.inputs.keyboard.pressed))',
+  "                            if (/^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(code)) this.game.inputs.start('Keyboard.' + code)",
 ].join('\n'));
+reveal = patch(reveal, /value: 30,\n\s*ease: 'back.in\(1.3\)',\n\s*duration: 2 \/ speedMultiplier/u,
+  "value: 45,\n                    ease: 'power2.out',\n                    duration: .56 / speedMultiplier");
+reveal = patch(reveal, "ease: 'back.in(1.5)',\n                    duration: 1.75 / speedMultiplier",
+  "ease: 'power2.out',\n                    duration: .56 / speedMultiplier");
 await writeFile(join(source,'sources','Game','Reveal.js'),patch(reveal, /this.game.inputs.events.on\('introStart', inputCallback\)/u, [
   "this.game.inputs.events.on('introStart', inputCallback)",
   '                    enter.hidden = false',

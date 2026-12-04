@@ -73,6 +73,22 @@ export async function installLandingBrand(area) {
   map.anisotropy = 4;
   const front = new THREE.MeshStandardMaterial({map, roughness: .3, metalness: .12});
   const enamel = new THREE.MeshStandardMaterial({color: 0x294e73, roughness: .39, metalness: .38});
+  // Give the sign a soft, neutral sky fill when the sun is behind its face.
+  // The world keeps its original directional lighting, shadows and night finish.
+  front.emissive.set(0xffffff);
+  front.emissiveMap = map;
+  light.emissive.copy(light.color);
+  edge.emissive.copy(edge.color);
+  enamel.emissive.copy(enamel.color);
+  const updateFill = () => {
+    const sky = 1 - game.dayCycles.properties.electricField.value;
+    front.emissiveIntensity = .88 * sky;
+    light.emissiveIntensity = .68 * sky;
+    edge.emissiveIntensity = .18 * sky;
+    enamel.emissiveIntensity = .22 * sky;
+  };
+  updateFill();
+  game.ticker.events.on('tick', updateFill, 10);
   place('INTA application mark', new THREE.Mesh(emblemGeometry(), [front, enamel]), -3.16);
   for (const [index, letter] of [...'INTA'].entries()) {
     const path = new THREE.ShapePath();

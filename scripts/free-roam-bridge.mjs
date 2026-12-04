@@ -2,9 +2,11 @@ import { Howler } from 'howler';
 import { Game } from './Game/Game.js';
 
 import { installCampus } from './inta-campus.js';
+import { installGarage } from './inta-garage.js';
 
 let updateDisplay;
 let currentBuild;
+let readGarage;
 const parentOrigin = location.origin;
 const report = (type, data = {}) => {
   if (parent !== window) parent.postMessage({ type, ...data }, parentOrigin);
@@ -48,6 +50,7 @@ window.addEventListener('inta-world-ready', () => {
   game.ticker.wait(1, () => {
     updateDisplay = installCampus(game, destination => report('inta:free-roam-navigate', { destination }));
     updateDisplay(currentBuild);
+    readGarage = installGarage(game);
   });
   window.render_game_to_text = () => JSON.stringify({
     position: game.player.position.toArray(), landmark: document.documentElement.dataset.intaLandmark,
@@ -58,6 +61,9 @@ window.addEventListener('inta-world-ready', () => {
       Math.hypot(reference.position.x - 47, reference.position.z - 38.5) <= 1.2).length,
     explosiveCrates: game.world.explosiveCrates?.items.length,
     timelineYear: game.world.areas?.career?.year.current,
+    dayProgress: game.dayCycles.progress,
+    driving: game.player.accelerating,
+    garage: readGarage?.(),
   });
   report('inta:free-roam-ready');
 }, { once: true });
@@ -73,5 +79,5 @@ document.addEventListener('click', event => {
 });
 
 document.addEventListener('keyup', event => {
-  if (event.key === 'Escape') report('inta:free-roam-escape');
+  if (event.key === 'Escape' && !Game.getInstance()?.modals?.current) report('inta:free-roam-escape');
 });
