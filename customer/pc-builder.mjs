@@ -39,33 +39,24 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
     <p class="pc-builder-notice" role="status" data-build-notice></p>
     <div class="pc-builder-workspace">
       <aside class="pc-builder-panel pc-builder-display" aria-labelledby="builder-display-title">
-        <div data-build-stage></div>
-        <header><h2 id="builder-display-title" data-display-title></h2><p data-display-progress></p></header>
+        <header class="pc-builder-stage-title"><h2 id="builder-display-title" data-display-title></h2><p data-display-progress></p></header>
+        <div data-build-stage><p class="pc-builder-stage-message" role="status" data-stage-message></p></div>
         <div class="pc-builder-progress" role="progressbar" aria-label="Core parts selected" aria-valuemin="0" aria-valuemax="8"><span></span></div>
-        <p class="pc-builder-note">PC Anatomy reference model. Check your selected models and fit in the parts list.</p>
+        <div class="pc-builder-inspect">
+          <div class="pc-builder-heading"><h3>Inspect components</h3><p class="pc-builder-note">PC Anatomy reference model</p></div>
+          <div class="pc-builder-component-controls" role="group" aria-label="Components to inspect" data-inspection-controls></div>
+          <div class="pc-builder-selection"><p class="pc-builder-note" data-inspected-part></p><button class="text-button" type="button" data-browse-inspected hidden></button></div>
+        </div>
       </aside>
       <form class="pc-builder-panel" aria-label="Parts list" data-build-form>
         <div class="pc-builder-heading">
           <h2>Parts list</h2>
           <button class="button primary" type="submit">Save build</button>
         </div>
-        <div class="pc-builder-library">
+        <div class="pc-builder-name-row">
           <label>Build name <input name="buildName" maxlength="80" required></label>
-          <label>Saved builds <select name="savedBuild" aria-label="Saved builds"></select></label>
-        </div>
-        <div class="pc-builder-actions">
-          <button type="button" class="button secondary" data-build-new>New build</button>
           <button type="button" class="button secondary" data-build-undo>Undo edit</button>
-          <button type="button" class="button secondary" data-build-copy>Save a copy</button>
-          <button type="button" class="button secondary" data-build-desktop>Open in Interactive PC</button>
         </div>
-        <details class="pc-builder-details">
-          <summary>Move a build between devices</summary>
-          <div class="pc-builder-actions">
-            <button type="button" class="button secondary" data-build-export>Export JSON</button>
-            <label class="pc-builder-import">Import JSON <input type="file" accept=".json,application/json" data-build-import></label>
-          </div>
-        </details>
         <div class="pc-builder-slots" data-build-slots></div>
         <div data-builder-anatomy></div>
         <ul data-build-extras></ul>
@@ -74,8 +65,19 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
           <ul data-build-checks></ul>
         </details>
         <div class="pc-builder-actions">
+          <button type="button" class="button secondary" data-build-desktop>Open in Interactive PC</button>
           <button class="button secondary" type="button" data-build-review>Request INTA review</button>
         </div>
+        <details class="pc-builder-details pc-builder-saved">
+          <summary>Saved builds and files</summary>
+          <label>Saved builds <select name="savedBuild" aria-label="Saved builds"></select></label>
+          <div class="pc-builder-actions">
+            <button type="button" class="button secondary" data-build-new>New build</button>
+            <button type="button" class="button secondary" data-build-copy>Save a copy</button>
+            <button type="button" class="button secondary" data-build-export>Export JSON</button>
+          </div>
+          <label class="pc-builder-import">Import JSON <input type="file" accept=".json,application/json" data-build-import></label>
+        </details>
       </form>
       <section class="pc-builder-panel pc-builder-catalog" aria-labelledby="pc-builder-catalog-title">
         <h2 id="pc-builder-catalog-title" data-catalog-title>Parts catalog</h2>
@@ -88,12 +90,11 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
           <p class="pc-builder-note">Manufacturer specifications checked <time datetime="${CATALOG_REVIEWED_ON}">December 3, 2026</time>. Historical prices come from July 2025. Use the retailer listing for current price and availability.</p>
           <p><a href="${SNAPSHOT_URL}">Source snapshot</a> · <a href="${new URL('./assets/pc-part-dataset/LICENSE.txt', import.meta.url)}">MIT license</a></p>
         </details>
-        <label class="pc-builder-order">Sort <select data-price-sort><option value="">Catalog order</option><option value="asc">Historical price, lowest first</option><option value="desc">Historical price, highest first</option></select></label>
-        <p role="status" data-snapshot-status>Loading historical catalog…</p>
+        <div class="pc-builder-catalog-meta"><p role="status" data-snapshot-status>Loading historical catalog…</p><label class="pc-builder-order">Sort <select data-price-sort><option value="">Catalog order</option><option value="asc">Historical price, low to high</option><option value="desc">Historical price, high to low</option></select></label></div>
         <button type="button" hidden data-snapshot-retry>Retry missing categories</button>
         <p class="pc-builder-result-count" role="status" data-catalog-count></p>
-        <div class="pc-builder-results" data-catalog-results></div>
-        <nav aria-label="Parts result pages"><button type="button" data-catalog-prev>Previous</button> <span data-catalog-page></span> <button type="button" data-catalog-next>Next</button></nav>
+        <div class="pc-builder-results" role="region" aria-label="Catalog results" tabindex="0" data-catalog-results></div>
+        <nav class="pc-builder-pages" aria-label="Parts result pages"><button class="button secondary" type="button" data-catalog-prev>Previous</button> <span data-catalog-page></span> <button class="button secondary" type="button" data-catalog-next>Next</button></nav>
       </section>
       <section class="pc-builder-panel pc-builder-inventory" hidden aria-labelledby="pc-builder-inventory-title" data-inventory-panel>
         <div class="pc-builder-heading"><h2 id="pc-builder-inventory-title">Current computer</h2></div>
@@ -139,6 +140,9 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
   const filter = find('[data-catalog-filter]');
   const catalog = find('[data-catalog-results]');
   const catalogPanel = catalog.closest('.pc-builder-panel');
+  const display = find('.pc-builder-display');
+  const inspectionControls = find('[data-inspection-controls]');
+  const browseInspected = find('[data-browse-inspected]');
   const modeButtons = Array.from(root.querySelectorAll('[data-mode]'));
   const inventoryForm = find('[data-inventory-form]');
   const inventoryPanel = find('[data-inventory-panel]');
@@ -159,17 +163,17 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
   let lastPage = 0;
   let inventory = readBuildInventory();
   let dirty = false;
+  let inspectedSlot = '';
   let reportGeneration = 0;
+  const stageMessage = find('[data-stage-message]');
   const preview = mountHardwareInspection(find('[data-build-stage]'), {
     parts: {case:'case', motherboard:'motherboard', cpu:'cpu', memory:'ram', gpu:'gpu',
       bootStorage:'m2-ssd', powerSupply:'psu', cooler:'radiator'},
-    onSelect(slot) {
-      filter.value = slot;
-      page = 0;
-      renderCatalog();
-      preview.select(slot);
-      for (const field of slots.querySelectorAll('[data-build-slot]'))
-        field.toggleAttribute('data-inspecting', field.dataset.buildSlot === slot);
+    onSelect: inspectComponent,
+    onStatus(status) {
+      stageMessage.hidden = status === 'ready';
+      stageMessage.textContent = status === 'unavailable' ? '3D preview unavailable on this device.'
+        : status === 'loading' ? 'Loading the reference tower…' : '';
     },
   });
   const anatomy = mountAnatomy(find('[data-builder-anatomy]'), {build: draft});
@@ -212,8 +216,37 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
     }
   }
 
+  function highlightComponent(slot) {
+    inspectedSlot = slot;
+    preview.select(slot);
+    renderInspectedPart();
+  }
+
+  function inspectComponent(slot) {
+    highlightComponent(slot);
+    filter.value = slot;
+    page = 0;
+    renderCatalog();
+  }
+
+  function renderInspectedPart() {
+    for (const button of inspectionControls.children) {
+      const slot = button.dataset.inspectSlot;
+      button.setAttribute('aria-pressed', String(slot === inspectedSlot));
+      button.toggleAttribute('data-selected-part', Boolean(draft.parts[slot]));
+    }
+    for (const field of slots.children) field.toggleAttribute('data-inspecting', field.dataset.buildSlot === inspectedSlot);
+    const label = BUILD_SLOTS[inspectedSlot];
+    const part = getBuildPart(draft.parts[inspectedSlot]);
+    find('[data-inspected-part]').textContent = !label ? 'Choose a component to highlight it and filter the catalog.'
+      : part ? `${label} · ${part.manufacturer} ${part.name}` : `${label} · Choose a part from the catalog.`;
+    browseInspected.hidden = !label;
+    browseInspected.textContent = label ? `Browse ${label.toLowerCase()} options` : '';
+  }
+
   function renderChecks() {
     anatomy.update({build: draft});
+    renderInspectedPart();
     const partsCount = Object.keys(BUILD_SLOTS).filter(slot => draft.parts[slot]).length;
     find('[data-display-title]').textContent = name.value.trim() || draft.name || 'Your build';
     find('[data-display-progress]').textContent = `${partsCount} of ${Object.keys(BUILD_SLOTS).length} core slots selected`;
@@ -330,7 +363,7 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
     else delete parts[slot];
     draft = reviseBuild(draft, {parts});
     const select = picks[slot];
-    preview.select(slot);
+    if (BUILD_SLOTS[slot]) highlightComponent(slot);
     if (select) {
       if (id && !Array.from(select.options).some(item => item.value === id)) select.append(option(getBuildPart(id)?.name ?? id,id));
       select.value = id;
@@ -441,15 +474,25 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
     root.dataset.mode = mode;
     for (const button of modeButtons) button.setAttribute('aria-pressed', button.dataset.mode === mode);
     inventoryPanel.hidden = mode !== 'upgrade';
-    const panel = { build: form, replacement: catalogPanel, upgrade: inventoryPanel }[mode];
-    find('.pc-builder-workspace').prepend(panel);
+    const panel = {build: display, replacement: catalogPanel, upgrade: inventoryPanel}[mode];
+    const workspace = find('.pc-builder-workspace');
+    if (workspace.firstElementChild !== panel) workspace.prepend(panel);
     find('[data-catalog-title]').textContent = mode === 'replacement' ? 'Replacement parts' : 'Parts catalog';
     renderInventoryComparison();
   }
 
   filter.append(option('All parts', ''));
+  browseInspected.addEventListener('click', () => {
+    inspectComponent(inspectedSlot);
+    search.focus();
+  });
   for (const [slot, label] of Object.entries(BUILD_SLOTS)) {
     filter.append(option(label, slot));
+    const inspect = make('button', label);
+    inspect.type = 'button';
+    inspect.dataset.inspectSlot = slot;
+    inspect.addEventListener('click', () => inspectComponent(slot));
+    inspectionControls.append(inspect);
     const select = make('select');
     select.setAttribute('aria-label', label);
     select.append(option(slot === 'gpu' ? 'Use integrated graphics' : 'Choose a part', ''));

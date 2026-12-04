@@ -9,18 +9,26 @@
 
 .pc-builder-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: .85rem;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  grid-template-areas: 'visual parts' 'catalog parts';
+  align-items: start;
+  gap: clamp(.75rem, 1.65vw, 1.25rem);
 }
+.pc-builder[data-mode="replacement"] .pc-builder-workspace { grid-template-areas: 'catalog parts' 'visual parts'; }
+.pc-builder[data-mode="upgrade"] .pc-builder-workspace { grid-template-areas: 'inventory inventory' 'visual parts' 'catalog parts'; }
+.pc-builder [data-build-form] { grid-area: parts; }
+.pc-builder-inventory { grid-area: inventory; }
+.pc-builder-display { grid-area: visual; }
+.pc-builder-catalog { grid-area: catalog; }
 
 .pc-builder-panel {
   display: grid;
   align-content: start;
-  gap: .8rem;
+  gap: .85rem;
   min-width: 0;
   padding: clamp(.75rem, 2vw, 1.15rem);
   border: 1px solid var(--line);
-  border-radius: var(--radius, 8px);
+  border-radius: .85rem;
   background: var(--panel);
 }
 
@@ -32,11 +40,13 @@
 }
 
 .pc-builder-heading { justify-content: space-between; }
+.pc-builder [data-build-form] > .pc-builder-heading { justify-content: flex-start; gap: .65rem 1rem; }
+.pc-builder-modes { padding-bottom: .85rem; border-bottom: 1px solid var(--line); }
 .pc-builder-modes button {
   min-height: 44px;
   padding: .45rem .75rem;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: .5rem;
   background: var(--panel);
 }
 .pc-builder-modes button[aria-pressed="true"] {
@@ -67,24 +77,28 @@
 .pc-builder label :is(input, select) { margin-top: .23rem; font-size: 1rem; }
 .pc-builder .button { min-height: 44px; padding: .42rem .7rem; font-size: .9rem; }
 .pc-builder .button:disabled { cursor: default; }
-.pc-builder .pc-builder-notice { min-block-size: 1.5em; margin-block: .25rem; }
+.pc-builder .pc-builder-notice { margin-block: .6rem; }
+.pc-builder-notice:empty { min-block-size: .1rem; }
 .pc-builder :is(.pc-builder-note, .pc-builder-model, .pc-builder-result-count) { color: var(--muted); font-size: .875rem; }
 .pc-builder-model { overflow-wrap: anywhere; }
-.pc-builder .pc-builder-inventory { grid-column: 1 / -1; }
 .pc-builder-inventory form { display: grid; gap: .65rem; }
 .pc-builder .pc-builder-import { width: min(100%, 19rem); }
+.pc-builder-name-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .65rem; }
+.pc-builder-saved[open] > label { display: block; padding-block: .45rem; }
 
-.pc-builder-details {
+.pc-builder-details, .pc-builder [data-builder-anatomy] > details {
   padding: .4rem .6rem;
   border: 1px solid var(--line);
   border-radius: 6px;
 }
-.pc-builder-details > summary {
+.pc-builder :is(.pc-builder-details, [data-builder-anatomy] > details) > summary {
   min-height: 28px;
   cursor: pointer;
   line-height: 1.75;
 }
-.pc-builder-details > summary:focus-visible { outline: 2px solid var(--accent); }
+.pc-builder :is(.pc-builder-details, [data-builder-anatomy] > details) > summary:focus-visible { outline: 2px solid var(--accent); }
+.pc-builder [data-build-extras]:empty { display: none; }
+.pc-builder .pc-builder-inventory[hidden] { display: none; }
 .pc-builder-details > summary strong { margin-inline-start: .2rem; font-size: .875rem; color: var(--muted); }
 .pc-builder-details > summary strong[data-status="incompatible"] { color: var(--accent); }
 .pc-builder-details[open] .pc-builder-actions { margin-block: .5rem; }
@@ -110,6 +124,7 @@
   padding: .2rem .35rem .35rem .2rem;
   scrollbar-gutter: stable;
 }
+.pc-builder-results:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pc-builder-product {
   display: grid;
   justify-items: start;
@@ -132,62 +147,68 @@
   border-top: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
-@media (max-width: 780px) {
-  .pc-builder-workspace { grid-template-columns: minmax(0, 1fr); }
-  .pc-builder-comparison li { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-@media (max-width: 380px) {
-  .pc-builder-modes { gap: .3rem; }
-  .pc-builder-modes button { padding-inline: .45rem; font-size: .875rem; }
-  .pc-builder :is(.pc-builder-library, .pc-builder-slots) { grid-template-columns: minmax(0, 1fr); }
-}
-
-.pc-builder-workspace { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .8rem; align-items: start; }
 .pc-builder-display {
-  grid-column: 1 / -1;
-  grid-template-columns: minmax(0, 1fr) minmax(8rem, .6fr);
-  align-items: center;
-  align-content: center;
-  padding: .8rem;
-  color: #fff3e1;
-  border-color: #6e7874;
-  background: linear-gradient(151deg,#202b2d,#354140);
+  background: color-mix(in srgb, var(--panel) 86%, var(--field));
+  box-shadow: 0 .6rem 1.5rem #3826210b;
 }
-.pc-builder[data-mode="build"] .pc-builder-display { order: -1; }
-.pc-builder-display [data-build-stage] { min-width: 0; grid-row: 1 / span 3; }
-.pc-builder-display h2 { color: inherit; line-height: 1.1; overflow-wrap: anywhere; }
-.pc-builder-display header p,
-.pc-builder-display .pc-builder-note,
-.pc-builder-display .hardware-inspection-caption { color: #dfddcf; }
-.pc-builder-display .hardware-inspection-stage { border-color: #78817a; }
-.pc-builder-display canvas { aspect-ratio: 5 / 3.3; }
-.pc-builder-progress { height: 5px; background: #ffffff3b; overflow: hidden; border-radius: 99px; }
+.pc-builder-stage-title { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .15rem .75rem; }
+.pc-builder-stage-title h2 { line-height: 1.1; overflow-wrap: anywhere; }
+.pc-builder-stage-title p { color: var(--muted); font-size: .85rem; }
+.pc-builder-display [data-build-stage] { position: relative; min-width: 0; }
+.pc-builder-display [data-build-stage]:not(.has-inspection) {
+  border: 1px solid var(--line); border-radius: .7rem; aspect-ratio: 1.53;
+  display: grid; place-items: center; background: var(--field);
+}
+.pc-builder-stage-message { color: var(--muted); font-size: .9rem; padding: .7rem; }
+.pc-builder-display .hardware-inspection-stage {
+  border-color: #c5b6a5;
+  background: radial-gradient(ellipse at 48% 79%, #796a5954, transparent 36%),
+    radial-gradient(ellipse at 42% 6%, #fffcf1, transparent 68%),
+    linear-gradient(157deg, #e2e8dc, #d4c1ab 100%);
+}
+.pc-builder-display .hardware-inspection-stage canvas { aspect-ratio: 1.53; }
+.pc-builder-display .hardware-inspection-actions { justify-content: end; inset: auto .6rem .6rem; }
+.pc-builder-display .hardware-inspection-actions button { background: #faf5e7; color: #47382f; border-color: #a49482; }
+.pc-builder-display .hardware-inspection-actions button:hover { background: #eee1ce; }
+.pc-builder-display .hardware-inspection-caption { color: var(--muted); margin: .4rem 0 0; }
+.pc-builder-progress { height: 5px; background: var(--line); overflow: hidden; border-radius: 99px; }
 .pc-builder-progress span {
-  display: block; height: 100%; width: var(--parts-progress, 0); background: #f3bf78;
+  display: block; height: 100%; width: var(--parts-progress, 0); background: var(--accent);
 }
-.pc-builder-notice:empty { margin: .5rem 0; min-height: 0; }
-.pc-builder-panel { gap: .65rem; }
+.pc-builder-inspect { display: grid; gap: .45rem; }
+.pc-builder-selection { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .3rem .6rem; }
+.pc-builder-selection button { color: var(--accent); font: inherit; font-size: .85rem; text-decoration: underline; text-underline-offset: .15em; }
+.pc-builder-component-controls { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem; }
+.pc-builder-component-controls button {
+  position: relative; min-height: 44px; padding: .25rem .35rem;
+  border: 1px solid var(--line); border-radius: .45rem; background: var(--field); color: var(--text); font-size: .8rem;
+}
+.pc-builder-component-controls button[data-selected-part]::after {
+  content: ''; position: absolute; inset: .3rem .35rem auto auto; width: .35rem; aspect-ratio: 1;
+  border-radius: 50%; background: currentColor;
+}
+.pc-builder-component-controls button:is(:hover,:focus-visible) { border-color: var(--accent); }
+.pc-builder-component-controls button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+@media (prefers-reduced-motion: no-preference) {
+  .pc-builder-progress span { transition: width .16s ease-out; }
+}
 .pc-builder-catalog { background: color-mix(in srgb,var(--panel),var(--field) 25%); }
 .pc-builder-filters { grid-template-columns: minmax(0,1.55fr) minmax(0,1fr); }
+.pc-builder-catalog-meta { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .45rem; }
 .pc-builder-order { display: flex; align-items: center; justify-content: space-between; gap: .65rem; }
 .pc-builder-order select { margin: 0; }
 .pc-builder-sources[open] p { margin: .35rem 0; }
 .pc-builder-slots [data-inspecting] select { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pc-builder :is([data-snapshot-status],.pc-builder-result-count) { font-size: .8rem; }
-@media (min-width: 1150px) {
-  .pc-builder-workspace { grid-template-columns: minmax(230px,.74fr) minmax(0,1.18fr) minmax(0,1.2fr); }
-  .pc-builder-display {
-    grid-column: auto;
-    grid-template-columns: minmax(0,1fr);
-  }
-  .pc-builder-display [data-build-stage] { grid-row: auto; }
-  .pc-builder-display canvas { aspect-ratio: 4 / 4.5; }
-  .pc-builder[data-mode="upgrade"] .pc-builder-inventory { grid-column: 1 / -1; }
+.pc-builder-pages { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+@media (max-width: 780px) {
+  .pc-builder-workspace { grid-template-columns: minmax(0,1fr); grid-template-areas: 'visual' 'parts' 'catalog'; }
+  .pc-builder[data-mode="replacement"] .pc-builder-workspace { grid-template-areas: 'catalog' 'parts' 'visual'; }
+  .pc-builder[data-mode="upgrade"] .pc-builder-workspace { grid-template-areas: 'inventory' 'visual' 'parts' 'catalog'; }
+  .pc-builder-comparison li { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media (max-width: 760px) {
-  .pc-builder-workspace { grid-template-columns: minmax(0,1fr); }
-  .pc-builder-display { order: 2 !important; }
-  .pc-builder-display header { grid-column: auto; }
-  .pc-builder[data-mode="upgrade"] .pc-builder-inventory { order: -1; }
+@media (max-width: 380px) {
+  .pc-builder-modes button { padding-inline: .45rem; font-size: .875rem; }
+  .pc-builder :is(.pc-builder-library, .pc-builder-slots) { grid-template-columns: minmax(0, 1fr); }
+  .pc-builder-component-controls { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }

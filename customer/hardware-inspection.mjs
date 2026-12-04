@@ -1,7 +1,7 @@
 const entry = new URL('./flagship/pc-anatomy/inspection.js', import.meta.url);
 const credits = new URL('./flagship/pc-anatomy/credits.txt', import.meta.url);
 
-export function mountHardwareInspection(host, {onSelect, parts, inWorkstation = false}) {
+export function mountHardwareInspection(host, {onSelect, parts, inWorkstation = false, onStatus}) {
   const doc = host.ownerDocument;
   const figure = doc.createElement('div');
   figure.className = 'hardware-inspection';
@@ -18,12 +18,14 @@ export function mountHardwareInspection(host, {onSelect, parts, inWorkstation = 
   host.append(figure);
   let inspection;
   let assembly;
+  let selectedPart;
   let disposed = false;
   const routes = new Map(Object.entries(parts).map(([id, model]) => [model, id]));
   routes.set('ssd', routes.get('m2-ssd'));
   routes.set('pump', routes.get('radiator'));
   function load() {
     observer?.disconnect();
+    onStatus?.('loading');
     const canvas = figure.querySelector('canvas');
     // The fallback illustration remains in place while the real mesh loads.
     // Unhide the canvas for measurement, while keeping it off the drawing surface.
@@ -39,12 +41,16 @@ export function mountHardwareInspection(host, {onSelect, parts, inWorkstation = 
         if (disposed || !result) return;
         inspection = result;
         if (assembly) inspection.configure?.(assembly);
+        if (selectedPart) inspection.focusPart(selectedPart);
         figure.inert = false;
         figure.classList.remove('hardware-inspection-loading');
         host.classList.add('has-inspection');
+        onStatus?.('ready');
       })
       .catch(error => {
+        if (disposed) return;
         figure.hidden = true;
+        onStatus?.('unavailable');
         console.warn("The 3D reference tower could not load.", error.message);
       });
   }
@@ -61,7 +67,8 @@ export function mountHardwareInspection(host, {onSelect, parts, inWorkstation = 
   return {
     configure(value) { assembly = value; inspection?.configure?.(value); },
     select(part) {
-      inspection?.focusPart(parts[part]);
+      selectedPart = parts[part];
+      inspection?.focusPart(selectedPart);
     },
     destroy() {
       disposed = true;
