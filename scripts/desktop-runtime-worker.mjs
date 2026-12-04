@@ -29,8 +29,12 @@ export async function desktopResponse(request, files, readChunk) {
   if (file.type === 'text/html') {
     headers['Content-Security-Policy'] = "frame-ancestors https://inta-flagship-staging.workspace-902914.chatgpt.site https://inta-computer-services.workspace-902914.chatgpt.site https://herbertofury.github.io http://127.0.0.1:* http://localhost:*";
     headers['Cross-Origin-Opener-Policy'] = 'same-origin';
-    headers['Cross-Origin-Embedder-Policy'] = 'credentialless';
     headers['Cross-Origin-Resource-Policy'] = 'cross-origin';
+  }
+  // Chrome requires workers created by an isolated document to inherit its
+  // embedder policy. The wallpaper and several native apps start JS workers.
+  if (file.type === 'text/html' || /^(?:application|text)\/javascript$/u.test(file.type)) {
+    headers['Cross-Origin-Embedder-Policy'] = 'credentialless';
   }
   if (range) headers['Content-Range'] = `bytes ${offset}-${end}/${file.size}`;
   const body = request.method === 'HEAD' || !file.size ? null : new ReadableStream({

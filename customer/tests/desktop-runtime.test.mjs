@@ -24,6 +24,7 @@ test('the runtime reads a range from the original bytes of a compressed asset', 
     headers:{Range:'bytes=9-15'},
   }),env);
   assert.equal(response.status,206);
+  assert.equal(response.headers.get('Cross-Origin-Embedder-Policy'),'credentialless');
   assert.equal(await response.text(),'desktop');
 });
 
