@@ -65,26 +65,42 @@ html[data-theme=home] .inta-arcade :is(.inta-pinball-cabinet,.inta-survivors-scr
 .inta-arcade-companion-words button{margin-top:8px;font-size:.875rem}
 @media(max-width:760px){.inta-arcade-companion{grid-template-columns:64px minmax(0,1fr);gap:10px;padding:12px}.inta-arcade-companion>canvas{width:64px;height:64px}.inta-arcade-companion-words{grid-column:1/-1}.inta-arcade-companion-words p{font-size:.9375rem}}
 
-.open-cadet-slot:empty { display: none; }
-.open-cadet-slot iframe {
-  display: block;
-  width: 100%;
-  height: min(67vh, 37rem);
-  height: min(67dvh, 37rem);
-  min-height: 260px;
-  border: 1px solid #62707a;
-  border-radius: .75rem;
-  background: #141c23;
+.inta-arcade { padding-block: .75rem; }
+.inta-arcade-header { padding-bottom: .5rem; }
+.inta-arcade-header h2 { margin: 0; font-size: clamp(1.3rem,2.6vw,1.95rem); }
+.inta-arcade-intro { margin-bottom: .65rem; }
+.inta-arcade-intro h3 { font-size: clamp(1.55rem,3vw,2.4rem); }
+.inta-arcade-companion { grid-template-columns: 46px minmax(130px,205px) minmax(0,1fr); padding: .4rem .65rem; gap: .55rem; margin-bottom: .85rem; }
+.inta-arcade-companion > canvas { width: 46px; height: 46px; }
+.inta-arcade-companion-words > p { margin: 0; }
+.inta-pinball-layout { grid-template-columns: minmax(240px,410px) minmax(220px,1fr); gap: clamp(.65rem,3.4vw,2.5rem); }
+.inta-pinball-cabinet { padding: .4rem; border-radius: .8rem; box-shadow: 0 .8rem 1.5rem #0a162635; }
+.inta-pinball-screen { border: 1px solid #7494ac; }
+.inta-pinball-aside { align-self: start; }
+.inta-survivors-screen { border-color: #427380; }
+.inta-survivors-setup { margin-bottom: .45rem; }
+.inta-survivors-setup [data-pulse]:not(:disabled) { color: #102321; background: #a4e9d1; border-color: #6dbca8; }
+.inta-arcade .inta-duel-header { padding-bottom: .5rem; }
+.inta-arcade .inta-duel-arena {
+  background: linear-gradient(158deg, #29344b, #152034 45%, #263d3d);
+  border-color: #71889a;
 }
-.open-cadet-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-top: .75rem; }
-.open-cadet-controls button {
-  min-height: 44px;
-  padding: .4rem .7rem;
-  border: 1px solid currentColor;
-  border-radius: .45rem;
-  background: transparent;
-  touch-action: none;
+.inta-arcade .inta-duel-board-row { min-height: 55px; margin-block: .2rem; }
+.inta-arcade .inta-duel-board-row:has(button) { min-height: 82px; }
+.inta-arcade .inta-duel .inta-duel-card { align-content: start; }
+.inta-arcade .inta-duel .inta-duel-card:not(:disabled):hover { box-shadow: 0 0 0 1px #eac988 inset, 0 .35rem .8rem #050e1b80; }
+.inta-duel-target-advice { display: block; text-align: right; color: #ffda9c; }
+.inta-duel-impact-list, .inta-duel-exchange { display: flex; flex-wrap: wrap; gap: .32rem; width: 100%; color: #c6d4e8; font-size: .75rem; }
+.inta-duel-exchange { margin-top: .5rem; }
+.inta-duel-impact-list span, .inta-duel-exchange span { padding: .19rem .4rem; border: 1px solid #51667f; border-radius: .35rem; background: #172438; }
+@media (max-width: 760px) {
+  .inta-pinball-layout { grid-template-columns: minmax(0,440px); }
+  .inta-arcade-companion { grid-template-columns: 40px minmax(0,1fr); }
+  .inta-arcade-companion-words { grid-column: 1/-1; }
+  .inta-arcade-companion > canvas { width: 40px; height: 40px; }
 }
-.open-cadet-controls button:hover { background: #9c856422; }
-.open-cadet-credits { font-size: .8rem; }
-.open-cadet-credits a { text-decoration: underline; text-underline-offset: 2px; }
+
+.inta-arcade .inta-duel { background: #182436; color: #f5eadb; border: 1px solid #5d7388; border-radius: .9rem; padding: clamp(.55rem,1.4vw,1rem); }
+.inta-arcade .inta-duel .inta-duel-board-row .inta-duel-card:disabled { opacity: .86; cursor: default; }
+.inta-arcade .inta-duel .inta-duel-hand .inta-duel-card:disabled { opacity: .66; cursor: default; }
+.inta-arcade .inta-duel .inta-duel-card-art img { filter: drop-shadow(0 2px 4px #000a); }

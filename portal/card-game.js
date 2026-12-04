@@ -327,7 +327,14 @@
       const move = chooseRivalPlay(match, cards);
       if (!move || !play(match, cards, 1, move.i, move.target)) break;
     }
-    for (const uid of rival.board.map(unit => unit.uid)) {
+    const strikeOrder = rival.board.map(unit => unit.uid);
+    const canFinish = match.difficulty === "master" && rival.board.reduce((damage, unit) =>
+      damage + (legalStrike(match,cards,1,unit.uid,"core") ? cards[unit.id].attack : 0),0) >= you.health;
+    for (const uid of strikeOrder) {
+      if (canFinish && legalStrike(match, cards, 1, uid, "core")) {
+        if (match.phase === "playing") attack(match,cards,1,uid,"core");
+        continue;
+      }
       if (match.phase !== "playing") break;
       const unit = unitFrom(match, cards, 1, uid);
       if (!unit?.ready) continue;
@@ -493,6 +500,39 @@
     if (!sel) return false;
     return sel.type === "attack" ? legalStrike(match, cards, 0, sel.uid, target) : legalPlay(match, cards, 0, sel.i, target);
   }
+  function impact(match, cards, target) {
+    const picked = current.picked;
+    if (!picked || !targetable(match,cards,target)) return "";
+    const yours = match.sides[0];
+    const enemy = target === "core" ? null : unitFrom(match,cards,1,target);
+    const source = picked.type === "attack" ? unitFrom(match,cards,0,picked.uid) : null;
+    const card = source ? cards[source.id] : cards[yours.hand[picked.i]];
+    const damage = source ? card.attack : card.value;
+    const result = enemy?.shield ? "Shield absorbs this hit" :
+      target === "core" ? `${damage} core damage` :
+      damage >= enemy.health ? `${damage} damage · removes unit` : `${damage} damage`;
+    if (!source || !enemy) return result;
+    const reply = source.shield ? "your shield absorbs the reply" : `${cards[enemy.id].attack} return damage`;
+    return `${result} · ${reply}`;
+  }
+
+  function tacticalHint(match,cards) {
+    const [you,rival]=match.sides;
+    const ready=you.board.filter(unit=>unit.ready);
+    const lethal=ready.find(unit=>cards[unit.id].attack>=rival.health && legalStrike(match,cards,0,unit.uid,"core"));
+    if(lethal) return `${cards[lethal.id].name} can finish the rival core this turn.`;
+    const guards=rival.board.filter(unit=>cards[unit.id].keyword==="guard");
+    if(guards.length && ready.some(unit=>legalStrike(match,cards,0,unit.uid,guards[0].uid)))
+      return `Attack ${cards[guards[0].id].name} to clear a guard before going for the core.`;
+    const active=ready.find(unit=>legalStrike(match,cards,0,unit.uid,"core"));
+    if(active) return `${cards[active.id].name} can deliver ${cards[active.id].attack} core damage now.`;
+    const playable=you.hand.map((id,i)=>({card:cards[id],i}))
+      .filter(({card,i})=>legalPlay(match,cards,0,i,card.effect==="hit"?"core":""))
+      .sort((a,b)=>b.card.cost-a.card.cost)[0];
+    if(playable) return `${playable.card.name} is playable with your current energy.`;
+    return "End the turn to draw and recharge.";
+  }
+
   function matchPage(cards, match) {
     const wanted = current.picked;
     const rival = match.sides[1], you = match.sides[0];
@@ -509,20 +549,23 @@
     }).join("");
     const isPower = you.power && you.energy >= 2 && (you.faction === "phantom" || you.health < you.maxHealth);
     return `${sectionTitle()}<div class="${cls("match")}" aria-label="Packet Duel board">
-      <div class="${cls("turnbar")}"><span>ROUND ${String(match.round).padStart(2,"0")}</span><span>${DIFFICULTIES[match.difficulty].title} rival</span><span>YOUR TURN</span></div>
+      <div class="${cls("turnbar")}"><span>ROUND ${String(match.round).padStart(2,"0")}</span><span>${DIFFICULTIES[match.difficulty].title} rival · ${rival.board.reduce((sum,unit)=>sum+cards[unit.id].attack,0)} board attack</span><span>YOUR TURN</span></div>
       <div class="${cls("arena")}">
         ${sideHeader(rival, 1, targetable(match, cards, "core"))}
+        ${wanted && targetable(match,cards,"core") ? `<small class="${cls("target-advice")}">${esc(impact(match,cards,"core"))}</small>` : ""}
         <div class="${cls("board-row")}" aria-label="Opposing board">${theirs || '<p>No rival units yet</p>'}</div>
         <div class="${cls("field-line")}"><span>◆</span><b>THE SIGNAL</b><span>◆</span></div>
         <div class="${cls("board-row")}" aria-label="Your board">${yours || '<p>Deploy a unit from your hand</p>'}</div>
         ${sideHeader(you, 0)}
       </div>
       <div class="${cls("command")}">
-        <p tabindex="-1" data-focus="turn-notice" role="status" aria-live="polite">${esc(prompt)}</p>
+        <p tabindex="-1" data-focus="turn-notice" role="status" aria-live="polite">${esc(current.hint || prompt)}</p>
+        ${wanted && rival.board.length ? `<div class="${cls("impact-list")}" aria-label="Legal target previews">${rival.board.filter(unit=>targetable(match,cards,unit.uid)).map(unit=>`<span>${esc(cards[unit.id].name)} · ${esc(impact(match,cards,unit.uid))}</span>`).join("")}</div>` : ""}
         <div class="${cls("buttons")}">
           <span class="${cls("energy")}" aria-label="${you.energy} of ${you.cap} energy">◆ ${you.energy}/${you.cap} energy</span>
           ${wanted ? `<button class="${cls("alt")}" type="button" data-move="cancel" data-focus="cancel">Cancel selection</button>` : ""}
           <button class="${cls("alt")}" type="button" title="${esc(FACTIONS[you.faction].help)}" data-move="power" data-focus="power"${isPower ? "" : " disabled"}>${FACTIONS[you.faction].power} · 2</button>
+          <button class="${cls("alt")}" type="button" data-move="hint" data-focus="hint">Show a move</button>
           <button class="${cls("primary")}" type="button" data-move="pass" data-focus="pass">End turn <span aria-hidden="true">↗</span></button>
         </div>
       </div>
@@ -531,6 +574,7 @@
         return makeCard(card, {action:"play", key:i, id:`h-${i}`, disabled:!possible,
           selected:wanted?.type === "play" && wanted.i === i});
       }).join("") || "<p>No cards in hand.</p>"}</div>
+      <div class="${cls("exchange")}" aria-label="Recent exchanges">${match.log.slice(-3).map(line=>`<span>${esc(line)}</span>`).join("")}</div>
       <details class="${cls("log")}"><summary>Battle feed <span>${match.log.length} events</span></summary>
         <ul>${match.log.slice().reverse().map(line => `<li>${esc(line)}</li>`).join("")}</ul>
         <button class="${cls("alt")}" type="button" data-move="ask-concede" data-focus="ask-concede">Concede match</button>
@@ -584,6 +628,7 @@
       if (!button || !pane.contains(button) || button.disabled) return;
       current.deckOpen = Boolean(pane.querySelector(`.${cls("rules")}`)?.open);
       const move = button.dataset.move, key = button.dataset.key, focus = button.dataset.focus;
+      current.hint = "";
       if (move === "faction" && !current.match && Object.hasOwn(FACTIONS, key)) {current.faction = key; paint(focus); return;}
       if (move === "difficulty" && !current.match && Object.hasOwn(DIFFICULTIES, key)) {current.difficulty = key; paint(focus); return;}
       if (move === "start" || move === "retry") {current.confirm = false; makeFresh(move === "retry"); paint("opening-title"); return;}
@@ -593,7 +638,10 @@
       }
       if (move === "deal") { commit({type:"opening",indices:[...current.swaps]}, "", event); return; }
       if (current.match?.phase !== "playing") return;
-      if (move === "play") {
+      if (move === "hint") {
+        current.hint = tacticalHint(current.match,pool);
+        paint("turn-notice");
+      } else if (move === "play") {
         const i = Number(key), card = pool[current.match.sides[0].hand[i]];
         if (card?.effect === "hit") { current.picked = {type:"play",i}; paint("t-core"); }
         else commit({type:"play",i}, focus, event);

@@ -171,3 +171,76 @@
 .ws-mac-guests iframe.ws-engine-frame { width: 100%; height: 100%; aspect-ratio: auto; }
 .ws-mac-controls { grid-row: 1; grid-column: 1; position: static; justify-self: stretch; }
 .ws-screen[data-ws-fault-blocked] .ws-mac-guests { visibility: hidden; }
+
+.inta-workstation { padding-top: .75rem; }
+.inta-workstation .ws-header { margin-bottom: .7rem; padding-bottom: .6rem; }
+.inta-workstation .ws-layout { gap: clamp(.85rem, 2.6vw, 1.85rem); }
+.ws-desk-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: .55rem;
+  padding: .55rem;
+  margin: .4rem 0 0;
+  border: 1px solid var(--ws-border);
+  border-radius: .65rem;
+  background: linear-gradient(150deg, #3d4340, #222b2e);
+}
+.ws-keyboard-bay { min-inline-size: 0; max-inline-size: 49rem; inline-size: 100%; margin-inline: auto; }
+.ws-desk-controls .dk { --dk-key-h: clamp(17px,3.6cqi,25px); }
+.ws-desk-controls .dk .dk-controls { color: #f3e9d6; }
+.ws-desk-controls :is(.dk-toolbar,.desk-mouse-toolbar) { font-size: .75rem; }
+.ws-desk-controls .dk .dk-caption { display: none; }
+.ws-mouse-bay { min-width: 4.5rem; position: relative; }
+.ws-mouse-bay:has([data-ws-mouse]:not([hidden])) { inline-size: clamp(10rem, 18vw, 15rem); }
+.inta-workstation .ws-mouse-launch {
+  display: grid;
+  place-items: center;
+  gap: .3rem;
+  width: 100%;
+  min-inline-size: 4.5rem;
+  min-block-size: 82px;
+  padding: .4rem;
+  color: #fff4e4;
+  background: #151e20;
+  border: 1px solid #687674;
+}
+.ws-mouse-launch span {
+  inline-size: 1.8rem;
+  block-size: 2.5rem;
+  border: 1px solid #8c8d83;
+  border-radius: 46% 46% 40% 40%;
+  background: linear-gradient(90deg, transparent 46%, #6e706b 47% 53%, transparent 54%) center top / 100% 47% no-repeat,
+    linear-gradient(145deg,#f8f5eb,#c2c3b8 72%,#898a86);
+  box-shadow: 0 4px 8px #0008;
+}
+.ws-mouse-bay [data-ws-mouse] { margin-top: .45rem; }
+.ws-desk-controls .ws-pointer-practice { color: #f8ecd9; margin-top: .35rem; text-decoration: underline; }
+.ws-hardware-cursor {
+  pointer-events: none;
+  position: absolute;
+  z-index: 35;
+  width: 17px;
+  height: 22px;
+  background: #fff3d5;
+  filter: drop-shadow(1px 1px 2px #1e2528);
+  clip-path: polygon(0 0, 0 88%, 25% 66%, 51% 100%, 69% 87%, 45% 54%, 100% 53%);
+}
+@media (max-width: 620px) {
+  .ws-desk-controls { grid-template-columns: minmax(0,1fr) auto; }
+  .ws-desk-controls:has([data-ws-mouse]:not([hidden])) { grid-template-columns: 1fr; }
+  .ws-mouse-bay:has([data-ws-mouse]:not([hidden])) { inline-size: 100%; }
+}
+
+.inta-workstation .ws-saved-pc {
+  margin-block: .45rem;
+  border: 1px solid var(--ws-border);
+  padding: .4rem .55rem;
+  border-radius: .42rem;
+  font-size: .8rem;
+}
+.ws-saved-pc summary { color: var(--ws-ink); font-weight: 650; cursor: pointer; overflow-wrap: anywhere; }
+.ws-saved-pc dl { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.2fr); margin: .45rem 0 0; gap: .2rem .3rem; }
+.ws-saved-pc dd { margin: 0; overflow-wrap: anywhere; }
+
+.inta-workstation .ws-desk-controls .ws-pointer-practice { color: #fff3e3; background: transparent; border: 0; padding-inline: .25rem; font-size: .78rem; }

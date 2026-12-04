@@ -600,16 +600,17 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   function speak(text, animation = 'Explain', options = {}) {
     if (dead || !settings.enabled) return Promise.resolve(false);
     const message = String(text).trim().slice(0, 500);
+    const showBubble=options.showBubble!==false;
     const retainingGuidance=popup&&issueGuidance?.title===message&&!speechBubble.hidden&&speechBubble.dataset.kind==='guidance';
-    if(!retainingGuidance) {
+    if(showBubble&&!retainingGuidance) {
       speechBubble.dataset.kind = 'speak';
       guidanceTools.hidden=true;guidanceTools.replaceChildren();
       if(Object.hasOwn(options,'expanded'))setBubbleExpanded(options.expanded);
       bubbleText.textContent = message;
     }
-    speechBubble.hidden = false;
-    const direction=roaming?layoutOverlays():null;
-    tuckBubbleSoon();
+    if(showBubble) speechBubble.hidden = false;
+    const direction=showBubble&&roaming?layoutOverlays():null;
+    if(showBubble) tuckBubbleSoon();
     const gestures=options.pointToBubble&&direction?directionalGestures(direction):[];
     const completion = animation ? play([...gestures,animation, 'Explain', 'Acknowledge', 'Process', 'RestPose']) : Promise.resolve(true);
     const canSpeak = (settings.voice || options.previewVoice) && userInteracted && !paused && hostVisible() && !document.hidden;

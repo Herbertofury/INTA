@@ -1,3 +1,5 @@
+import {readActiveBuild, BUILD_CHANGE_EVENT, CONFIG_SLOTS} from './build-config.mjs';
+import {getBuildPart} from './pc-builder-catalog.mjs';
 import {mountHardwareInspection} from './hardware-inspection.mjs';
 import {SCREEN_SAVERS} from './classic-screensavers.mjs';
 import {mountTimeCapsule, mountTimeCapsuleLibrary} from './time-capsule.mjs';
@@ -123,13 +125,20 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
   let disposed=false,paused=false,visible=true,prefs={...settings},build=normalizeBuild(),selectedPart='cpu',activeWindow=null,z=10,windows=new Map(),drag=null,paintDrag=null,expanded=false,saver='pipes',idleDelay=90000,paintHistory=[],emulator=null;
   const media=win.matchMedia?.('(prefers-reduced-motion: reduce)');
   try{const saved=JSON.parse(win.localStorage.getItem(STORE));build=normalizeBuild(saved?.build);if(SCREEN_SAVERS.some(s=>s.id===saved?.saver))saver=saved.saver;if([0,30000,60000,90000,120000].includes(saved?.idleDelay))idleDelay=saved.idleDelay;}catch{}
-  container.innerHTML=`<section class="inta-workstation" id="${id}" aria-label="Interactive computer and PC builder"><header class="ws-header"><div class="ws-toolbar-label"><h2>Computer corner</h2><span>Open an app or explore a part.</span></div><div class="ws-header-actions"><button type="button" data-ws-action="exit-expanded" hidden>Return to the website</button><button type="button" data-ws-action="fullscreen-room" title="Expand the computer and its tower together">Expand workstation</button><button type="button" data-ws-action="help" title="Get step-by-step computer help">Ask for help</button></div></header><div class="ws-layout"><div class="ws-computer"><div class="ws-monitor" data-style="crt"><div class="ws-monitor-bezel"><div class="ws-screen" tabindex="0" aria-label="Interactive virtual desktop"><div class="ws-wallpaper" aria-hidden="true"><span class="ws-cloud one"></span><span class="ws-cloud two"></span><span class="ws-hill back"></span><span class="ws-hill front"></span></div><div class="ws-desktop-icons">${APP_LIST.map(app=>`<button type="button" class="ws-desktop-icon" data-ws-app="${app.id}" title="Open ${esc(app.name)}">${icon(app.icon)}<span>${esc(app.name)}</span></button>`).join('')}</div><div class="ws-welcome" aria-hidden="true"><span>Welcome to</span><strong>your little<br>computer.</strong><small>Curiosity looks good on you.</small></div><div class="ws-windows"></div><div class="ws-start-menu" id="${id}-start-menu" hidden><div class="ws-start-name">${icon('computer')}<span>Welcome, explorer.</span></div>${APP_LIST.map(app=>`<button type="button" data-ws-app="${app.id}">${icon(app.icon)}<span>${esc(app.name)}</span></button>`).join('')}<button type="button" data-ws-action="show-desktop">Show desktop</button></div><div class="ws-taskbar"><button type="button" class="ws-start" data-ws-action="start" aria-controls="${id}-start-menu" aria-expanded="false" title="Open the Start menu">${icon('computer')}<b>start</b></button><div class="ws-tasks" aria-label="Open apps"></div><button type="button" class="ws-screen-expand" data-ws-action="fullscreen-screen" title="Expand the virtual desktop">⛶<span class="ws-sr-only"> Expand desktop</span></button></div><div class="ws-screensaver" hidden role="button" tabindex="0" aria-label="Screensaver. Click or press a key to return to your desktop."><canvas width="800" height="550" aria-hidden="true"></canvas><span class="ws-saver-label">Pipes · click or press a key to return</span></div></div><div class="ws-monitor-chin"><b>INTA<span>computer club</span></b><button type="button" data-ws-action="preview-saver" title="Preview your screensaver"><span aria-hidden="true"></span>Rest the screen</button><div data-time-capsule-picker></div></div></div><div class="ws-monitor-neck" aria-hidden="true"></div><div class="ws-monitor-foot" aria-hidden="true"></div></div><div class="ws-keyboard" aria-hidden="true">${Array.from({length:38},(_,i)=>`<i class="${i===34?'ws-space':''}"></i>`).join('')}</div><div class="ws-computer-caption"><span>Click once to open an app. Drag its title bar to move it.</span><span>INTA desktop · a playful browser recreation. Vintage computer opens real emulation.</span></div></div><aside class="ws-builder" aria-label="Build your computer"><div class="ws-builder-heading"><span class="ws-eyebrow">LIFT THE LID</span><h3>Your PC, inside out.</h3><p>Click a part to understand it, swap it, or get a hand.</p></div><div class="ws-tower" data-case="beige">${towerDrawing()}<div class="ws-part-hotspots">${WORKSTATION_PARTS.filter(p=>p.position).map(p=>`<button type="button" data-ws-part="${p.id}" style="left:${p.position[0]}%;top:${p.position[1]}%;width:${p.position[2]}%;height:${p.position[3]}%" title="${esc(p.name)}: ${esc(p.role)}" aria-label="Explore ${esc(p.name)}" aria-pressed="${p.id==='cpu'}"><span>${esc(p.short)}</span></button>`).join('')}</div></div><div class="ws-preset-control"><label for="${id}-preset">Choose a setup</label><select id="${id}-preset" data-ws-setting="preset">${Object.entries(BUILD_PLATFORMS).map(([key,p])=>`<option value="${key}">${esc(p.name)}</option>`).join('')}</select></div><div class="ws-part-tabs" aria-label="Computer parts">${WORKSTATION_PARTS.map(p=>`<button type="button" data-ws-part="${p.id}" aria-pressed="${p.id==='cpu'}">${esc(p.short)}</button>`).join('')}</div></aside></div><div class="ws-detail-layout"><section class="ws-part-details" role="region" aria-label="Selected computer part"></section><section class="ws-build-summary"><div class="ws-summary-heading"><h3>Your build sketch</h3><button type="button" data-ws-action="copy-build">Copy build</button></div><dl></dl><p class="ws-build-note">Explore component classes here. INTA can check exact models, firmware, dimensions and power before you buy.</p><div class="ws-build-actions"><button type="button" data-ws-action="request-build">Ask INTA about this build</button><button type="button" data-ws-action="reset-build">Reset build</button></div></section></div><footer class="ws-footer"><span>Made for a little exploring, learning and play.</span><button type="button" data-ws-action="clear-saved">Clear saved computer</button></footer><div class="ws-announcement ws-feedback" role="status" aria-live="polite"></div></section>`;
+  container.innerHTML=`<section class="inta-workstation" id="${id}" aria-label="Interactive computer and PC builder"><header class="ws-header"><div class="ws-toolbar-label"><h2>Computer corner</h2><span>Open an app or explore a part.</span></div><div class="ws-header-actions"><button type="button" data-ws-action="exit-expanded" hidden>Return to the website</button><button type="button" data-ws-action="fullscreen-room" title="Expand the computer and its tower together">Expand workstation</button><button type="button" data-ws-action="help" title="Get step-by-step computer help">Ask for help</button></div></header><div class="ws-layout"><div class="ws-computer"><div class="ws-monitor" data-style="crt"><div class="ws-monitor-bezel"><div class="ws-screen" tabindex="0" aria-label="Interactive virtual desktop"><div class="ws-wallpaper" aria-hidden="true"><span class="ws-cloud one"></span><span class="ws-cloud two"></span><span class="ws-hill back"></span><span class="ws-hill front"></span></div><div class="ws-desktop-icons">${APP_LIST.map(app=>`<button type="button" class="ws-desktop-icon" data-ws-app="${app.id}" title="Open ${esc(app.name)}">${icon(app.icon)}<span>${esc(app.name)}</span></button>`).join('')}</div><div class="ws-welcome" aria-hidden="true"><span>Welcome to</span><strong>your little<br>computer.</strong><small>Curiosity looks good on you.</small></div><div class="ws-windows"></div><div class="ws-start-menu" id="${id}-start-menu" hidden><div class="ws-start-name">${icon('computer')}<span>Welcome, explorer.</span></div>${APP_LIST.map(app=>`<button type="button" data-ws-app="${app.id}">${icon(app.icon)}<span>${esc(app.name)}</span></button>`).join('')}<button type="button" data-ws-action="show-desktop">Show desktop</button></div><div class="ws-taskbar"><button type="button" class="ws-start" data-ws-action="start" aria-controls="${id}-start-menu" aria-expanded="false" title="Open the Start menu">${icon('computer')}<b>start</b></button><div class="ws-tasks" aria-label="Open apps"></div><button type="button" class="ws-screen-expand" data-ws-action="fullscreen-screen" title="Expand the virtual desktop">⛶<span class="ws-sr-only"> Expand desktop</span></button></div><div class="ws-screensaver" hidden role="button" tabindex="0" aria-label="Screensaver. Click or press a key to return to your desktop."><canvas width="800" height="550" aria-hidden="true"></canvas><span class="ws-saver-label">Pipes · click or press a key to return</span></div></div><div class="ws-monitor-chin"><b>INTA<span>computer club</span></b><button type="button" data-ws-action="preview-saver" title="Preview your screensaver"><span aria-hidden="true"></span>Rest the screen</button><div data-time-capsule-picker></div></div></div><div class="ws-monitor-neck" aria-hidden="true"></div><div class="ws-monitor-foot" aria-hidden="true"></div></div><div class="ws-desk-controls">
+    <div class="ws-keyboard-bay"><div data-ws-keyboard></div></div>
+    <div class="ws-mouse-bay">
+      <button type="button" class="ws-mouse-launch" data-ws-mouse-launch aria-expanded="false" aria-controls="${id}-mouse"><span aria-hidden="true"></span>Mouse</button>
+      <div data-ws-mouse id="${id}-mouse" hidden></div>
+    </div>
+  </div><div class="ws-computer-caption"><span>Click once to open an app. Drag its title bar to move it.</span><span>INTA desktop · a playful browser recreation. Vintage computer opens real emulation.</span></div></div><aside class="ws-builder" aria-label="Build your computer"><div class="ws-builder-heading"><span class="ws-eyebrow">LIFT THE LID</span><h3>Your PC, inside out.</h3><p>Click a part to understand it, swap it, or get a hand.</p></div><div class="ws-tower" data-case="beige">${towerDrawing()}<div class="ws-part-hotspots">${WORKSTATION_PARTS.filter(p=>p.position).map(p=>`<button type="button" data-ws-part="${p.id}" style="left:${p.position[0]}%;top:${p.position[1]}%;width:${p.position[2]}%;height:${p.position[3]}%" title="${esc(p.name)}: ${esc(p.role)}" aria-label="Explore ${esc(p.name)}" aria-pressed="${p.id==='cpu'}"><span>${esc(p.short)}</span></button>`).join('')}</div></div><details class="ws-saved-pc" hidden><summary></summary><dl></dl></details><div class="ws-preset-control"><label for="${id}-preset">Choose a setup</label><select id="${id}-preset" data-ws-setting="preset">${Object.entries(BUILD_PLATFORMS).map(([key,p])=>`<option value="${key}">${esc(p.name)}</option>`).join('')}</select></div><div class="ws-part-tabs" aria-label="Computer parts">${WORKSTATION_PARTS.map(p=>`<button type="button" data-ws-part="${p.id}" aria-pressed="${p.id==='cpu'}">${esc(p.short)}</button>`).join('')}</div></aside></div><div class="ws-detail-layout"><section class="ws-part-details" role="region" aria-label="Selected computer part"></section><section class="ws-build-summary"><div class="ws-summary-heading"><h3>Your build sketch</h3><button type="button" data-ws-action="copy-build">Copy build</button></div><dl></dl><p class="ws-build-note">Explore component classes here. INTA can check exact models, firmware, dimensions and power before you buy.</p><div class="ws-build-actions"><button type="button" data-ws-action="request-build">Ask INTA about this build</button><button type="button" data-ws-action="reset-build">Reset build</button></div></section></div><footer class="ws-footer"><span>Made for a little exploring, learning and play.</span><button type="button" data-ws-action="clear-saved">Clear saved computer</button></footer><div class="ws-announcement ws-feedback" role="status" aria-live="polite"></div></section>`;
   const root=container.querySelector('.inta-workstation'),screen=root.querySelector('.ws-screen'),windowHost=root.querySelector('.ws-windows'),live=root.querySelector('.ws-announcement'),saverElement=root.querySelector('.ws-screensaver'),saverCanvas=saverElement.querySelector('canvas'),downloadReleases=new Map();
   let faultBlocked=false;
   const pcFaults=mountPCFaults(root,{onOverlayChange(blocked){
     faultBlocked=blocked;
     if(blocked)timeCapsule.stop();
     updateVisibleSession();
+    showMousePointer();
   }});
   const noMotion=()=>prefs.motion===false||prefs.motion==='off'||media?.matches;
   const announce=(text,speak=false)=>{if(disposed)return;live.textContent=text;if(speak&&prefs.hints!==false)onSpeak(text);};
@@ -155,6 +164,7 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
   const macGuests=mountMacGuests(root,screen,{onChange(active){
     if(active){timeCapsule.stop();emulator?.pause?.();adaptive.pause();}
     else if(!paused&&visible&&!doc.hidden&&!faultBlocked){adaptive.resume();if(activeWindow==='emulator')emulator?.resume?.();}
+    showMousePointer();
   }});
   function playTimeCapsule(id,playlist){
     if(macGuests.isActive())macGuests.selectGuest('');
@@ -162,6 +172,23 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
   }
   mountTimeCapsuleLibrary(root.querySelector('[data-time-capsule-picker]'),playTimeCapsule);
   function saveBuild(){try{win.localStorage.setItem(STORE,JSON.stringify({build,saver,idleDelay}));return true;}catch{announce('This computer works for this visit. Your browser could not save its settings.');return false;}}
+  const savedPC = root.querySelector('.ws-saved-pc');
+  function renderSavedPC() {
+    const active = readActiveBuild();
+    savedPC.hidden = !active;
+    if (!active) return;
+    savedPC.querySelector('summary').textContent = active.name;
+    savedPC.querySelector('dl').replaceChildren(...Object.entries(active.parts).flatMap(([slot,id]) => {
+      const name = doc.createElement('dt'), model = doc.createElement('dd');
+      name.textContent = CONFIG_SLOTS[slot] || slot;
+      const part = getBuildPart(id);
+      model.textContent = part ? `${part.manufacturer} ${part.name}` : id;
+      return [name,model];
+    }));
+  }
+  win.addEventListener(BUILD_CHANGE_EVENT, renderSavedPC);
+  win.addEventListener('storage', renderSavedPC);
+  renderSavedPC();
   function renderBuild(){
     const spec=describeBuild(build),platform=BUILD_PLATFORMS[build.preset];
     root.querySelector('.ws-monitor').dataset.style=build.monitor;
@@ -420,7 +447,7 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
     adaptive.resume();
     if(activeWindow==='emulator'&&!timeCapsule.getState().active)emulator?.resume?.();
   }
-  function resume(){if(disposed)return;paused=false;timeCapsule.resume();updateVisibleSession();}
+  function resume(){if(disposed)return;renderSavedPC();paused=false;timeCapsule.resume();updateVisibleSession();}
   function setSettings(value={}){prefs={...prefs,...value};emulator?.setSettings?.(prefs);root.dataset.motion=noMotion()?'off':'on';root.querySelectorAll('[data-ws-app=arcade]').forEach(b=>b.hidden=prefs.games===false);if(prefs.games===false&&windows.has('arcade'))closeWindow('arcade');timeCapsule.setSettings(value);}
   const visibility=()=>updateVisibleSession();
   const fullscreenChanged=()=>{
@@ -436,7 +463,76 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
   const observer=typeof win.IntersectionObserver==='function'?new win.IntersectionObserver(entries=>{visible=entries[0].isIntersecting;updateVisibleSession();},{threshold:0}):null;observer?.observe(screen);
   const resizeObserver=typeof win.ResizeObserver==='function'?new win.ResizeObserver(resize):null;resizeObserver?.observe(screen);
   renderBuild();setSettings(prefs);scheduleIdle();
+  let keyboard, mouse, peripheralLoad;
+  const hardwareCursor = doc.createElement('span');
+  hardwareCursor.className = 'ws-hardware-cursor';
+  hardwareCursor.setAttribute('aria-hidden','true');
+  hardwareCursor.hidden = true;
+  screen.append(hardwareCursor);
+  const mouseLaunch = root.querySelector('[data-ws-mouse-launch]');
+  const mouseStage = root.querySelector('[data-ws-mouse]');
+  let mouseX = .5, mouseY = .56;
+  const pointerTarget = () => {
+    const rect = screen.getBoundingClientRect();
+    const element = doc.elementFromPoint(rect.x + mouseX * rect.width, rect.y + mouseY * rect.height);
+    return element && screen.contains(element) ? element : null;
+  };
+  function showMousePointer() {
+    hardwareCursor.hidden = mouseStage.hidden || macGuests.isActive() || faultBlocked;
+    hardwareCursor.style.left = `${mouseX * 100}%`;
+    hardwareCursor.style.top = `${mouseY * 100}%`;
+  }
+  mouseLaunch.addEventListener('click', async () => {
+    mouseStage.hidden = !mouseStage.hidden;
+    mouseLaunch.setAttribute('aria-expanded', String(!mouseStage.hidden));
+    showMousePointer();
+    if (mouse || mouseStage.hidden) return;
+    let mountDeskMouse;
+    try { ({mountDeskMouse} = await import('./desk-input-mouse.mjs')); }
+    catch { mouseStage.textContent = 'The virtual mouse could not load.'; return; }
+    if (disposed || mouse) return;
+    mouse = mountDeskMouse(mouseStage, {
+      onMove({dx,dy}) {
+        mouseX = clamp(mouseX + dx / Math.max(screen.clientWidth, 1) * 2.25, .015, .985);
+        mouseY = clamp(mouseY + dy / Math.max(screen.clientHeight, 1) * 2.25, .015, .985);
+        showMousePointer();
+      },
+      onButton({button,phase}) {
+        if (hardwareCursor.hidden || phase !== 'click') return;
+        const target = pointerTarget()?.closest('button, a, textarea, input');
+        if (button === 'left' && target) { target.focus({preventScroll:true}); target.click(); }
+        if (button === 'right') pointerTarget()?.dispatchEvent(new MouseEvent('contextmenu', {bubbles:true}));
+      },
+      onWheel({dy}) { if (!hardwareCursor.hidden) pointerTarget()?.closest('.ws-window-body')?.scrollBy(0,dy); },
+    });
+  });
+  function activateDeskKeyboard() {
+    if (peripheralLoad) return;
+    const bay = root.querySelector('[data-ws-keyboard]');
+    peripheralLoad = Promise.all([import('./desk-input-keyboard.mjs'),import('./desk-input-lab.mjs')])
+      .then(([hardware, practice]) => {
+        if (disposed) return;
+        keyboard = hardware.mountDeskKeyboard(bay, {onKey(event) {
+          if (macGuests.isActive() || faultBlocked) {
+            announce('Return to the practice desktop to type with the virtual keyboard.');
+            return;
+          }
+          const previous = doc.activeElement;
+          let field = getPracticeNotepad();
+          if (!field) field = openPracticeNotepad();
+          if (field) practice.editPracticeField(field,event);
+          if (bay.contains(previous)) previous.focus({preventScroll:true});
+        }});
+        const link = doc.createElement('button');
+        link.className = 'text-button ws-pointer-practice';
+        link.type = 'button';
+        link.textContent = 'Keyboard and mouse practice';
+        link.addEventListener('click', () => onAction('input-lab'));
+        bay.append(link);
+      }).catch(() => { bay.textContent = 'The virtual keyboard could not load. You can still type into the desktop with your keyboard.'; });
+  }
   const getPracticeNotepad=()=>windows.get('notes')?.element.querySelector('.ws-notepad')??null;
   const openPracticeNotepad=()=>{if(disposed)return null;openApp('notes');return getPracticeNotepad();};
-  return {openApp,getPracticeNotepad,openPracticeNotepad,selectPart,pause,resume,setSettings,openMacGuest:macGuests.selectGuest,getEnvironment:adaptive.getEnvironment,setEnvironment:adaptive.setEnvironment,previewScreensaver:()=>startSaver(true),getState:()=>({environment:adaptive.getEnvironment(),build:{...build},selectedPart,apps:[...windows.keys()],activeApp:activeWindow,screensaver:timeCapsule.getState(),paused,visible,expanded}),destroy(){if(disposed)return;pause();disposed=true;inspection.destroy();pcFaults.destroy();macGuests.destroy();adaptive.destroy();emulator?.destroy?.();emulator=null;observer?.disconnect();resizeObserver?.disconnect();timeCapsule.destroy();doc.removeEventListener('visibilitychange',visibility);doc.removeEventListener('fullscreenchange',fullscreenChanged);win.removeEventListener('resize',resize);media?.removeEventListener('change',motionChanged);if(expanded)toggleExpanded(false);for(const [url,timer]of downloadReleases){win.clearTimeout(timer);win.URL.revokeObjectURL(url);}downloadReleases.clear();root.remove();windows.clear();paintHistory=[];}};
+  activateDeskKeyboard();
+  return {openApp,getPracticeNotepad,openPracticeNotepad,selectPart,pause,resume,setSettings,openMacGuest:macGuests.selectGuest,getEnvironment:adaptive.getEnvironment,setEnvironment:adaptive.setEnvironment,previewScreensaver:()=>startSaver(true),getState:()=>({environment:adaptive.getEnvironment(),build:{...build},selectedPart,apps:[...windows.keys()],activeApp:activeWindow,screensaver:timeCapsule.getState(),paused,visible,expanded}),destroy(){if(disposed)return;pause();disposed=true;win.removeEventListener(BUILD_CHANGE_EVENT,renderSavedPC);win.removeEventListener('storage',renderSavedPC);keyboard?.destroy();mouse?.destroy();inspection.destroy();pcFaults.destroy();macGuests.destroy();adaptive.destroy();emulator?.destroy?.();emulator=null;observer?.disconnect();resizeObserver?.disconnect();timeCapsule.destroy();doc.removeEventListener('visibilitychange',visibility);doc.removeEventListener('fullscreenchange',fullscreenChanged);win.removeEventListener('resize',resize);media?.removeEventListener('change',motionChanged);if(expanded)toggleExpanded(false);for(const [url,timer]of downloadReleases){win.clearTimeout(timer);win.URL.revokeObjectURL(url);}downloadReleases.clear();root.remove();windows.clear();paintHistory=[];}};
 }

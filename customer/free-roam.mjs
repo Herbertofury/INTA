@@ -49,13 +49,40 @@ export function mountFreeRoam(container, { getActiveBuild = readActiveBuild, onN
     <div data-anatomy></div>
     <button type="button" data-examine>Explore hardware</button>
     <button type="button" data-builder>Open PC Builder</button>`;
-  const inspectButton = doc.createElement('button');
-  inspectButton.type = 'button';
-  inspectButton.className = 'button secondary free-roam-inspect-button';
-  inspectButton.textContent = 'Inspect my PC';
-  inspectButton.hidden = true;
-  inspectButton.addEventListener('click', openInspection, eventOptions);
-  container.append(inspectButton, inspection);
+  const fullscreen = doc.createElement('button');
+  fullscreen.type = 'button';
+  fullscreen.className = 'button secondary free-roam-fullscreen';
+  fullscreen.hidden = true;
+  fullscreen.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg><span></span>';
+  container.append(fullscreen, inspection);
+
+  const isExpanded = () => doc.fullscreenElement === container || container.classList.contains('is-expanded');
+  function syncFullscreen() {
+    const expanded = isExpanded();
+    fullscreen.setAttribute('aria-pressed', String(expanded));
+    fullscreen.querySelector('span').textContent = expanded ? 'Exit fullscreen' : 'Fullscreen';
+  }
+  function exitFullscreen() {
+    container.classList.remove('is-expanded');
+    if (doc.fullscreenElement === container) void doc.exitFullscreen().catch(() => {});
+    syncFullscreen();
+  }
+  fullscreen.addEventListener('click', async () => {
+    if (isExpanded()) { exitFullscreen(); return; }
+    try {
+      if (!container.requestFullscreen) throw Error();
+      await container.requestFullscreen();
+    } catch {
+      if (active && !controller.signal.aborted) container.classList.add('is-expanded');
+    }
+    syncFullscreen();
+  }, eventOptions);
+  doc.addEventListener('fullscreenchange', syncFullscreen, eventOptions);
+  doc.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !inspection.open && isExpanded()) exitFullscreen();
+  }, eventOptions);
+  syncFullscreen();
+
   let anatomy;
   let inspectionVersion = 0;
   const hardware = inspection.querySelector('[data-anatomy]');
@@ -133,13 +160,17 @@ export function mountFreeRoam(container, { getActiveBuild = readActiveBuild, onN
       loaded = true;
       clearStartupTimer();
       status.hidden = true;
-      inspectButton.hidden = false;
+      fullscreen.hidden = false;
       sendState();
     } else if (!loaded && event.data?.type === 'inta:free-roam-error') {
       clearStartupTimer();
       status.textContent = 'Free Roam could not start on this device. Use the website navigation to visit any INTA service or experience.';
       status.hidden = false;
       frame.hidden = true;
+    } else if (event.data?.type === 'inta:free-roam-escape' && !inspection.open &&
+               container.classList.contains('is-expanded')) {
+      exitFullscreen();
+      fullscreen.focus({preventScroll:true});
     } else if (loaded && active && !doc.hidden && event.data?.type === 'inta:free-roam-navigate' && event.data.destination === 'inspect-build') {
       openInspection();
     } else if (loaded && active && event.data?.type === 'inta:free-roam-navigate' && DESTINATIONS.has(event.data.destination)) {
@@ -175,7 +206,7 @@ export function mountFreeRoam(container, { getActiveBuild = readActiveBuild, onN
   void load();
   return {
     resume() { active = true; sendState(); },
-    pause() { active = false; if (inspection.open) inspection.close(); sendState(); },
-    destroy() { releaseInspection(); clearStartupTimer(); controller.abort(); container.replaceChildren(); container.classList.remove('free-roam-stage'); },
+    pause() { active = false; exitFullscreen(); if (inspection.open) inspection.close(); sendState(); },
+    destroy() { exitFullscreen(); releaseInspection(); clearStartupTimer(); controller.abort(); container.replaceChildren(); container.classList.remove('free-roam-stage'); },
   };
 }

@@ -52,6 +52,7 @@ window.addEventListener('inta-world-ready', () => {
   window.render_game_to_text = () => JSON.stringify({
     position: game.player.position.toArray(), landmark: document.documentElement.dataset.intaLandmark,
     stations: Number(document.documentElement.dataset.intaStations || 0),
+    landmarkPositions: game.world.areas?.landing?.intaBrandBodies?.map(body => body.translation()),
   });
   report('inta:free-roam-ready');
 }, { once: true });
@@ -59,4 +60,8 @@ window.addEventListener('inta-world-error', () => report('inta:free-roam-error')
 document.addEventListener('click', event => {
   const destination = event.target.closest('[data-inta-destination]')?.dataset.intaDestination;
   if (destination) report('inta:free-roam-navigate', { destination });
+});
+
+document.addEventListener('keyup', event => {
+  if (event.key === 'Escape') report('inta:free-roam-escape');
 });

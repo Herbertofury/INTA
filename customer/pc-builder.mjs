@@ -1,3 +1,4 @@
+import {mountHardwareInspection} from './hardware-inspection.mjs';
 import {RETAILER_PRODUCTS} from './retailer-products.mjs';
 import {mountAnatomy} from './pc-anatomy.mjs';
 import {loadSnapshot, SNAPSHOT_URL} from './pc-builder-snapshot.mjs';
@@ -37,6 +38,12 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
     </nav>
     <p class="pc-builder-notice" role="status" data-build-notice></p>
     <div class="pc-builder-workspace">
+      <aside class="pc-builder-panel pc-builder-display" aria-labelledby="builder-display-title">
+        <div data-build-stage></div>
+        <header><h2 id="builder-display-title" data-display-title></h2><p data-display-progress></p></header>
+        <div class="pc-builder-progress" role="progressbar" aria-label="Core parts selected" aria-valuemin="0" aria-valuemax="8"><span></span></div>
+        <p class="pc-builder-note">PC Anatomy reference model. Check your selected models and fit in the parts list.</p>
+      </aside>
       <form class="pc-builder-panel" aria-label="Parts list" data-build-form>
         <div class="pc-builder-heading">
           <h2>Parts list</h2>
@@ -72,13 +79,16 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
       </form>
       <section class="pc-builder-panel pc-builder-catalog" aria-labelledby="pc-builder-catalog-title">
         <h2 id="pc-builder-catalog-title" data-catalog-title>Parts catalog</h2>
-        <div class="pc-builder-library">
+        <div class="pc-builder-library pc-builder-filters">
           <label>Search parts <input type="search" data-catalog-search placeholder="Brand, model, or part number" autocomplete="off"></label>
           <label>Category <select data-catalog-filter aria-label="Category"></select></label>
         </div>
-        <p class="pc-builder-note">Specifications checked against manufacturer sources on <time datetime="${CATALOG_REVIEWED_ON}">December 3, 2026</time>. Check linked listings for current seller, price, and availability.</p>
-        <p class="pc-builder-note">Historical catalog prices are from the July 2025 snapshot. Exact SKU, fit, stock and current price require confirmation. <a href="${SNAPSHOT_URL}">Source snapshot</a> · <a href="${new URL('./assets/pc-part-dataset/LICENSE.txt', import.meta.url)}">MIT license</a></p>
-        <label>Price order <select data-price-sort><option value="">Catalog order</option><option value="asc">Historical price, lowest first</option><option value="desc">Historical price, highest first</option></select></label>
+        <details class="pc-builder-details pc-builder-sources">
+          <summary>Catalog sources and price dates</summary>
+          <p class="pc-builder-note">Manufacturer specifications checked <time datetime="${CATALOG_REVIEWED_ON}">December 3, 2026</time>. Historical prices come from July 2025. Use the retailer listing for current price and availability.</p>
+          <p><a href="${SNAPSHOT_URL}">Source snapshot</a> · <a href="${new URL('./assets/pc-part-dataset/LICENSE.txt', import.meta.url)}">MIT license</a></p>
+        </details>
+        <label class="pc-builder-order">Sort <select data-price-sort><option value="">Catalog order</option><option value="asc">Historical price, lowest first</option><option value="desc">Historical price, highest first</option></select></label>
         <p role="status" data-snapshot-status>Loading historical catalog…</p>
         <button type="button" hidden data-snapshot-retry>Retry missing categories</button>
         <p class="pc-builder-result-count" role="status" data-catalog-count></p>
@@ -93,7 +103,7 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
           <div class="pc-builder-actions">
             <button class="button primary" type="submit">Save current inventory</button>
             <button class="button secondary" type="button" data-inventory-use>Add matched parts to draft</button>
-            <button class="button secondary" type="button" data-inventory-hints>Show this browserâ€™s hardware hints</button>
+            <button class="button secondary" type="button" data-inventory-hints>Show this browser’s hardware hints</button>
           </div>
           <p class="pc-builder-note" data-inventory-hint-text hidden></p>
         </form>
@@ -150,6 +160,18 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
   let inventory = readBuildInventory();
   let dirty = false;
   let reportGeneration = 0;
+  const preview = mountHardwareInspection(find('[data-build-stage]'), {
+    parts: {case:'case', motherboard:'motherboard', cpu:'cpu', memory:'ram', gpu:'gpu',
+      bootStorage:'m2-ssd', powerSupply:'psu', cooler:'radiator'},
+    onSelect(slot) {
+      filter.value = slot;
+      page = 0;
+      renderCatalog();
+      preview.select(slot);
+      for (const field of slots.querySelectorAll('[data-build-slot]'))
+        field.toggleAttribute('data-inspecting', field.dataset.buildSlot === slot);
+    },
+  });
   const anatomy = mountAnatomy(find('[data-builder-anatomy]'), {build: draft});
 
   function make(tag, text = '', className = '') {
@@ -192,6 +214,12 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
 
   function renderChecks() {
     anatomy.update({build: draft});
+    const partsCount = Object.keys(BUILD_SLOTS).filter(slot => draft.parts[slot]).length;
+    find('[data-display-title]').textContent = name.value.trim() || draft.name || 'Your build';
+    find('[data-display-progress]').textContent = `${partsCount} of ${Object.keys(BUILD_SLOTS).length} core slots selected`;
+    const meter = find('.pc-builder-progress');
+    meter.setAttribute('aria-valuenow', String(partsCount));
+    meter.style.setProperty('--parts-progress', `${100 * partsCount / Object.keys(BUILD_SLOTS).length}%`);
     if (dirty) {
       try { localStorage.setItem(draftKey, JSON.stringify(currentDraft())); }
       catch { say('Draft could not be stored. Export a copy to keep your edits.'); }
@@ -268,7 +296,7 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
   function renderLibrary() {
     const library = readBuildLibrary();
     saved.replaceChildren(option('Choose a saved build', ''), ...library.builds.map(build =>
-      option(`${build.name}${build.id === library.activeId ? ' Â· active' : ''}`, build.id)));
+      option(`${build.name}${build.id === library.activeId ? ' · active' : ''}`, build.id)));
     saved.value = library.builds.some(build => build.id === draft.id) ? draft.id : '';
     saved.disabled = !library.builds.length;
   }
@@ -302,6 +330,7 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
     else delete parts[slot];
     draft = reviseBuild(draft, {parts});
     const select = picks[slot];
+    preview.select(slot);
     if (select) {
       if (id && !Array.from(select.options).some(item => item.value === id)) select.append(option(getBuildPart(id)?.name ?? id,id));
       select.value = id;
@@ -315,7 +344,7 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
     const { status, checks } = compareBuildPart(part.id, draft.parts);
     const content = details.querySelector('div');
     content.replaceChildren(
-      make('p', selected ? `In your list: ${selected.manufacturer} ${selected.name} Â· ${selected.description}` : 'This slot is empty in your parts list.'),
+      make('p', selected ? `In your list: ${selected.manufacturer} ${selected.name} · ${selected.description}` : 'This slot is empty in your parts list.'),
       make('strong', STATUS[status]),
       ...checks.map(item => make('p', item.message)),
     );
@@ -428,6 +457,7 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
       select.append(option(`${product.manufacturer} ${product.name}`, product.id));
     }
     const field = make('label', label);
+    field.dataset.buildSlot = slot;
     field.append(select);
     select.addEventListener('change', () => changePart(slot, select.value));
     picks[slot] = select;

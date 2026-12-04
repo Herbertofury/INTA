@@ -47,9 +47,25 @@
     if(id==="repair")s.hp=Math.min(s.max,s.hp+30);else s.build[id]=(s.build[id]||0)+1;
     s.choices=[];s.phase="running";return true;
   }
+  const PULSE_COOLDOWN=9, PULSE_RANGE=132;
+  function usePulse(s) {
+    if (s?.phase!=="running" || (s.pulseCooldown || 0) > 0) return false;
+    s.pulseCooldown = PULSE_COOLDOWN;
+    for (const enemy of s.enemies) {
+      const dx=enemy.x-s.x, dy=enemy.y-s.y, distance=Math.hypot(dx,dy);
+      if (enemy.hp<=0 || distance>PULSE_RANGE) continue;
+      if (enemy.shield) enemy.shield=0;
+      else enemy.hp-=enemy.boss?22:32;
+      const force=enemy.boss?12:44, length=distance || 1;
+      enemy.x=clamp(enemy.x+dx/length*force,8,W-8);
+      enemy.y=clamp(enemy.y+dy/length*force,8,H-8);
+    }
+    return true;
+  }
   function step(s,dt,dx=0,dy=0){
     if(s.phase!=="running"||!Number.isFinite(dt)||dt<=0||dt>.1)return;
-    s.t+=dt;s.hitCd=Math.max(0,s.hitCd-dt);const d=Math.hypot(dx,dy)||1;
+    s.t+=dt;s.hitCd=Math.max(0,s.hitCd-dt);
+    if (s.pulseCooldown) s.pulseCooldown=Math.max(0,s.pulseCooldown-dt);const d=Math.hypot(dx,dy)||1;
     s.x=clamp(s.x+dx/d*185*dt,12,W-12);s.y=clamp(s.y+dy/d*185*dt,12,H-12);
     const stage=stages[s.stage];
     if(s.t>=s.nextBoss){
@@ -58,12 +74,13 @@
     }
     if(s.t>=s.nextSpawn){spawn(s,stage.ids[Math.floor(random(s)*stage.ids.length)]);s.nextSpawn=s.t+Math.max(.13,.8-s.t*.003);}
     for(const e of s.enemies){
+      if(e.hp<=0)continue;
       const type=threats[e.id].style, v=(e.boss?39:type==="rush"?119:type==="swarm"?83:59)*(1+Math.min(s.t/300,1)*.35);
       const xx=s.x-e.x,yy=s.y-e.y,dd=Math.hypot(xx,yy)||1;
-      e.x+=xx/dd*v*dt;e.y+=yy/dd*v*dt;e.attack=Math.max(0,e.attack-dt);e.pulse=Math.max(0,e.pulse-dt);
+      e.x+=xx/dd*v*dt;e.y+=yy/dd*v*dt;const wasCasting=e.attack>0;e.attack=Math.max(0,e.attack-dt);e.pulse=Math.max(0,e.pulse-dt);
       if(e.boss&&e.pulse===0){e.pulse=3.6;e.attack=.85;}
       // Ring warning before a boss pulse, distinct from ordinary contact damage.
-      if(e.boss&&e.attack>0&&e.attack<=dt&&dd<105&&s.hitCd===0){s.hp-=14;s.hitCd=.65;}
+      if(e.boss&&wasCasting&&e.attack===0&&dd<105&&s.hitCd===0){s.hp-=14;s.hitCd=.65;}
       if(dd<(e.boss?25:17)&&s.hitCd===0){
         s.hp-=e.boss?12:type==="burst"?10:type==="drain"?8:6;s.hitCd=.55;
         if(type==="drain")s.xp=Math.max(0,s.xp-1);
@@ -181,5 +198,5 @@
     const dispose=cleanup;
     return {pause(){setPause(true);},setCharacter({name,draw}){if(typeof name==="string")characterName=name;if(typeof draw==="function"||draw===null)drawCharacter=draw;paint();},destroy(){if(cleanup===dispose)unmount();}};
   }
-  return {newRun,step,spawn,hit,upgrade,restore,mount,unmount,weapons,roles,stages,need};
+  return {newRun,step,spawn,hit,upgrade,usePulse,PULSE_RANGE,restore,mount,unmount,weapons,roles,stages,need};
 })(root,threats);if(typeof module==='object'&&module.exports)module.exports=api;else root.INTASurvivors=api;})(typeof globalThis!=='undefined'?globalThis:this);

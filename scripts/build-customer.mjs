@@ -99,7 +99,6 @@ function publicSourcePath(route) {
   if (privateSourcePath(route) || /^assets\/mascots\/(?:dot|saeko)\/map\.png$/u.test(route)) return false;
   const extension = extname(route).toLowerCase();
   if (!route.includes('/')) return route !== 'worker.mjs' && TOP_EXTENSIONS.has(extension);
-  if (/^open-cadet\/(?:index\.html|surface\.(?:js|css)|SpaceCadetPinball\.(?:js|wasm|data)|(?:MIT-LICENSE|CC0-LICENSE|PROVENANCE)\.txt)$/u.test(route)) return true;
   if (COMPANION_RUNTIME.has(route)) return true;
   if (EMULATOR_RUNTIME.has(route)) return true;
   if (extension === '.acs') return companionSourceFiles().includes(route);
@@ -128,7 +127,18 @@ export function cardToolCatalog() {
     if (!/^https:\/\//u.test(tool.homepage || tool.sourceUrl || '')) throw Error(`Packet Duel tool has no canonical HTTPS source: ${id}`);
     return tool;
   });
-  return {tools};
+  const brands = JSON.parse(readFileSync(join(ROOT,'data','brand-icons.json'),'utf8'));
+  const entries = brands.brands.filter(row => CARD_TOOL_IDS.includes(row.toolId) && row.assetId);
+  const assets = Object.fromEntries([...new Set(entries.map(row => row.assetId))].map(id => {
+    const asset = brands.assets[id];
+    if (!/^assets\/brand-icons\/[a-f0-9]{20}\.png$/u.test(asset?.path))
+      throw Error('Packet Duel publisher icon has an invalid path.');
+    const bytes = readFileSync(join(ROOT,asset.path));
+    if (createHash('sha256').update(bytes).digest('hex') !== asset.sha256)
+      throw Error('Packet Duel publisher icon differs from its recorded source.');
+    return [id,{dataUri:'data:image/png;base64,' + bytes.toString('base64')}];
+  }));
+  return {tools,brands:{assets,brands:entries.map(({toolId,assetId})=>({toolId,assetId}))}};
 }
 
 /** Resolve only explicitly public source routes; never expose server/tests. */
@@ -192,7 +202,6 @@ function buildClient(destination, version) {
   }
   copyTree(join(SOURCE, 'assets'), join(destination, 'assets'));
   copyTree(join(SOURCE, 'core'), join(destination, 'core'));
-  copyTree(join(SOURCE, 'open-cadet'), join(destination, 'open-cadet'));
   // Exercise the actual worker dependency graph during every build. A newly
   // added parser import must be deliberately made public before publication.
   for (const route of COMPANION_RUNTIME_FILES) {

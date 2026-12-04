@@ -134,3 +134,20 @@ test('every shared card reference resolves to a canonical HTTPS page, never a mi
   assert.equal(cardDestination('javascript:alert(1)',tools),null);
   assert.equal(cardDestination('https://name:secret@example.com/',tools),null);
 });
+
+test('eight bumper hits earn ten seconds of overdrive and double subsequent points', () => {
+  const state = createPinballState();
+  launchPinball(state);
+  const hit = () => {
+    state.ball = {x:164,y:191,vx:0,vy:240};
+    state.bumperFlash[0] = 0;
+    stepPinball(state,1/120);
+  };
+  for (let i=0;i<8;i++) hit();
+  assert.equal(state.score,800);
+  assert.ok(state.events.some(event=>event.type==='overdrive'));
+  const deadline=state.overdriveUntil;
+  hit();
+  assert.equal(state.score,1000);
+  assert.equal(state.overdriveUntil,deadline);
+});

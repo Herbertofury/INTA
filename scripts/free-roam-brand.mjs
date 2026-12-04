@@ -45,6 +45,7 @@ export async function installLandingBrand(area) {
   const edge = new THREE.MeshStandardMaterial({color: 0x865137, roughness: .45, metalness: .38});
   const coordinates = [-1.30, -.05, 1.22, 2.55];
 
+  area.intaBrandBodies = [];
   function place(name, mesh, x) {
     mesh.geometry.computeBoundingBox();
     const box = mesh.geometry.boundingBox;
@@ -59,10 +60,11 @@ export async function installLandingBrand(area) {
     const hit = ground?.castRay(new game.RAPIER.Ray({x:position.x,y:5,z:position.z}, {x:0,y:-1,z:0}), 10, false);
     if (hit >= 0) position.y = 5 - hit + .015;
     const {physical} = game.objects.add({model: group, updateMaterials: false}, {
-      type: 'fixed', position, rotation,
+      type: 'dynamic', position, rotation, mass: .22, sleeping: true,
       colliders: [{shape:'cuboid', parameters: dimensions.toArray().map(d => d / 2),
         position: {x:0, y:dimensions.y / 2, z:0}}],
     });
+    area.intaBrandBodies.push(physical.body);
     const collider = physical.colliders[0];
     collider.setActiveEvents(game.RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS);
     collider.setContactForceEventThreshold(5);
