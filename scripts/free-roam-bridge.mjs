@@ -3,6 +3,7 @@ import { Game } from './Game/Game.js';
 
 import { installCampus } from './inta-campus.js';
 import { installGarage } from './inta-garage.js';
+import { nextRegion, regionId, regionNames, travelTo } from './inta-regions.js';
 
 let campus;
 let currentBuild;
@@ -47,12 +48,21 @@ window.addEventListener('message', event => {
 });
 window.addEventListener('inta-world-ready', () => {
   const game = Game.getInstance();
+  const coast = game.intaRegion;
   game.ticker.wait(1, () => {
-    campus = installCampus(game, destination => report('inta:free-roam-navigate', { destination }));
-    campus.updateBuild(currentBuild);
-    readGarage = installGarage(game);
+    if (!coast) {
+      campus = installCampus(game, destination => report('inta:free-roam-navigate', { destination }));
+      campus.updateBuild(currentBuild);
+    }
+    readGarage = installGarage(game,coast?.bay);
   });
+  document.querySelectorAll('[data-inta-region]').forEach(button => {
+    button.textContent = nextRegion === 'mainland' ? 'Return to mainland' : `Travel to ${regionNames[nextRegion]}`;
+    button.hidden = false;
+  });
+  document.querySelector('[data-inta-coast-coordinates]').hidden = !coast;
   window.render_game_to_text = () => JSON.stringify({
+    region: coast?.describe() ?? {id:regionId,size:game.terrain.size},
     position: game.player.position.toArray(), landmark: document.documentElement.dataset.intaLandmark,
     stations: Number(document.documentElement.dataset.intaStations || 0),
     stationSigns: campus?.describe(),
@@ -68,8 +78,16 @@ window.addEventListener('inta-world-ready', () => {
   });
   report('inta:free-roam-ready');
 }, { once: true });
-window.addEventListener('inta-world-error', () => report('inta:free-roam-error'), { once: true });
+window.addEventListener('inta-world-error', () => {
+  if (regionId === 'mainland') { report('inta:free-roam-error'); return; }
+  const cover = document.querySelector('[data-inta-crossing]');
+  cover.querySelector('p').textContent = 'Juniper Coast could not load.';
+  cover.querySelector('button').hidden = false;
+  cover.hidden = false;
+  cover.querySelector('button').focus();
+}, { once: true });
 document.addEventListener('click', event => {
+  if (event.target.closest('[data-inta-region]')) travelTo();
   if (event.target.closest('[data-inta-story]')) {
     const game = Game.getInstance();
     game.menu.close();

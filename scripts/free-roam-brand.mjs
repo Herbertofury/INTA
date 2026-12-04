@@ -29,6 +29,7 @@ export async function installLandingBrand(area) {
   const map = await new THREE.TextureLoader().loadAsync('./inta-application.png');
   for (const ref of references) {
     const object = ref.userData.object;
+    if (!object) continue;
     game.objects.disable(object);
     for (const [key, item] of game.objects.list) {
       if (item === object) {

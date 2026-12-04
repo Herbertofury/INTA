@@ -194,7 +194,11 @@ export function mountFreeRoam(container, { getActiveBuild = readActiveBuild, onN
       frame.title = 'INTA Free Roam world';
       frame.referrerPolicy = 'no-referrer';
       frame.allow = 'fullscreen; gamepad';
-      frame.src = new URL(manifest.entry, RUNTIME_MANIFEST).href;
+      const entry = new URL(manifest.entry, RUNTIME_MANIFEST);
+      if (new URLSearchParams(win.location.search).get('region') === 'juniper-coast') {
+        entry.searchParams.set('region','juniper-coast');
+      }
+      frame.src = entry.href;
       container.append(frame);
     } catch {
       if (controller.signal.aborted) return;

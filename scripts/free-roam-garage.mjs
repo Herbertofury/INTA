@@ -177,8 +177,7 @@ function buildBay(game, {anchor, rotation}) {
   return canopy;
 }
 
-export function installGarage(game) {
-  const site = findBay(game);
+export function installGarage(game, site = findBay(game)) {
   if (!site) return null;
   const canopy = buildBay(game, site);
   game.respawns.items.set(bayName, {

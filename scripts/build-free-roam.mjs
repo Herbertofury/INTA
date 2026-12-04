@@ -112,14 +112,30 @@ const intro = [
   '<ul class="text" data-inta-build-parts></ul>',
   '<nav class="inta-destinations" aria-label="INTA destinations">',
   '<button type="button" data-inta-story>INTA timeline</button>',
+  '<button type="button" data-inta-region hidden>Choose region</button>',
   ...destinations.map(([id, text]) => '<button type="button" data-inta-destination="' + id + '">' + text + '</button>'),
   '</nav>',
 ].join('\n                                ');
 let html = patch(patch(archived('sources/index.html'), /<title>Bruno's<\/title>[\s\S]*?<\/head>/u, head),
   /<div class="title">Bruno's Home<\/div>[\s\S]*?<p class="text">And don't break anything!<\/p>/u, intro);
-html = patch(html, /<body>/u, '<body>\n    <button type="button" class="inta-world-start" data-inta-start hidden>Start exploring</button>');
+html = patch(html, /<body>/u, [
+  '<body>',
+  '<button type="button" class="inta-world-start" data-inta-start hidden>Start exploring</button>',
+  '<div class="inta-crossing" data-inta-crossing hidden><div><p role="status"></p><button type="button" data-inta-region hidden>Return to mainland</button></div></div>',
+  '<aside class="inta-lap" data-inta-lap hidden aria-label="Juniper Circuit time trial">',
+  '  <div><strong>Time trial</strong><output aria-live="off" aria-label="Lap time">0:00.00</output></div>',
+  '  <div><span role="status" data-inta-lap-status></span><span data-inta-lap-best></span><button type="button" aria-label="Close time trial">×</button></div>',
+  '</aside>',
+].join('\n'));
 html = patch(html, /<button class="js-menu-trigger/u, '<button aria-label="World menu" class="js-menu-trigger');
 html = patch(html, /<button class="js-map-trigger/u, '<button aria-label="World map" class="js-map-trigger');
+html = patch(html, '                <div class="js-map-container map-container">', [
+  '                <div class="inta-region-nav" aria-label="Regions">',
+  '                    <strong data-inta-coast-coordinates hidden>Juniper Coast</strong>',
+  '                    <button type="button" data-inta-region hidden>Choose region</button>',
+  '                </div>',
+  '                <div class="js-map-container map-container">',
+].join('\n'));
 html = patch(html, /<!-- Discord -->[\s\S]*?<!-- Map -->/u, [
   '<section class="js-modal modal inta-story" data-name="inta-story" role="dialog" aria-modal="true" aria-labelledby="inta-story-title">',
   '<div class="content">',
@@ -132,6 +148,14 @@ html = patch(html, /<!-- Discord -->[\s\S]*?<!-- Map -->/u, [
   ...socialLinks.filter(({url}) => url).map(({name, url}) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${name}</a>`),
   '</nav>',
   '</div></section>',
+  '<section class="js-modal modal inta-story" data-name="inta-coast-social" role="dialog" aria-modal="true" aria-labelledby="inta-coast-social-title">',
+  '<div class="content"><button type="button" class="js-close close" aria-label="Close Social Quay">×</button>',
+  '<h2 class="js-main-focus" id="inta-coast-social-title" tabindex="-1">Social Quay</h2>',
+  '<nav aria-label="Connect with INTA">',
+  ...socialLinks.filter(({url}) => url).map(({name, url}) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${name}</a>`),
+  '</nav><ul aria-label="Email addresses">',
+  ...mailAddresses.map(address => `<li><a href="mailto:${address}">${address}</a></li>`),
+  '</ul></div></section>',
   '<section class="js-modal modal inta-story inta-mail" data-name="inta-mail" role="dialog" aria-modal="true" aria-labelledby="inta-mail-title">',
   '<div class="content">',
   '<button type="button" class="js-close close" aria-label="Close email choices">×</button>',
@@ -160,6 +184,9 @@ await copyFile(join(root,'scripts','free-roam-garage.mjs'),join(source,'sources'
 await copyFile(join(root,'scripts','free-roam-paint-wheel.mjs'),join(source,'sources','inta-paint-wheel.js'));
 await copyFile(join(root,'scripts','free-roam-career.mjs'),join(source,'sources','inta-career.js'));
 await copyFile(join(root,'scripts','free-roam-profile.mjs'),join(source,'sources','inta-profile.js'));
+for (const module of ['regions','coast','coast-layout','coast-worker']) {
+  await copyFile(join(root,'scripts',`free-roam-${module}.mjs`),join(source,'sources',`inta-${module}.js`));
+}
 await copyFile(join(root,'scripts','free-roam-wordmark.json'),join(source,'sources','inta-wordmark.json'));
 await copyFile(join(root,'assets','inta-brand','application-192.png'),join(source,'static','inta-application.png'));
 const landingFile = 'sources/Game/World/Areas/LandingArea.js';
@@ -253,19 +280,112 @@ await writeFile(join(source,'sources','inta-bridge.css'), [
   '.inta-color-wheel i{position:absolute;left:var(--pick-x,50%);top:var(--pick-y,50%);width:1rem;height:1rem;transform:translate(-50%,-50%);border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #182930;background:var(--sample);pointer-events:none}',
   '.inta-wheel-fields{display:grid;gap:.2rem;min-width:0}.inta-wheel-fields label{font:700 .68rem Nunito,sans-serif;display:grid;grid-template-columns:4.2rem minmax(0,1fr);align-items:center}.inta-wheel-fields input[type=range]{width:100%;margin:0;accent-color:#96e9cf}.inta-hex-field{grid-template-columns:.92rem 1.65rem minmax(0,1fr)!important;gap:.25rem}.inta-hex-swatch{height:.83rem;border-radius:.18rem;background:var(--sample);border:1px solid #fff6}.inta-hex-field input{width:100%;background:#142e3a;color:#e8f7ed;border:1px solid #71a7a688;border-radius:.25rem;padding:.23rem .32rem;font:600 .72rem monospace}.inta-wheel-fields button{padding:.1rem .3rem;min-height:1.55rem;font-size:.72rem}',
   '@media(max-width:650px){.modals:has(.inta-garage.is-displayed){align-items:flex-end;justify-content:center;padding:.6rem;background:linear-gradient(0deg,#121b27e6,transparent 65%)}.modals .inta-garage .content{padding:.7rem}.inta-paint-options{grid-template-columns:repeat(3,minmax(0,1fr))}.inta-paint-options button{gap:.3rem;line-height:1.05}.inta-paint-options button span{width:.7rem;flex-shrink:0}}',
+  '.inta-region-nav{position:absolute;z-index:900;left:50%;top:.7rem;transform:translateX(-50%);display:flex;gap:.55rem;align-items:center;white-space:nowrap;color:#f7edce;font:800 .88rem Nunito,sans-serif}.inta-region-nav strong{background:#101d23d9;padding:.5rem .65rem;border-radius:.35rem}.inta-region-nav button,.inta-crossing button{font:800 .88rem Nunito,sans-serif;color:#fff4d6;background:#182e32;border:1px solid #dfa869;border-radius:.35rem;padding:.53rem .72rem;cursor:pointer;min-height:2.5rem}.inta-region-nav button:focus-visible,.inta-crossing button:focus-visible{outline:2px solid #f8d6a4;outline-offset:3px}',
+  '.inta-crossing{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#172727;color:#f9e5bb;font:850 clamp(1rem,3vw,1.55rem) Nunito,sans-serif;text-align:center}.inta-crossing[hidden],[data-inta-region][hidden],[data-inta-coast-coordinates][hidden]{display:none!important}.inta-crossing p{margin:0 0 .75rem}.modals .map .location[role=button]:focus-visible .pin{outline:3px solid #ffdea4;outline-offset:4px}',
+  '@media(max-width:520px){.inta-region-nav{top:auto;bottom:.45rem;left:.5rem;transform:none}.inta-region-nav strong{display:none}.inta-region-nav button{font-size:.81rem;padding:.4rem .58rem;min-height:2.55rem}}',
+  '.inta-lap{position:absolute;z-index:8;left:.8rem;bottom:.8rem;min-width:11rem;border:1px solid #dca974aa;border-radius:.55rem;padding:.55rem .65rem;background:#182c30e8;color:#fff2d1;font:750 .82rem Nunito,sans-serif;box-shadow:0 6px 18px #131d2290}.inta-lap[hidden]{display:none}.inta-lap div{display:flex;gap:.6rem;align-items:center;justify-content:space-between}.inta-lap output{font:800 1.18rem Nunito,sans-serif;font-variant-numeric:tabular-nums}.inta-lap [data-inta-lap-status],.inta-lap [data-inta-lap-best]{color:#d9d5bc}.inta-lap button{background:#fff1;color:inherit;border:1px solid #fff5;border-radius:.3rem;min-width:1.8rem;min-height:1.8rem;cursor:pointer;font:800 1.1rem Nunito,sans-serif}.inta-lap button:focus-visible{outline:2px solid #f8d6a4}.is-mode-touch .inta-lap{bottom:auto;top:7.45rem;min-width:9rem;font-size:.72rem}',
 ].join('\n'));
-const game = patch(archived('sources/Game/Game.js'), /this\.init\(\)/u, [
+let game = patch(archived('sources/Game/Game.js'), /this\.init\(\)/u, [
   'this.init()',
   "            .then(() => window.dispatchEvent(new Event('inta-world-ready')))",
   "            .catch(error => { console.error(error); window.dispatchEvent(new Event('inta-world-error')) })",
 ].join('\n'));
-await writeFile(join(source,'sources','Game','Game.js'),game);
-const map = patch(archived('sources/Game/Map.js'), '        for(const item of this.locations.items)', [
-  "        if (this.game.respawns.getByName('inta-garage'))",
+game = patch(game, "        const cb = '?cb=1'", [
+  "        const cb = '?cb=1'",
+  '        const coast = regionId === "juniper-coast"',
+  "        const region = coast ? import('../inta-coast.js').then(level => level.loadCoast(travelTo)) : null",
+].join('\n'));
+game = patch(game, "        ])\n        this.options = new Options()", [
+  "        ].filter(([id]) => !coast || id !== 'respawnsReferencesModel'))",
+  '        this.intaRegion = await region',
+  '        this.options = new Options()',
+].join('\n'));
+game = patch(game, '            ],\n            (toLoad, total) =>', [
+  '            ].filter(([id]) => !coast ||',
+  '                /^(foliageTexture|vehicle|floorSlabsTexture|whisperFlameTexture|overlayPatternTexture|interactivePointsKeyIcon.+Texture|achievementsGlyphsTexture|(cherry|oak|birch)TreesVisualModel|benchesModel|lanternsModel|areasModel)$/.test(id)),',
+  '            (toLoad, total) =>',
+].join('\n'));
+game = patch(game, 'this.resources = { ...newResources, ...this.resources }',
+  'this.resources = { ...newResources, ...this.resources, ...this.intaRegion?.resources }');
+game = patch(game, 'this.tornado = new Tornado()', 'if (!coast) this.tornado = new Tornado()');
+game = patch(game, 'if(this.quality.level === 0 &&', 'if(!coast && this.quality.level === 0 &&');
+await writeFile(join(source,'sources','Game','Game.js'), "import { regionId, travelTo } from '../inta-regions.js'\n" + game);
+const regionWorldFile = 'sources/Game/World/World.js';
+const regionWorld = patch(archived(regionWorldFile),'            this.visualTornado = new VisualTornado()', [
+  '            if (this.game.intaRegion) {',
+  '                this.areas = {}',
+  '                this.game.intaRegion.install(this.game)',
+  '                return',
+  '            }',
+  '            this.visualTornado = new VisualTornado()',
+].join('\n'));
+await writeFile(join(source,regionWorldFile),regionWorld);
+const sceneryFile = 'sources/Game/World/Scenery.js';
+let scenery = patch(archived(sceneryFile), '    constructor()', '    constructor(roadMesh)');
+scenery = patch(scenery, '        this.references = new References()', [
+  '        this.references = new References()',
+  '        if (roadMesh) {',
+  "            this.references.items.set('road',[roadMesh])",
+  '            this.setRoad()',
+  "            this.game.ticker.events.on('tick', () => this.update())",
+  '            return',
+  '        }',
+].join('\n'));
+await writeFile(join(source,sceneryFile),scenery);
+const respawnFile = 'sources/Game/Respawns.js';
+await writeFile(join(source,respawnFile),patch(archived(respawnFile),'        this.items = new Map()', [
+  '        this.items = this.game.intaRegion?.respawns() ?? new Map()',
+  '        if (this.game.intaRegion) return',
+].join('\n')));
+const terrainFile = 'sources/Game/Terrain.js';
+let terrain = patch(archived(terrainFile), '        const update = () =>', [
+  '        if (this.game.intaRegion) this.colors = [',
+  "            { stop: .12, value: '#d0ba8c' },",
+  "            { stop: .34, value: '#65bdb0' },",
+  "            { stop: .93, value: '#194962' },",
+  '        ]',
+  '        const update = () =>',
+].join('\n'));
+terrain = patch(terrain,"uniform(color('#b8b62e'))", "uniform(color(this.game.intaRegion ? '#72905d' : '#b8b62e'))");
+await writeFile(join(source,terrainFile),terrain);
+const floorFile = 'sources/Game/World/Floor.js';
+let floor = patch(archived(floorFile), "        const slabHighColor = uniform(color('#ffcf8b'))", "        const slabHighColor = uniform(color(this.game.intaRegion ? '#dcc6a1' : '#ffcf8b'))");
+floor = patch(floor, "        const slabLowColor = uniform(color('#a87762'))", "        const slabLowColor = uniform(color(this.game.intaRegion ? '#a99275' : '#a87762'))");
+floor = patch(floor, '            newPosition.y.addAssign(terrainData.b.mul(-1.5).mul(uvDim))', [
+  '            const coast = this.game.intaRegion',
+  '            const elevation = coast ? terrainData.a.remap(0,1,...coast.heightRange) : terrainData.b.mul(-1.5)',
+  '            newPosition.y.addAssign(elevation.mul(uvDim))',
+].join('\n'));
+await writeFile(join(source,floorFile),floor);
+const grassFile = 'sources/Game/World/Grass.js';
+await writeFile(join(source,grassFile),patch(archived(grassFile),'            const vertexPosition = position3.add(shape)', [
+  '            const vertexPosition = position3.add(shape)',
+  '            if (this.game.intaRegion) vertexPosition.y.addAssign(terrainData.a.remap(0,1,...this.game.intaRegion.heightRange))',
+].join('\n')));
+const overlayFile = 'sources/Game/Overlay.js';
+let overlay = patch(archived(overlayFile), "overwrite: true, duration: 2, onComplete:", "overwrite: true, duration: this.game.intaRegion ? .38 : 2, onComplete:");
+overlay = patch(overlay, "overwrite: true, duration: 4, onComplete:", "overwrite: true, duration: this.game.intaRegion ? .58 : 4, onComplete:");
+await writeFile(join(source,overlayFile),overlay);
+let map = patch(archived('sources/Game/Map.js'), '        for(const item of this.locations.items)', [
+  '        if (this.game.intaRegion) this.locations.items = this.game.intaRegion.mapLocations',
+  "        else if (this.game.respawns.getByName('inta-garage'))",
   "            this.locations.items.push({ name: 'INTA Paintworks', respawnName: 'inta-garage', offset: { x: 0, y: 0 } })",
   '',
   '        for(const item of this.locations.items)',
 ].join('\n'));
+map = patch(map, "            element.classList.add('location')", [
+  "            element.classList.add('location')",
+  "            element.setAttribute('role','button')",
+  "            element.tabIndex = 0",
+  "            element.addEventListener('keydown', event => {",
+  "                if (event.key === 'Enter' || event.key === ' ') {",
+  '                    event.preventDefault()',
+  '                    event.stopPropagation()',
+  '                    element.click()',
+  '                }',
+  '            })',
+].join('\n'));
+map = patch(map, "            const url = this.game.dayCycles.intervalEvents", "            const url = this.game.intaRegion ? this.game.intaRegion.mapTexture() : this.game.dayCycles.intervalEvents");
 await writeFile(join(source,'sources','Game','Map.js'),map);
 const trailsFile = 'sources/Game/Trails.js';
 let trails = patch(archived(trailsFile), '        this.emissiveMultiplier = uniform(5)',
@@ -288,33 +408,73 @@ let reveal = patch(archived('sources/Game/Reveal.js'), /const next = \(\) =>\s*\
   '                        for (const code of new Set(this.game.inputs.keyboard.pressed))',
   "                            if (/^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(code)) this.game.inputs.start('Keyboard.' + code)",
 ].join('\n'));
+reveal = patch(reveal, 'const speedMultiplier = location.hash.match(/skip/i) ? 4 : 1', 'const speedMultiplier = this.game.intaRegion || location.hash.match(/skip/i) ? 4 : 1');
 reveal = patch(reveal, /value: 30,\n\s*ease: 'back.in\(1.3\)',\n\s*duration: 2 \/ speedMultiplier/u,
   "value: 45,\n                    ease: 'power2.out',\n                    duration: .56 / speedMultiplier");
 reveal = patch(reveal, "ease: 'back.in(1.5)',\n                    duration: 1.75 / speedMultiplier",
   "ease: 'power2.out',\n                    duration: .56 / speedMultiplier");
-await writeFile(join(source,'sources','Game','Reveal.js'),patch(reveal, /this.game.inputs.events.on\('introStart', inputCallback\)/u, [
+await writeFile(join(source,'sources','Game','Reveal.js'), "import { finishCrossing } from '../inta-regions.js'\n" + patch(reveal, /this.game.inputs.events.on\('introStart', inputCallback\)/u, [
   "this.game.inputs.events.on('introStart', inputCallback)",
   '                    enter.hidden = false',
   "                    enter.addEventListener('click', next, { once: true })",
+  '                    finishCrossing(next)',
 ].join('\n')));
 const title = patch(archived('sources/Game/Title.js'), /document\.title = 'Bruno'/u, "document.title = 'INTA Free Roam '");
 await writeFile(join(source,'sources','Game','Title.js'),title);
 
-npm(['run','build'], {...process.env,VITE_SERVER_URL:'',VITE_ANALYTICS_TAG:'',VITE_GAME_PUBLIC:'',VITE_MUSIC:'1',VITE_LOG:'',VITE_COMPRESSED:'1',VITE_WHISPERS_COUNT:'30',VITE_PLAYER_SPAWN:'',VITE_DAY_CYCLE_PROGRESS:'',VITE_YEAR_CYCLE_PROGRESS:''});
-const dist = join(source,'dist');
-for (const master of ['Baguira.wav','Boy.wav','Sudo.wav']) {
-  await rm(join(dist,'sounds','musics',master));
-}
-const files = await inventory(dist);
-const manifest = {schema:1, revision, entry:'index.html', files};
-await writeFile(join(dist,'manifest.json'),JSON.stringify(manifest,null,2) + '\n');
+const env = {...process.env,VITE_SERVER_URL:'',VITE_ANALYTICS_TAG:'',VITE_GAME_PUBLIC:'',VITE_MUSIC:'1',VITE_LOG:'',VITE_COMPRESSED:'1',VITE_WHISPERS_COUNT:'30',VITE_PLAYER_SPAWN:'',VITE_DAY_CYCLE_PROGRESS:'',VITE_YEAR_CYCLE_PROGRESS:''};
+let existing;
 if (await info(runtime)) {
   const expected = join(await realpath(work), 'free-roam-runtime');
   if (await realpath(runtime) !== expected) throw Error('Free Roam output resolves outside its workspace.');
-  const existing = JSON.parse(await readFile(join(runtime,'manifest.json'),'utf8'));
+  existing = JSON.parse(await readFile(join(runtime,'manifest.json'),'utf8'));
   if (existing.schema !== 1 || existing.revision !== revision) throw Error('Refusing to replace an unrelated runtime.');
-  await rm(runtime,{recursive:true});
 }
-await rename(dist,runtime);
+const manifestBytes = files => JSON.stringify({schema:1,revision,entry:'index.html',files},null,2) + '\n';
+let files;
+if (existing && process.env.INTA_FREE_ROAM_REUSE_STATIC === '1') {
+  // A local iteration can rebuild the bundle without rewriting the pinned public assets.
+  // Revalidate them before publishing a manifest, including the files owned by INTA.
+  const generated = path => path === 'index.html' || path.startsWith('assets/');
+  const authored = new Set(['inta-icon.png','inta-application.png','folio-license.txt','basis/basis_transcoder.js',
+    ...Object.keys(fonts).map(name => `fonts/${name}`)]);
+  const publicFiles = [];
+  for (const file of existing.files) {
+    if (generated(file.path)) continue;
+    if (!/^[\w .@()+,&!'-]+(?:\/[\w .@()+,&!'-]+)*$/u.test(file.path) || file.path.split('/').some(part => part === '..' || part === '.')) {
+      throw Error('Unexpected Free Roam asset path');
+    }
+    const target = join(runtime,file.path);
+    if (!(await info(target))?.isFile() || await digest(target) !== file.sha256) throw Error('Run a full rebuild to restore ' + file.path);
+    if (!authored.has(file.path)) { publicFiles.push(file); continue; }
+    const input = join(source,'static',file.path);
+    const sha256 = await digest(input);
+    if (sha256 !== file.sha256) await copyFile(input,target);
+    publicFiles.push({path:file.path,bytes:(await lstat(input)).size,sha256});
+  }
+  const configuration = 'vite.inta-bundle.config.mjs';
+  await writeFile(join(source,configuration), "import config from './vite.config.js';\nexport default {...config,build:{...config.build,copyPublicDir:false,outDir:'../inta-bundle'}};\n");
+  npm(['run','build','--','--config',configuration],env);
+  const bundle = join(source,'inta-bundle');
+  const compiled = await inventory(bundle);
+  await Promise.all(compiled.filter(file => file.path !== 'index.html').map(file => copyFile(join(bundle,file.path),join(runtime,file.path))));
+  await copyFile(join(bundle,'index.html'),join(runtime,'index.html'));
+  files = [...publicFiles,...compiled].sort((a,b) => a.path.localeCompare(b.path,'en'));
+  const pendingManifest = join(runtime,'manifest.json.next');
+  await writeFile(pendingManifest,manifestBytes(files));
+  await rename(pendingManifest,join(runtime,'manifest.json'));
+  const retained = new Set(compiled.map(file => file.path));
+  for (const file of existing.files) {
+    if (/^assets\/[\w.-]+$/u.test(file.path) && !retained.has(file.path)) await rm(join(runtime,file.path));
+  }
+} else {
+  npm(['run','build'],env);
+  const dist = join(source,'dist');
+  for (const master of ['Baguira.wav','Boy.wav','Sudo.wav']) await rm(join(dist,'sounds','musics',master));
+  files = await inventory(dist);
+  await writeFile(join(dist,'manifest.json'),manifestBytes(files));
+  if (existing) await rm(runtime,{recursive:true});
+  await rename(dist,runtime);
+}
 console.log(JSON.stringify({files:files.length,bytes:files.reduce((n, file) => n + file.bytes,0),
   extensions:[...new Set(files.map(file => extname(file.path)))].sort(),runtime}));
