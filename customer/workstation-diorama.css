@@ -129,4 +129,21 @@
 .ws-physical-desk .ws-mac-guests iframe.ws-engine-frame { width:100%;height:100%; }
 .ws-mac-guests [data-mac-status]:not([hidden]) { position:absolute;left:50%;bottom:15%;translate:-50% 0;margin:0;max-width:80%;width:max-content;padding:.42rem .55rem;border-radius:.32rem;background:#171f2be0;z-index:1;color:#ece4d5; }
 .inta-workstation .ws-screen:fullscreen,.inta-workstation .ws-screen.ws-screen-expanded { width:100%;height:100%;min-height:0;border:0;border-radius:0;aspect-ratio:auto; }
-.inta-workstation .ws-screen:fullscreen .ws-monitor-fullscreen,.inta-workstation .ws-screen-expanded .ws-monitor-fullscreen { right:calc(.45rem + env(safe-area-inset-right));top:calc(.45re
+.inta-workstation .ws-screen:fullscreen .ws-monitor-fullscreen,.inta-workstation .ws-screen-expanded .ws-monitor-fullscreen { right:calc(.45rem + env(safe-area-inset-right));top:calc(.45rem + env(safe-area-inset-top)); }
+@media(max-width:700px) {
+  .ws-settings-shelf { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .ws-physical-desk .ws-physical-tower { margin-right:.14rem; }
+  .ws-physical-desk .ws-monitor-chin { min-height:.95rem; }
+  .inta-workstation .ws-monitor-fullscreen { width:1.55rem;padding:.24rem; }
+  .inta-workstation button.ws-power-control { width:1.12rem;height:1.12rem;padding:.16rem; }
+  .ws-case-switches { bottom:4%;right:8%; }
+  .inta-workstation .ws-physical-desk .ws-case-switches .ws-case-open { font-size:.64rem;padding:.21rem .29rem;white-space:nowrap; }
+  .ws-physical-desk .ws-desk-controls::before { inset-block-start:-1.18rem; }
+  .ws-physical-desk .dk { --dk-key-h:clamp(13px,3.55vw,21px);--dk-gap-size:1px;--dk-cluster-gap:2px; }
+  .ws-physical-desk .dk .dk-layout { grid-template-columns:minmax(0,15fr) minmax(0,3fr) minmax(0,4fr);padding:2px; }
+  .ws-physical-desk .dk .dk-typing { grid-column:1; }
+  .ws-physical-desk .dk .dk-nav,.ws-physical-desk .dk .dk-pad { --dk-key-h:clamp(13px,3.55vw,21px); }
+  .ws-physical-desk .dk .dk-nav .dk-key.dk-key,.ws-physical-desk .dk .dk-pad .dk-key.dk-key { font-size:6px; }
+  .ws-physical-desk .dk .dk-pad { margin-top:.95rem; }
+}
+@media(prefers-reduced-motion:reduce) { .ws-physical-desk .hardware-inspection-actions { transition:none; } }

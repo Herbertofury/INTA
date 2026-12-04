@@ -33,10 +33,10 @@ export function mountMacGuests(root, screen, { onChange = () => {}, onDesktopMes
   const status = section.querySelector('[data-mac-status]');
   const menu = doc.createElement('label');
   menu.className = 'ws-mac-selector';
-  const menuName = desktop ? 'Monitor system' : 'Classic Macintosh';
+  const menuName = 'Monitor system';
   menu.innerHTML = `<span>${menuName}</span>
     <select aria-label="${menuName}">
-      ${desktop ? '<option value="daedalos">daedalOS</option>' : ''}
+      ${desktop ? '<option value="daedalos">daedalOS</option>' : '<option value="unavailable" disabled>daedalOS</option>'}
       <option value="">INTA repair practice</option>
       ${[...SYSTEMS].map(([id, {name}]) => `<option value="${id}">${name}</option>`).join('')}
     </select>`;
@@ -86,7 +86,7 @@ export function mountMacGuests(root, screen, { onChange = () => {}, onDesktopMes
       const system = systems.get(current);
       const frame = doc.createElement('iframe');
       frame.title = system.origin ? 'daedalOS desktop' : `${system.name} on Infinite Mac`;
-      frame.allow = 'cross-origin-isolated';
+      frame.allow = system.origin ? 'fullscreen; cross-origin-isolated' : 'cross-origin-isolated';
       frame.referrerPolicy = system.origin ? 'origin' : 'no-referrer';
       frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-pointer-lock allow-downloads allow-modals allow-forms allow-popups');
       if (system.origin) frame.className = 'ws-engine-frame';
@@ -156,7 +156,20 @@ export function mountMacGuests(root, screen, { onChange = () => {}, onDesktopMes
   doc.addEventListener('visibilitychange', updateAvailability);
   return {
     selectGuest,
-    selectDefault() { if (desktop && !current) selectGuest('daedalos'); },
+    selectDefault() {
+      if (current) return;
+      if (desktop) {
+        selectGuest('daedalos');
+        return;
+      }
+      current = 'unavailable';
+      select.value = current;
+      section.hidden = false;
+      desktopChildren.forEach(child => { child.inert = true; });
+      screen.setAttribute('data-ws-guest','');
+      showStatus({message:'daedalOS is unavailable on this host. Another environment is available under Desktop & display.'});
+      onChange(true);
+    },
     isDesktopActive: () => current === 'daedalos',
     isActive: () => Boolean(current),
     setMotion(value) { motion = value; updateAvailability(); },

@@ -50,16 +50,20 @@ export async function desktopResponse(request, files, readChunk) {
 
 // Deploy independently from the authenticated site. Bind the packed directory as ASSETS.
 let inventory;
+let compressed;
 export default {async fetch(request, env) {
   const asset = name => env.ASSETS.fetch(new URL(name, new URL(env.ASSET_PREFIX || '/', request.url)));
   if (!inventory) {
     const response = await asset('desktop-files.json');
     if (!response.ok) return new Response('Desktop unavailable', {status:503});
-    inventory = (await response.json()).files;
+    const manifest = await response.json();
+    compressed = new Set(manifest.gzip || []);
+    inventory = manifest.files;
   }
   return desktopResponse(request, inventory, async hash => {
     const response = await asset('chunks/' + hash);
     if (!response.ok) throw Error('Missing desktop chunk');
-    return new Uint8Array(await response.arrayBuffer());
+    const body = compressed.has(hash) ? response.body.pipeThrough(new DecompressionStream('gzip')) : response.body;
+    return new Uint8Array(await new Response(body).arrayBuffer());
   });
 }};

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {CHUNK_SIZE, desktopResponse} from '../../scripts/desktop-runtime-worker.mjs';
+import {gzipSync} from 'node:zlib';
+import runtime, {CHUNK_SIZE, desktopResponse} from '../../scripts/desktop-runtime-worker.mjs';
 import {desktopOrigin} from '../desktop-origin.mjs';
 
 test('desktop selection requires a dedicated secure origin or local preview', () => {
@@ -9,6 +10,21 @@ test('desktop selection requires a dedicated secure origin or local preview', ()
   for (const origin of ['https://site.example','http://localhost:4198','https://pc.example/path','javascript:bad']) {
     assert.equal(desktopOrigin(origin, 'https://site.example/INTA/'), null);
   }
+});
+
+test('the runtime reads a range from the original bytes of a compressed asset', async () => {
+  const payload = Buffer.from('original desktop bytes');
+  const manifest = {
+    files:{'app.js':{size:payload.length,type:'text/javascript',chunks:['script']}},
+    gzip:['script'],
+  };
+  const env = {ASSETS:{fetch:async url=>new Response(url.pathname==='/desktop-files.json'
+    ? JSON.stringify(manifest) : gzipSync(payload))}};
+  const response = await runtime.fetch(new Request('https://pc.example/app.js',{
+    headers:{Range:'bytes=9-15'},
+  }),env);
+  assert.equal(response.status,206);
+  assert.equal(await response.text(),'desktop');
 });
 
 test('large app reads span chunks, support suffixes and HEAD, and reject invalid ranges', async () => {

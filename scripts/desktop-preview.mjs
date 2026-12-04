@@ -5,10 +5,14 @@ import {Readable} from 'node:stream';
 import {desktopResponse} from './desktop-runtime-worker.mjs';
 
 const [, , directory, port='4198'] = process.argv;
-const {files} = JSON.parse(await readFile(join(directory,'desktop-files.json'),'utf8'));
-const readChunk = hash => {
+const {files,gzip = []} = JSON.parse(await readFile(join(directory,'desktop-files.json'),'utf8'));
+const compressed = new Set(gzip);
+const readChunk = async hash => {
   if (!/^[\da-f]{64}$/.test(hash)) throw Error('Invalid chunk digest');
-  return readFile(join(directory,'chunks',hash));
+  const bytes = await readFile(join(directory,'chunks',hash));
+  if (!compressed.has(hash)) return bytes;
+  const body = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return new Uint8Array(await new Response(body).arrayBuffer());
 };
 createServer(async (input, output) => {
   try {

@@ -71,13 +71,14 @@ export async function installLandingBrand(area) {
     physical.onCollision = (force, point, other) => {
       if (physical.body.isFixed()) {
         const car = game.physicalVehicle?.chassis.physical.body;
-        if (other !== car || Math.abs(game.player.accelerating) < .01) return;
+        if (!car || other?.handle !== car.handle || Math.abs(game.player.accelerating) < .01) return;
         const from = car.translation();
-        const direction = new THREE.Vector3(point.x - from.x, 0, point.z - from.z).normalize();
+        const at = physical.body.translation();
+        const direction = new THREE.Vector3(at.x - from.x, 0, at.z - from.z).normalize();
         physical.body.setBodyType(game.RAPIER.RigidBodyType.Dynamic, true);
         physical.type = 'dynamic';
         physical.body.applyImpulseAtPoint(direction.multiplyScalar(1.15),
-          {x:point.x, y:point.y + dimensions.y * .6, z:point.z}, true);
+          {x:at.x, y:at.y + dimensions.y * .6, z:at.z}, true);
       }
       game.audio.groups.get('hitBrick').playRandomNext(force, point);
     };
