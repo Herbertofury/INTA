@@ -1,3 +1,4 @@
+import {desktopOrigin} from './desktop-origin.mjs';
 /** Sites dispatch owns sign-in and injects trusted visitor identity. */
 import {handleCustomerApi} from './server/api.mjs';
 import {handleRetailerOffers} from './server/retailer-offers.mjs';
@@ -65,13 +66,13 @@ async function fetchPetz5Asset(filename, request, assets) {
   return new Response(asset.body, {headers: {'Content-Type': type, 'Cache-Control': cache}});
 }
 
-export function secureResponse(response, isolated = false, world = false) {
+export function secureResponse(response, isolated = false, world = false, desktop = null) {
   const headers = new Headers(response.headers);
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
   const connect = isolated ? "'self' blob: http://127.0.0.1:5194" : "'self' http://127.0.0.1:5194";
-  headers.set('Content-Security-Policy', `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'${world ? ' blob:' : ''}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src ${connect}; media-src 'self' data: blob:; frame-src 'self' https://1j01.github.io https://ibid-11962.github.io https://kevinshannon.com https://surdu.github.io https://vortitron.github.io https://infinitemac.org; object-src 'none'; base-uri 'self'; form-action 'self' mailto:`);
+  headers.set('Content-Security-Policy', `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'${world ? ' blob:' : ''}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src ${connect}; media-src 'self' data: blob:; frame-src 'self'${desktop ? ' ' + desktop : ''} https://1j01.github.io https://ibid-11962.github.io https://kevinshannon.com https://surdu.github.io https://vortitron.github.io https://infinitemac.org; object-src 'none'; base-uri 'self'; form-action 'self' mailto:`);
   if (isolated) {
     headers.set('Cross-Origin-Opener-Policy', 'same-origin');
     headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
@@ -99,6 +100,14 @@ export default {
     if (petz5 && !env.INTA_DEVELOPMENT) return secureResponse(await fetchPetz5Asset(petz5, request, env.ASSETS), petz5.endsWith('.js'));
     if (!env.ASSETS?.fetch) return secureResponse(new Response('The INTA website assets are temporarily unavailable. Call 720-621-9202 or email herb@intacomputerservices.com.', {status: 503, headers: {'Content-Type': 'text/plain; charset=utf-8'}}));
     const nativePage = (url.pathname === '/' || url.pathname === '/index.html') && url.searchParams.get('petz') === '5';
-    return secureResponse(await env.ASSETS.fetch(request), nativePage || Boolean(petz5?.endsWith('.js')), url.pathname.startsWith('/flagship/free-roam/'));
+    let asset = await env.ASSETS.fetch(request);
+    const desktop = desktopOrigin(env.INTA_DESKTOP_ORIGIN, url);
+    if (desktop && asset.ok && request.method === 'GET' && asset.headers.get('Content-Type')?.includes('text/html') && (url.pathname.endsWith('/') || url.pathname.endsWith('/index.html'))) {
+      const headers = new Headers(asset.headers);
+      for (const key of ['Content-Length','Content-Encoding','ETag']) headers.delete(key);
+      const html = (await asset.text()).replace('</head>', `<meta name="inta-desktop-origin" content="${desktop}"></head>`);
+      asset = new Response(html, {status:asset.status, headers});
+    }
+    return secureResponse(asset, nativePage || Boolean(petz5?.endsWith('.js')), url.pathname.startsWith('/flagship/free-roam/'), desktop);
   },
 };

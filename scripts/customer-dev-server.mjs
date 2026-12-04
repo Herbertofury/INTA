@@ -116,7 +116,7 @@ function startPreview() {
 
   const schema = ['0001_service_requests.sql','0002_customer_profiles.sql','0003_shared_activity.sql','0004_customer_continuity.sql'].map(name=>readFileSync(join(ROOT,'customer/server/migrations',name),'utf8')).join('\n');
   const DB = createSqliteD1({schema});
-  const env = {DB, INTA_DEVELOPMENT: true, ASSETS: {fetch: fetchCustomerAsset}};
+  const env = {DB, INTA_DEVELOPMENT: true, INTA_DESKTOP_ORIGIN: process.env.INTA_DESKTOP_ORIGIN, ASSETS: {fetch: fetchCustomerAsset}};
   if (process.env.INTA_FILM_STAGE) env.FILM_PREVIEW = stagedFilm;
   const server = createServer(async (incoming, outgoing) => {
     try {

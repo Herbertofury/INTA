@@ -153,7 +153,7 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
   const adaptive=mountAdaptiveEnvironment(root,{openApp,onHelp:context=>handoff('help',context),onRequest:context=>handoff('request',context),onAction:navigate,announce,download,onResize:clampWindows});
   const macGuests=mountMacGuests(root,screen,{onChange(active){
     if(active){timeCapsule.stop();emulator?.pause?.();adaptive.pause();}
-    else if(!paused&&visible&&!doc.hidden){adaptive.resume();if(activeWindow==='emulator')emulator?.resume?.();}
+    else if(!paused&&visible&&!doc.hidden&&!faultBlocked){adaptive.resume();if(activeWindow==='emulator')emulator?.resume?.();}
   }});
   function playTimeCapsule(id,playlist){
     if(macGuests.isActive())macGuests.selectGuest('');

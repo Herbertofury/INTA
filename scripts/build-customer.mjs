@@ -307,6 +307,7 @@ export function buildCustomer({pages = false} = {}) {
     .replace("from '../retailer-products.mjs'", "from './retailer-products.mjs'");
   writeFileSync(join(dist, 'server/retailer-offers.mjs'), retailerApi);
   copy(join(SOURCE, 'retailer-products.mjs'), join(dist, 'server/retailer-products.mjs'));
+  copy(join(SOURCE, 'desktop-origin.mjs'), join(dist, 'server/desktop-origin.mjs'));
   copy(join(SOURCE, 'time-capsule-films.mjs'), join(dist, 'server/time-capsule-films.mjs'));
   copy(join(SOURCE, 'time-capsule-availability.mjs'), join(dist, 'server/time-capsule-availability.mjs'));
   copy(join(ROOT, '.openai/hosting.json'), join(dist, '.openai/hosting.json'));

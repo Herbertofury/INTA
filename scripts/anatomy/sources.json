@@ -109,6 +109,6 @@
   "public/models/system_unit.glb": "f619a077a6e1411d4961c3f88360ce347ae4e528f1750f82fdadc529749910c3",
   "public/models/system_unit_update.glb": "9246f6ad0dfdf648adf8a5b8d2cd6d45d884a17772288e1c372f7d432811a52d",
   "public/models/ups.glb": "4b9c41c7ffd9e132af8d63ae28dabd217d5a639d2a3e5795154c6757fcae8d42",
-  ".next/static/chunks/0_c1-0fkozx2h.css": "417c5d87bf6c0f940435817396379553e16b60c2246a0047559ba0c6ff84ba53",
-  "LICENSE": "4c95bc8ff572cf769824dab07d82eb923525ef6e26a29dba06ff41882738f7d5"
+  "LICENSE": "4c95bc8ff572cf769824dab07d82eb923525ef6e26a29dba06ff41882738f7d5",
+  "src/app/globals.css": "f32a80a53877447355fecaba6238ebc6e528e35f7c81bbe700ec9ccaf842f54b"
 }

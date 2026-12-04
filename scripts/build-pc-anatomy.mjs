@@ -77,8 +77,12 @@ function emit(name, bytes, original) {
   files[name] = sha(bytes);
 }
 for (const part of bundle.output) emit(part.fileName,part.type === 'chunk' ? part.code : part.source);
-const css = Object.keys(pinned).find(name=>name.endsWith('.css'));
-emit('anatomy.css',readFileSync(join(source,css)));
+const cssSource = join(source, 'src/app/globals.css');
+const postcss = require('postcss');
+const tailwind = require('@tailwindcss/postcss');
+const styles = await postcss([tailwind({base: source, optimize: true})])
+  .process(readFileSync(cssSource, 'utf8'), {from: cssSource});
+emit('anatomy.css', styles.css);
 emit('index.html',readFileSync(join(adapter,'index.html')));
 emit('LICENSE.txt',readFileSync(join(source,'LICENSE')));
 const credits = [];

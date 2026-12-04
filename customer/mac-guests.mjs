@@ -1,3 +1,4 @@
+import {desktopOrigin} from './desktop-origin.mjs';
 const ORIGIN = 'https://infinitemac.org';
 const SYSTEMS = new Map([
   ['mac-system-1', { name: 'Macintosh System 1.0', disk: 'System 1.0', width: 512, height: 342 }],
@@ -17,13 +18,16 @@ export function macGuestURL(id) {
 export function mountMacGuests(root, screen, { onChange = () => {} } = {}) {
   const doc = root.ownerDocument;
   const win = doc.defaultView;
+  const desktop = desktopOrigin(doc.querySelector('meta[name="inta-desktop-origin"]')?.content, win.location.href);
+  const systems = new Map(SYSTEMS);
+  if (desktop) systems.set('daedalos', {name:'Original daedalOS', origin:desktop});
   const guests = new Map();
   let current = null;
   let paused = false;
   const section = doc.createElement('section');
   section.className = 'ws-mac-guests';
   section.hidden = true;
-  section.setAttribute('aria-label', 'Macintosh guest display');
+  section.setAttribute('aria-label', 'Workstation display');
   section.innerHTML = `
     <div class="ws-mac-controls">
       <button type="button" data-mac-return>Return to desktop</button>
@@ -35,18 +39,19 @@ export function mountMacGuests(root, screen, { onChange = () => {} } = {}) {
   const expandButton = section.querySelector('[data-mac-expand]');
   const menu = doc.createElement('label');
   menu.className = 'ws-mac-selector';
-  menu.innerHTML = `<span>Classic Macintosh</span>
-    <select aria-label="Classic Macintosh">
-      <option value="">Choose a guest</option>
-      ${[...SYSTEMS].map(([id, {name}]) => `<option value="${id}">${name}</option>`).join('')}
+  const menuName = desktop ? 'Monitor system' : 'Classic Macintosh';
+  menu.innerHTML = `<span>${menuName}</span>
+    <select aria-label="${menuName}">
+      <option value="">${desktop ? 'INTA practice desktop' : 'Choose a guest'}</option>
+      ${[...systems].map(([id, {name}]) => `<option value="${id}">${name}</option>`).join('')}
     </select>`;
   const select = menu.querySelector('select');
-  const desktopChildren = [...screen.children];
+  const desktopChildren = [...screen.children].filter(child => !child.matches('.ws-fault-overlay'));
   root.querySelector('.ws-header-actions').append(menu);
   screen.append(section);
 
   function setGuestPaused(guest, value) {
-    if (guest.ready) {
+    if (guest.ready && guest.mac) {
       guest.frame.contentWindow?.postMessage({
         type: value ? 'emulator_pause' : 'emulator_unpause',
       }, ORIGIN);
@@ -59,7 +64,7 @@ export function mountMacGuests(root, screen, { onChange = () => {} } = {}) {
   }
 
   function selectGuest(id) {
-    if (id && !SYSTEMS.has(id)) return false;
+    if (id && !systems.has(id)) return false;
     if (!current && !id) return true;
     for (const guest of guests.values()) {
       guest.frame.hidden = true;
@@ -76,21 +81,28 @@ export function mountMacGuests(root, screen, { onChange = () => {} } = {}) {
       return true;
     }
     if (!guests.has(current)) {
-      const system = SYSTEMS.get(current);
+      const system = systems.get(current);
       const frame = doc.createElement('iframe');
-      frame.title = `${system.name} on Infinite Mac`;
+      frame.title = system.origin ? 'daedalOS desktop' : `${system.name} on Infinite Mac`;
       frame.allow = 'cross-origin-isolated';
       frame.referrerPolicy = 'no-referrer';
       frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-pointer-lock allow-downloads');
-      frame.style.setProperty('--mac-ratio', `${system.width} / ${system.height}`);
-      frame.src = macGuestURL(current).href;
-      const guest = { frame, ready: false, message: `Starting ${system.name}…`, timer: null };
+      if (system.origin) frame.className = 'ws-engine-frame';
+      else frame.style.setProperty('--mac-ratio', `${system.width} / ${system.height}`);
+      frame.src = system.origin || macGuestURL(current).href;
+      const guest = { frame, mac: !system.origin, ready: false, message: `Starting ${system.name}…`, timer: null };
       guest.timer = win.setTimeout(() => {
         guest.timer = null;
         if (guest.ready) return;
-        guest.message = 'The guest is taking longer than expected. You can return to your desktop or open Infinite Mac separately.';
+        guest.message = `${system.name} is taking longer than expected. You can return to the practice desktop.`;
         if (guests.get(current) === guest) showStatus(guest);
       }, 30000);
+      if (system.origin) frame.addEventListener('load', () => {
+        win.clearTimeout(guest.timer);
+        guest.ready = true;
+        guest.message = '';
+        if (guests.get(current) === guest) showStatus(guest);
+      });
       guests.set(current, guest);
       section.prepend(frame);
     }
