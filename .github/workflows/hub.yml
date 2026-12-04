@@ -4,7 +4,7 @@ on:
     branches: [main]
     # Publication must match the current main commit, including source-only changes.
   pull_request:
-    paths: ['data/**', 'assets/**', 'portal/**', 'site/**', 'customer/**', 'native/inta-companion-core/**', 'scripts/build-customer.mjs', 'scripts/customer-dev-server.mjs', 'drizzle/**', '.openai/hosting.json', 'package.json', '.github/workflows/customer-site.yml', 'wiki/**', 'docs/**', 'scripts/build-hub.py', 'scripts/refresh-news.py', 'scripts/brand*', 'scripts/online_tools.py', 'scripts/refresh-brand-icons.py', 'scripts/refresh-inta-brand.py', 'scripts/wiki*', 'scripts/check-wiki.py', 'scripts/check-online-runtime.py', 'scripts/check-tool-cli.py', 'scripts/*knowledge*', 'tests/**', 'AGENTS.md', 'CONTRIBUTING.md', 'README.md', 'native/workbench/desktop/inta.ico', '.github/workflows/hub.yml', '.github/workflows/knowledge-health.yml']
+    paths: ['data/**', 'assets/**', 'portal/**', 'site/**', 'customer/**', 'native/inta-companion-core/**', 'scripts/build-customer.mjs', 'scripts/build-free-roam.mjs', 'scripts/free-roam-*.mjs', 'scripts/customer-dev-server.mjs', 'drizzle/**', '.openai/hosting.json', 'package.json', '.github/workflows/customer-site.yml', 'wiki/**', 'docs/**', 'scripts/build-hub.py', 'scripts/refresh-news.py', 'scripts/brand*', 'scripts/online_tools.py', 'scripts/refresh-brand-icons.py', 'scripts/refresh-inta-brand.py', 'scripts/wiki*', 'scripts/check-wiki.py', 'scripts/check-online-runtime.py', 'scripts/check-tool-cli.py', 'scripts/*knowledge*', 'tests/**', 'AGENTS.md', 'CONTRIBUTING.md', 'README.md', 'native/workbench/desktop/inta.ico', '.github/workflows/hub.yml', '.github/workflows/knowledge-health.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -89,6 +89,8 @@ jobs:
           NODE
           rustc --edition=2021 --test native/inta-companion-core/src/lib.rs -o "$RUNNER_TEMP/inta-customer-core-tests"
           "$RUNNER_TEMP/inta-customer-core-tests"
+          npm run build:pc-anatomy
+          npm run build:free-roam
           node scripts/build-customer.mjs --pages
       - name: Add the original Catz release to the customer site
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

@@ -1,0 +1,187 @@
+{
+  "revision": "c52a04ca9465c83997ed335f7767b09a2005dd26",
+  "files": [
+    {
+      "path": "LICENSE.txt",
+      "url": "https://raw.githubusercontent.com/docyx/pc-part-dataset/c52a04ca9465c83997ed335f7767b09a2005dd26/LICENSE",
+      "sha256": "0ed75814ad6b202903d90ea1597800d2a4687cf76cb620ee0b4a91e362bf60e2",
+      "bytes": 1072,
+      "rows": null
+    },
+    {
+      "path": "case-accessory.json",
+      "url": "https://raw.githubusercontent.com/docyx/pc-part-dataset/c52a04ca9465c83997ed335f7767b09a2005dd26/data/json/case-accessory.json",
+      "sha256": "64e116ee408600b32a5194e9e7437b96e71d66b575a1ca1ac5bc47feb4f24469",
+      "bytes": 647,
+      "rows": 8
+    },
+    {
+      "path": "case-fan.json",
+      "url": "https://raw.githubusercontent.com/docyx/pc-part-dataset/c52a04ca9465c83997ed335f7767b09a2005dd26/data/json/case-fan.json",
+      "sha256": "502c52c06c13e048d503f66f0471a629ec37bf37c679cb468c7b76e4b8841f41",
+      "bytes": 378933,
+      "rows": 2744
+    },
+    {
+      "path": "case.json",
+      "url": "https://raw.githubusercontent.com/docyx/pc-part-dataset/c52a04ca9465c83997ed335f7767b09a2005dd26/data/json/case.json",
+      "sha256": "a925fb93039d5db492bc35ba08bde445b4d855dbd3d2c9ce9cae4f2fe35e68ac",
+      "bytes": 1096688,
+      "rows": 6626
+    },
+    {
+      "path": "cpu-cooler.json",
+      "url": "https://raw.githubusercontent.com/docyx/pc-part-dataset/c52a04ca9465c83997ed335f7767b09a2005dd26/data/json/cpu-cooler.json",
+      "sha256": "c06fa7387cf1accff1ed6889cfe6e9bcec358d3a6eac014448877dd2aa680798",
+      "bytes": 322978,
+      "rows": 2851
+    },
+    {
+      "path": "cpu.json",
+      "url": "https://raw.githubusercontent.com/docyx/pc-part-dataset/c52a04ca9465c83997ed335f7767b09a2005dd26/data/json/cpu.json",
+      "sha256": "1e3fd9ba6bf11fca4217675d67ed5edd0d60cc6cb2604418c443cf474fe58c1c",
+      "bytes": 224558,
+      "rows": 1413
+    },
+    {
+      "path": "external-hard-drive.json",
+      "url": "https://raw.githubusercontent.com/docyx/pc-part-dataset/c52a04ca9465c83997ed335f7767b09a2005dd26/data/json/external-hard-drive.json",
+      "sha256": "de9ecebb3927bbe67627bbb993bab8682dbeee5b43e2fb04bb2ffc742ce6d42b",
+      "bytes": 105163,
+      "rows": 690
+    },
+    {
+      "path": "fan-controller.json",
+      "url": "https://raw.githubusercontent.com/docyx/pc-part-dataset/c52a04ca9465c83997ed335f7767b09a2005dd26/data/json/fan-controller.json",
+      "sha256": "19e6d63e2d29cbc8bbed633100a3dd354cad61a934d2f792e57368bcd2a9d946",
+      "bytes": 6739,
+      "rows": 54
+    },
+    {
+      "path": "headphones.json",
+      "url": "https://raw.githubusercontent.com/docyx/pc-part-dataset/c52a04ca9465c83997ed335f7767b09a2005dd26/data/json/headphones.json",
+      "sha256": "84b601bafaeb48f981eda8caa00cc58e7812465c6b89044064ab0e78327c753c",
+      "bytes": 512631,
+      "rows": 2946
+    },
+    {
+      "path": "internal-hard-drive.json",
+      "url": "https://raw.githubusercontent.com/docyx/pc-part-dataset/c52a04ca9465c83997ed335f7767b09a2005dd26/data/json/internal-hard-drive.json",
+      "sha256": "0634f9c8157d649cf4e6a67ffcaa69ae22695f7a0befb1c60fdfffe921845d3b",
+      "bytes": 988514,
+      "rows": 6461
+    },
+    {
+      "path": "keyboard.json",
+      "url": "https://raw.githubusercontent.com/docyx/pc-part-dataset/c52a04ca9465c83997ed335f7767b09a2005dd26/data/json/keyboard.json",
+      "sha256": "652e8d31cd2976b7b500ce445254c51d40ca71a434931cf494a42f068f11c6a1",
+      "bytes": 751324,
+      "rows": 4310
+    },
+    {
+      "path": "memory.json",
+      "url": "https://raw.githubusercontent.com/docyx/pc-part-dataset/c52a04ca9465c83997ed335f7767b09a2005dd26/data/json/memory.json",
+      "sha256": "2c70f628bebd31bb47ef5b46b39de52c41a417b17dfcc0c63991b2d27310de63",
+      "bytes": 2275175,
+      "rows": 13553
+    },
+    {
+      "path": "monitor.json",
+      "url": "https://raw.githubusercontent.com/docyx/pc-part-dataset/c52a04ca9465c83997ed335f7767b09a2005dd26/data/json/monitor.json",
+      "sha256": "57a6cdb4c1798e47160cb44596c7303e9817daecaa9ffe6a0f31072da75d8042",
+      "bytes": 818738,
+      "rows": 5074
+    },
+    {
+      "path": "motherboard.json",
+      "url": "https://raw.githubusercontent.com/docyx/pc-part-dataset/c52a04ca9465c83997ed335f7767b09a2005dd26/data/json/motherboard.json",
+      "sha256": "7bf4ecb66756c40234ccc1f6e2e43ca477dea7ef3f6e5c92d9b432d5776c6a1b",
+      "bytes": 707766,
+      "rows": 4973
+    },
+    {
+      "path": "mouse.json",
+      "url": "https://raw.githubusercontent.com/docyx/pc-part-dataset/c52a04ca9465c83997ed335f7767b09a2005dd26/data/json/mouse.json",
+      "sha256": "7069fe6969462600bfa254cbc8049af634cdf832c129aaa91416c73c84686f96",
+      "bytes": 457492,
+      "rows": 2806
+    },
+    {
+      "path": "optical-drive.json",
+      "url": "https://raw.githubusercontent.com/docyx/pc-part-dataset/c52a04ca9465c83997ed335f7767b09a2005dd26/data/json/optical-drive.json",
+      "sha256": "0d76710a0bae5812d5bf245e745098eea1c70d1cd52db1520492d4c71bdc3727",
+      "bytes": 30684,
+      "rows": 231
+    },
+    {
+      "path": "os.json",
+      "url": "https://raw.githubusercontent.com/docyx/pc-part-dataset/c52a04ca9465c83997ed335f7767b09a2005dd26/data/json/os.json",
+      "sha256": "7344a10c10dc8d21e3d0f78e88c4b6e6473fd73f4c55d39ebb446869de828f9e",
+      "bytes": 5888,
+      "rows": 62
+    },
+    {
+      "path": "power-supply.json",
+      "url": "https://raw.githubusercontent.com/docyx/pc-part-dataset/c52a04ca9465c83997ed335f7767b09a2005dd26/data/json/power-supply.json",
+      "sha256": "e9fee8572ae99f9dad5cee37d5f4bdb32e80d92e3f2783912d6e55ff62ecf261",
+      "bytes": 430651,
+      "rows": 3438
+    },
+    {
+      "path": "sound-card.json",
+      "url": "https://raw.githubusercontent.com/docyx/pc-part-dataset/c52a04ca9465c83997ed335f7767b09a2005dd26/data/json/sound-card.json",
+      "sha256": "0496baab57ab3e2a02c622d7c79d6a2d14017640d24b18e09f2b3c6f196d5cf6",
+      "bytes": 11735,
+      "rows": 77
+    },
+    {
+      "path": "speakers.json",
+      "url": "https://raw.githubusercontent.com/docyx/pc-part-dataset/c52a04ca9465c83997ed335f7767b09a2005dd26/data/json/speakers.json",
+      "sha256": "e5b325bcafea321cb60f6361f81744f5618bae21184c8044dfffd3a005c6a7fa",
+      "bytes": 36295,
+      "rows": 302
+    },
+    {
+      "path": "thermal-paste.json",
+      "url": "https://raw.githubusercontent.com/docyx/pc-part-dataset/c52a04ca9465c83997ed335f7767b09a2005dd26/data/json/thermal-paste.json",
+      "sha256": "5d2fbece8dbd0229ab567b07dd3bac98510754497356d24e8a73c4c30f48e40f",
+      "bytes": 12279,
+      "rows": 210
+    },
+    {
+      "path": "ups.json",
+      "url": "https://raw.githubusercontent.com/docyx/pc-part-dataset/c52a04ca9465c83997ed335f7767b09a2005dd26/data/json/ups.json",
+      "sha256": "131be0ee1c058d0b57bd3f084fccfdfbef4aedf1ac06d2bbe3c67b17b3b0b4bf",
+      "bytes": 56306,
+      "rows": 702
+    },
+    {
+      "path": "video-card.json",
+      "url": "https://raw.githubusercontent.com/docyx/pc-part-dataset/c52a04ca9465c83997ed335f7767b09a2005dd26/data/json/video-card.json",
+      "sha256": "bb0d199e880d02d512f312132d68dbe70b4bf7079bbc18b850b1f40513874575",
+      "bytes": 1026098,
+      "rows": 6636
+    },
+    {
+      "path": "webcam.json",
+      "url": "https://raw.githubusercontent.com/docyx/pc-part-dataset/c52a04ca9465c83997ed335f7767b09a2005dd26/data/json/webcam.json",
+      "sha256": "b3e3ac43243a834e3904feec7e400fad463cdd4a07b961b6e618e56364af66d4",
+      "bytes": 12903,
+      "rows": 78
+    },
+    {
+      "path": "wired-network-card.json",
+      "url": "https://raw.githubusercontent.com/docyx/pc-part-dataset/c52a04ca9465c83997ed335f7767b09a2005dd26/data/json/wired-network-card.json",
+      "sha256": "1a10afd8698e5af13e1717b5f23972a4707c3cb2f4981db7254786109aa61287",
+      "bytes": 13056,
+      "rows": 157
+    },
+    {
+      "path": "wireless-network-card.json",
+      "url": "https://raw.githubusercontent.com/docyx/pc-part-dataset/c52a04ca9465c83997ed335f7767b09a2005dd26/data/json/wireless-network-card.json",
+      "sha256": "7ab4cbe4337d1a2a8833dd05e17caa94959708a54d80bdbd8ebfa6b3c5900ca9",
+      "bytes": 39287,
+      "rows": 376
+    }
+  ]
+}

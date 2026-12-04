@@ -2,12 +2,18 @@ import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {chooseSiegeUpgrade, createDailySiege, createEndlessSiege, createSiege} from '../pinball-siege.mjs';
+import {bumpers,drain,rollovers,shooter} from '../pinball-table.mjs';
 
-// A data URL loads this portable browser module without changing the repository's
-// CommonJS game-engine semantics or requiring a browser global during import.
-const base=new URL('../arcade.js',import.meta.url);
-const source=(await readFile(base,'utf8')).replace("'./mascot-atlas.mjs'",JSON.stringify(new URL('./mascot-atlas.mjs',base).href));
-const {createPinballState,launchPinball,stepPinball,nudgePinball,createFrameLoop,cardDestination}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const {createPinballState,launchPinball,stepPinball,nudgePinball,createFrameLoop,cardDestination}=await import('../arcade.js');
+
+function finishBallReturn(state) {
+  assert.equal(state.phase,'returning');
+  assert.equal(launchPinball(state),false);
+  for(let frame=0;frame<90&&state.phase==='returning';frame++)stepPinball(state,1/120);
+  assert.equal(state.phase,'ready');
+  assert.deepEqual(state.ball,{x:shooter.x,y:shooter.y,vx:0,vy:0});
+}
 
 test('pinball requires a deliberate launch and rejects duplicate launches',()=>{
   const state=createPinballState();
@@ -41,7 +47,8 @@ test('three unsaved drains end a game without a fourth ball',()=>{
     state.phase='playing';state.saveUntil=0;
     state.ball={x:240,y:710,vx:0,vy:50};stepPinball(state,1/120);
     assert.equal(state.ballNumber,Math.min(3,ball+1));
-    assert.equal(state.phase,ball===3?'over':'ready');
+    if(ball<3)finishBallReturn(state);
+    else assert.equal(state.phase,'over');
   }
   const final=structuredClone(state);stepPinball(state,1/120);assert.deepEqual(state,final);
 });
@@ -50,21 +57,23 @@ test('ball save grants one relaunch per ball instead of an infinite save loop',(
   const state=createPinballState();launchPinball(state);
   state.ball={x:240,y:710,vx:0,vy:50};stepPinball(state,1/120);
   assert.equal(state.ballNumber,1);assert.ok(state.events.some(e=>e.type==='save'));
+  finishBallReturn(state);
   launchPinball(state);state.ball={x:240,y:710,vx:0,vy:50};stepPinball(state,1/120);
   assert.equal(state.ballNumber,2);assert.equal(state.ballSaveUsed,false);
 });
 
 test('three different rollover lanes earn one circuit multiplier and reset the lane lights',()=>{
   const state=createPinballState();state.phase='playing';
-  for(const [x,y] of [[132,113],[231,102],[330,113]]){state.ball={x,y,vx:0,vy:0};stepPinball(state,1/120);}
+  for(const {x,y} of rollovers){state.ball={x,y,vx:0,vy:0};stepPinball(state,1/120);}
   assert.equal(state.multiplier,2);assert.deepEqual(state.lights,[false,false,false]);
   assert.equal(state.score,1750);assert.ok(state.events.some(e=>e.type==='circuit'));
 });
 
 test('bumper collision produces points and a separating, finite impulse',()=>{
-  const state=createPinballState();state.phase='playing';state.ball={x:164,y:190,vx:0,vy:120};
+  const {x,y,r}=bumpers[0];
+  const state=createPinballState();state.phase='playing';state.ball={x,y:y-r-7,vx:0,vy:120};
   stepPinball(state,1/120);assert.equal(state.score,100);assert.ok(state.ball.vy<0);
-  assert.ok(Math.hypot(state.ball.x-164,state.ball.y-225)>=36.9);
+  assert.ok(Math.hypot(state.ball.x-x,state.ball.y-y)>=r+8.9);
 });
 
 test('nudge has a tilt consequence and tilt releases held flippers',()=>{
@@ -78,6 +87,133 @@ test('invalid or suspension-sized time steps cannot corrupt the simulation',()=>
   const state=createPinballState(),before=structuredClone(state);
   for(const dt of [NaN,Infinity,-1,0,10])stepPinball(state,dt,{left:true});
   assert.deepEqual(state,before);
+});
+
+test('Signal Siege shoots and recoils along the visual aim direction',()=>{
+  const state=createPinballState();
+  state.siege=createSiege(18332);
+  state.phase='playing';
+  state.ball={x:232,y:475,vx:0,vy:0};
+  stepPinball(state,1/120,{fire:true,aim:{x:232,y:180}});
+  assert.equal(state.siege.shots,1);
+  assert.ok(state.siege.bolts[0].vy<0);
+  assert.ok(state.ball.vy>90);
+  stepPinball(state,1/120,{fire:true,aim:{x:232,y:180}});
+  assert.equal(state.siege.shots,1);
+});
+
+test('Daily Relay uses one seed throughout a UTC date and rotates at midnight',()=>{
+  const start=Date.parse('2026-12-04T00:00:00Z');
+  const first=createDailySiege(start);
+  assert.equal(first.day,'2026-12-04');
+  assert.deepEqual(first,createDailySiege(start+86399999));
+  const next=createDailySiege(start+86400000);
+  assert.equal(next.day,'2026-12-05');
+  assert.notEqual(next.seed,first.seed);
+});
+
+test('the shooter lane prevents early fire without blocking the right side of the table',()=>{
+  const playAt=(x,y,inShooter)=>{
+    const state=createPinballState();
+    state.siege=createSiege();
+    state.phase='playing';
+    state.inShooter=inShooter;
+    state.ball={x,y,vx:0,vy:0};
+    stepPinball(state,1/120,{fire:true,aim:{x:223,y:200}});
+    return state.siege.shots;
+  };
+  assert.equal(playAt(shooter.x,445,true),0);
+  assert.equal(playAt(shooter.railX-15,345,false),1);
+});
+
+test('the side guides and center drain release descending balls across the new table without nudging',()=>{
+  for(let x=42;x<=410;x+=2)for(const vx of [-180,-50,0,50,180]){
+    const state=createPinballState();
+    state.phase='playing';state.ball={x,y:390,vx,vy:85};
+    for(let frame=0;frame<1440&&state.phase==='playing';frame++){
+      stepPinball(state,1/120);
+      assert.ok(state.ball.x>=20&&state.ball.x<=460,JSON.stringify({x,vx,ball:state.ball}));
+    }
+    assert.equal(state.phase,'returning',JSON.stringify({x,vx,ball:state.ball}));
+    finishBallReturn(state);
+  }
+});
+
+test('released flippers open the center drain, powered flippers can send the ball back up the table',()=>{
+  const state=createPinballState();state.phase='playing';state.ball={x:drain.x,y:551,vx:0,vy:100};
+  for(let frame=0;frame<160&&state.phase==='playing';frame++)stepPinball(state,1/120);
+  finishBallReturn(state);
+  for(const [side,x] of [['left',176],['right',270]]){
+    state.phase='playing';state.ball={x,y:553,vx:0,vy:75};
+    for(let frame=0;frame<7;frame++)stepPinball(state,1/120,{[side]:true});
+    assert.ok(state.ball.vy<-300,JSON.stringify({side,ball:state.ball}));
+  }
+});
+
+test('full and partial launches clear the shooter gate at every charge level',()=>{
+  for(const charge of [0,.25,.5,.75,1]){
+    const state=createPinballState();state.charge=charge;launchPinball(state);
+    for(let frame=0;frame<240&&state.inShooter;frame++)stepPinball(state,1/120);
+    assert.equal(state.phase,'playing');assert.equal(state.inShooter,false);
+    assert.ok(state.ball.x<shooter.railX);
+  }
+});
+
+test('Signal Siege can complete a seeded five-wave run with four valid drafts',()=>{
+  const state=createPinballState();
+  state.siege=createSiege(18332);
+  state.balls=5;
+  let drafts=0;
+  for(let frame=0;frame<18000&&state.phase!=='over';frame++){
+    if(state.phase==='ready'){state.charge=.76;launchPinball(state);}
+    if(state.siege.stage==='draft'){
+      assert.equal(chooseSiegeUpgrade(state,'unavailable'),false);
+      assert.equal(new Set(state.siege.choices).size,3);
+      const preference=['capacitor','shield'].find(key=>state.siege.choices.includes(key));
+      assert.equal(chooseSiegeUpgrade(state,preference??state.siege.choices[0]),true);
+      drafts++;
+    }
+    const {x,y,vx,vy}=state.ball;
+    const projectedX=x+vx*.18;
+    if(y>525&&y<640&&vy>0&&Math.abs(projectedX-drain.x)<36&&frame%8===0&&state.nudgeTimes.filter(t=>state.t-t<2).length<2)nudgePinball(state,x<drain.x?1:-1);
+    stepPinball(state,1/120,{left:y>495&&x>100&&projectedX<224,right:y>495&&x<342&&projectedX>=224,fire:y<500||vy<0});
+    assert.ok(Object.values(state.ball).every(Number.isFinite));
+    state.events.length=0;
+  }
+  assert.equal(drafts,4);
+  assert.equal(state.siege.stage,'victory');
+  assert.ok(state.siege.kills>=30);
+});
+
+test('Endless Relay clears the fifth wave into another draft and scales later carriers',()=>{
+  const state=createPinballState();
+  state.siege=createEndlessSiege(18332);
+  launchPinball(state);
+  state.siege.wave=5;
+  state.siege.spawned=14;
+  stepPinball(state,1/120);
+  assert.equal(state.siege.stage,'draft');
+  assert.ok(chooseSiegeUpgrade(state,state.siege.choices[0]));
+  assert.equal(state.siege.wave,6);
+  state.siege.wave=10;
+  state.siege.nextSpawn=0;
+  stepPinball(state,1/120);
+  const [carrier]=state.siege.enemies;
+  assert.equal(carrier.type,'carrier');
+  assert.ok(carrier.hp>45);
+});
+
+test('Endless Relay still offers a useful upgrade after all permanent upgrades cap',()=>{
+  const state=createPinballState();
+  state.siege=createEndlessSiege();
+  launchPinball(state);
+  Object.assign(state.siege,{wave:18,spawned:18,hull:30,upgrades:{split:1,capacitor:3,vent:3,vector:3,shield:3,impact:3}});
+  stepPinball(state,1/120);
+  assert.deepEqual(state.siege.choices,['repair']);
+  assert.equal(chooseSiegeUpgrade(state,'repair'),true);
+  assert.equal(state.siege.hull,65);
+  assert.equal(state.siege.stage,'combat');
+  assert.equal(state.siege.wave,19);
 });
 
 function frameHarness(){
@@ -137,4 +273,21 @@ test('every shared card reference resolves to a canonical HTTPS page, never a mi
   assert.equal(cardDestination('#tool/missing',tools),null);
   assert.equal(cardDestination('javascript:alert(1)',tools),null);
   assert.equal(cardDestination('https://name:secret@example.com/',tools),null);
+});
+
+test('eight bumper hits earn ten seconds of overdrive and double subsequent points', () => {
+  const state = createPinballState();
+  launchPinball(state);
+  const hit = () => {
+    state.ball = {x:164,y:191,vx:0,vy:240};
+    state.bumperFlash[0] = 0;
+    stepPinball(state,1/120);
+  };
+  for (let i=0;i<8;i++) hit();
+  assert.equal(state.score,800);
+  assert.ok(state.events.some(event=>event.type==='overdrive'));
+  const deadline=state.overdriveUntil;
+  hit();
+  assert.equal(state.score,1000);
+  assert.equal(state.overdriveUntil,deadline);
 });

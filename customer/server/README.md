@@ -111,3 +111,21 @@ the animation is optional and suppressed in focused dialogs, hidden tabs and
 reduced-motion mode. Personalize also offers a text-only recent list. If the
 static GitHub Pages companion is used without the Worker, the shared feed is
 unavailable; private local guide and email handoff still work.
+
+## Flagship account configuration and recovery
+
+The existing Sites visitor ID remains the owner of existing requests. The Worker accepts a second identity boundary on the configured first-party HTTPS origin. It uses oauth4webapi 3.8.9 (MIT, vendored from the npm registry) and an Auth0-compatible OIDC tenant with named connections. The broker maps a verified issuer and subject to a stable INTA owner. Linking begins inside an authenticated My space and requires proof at the new provider. Email addresses do not participate in the mapping.
+
+Apply the additive migration 0004 through the existing Drizzle deployment workflow. Keep the DB binding on the existing database. Use independent tenant clients, keys, databases and private buckets for staging and production. Configure these per-Site server variables:
+
+- INTA_ACCOUNT_ORIGIN is the exact canonical HTTPS Site origin without a trailing slash.
+- INTA_OIDC_ISSUER is the exact issuer from the tenant discovery document, including any trailing slash.
+- INTA_OIDC_CLIENT_ID names the Regular Web Application. Store INTA_OIDC_CLIENT_SECRET in the hosting secret store.
+- INTA_OIDC_CONNECTIONS is a JSON object mapping enabled Google, Facebook, X, Discord, Microsoft, Apple, GitHub and verified passwordless email connections by their lowercase registry IDs to exact configured tenant connection names. Enable a connection only after staging validation. Use identity-only upstream scopes and disable automatic account linking based on email.
+- Private files require the private SAVES bucket binding and an explicit positive INTA_PRIVATE_BYTES_PER_OWNER byte budget. Capacity is charged on distinct immutable chunks per owner, including interrupted uploads. Retain the D1 index and bucket together. The production hosting manifest currently has no bucket configured.
+- Keep RS256 ID tokens, client_secret_post, PKCE S256, authorization code flow and exact callback URI on the broker application. Upstream consoles redirect to the broker's own callback shown in its connection setup. The broker redirects to the Site at /api/auth/callback. The production callback is https://inta-computer-services.workspace-902914.chatgpt.site/api/auth/callback. Pages opens My space on the canonical host through top-level navigation. The platform's separate /callback path remains under Sites dispatch control.
+- Rotate the broker secret through the hosting secret store and the tenant administration console. Pending ten-minute login transactions need a fresh sign-in after rotation. Revoking an INTA broker session deletes its hashed token from D1. Emergency response may revoke all broker sessions through the operator-managed database; platform session lifecycle stays with Sites.
+
+From the staging host, check /api/config and /api/session before signing in. Verify a real connection with two authorized identities, link conflict, cancellation, sign-out, guest support, CSRF refusal and anonymous access. Save on one device and restore on another. Stage concurrent version updates, replay the same operation ID after a dropped response and recover an earlier revision. Test a genuine exported guest checkpoint against its pinned runtime after downloading it. Read each downloaded chunk back and verify its SHA-256. Page-level browser storage belongs to each origin separately. A successful response from a metadata endpoint alone does not verify a provider connection.
+
+Save data uses owner-scoped, immutable numbered revisions. PUT requires the active owner, parent revision and idempotency key. A null payload creates a tombstone. The current client supports manual version checks, saves, restores and recovery of the previous device copy. It reads only the selected feature. Real host files and wallpaper imports are outside the automatic read path. Only explicitly selected compatible game files enter the private chunk store.

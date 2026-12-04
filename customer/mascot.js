@@ -600,16 +600,17 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   function speak(text, animation = 'Explain', options = {}) {
     if (dead || !settings.enabled) return Promise.resolve(false);
     const message = String(text).trim().slice(0, 500);
+    const showBubble=options.showBubble!==false;
     const retainingGuidance=popup&&issueGuidance?.title===message&&!speechBubble.hidden&&speechBubble.dataset.kind==='guidance';
-    if(!retainingGuidance) {
+    if(showBubble&&!retainingGuidance) {
       speechBubble.dataset.kind = 'speak';
       guidanceTools.hidden=true;guidanceTools.replaceChildren();
       if(Object.hasOwn(options,'expanded'))setBubbleExpanded(options.expanded);
       bubbleText.textContent = message;
     }
-    speechBubble.hidden = false;
-    const direction=roaming?layoutOverlays():null;
-    tuckBubbleSoon();
+    if(showBubble) speechBubble.hidden = false;
+    const direction=showBubble&&roaming?layoutOverlays():null;
+    if(showBubble) tuckBubbleSoon();
     const gestures=options.pointToBubble&&direction?directionalGestures(direction):[];
     const completion = animation ? play([...gestures,animation, 'Explain', 'Acknowledge', 'Process', 'RestPose']) : Promise.resolve(true);
     const canSpeak = (settings.voice || options.previewVoice) && userInteracted && !paused && hostVisible() && !document.hidden;
@@ -862,7 +863,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     if (emit) root.dispatchEvent(new CustomEvent('inta:companion-settings', { bubbles: true, detail: { ...settings, imported:Boolean(imported), importedName:imported?.name || '' } }));
     return { ...settings };
   }
-  function setContext(context, message) {
+  function setContext(context, message, {greet = true} = {}) {
     clearTimeout(hintTimer);hintTimer=null;hintTarget=null;lastHint='';hintCueVersion++;
     stop('context'); idleBudget=2;
     setBubbleExpanded(false);
@@ -870,8 +871,8 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     const selected = CONTEXT[currentContext] || CONTEXT.home;
     if (currentContext === 'schedule') setRequestState('edit');
     const animation = ANIMATION_IDS[core.inta_companion_context_animation(CONTEXT_IDS[currentContext] ?? 1)];
-    if (message || settings.hints) speak(message || selected[0], animation);
-    else planIdle();
+    if (greet && (message || settings.hints)) speak(message || selected[0], animation);
+    else { if (!greet) dismiss(); planIdle(); }
   }
   function setRequestState(event) {
     const value = typeof event === 'number' ? event : REQUEST_EVENTS[event];

@@ -1,10 +1,8 @@
-import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
 // Browser modules remain independently importable without window/document.
-const source=await readFile(new URL('../discover.js',import.meta.url),'utf8');
-const {createNetworkState,inspectNetworkNode,chooseNetworkAction,NETWORK_CASES,assessMessage,normalizeDiscoveryProgress,mountDiscovery}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const {createNetworkState,inspectNetworkNode,chooseNetworkAction,NETWORK_CASES,assessMessage,normalizeDiscoveryProgress,mountDiscovery}=await import('../discover.js');
 
 test('a correct guess cannot bypass observing the relevant network evidence',()=>{
   for(const [caseId,choice] of [['one-device','wifi'],['loose-cable','cable'],['provider-outage','status']]){

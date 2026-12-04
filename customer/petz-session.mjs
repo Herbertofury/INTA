@@ -1,4 +1,5 @@
 import {loadCatzAssets} from './petz-assets.mjs';
+import {createCatzArtwork} from './petz-artwork.mjs';
 import {createCatzSound} from './petz-audio.mjs';
 import {createCatzDialogs} from './petz-dialogs.mjs';
 import {mountPetzOverlay} from './petz-overlay.mjs';
@@ -6,13 +7,14 @@ import {createCatzPhotos} from './petz-photo.mjs';
 import {openCatzProfile} from './petz-profile.mjs';
 import {mountPetzShelf} from './petz-shelf.mjs';
 
-export async function startCatz({source, playpenStage, onReady, onScene, onAdoption, onSaveError, onFailure, onStopped, signal}) {
+export async function startCatz({source, playpenStage, onReady, onAssetsReady, onScene, onAdoption, onSaveError, onFailure, onStopped, signal}) {
   const audio = typeof AudioContext === 'function' ? new AudioContext() : null;
   if (audio) void audio.resume().catch(() => {});
   const sound = audio ? createCatzSound(audio) : null;
   let profile;
   let engine;
   let overlay;
+  let artwork;
   let shelf;
   let saveTimer;
   let frames = 0;
@@ -21,7 +23,10 @@ export async function startCatz({source, playpenStage, onReady, onScene, onAdopt
   let canAdopt;
   let lastScene;
   let closed = false;
-  const dialogs = createCatzDialogs(() => engine);
+  const dialogs = createCatzDialogs(() => engine, {
+    getArtwork: id => artwork?.url(id),
+    getPhotoPreview: () => overlay?.capture(),
+  });
   const photos = createCatzPhotos();
   const activation = new AbortController();
 
@@ -37,7 +42,9 @@ export async function startCatz({source, playpenStage, onReady, onScene, onAdopt
 
   async function flush() {
     clearTimeout(saveTimer);
-    if (profile && !await profile.save()) onSaveError?.();
+    const saved = !profile || await profile.save();
+    if (!saved) onSaveError?.();
+    return saved;
   }
 
   async function dispose() {
@@ -46,17 +53,21 @@ export async function startCatz({source, playpenStage, onReady, onScene, onAdopt
     activation.abort();
     photos.close();
     dialogs.closeAll();
+    artwork?.dispose();
     shelf?.destroy();
     overlay?.destroy();
     sound?.stop();
-    await flush();
+    const saved = await flush();
     profile?.close();
     if (audio && audio.state !== 'closed') await audio.close().catch(() => {});
+    return saved;
   }
 
   try {
     const assets = await loadCatzAssets(source, {signal});
     signal?.throwIfAborted();
+    onAssetsReady?.();
+    artwork = createCatzArtwork(assets.media.get('CATZDLL.DLL'));
     profile = await openCatzProfile();
     const {default: boot} = await import(assets.loaderUrl);
     let rejectInstantiation;
@@ -169,12 +180,17 @@ export async function startCatz({source, playpenStage, onReady, onScene, onAdopt
     }
     document.addEventListener('visibilitychange', syncActivation, {signal: activation.signal});
     const run = Promise.resolve(engine._inta_catz_start_game());
-    void run.then(() => dispose().then(() => onStopped?.()), async error => {
-      await dispose();
-      if (error?.catzExitCode === 0) onStopped?.();
+    void run.then(async () => onStopped?.({saved: await dispose()}), async error => {
+      const saved = await dispose();
+      if (error?.catzExitCode === 0) onStopped?.({saved});
       else onFailure?.(error);
     });
     return {
+      async snapshot() {
+        if (closed || dialogs.hasOpenDialog()) return;
+        const image = await overlay.captureBlob();
+        if (!closed && image) photos.present('INTA Catz photo.png', image, 'image/png');
+      },
       setScene(desktop) {
         return !closed && Boolean(engine._inta_catz_set_scene(Number(desktop)));
       },

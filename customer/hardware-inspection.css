@@ -1,0 +1,124 @@
+.hardware-inspection {
+  width: 100%;
+  color: #fff5e8;
+  color-scheme: dark;
+}
+.hardware-inspection-loading {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.hardware-inspection-stage {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  border: 1px solid #657472;
+  border-radius: .8rem;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 48% 24%, #485757 0, #253134 44%, transparent 78%),
+    linear-gradient(#192325 56%, #33403e 57%, #141e21 100%);
+}
+.hardware-inspection-stage canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 5 / 5.4;
+  cursor: grab;
+}
+.hardware-inspection-stage canvas:active { cursor: grabbing; }
+.hardware-inspection-actions {
+  position: absolute;
+  inset: auto .45rem .45rem;
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: .3rem;
+  pointer-events: none;
+}
+.hardware-inspection .hardware-inspection-actions button,
+.inta-workstation .hardware-inspection .hardware-inspection-actions button {
+  min-width: 38px;
+  min-height: 38px;
+  padding: .22rem .52rem;
+  color: #fff5e8;
+  background: #172328e8;
+  border: 1px solid #8b9894;
+  border-radius: .3rem;
+  font-size: .75rem;
+  pointer-events: auto;
+}
+.hardware-inspection .hardware-inspection-actions button:hover { background: #3b4b50; }
+.hardware-inspection .hardware-inspection-actions button:focus-visible {
+  outline: 2px solid #ffbb82;
+  outline-offset: 2px;
+}
+.hardware-inspection-caption {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .25rem .6rem;
+  margin: .4rem 0 .65rem;
+  color: var(--muted, #574c43);
+  font-size: .76rem;
+  line-height: 1.4;
+}
+.hardware-inspection-caption a { text-decoration: underline; text-underline-offset: 2px; }
+.ws-tower.has-inspection {
+  aspect-ratio: auto;
+  max-width: none;
+  filter: none;
+}
+.ws-tower.has-inspection > :is(.ws-tower-art, .ws-part-hotspots) { display: none; }
+.disc-computer-drawing.has-inspection {
+  aspect-ratio: auto;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+.disc-computer-drawing.has-inspection {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: stretch;
+}
+.disc-computer-drawing.has-inspection > svg,
+.disc-computer-figure:has(.has-inspection) > figcaption { display: none; }
+.disc-part-picker { display: contents; }
+.disc-computer-drawing.has-inspection .disc-part-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+}
+.disc-computer-drawing.has-inspection .disc-part {
+  position: static;
+  width: auto;
+  height: auto;
+  min-height: 38px;
+  padding: .35rem .63rem;
+  border: 1px solid #a69a84;
+  background: #fbf6ea;
+  color: #332b25;
+  border-radius: .35rem;
+  box-shadow: none;
+}
+.disc-computer-drawing.has-inspection .disc-part > span {
+  position: static;
+  opacity: 1;
+  transform: none;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+.disc-computer-drawing.has-inspection .disc-part.is-selected {
+  background: #55372d;
+  color: #fff5e8;
+}
+.disc-computer-drawing .hardware-inspection-stage canvas { aspect-ratio: 5 / 3.7; }
+@media (pointer: coarse) {
+  .hardware-inspection .hardware-inspection-actions button { min-height: 44px; }
+}

@@ -1,3 +1,4 @@
+import {PARTS_SERVICES} from './parts-request.mjs';
 export const DEFAULT_FOLLOW_STYLE='classic';
 export const FOLLOW_STYLES=Object.freeze(['classic','smart','stay']);
 export const DEFAULT_SETTINGS = Object.freeze({background:'original',motion:'calm',character:'Clippy',size:'normal',companion:true,hints:true,idleReactions:true,roam:true,followStyle:DEFAULT_FOLLOW_STYLE,screensavers:true,sound:false,characterSounds:true,activityBubbles:true,voice:false,games:true});
@@ -32,7 +33,10 @@ export function formatDate(value){
 export function requestText(data){
   const service=SERVICES.find(s=>s.id===data.service)?.name||'General help';
   const design=data.service==='web-design', feedback=data.service==='feedback';
-  return [design?`INTA website project request`:feedback?`INTA feedback or complaint`:`INTA service request`, ``, `Name: ${data.name}`, `Email: ${data.email}`, `Phone: ${data.phone||'Not supplied'}`, `Contact by: ${data.contactMethod}`, `Service: ${service}`, ...(design||feedback?[]:[`Help: ${data.mode==='onsite'?'On-site in Colorado':'Remote'}`, `For: ${data.customerType}`]), `Preferred date: ${data.preferredDate||'Flexible'}`, `Preferred time: ${data.preferredTime} (Mountain Time)`, ``,data.message,``,`I consent to INTA contacting me about this request.`,`Preferred timing is a request, not a confirmed appointment.`].join('\n');
+  const snapshot=data.partsRequest;
+  const parts=snapshot ? ['', 'Parts list: '+snapshot.name, 'Assistance requested: '+PARTS_SERVICES[snapshot.service],
+    ...snapshot.items.map(item => '- '+item.label)] : [];
+  return [design?`INTA website project request`:feedback?`INTA feedback or complaint`:`INTA service request`, ``, `Name: ${data.name}`, `Email: ${data.email}`, `Phone: ${data.phone||'Not supplied'}`, `Contact by: ${data.contactMethod}`, `Service: ${service}`, ...(design||feedback?[]:[`Help: ${data.mode==='onsite'?'On-site in Colorado':'Remote'}`, `For: ${data.customerType}`]), `Preferred date: ${data.preferredDate||'Flexible'}`, `Preferred time: ${data.preferredTime} (Mountain Time)`, ``,data.message,...parts,``,`I consent to INTA contacting me about this request.`,`Preferred timing is a request, not a confirmed appointment.`].join('\n');
 }
 export function emailRequestURL(data){return `mailto:herb@intacomputerservices.com?subject=${encodeURIComponent(data.service==='web-design'?'INTA website project':data.service==='feedback'?'INTA feedback or complaint':'INTA service request — '+(SERVICES.find(s=>s.id===data.service)?.short||'Computer help'))}&body=${encodeURIComponent(requestText(data))}`;}
 export function receiptText(request){return `INTA Computer Services\nRequest ${request.reference}\nStatus: Saved to My space — appointment not yet confirmed\nSaved: ${request.createdAt}\n\n${requestText(request)}\n\nContact: 720-621-9202\nherb@intacomputerservices.com\n`;}

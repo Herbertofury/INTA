@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "asOf": "2026-12-01",
+  "asOf": "2026-12-02",
   "structuralStatus": "passed",
   "counts": {
     "serviceAreas": 8,
@@ -7832,9 +7832,9 @@
     {
       "kind": "field-note",
       "id": "network-internal-names-fail-on-vpn",
-      "title": "Restore internal name resolution on VPN",
-      "reviewedAt": "2026-11-26",
-      "dueAt": "2027-01-25",
+      "title": "Fix VPN-blocked Active Directory DNS and mapped network drives",
+      "reviewedAt": "2026-12-02",
+      "dueAt": "2027-01-31",
       "status": "current",
       "daysOverdue": 0,
       "url": "https://learn.microsoft.com/en-us/troubleshoot/windows-client/networking/troubleshoot-dns-client-resolution-issues"

@@ -1,9 +1,12 @@
+import {normalizePartsRequest} from '../parts-request.mjs';
 /**
  * INTA customer request API for the Sites Worker dispatch boundary.
  * The dispatch service owns authentication and strips/replaces its identity
  * headers. Never expose this handler behind an untrusted header-pass-through
  * proxy. This module does not implement or impersonate an identity provider.
  */
+
+import {brokerIdentity, brokerRoute, providerRegistry} from './customer-auth.mjs';
 
 const API_VERSION = 1;
 const MAX_BODY_BYTES = 16384;
@@ -14,7 +17,7 @@ const SIGN_IN = '/signin-with-chatgpt?return_to=%2F%23account';
 const SIGN_OUT = '/signout-with-chatgpt?return_to=%2F%23account';
 const SERVICES = Object.freeze(['windows', 'malware', 'wifi', 'printer', 'email', 'data-recovery', 'hardware', 'business', 'web-design', 'feedback', 'other']);
 const TIMES = Object.freeze(['morning', 'afternoon', 'evening', 'anytime']);
-const REQUEST_FIELDS = new Set(['name', 'email', 'phone', 'service', 'mode', 'customerType', 'preferredDate', 'preferredTime', 'timezone', 'contactMethod', 'message', 'consent']);
+const REQUEST_FIELDS = new Set(['name', 'email', 'phone', 'service', 'mode', 'customerType', 'preferredDate', 'preferredTime', 'timezone', 'contactMethod', 'message', 'consent', 'partsRequest']);
 const RECEIPT_MESSAGE = 'Your request is saved. This is not a confirmed appointment. Call or email INTA if you need a prompt response.';
 
 class ApiError extends Error {
@@ -73,18 +76,17 @@ export function getRequestIdentity(request) {
   return {id, email: email.slice(0, 254), name: name || email.slice(0, 160) || 'INTA visitor'};
 }
 
-function requireIdentity(request) {
-  const identity = getRequestIdentity(request);
+function requireIdentity(identity) {
   if (!identity) throw new ApiError(401, 'sign_in_required', 'Sign in to save or view your service requests.');
   return identity;
 }
 
-function requireMutationProtection(request) {
+function requireMutationProtection(request, mediaType='application/json') {
   const origin = request.headers.get('origin');
   if (origin !== new URL(request.url).origin) throw new ApiError(403, 'origin_rejected', 'Open the INTA site directly and try again.');
   const fetchSite = request.headers.get('sec-fetch-site');
   if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') throw new ApiError(403, 'origin_rejected', 'The request must come from this INTA site.');
-  if ((request.headers.get('content-type') || '').split(';', 1)[0].trim().toLowerCase() !== 'application/json') {
+  if ((request.headers.get('content-type') || '').split(';', 1)[0].trim().toLowerCase() !== mediaType) {
     throw new ApiError(415, 'json_required', 'Send the request as JSON.');
   }
   if (!equalToken(cookieValue(request, CSRF_COOKIE), request.headers.get('x-inta-csrf') || '')) {
@@ -97,9 +99,9 @@ function requireDatabase(env) {
   return env.DB;
 }
 
-async function readJsonBody(request) {
+async function readBytes(request, limit) {
   const advertised = Number(request.headers.get('content-length'));
-  if (Number.isFinite(advertised) && advertised > MAX_BODY_BYTES) throw new ApiError(413, 'body_too_large', 'The request is too large. Shorten your description and try again.');
+  if (Number.isFinite(advertised) && advertised > limit) throw new ApiError(413, 'body_too_large', 'The request is too large. Shorten your description and try again.');
   if (!request.body) throw new ApiError(400, 'invalid_json', 'A request body is required.');
   const reader = request.body.getReader();
   const parts = [];
@@ -109,7 +111,7 @@ async function readJsonBody(request) {
       const {value, done} = await reader.read();
       if (done) break;
       length += value.byteLength;
-      if (length > MAX_BODY_BYTES) {
+      if (length > limit) {
         await reader.cancel();
         throw new ApiError(413, 'body_too_large', 'The request is too large. Shorten your description and try again.');
       }
@@ -119,6 +121,11 @@ async function readJsonBody(request) {
   const bytes = new Uint8Array(length);
   let offset = 0;
   for (const part of parts) { bytes.set(part, offset); offset += part.byteLength; }
+  return bytes;
+}
+
+async function readJsonBody(request,limit=MAX_BODY_BYTES) {
+  const bytes=await readBytes(request,limit);
   try { return JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes)); }
   catch { throw new ApiError(400, 'invalid_json', 'The request could not be read. Check the form and try again.'); }
 }
@@ -164,6 +171,14 @@ export function validateRequest(input, now = new Date()) {
     message: text('message', 10, 4000, true),
     consent: input.consent === true,
   };
+  if (input.partsRequest !== undefined) {
+    try {
+      if (payload.service !== 'hardware') throw Error('A parts list belongs with a hardware request.');
+      payload.partsRequest = normalizePartsRequest(input.partsRequest);
+    } catch (error) {
+      errors.partsRequest = error.message;
+    }
+  }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(payload.email)) errors.email = 'Enter a valid email address.';
   if (payload.phone && (!/^[+\d() .\-xext]+$/iu.test(payload.phone) || payload.phone.replace(/\D/g, '').length < 7)) errors.phone = 'Enter a phone number with at least seven digits.';
   if (payload.contactMethod === 'phone' && !payload.phone) errors.phone = 'Enter a number so INTA can call you.';
@@ -275,8 +290,8 @@ async function readActivity(env) {
   });
 }
 
-async function reportGuideActivity(request, env) {
-  const identity = requireIdentity(request);
+async function reportGuideActivity(request, env, identity) {
+  requireIdentity(identity);
   requireMutationProtection(request);
   const input = await readJsonBody(request);
   if (!input || typeof input !== 'object' || Array.isArray(input) ||
@@ -300,13 +315,15 @@ export async function handleCustomerApi(request, env = {}) {
   const url = new URL(request.url);
   if (!url.pathname.startsWith('/api/')) return null;
   try {
+    const user = getRequestIdentity(request) || await brokerIdentity(request,env);
+    if (url.pathname.startsWith('/api/auth/')) return await brokerRoute(request,env,user,requireMutationProtection);
     if (url.pathname === '/api/activity') {
       if (request.method === 'GET') return await readActivity(env);
-      if (request.method === 'POST') return await reportGuideActivity(request, env);
+      if (request.method === 'POST') return await reportGuideActivity(request, env,user);
       return json({error:{code:'method_not_allowed',message:'Use GET or POST.'}},405,{'Allow':'GET, POST'});
     }
     if (url.pathname === '/api/config' && request.method === 'GET') {
-      const identity = getRequestIdentity(request);
+      const identity = user;
       const ready = await storageAvailable(env);
       return json({
         apiVersion: API_VERSION,
@@ -314,21 +331,76 @@ export async function handleCustomerApi(request, env = {}) {
         storage: ready ? 'd1' : 'unavailable',
         account: {
           provider: 'chatgpt', authenticated: Boolean(identity), signInUrl: SIGN_IN, signOutUrl: SIGN_OUT,
-          externalProviders: ['google', 'microsoft', 'github'].map(id => ({id, available: false, reason: 'A direct provider integration is not configured for this site.'})),
+          externalProviders: providerRegistry(env,url),
+          privateFiles: Boolean(env.SAVES?.put && Number(env.INTA_PRIVATE_BYTES_PER_OWNER)>0),
         },
         booking: {available: ready, requiresSignIn: true, confirmation: 'request-received', notifications: false, services: SERVICES, times: TIMES, timezone: 'America/Denver'},
       });
     }
     if (url.pathname === '/api/session' && request.method === 'GET') {
-      const user = getRequestIdentity(request);
       const old = cookieValue(request, CSRF_COOKIE);
       const token = TOKEN_PATTERN.test(old) ? old : randomToken();
       const headers = {'Set-Cookie': `${CSRF_COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=3600`};
       return json({authenticated: Boolean(user), user, csrfToken: user ? token : null, signInUrl: SIGN_IN, signOutUrl: SIGN_OUT}, 200, headers);
     }
+    const chunk = /^\/api\/save-chunks\/([a-f0-9]{64})$/u.exec(url.pathname);
+    if (chunk) {
+      const owner=requireIdentity(user).id, db=requireDatabase(env);
+      if (!env.SAVES?.put || !env.SAVES?.get || !(Number(env.INTA_PRIVATE_BYTES_PER_OWNER)>0)) throw new ApiError(503,'binary_unavailable','Private file storage is unavailable.');
+      const objectKey='accounts/'+await digest(owner)+'/chunks/'+chunk[1];
+      if (request.method==='GET') {
+        const object=await env.SAVES.get(objectKey);
+        if (!object) throw new ApiError(404,'not_found','File chunk unavailable.');
+        return new Response(object.body,{headers:{'Content-Type':'application/octet-stream','Content-Disposition':'attachment','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+      }
+      if (request.method!=='PUT') return json({error:{code:'method_not_allowed'}},405,{Allow:'GET, PUT'});
+      requireMutationProtection(request,'application/octet-stream');
+      if (request.headers.get('x-inta-owner')!==owner) throw new ApiError(409,'owner_changed','Reopen My space.');
+      const bytes=await readBytes(request,1024*1024);
+      const actual=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
+      if (!bytes.length || actual!==chunk[1]) throw new ApiError(422,'invalid_checksum','File chunk checksum mismatch.');
+      const [,check]=await db.batch([
+        db.prepare('INSERT INTO inta_private_chunks SELECT ?,?,? WHERE (SELECT COALESCE(SUM(bytes),0) FROM inta_private_chunks WHERE owner_id=?)+?<=? ON CONFLICT DO NOTHING').bind(owner,actual,bytes.length,owner,bytes.length,Number(env.INTA_PRIVATE_BYTES_PER_OWNER)),
+        db.prepare('SELECT bytes FROM inta_private_chunks WHERE owner_id=? AND digest=?').bind(owner,actual)
+      ]);
+      if (!check.results.length) throw new ApiError(413,'quota','Account private file storage is full.');
+      if (!await env.SAVES.head(objectKey)) await env.SAVES.put(objectKey,bytes,{sha256:actual});
+      return json({digest:actual,bytes:bytes.length});
+    }
+    const save = /^\/api\/saves\/(preferences|arcade|builds|capsule|environment|discovery|workstation|voices|pet-file|freedos|kolibri)$/u.exec(url.pathname);
+    if (save) {
+      const owner = requireIdentity(user).id, db = requireDatabase(env), feature = save[1];
+      const latest = 'SELECT revision,saved_at,payload FROM inta_save_versions WHERE owner_id=? AND feature=? ORDER BY revision DESC LIMIT 1';
+      if (request.method === 'GET') {
+        const revision = url.searchParams.get('revision');
+        if (revision !== null && !/^[1-9]\d{0,12}$/u.test(revision)) throw new ApiError(400,'invalid_revision','Choose a saved revision.');
+        const row = revision === null ? await db.prepare(latest).bind(owner,feature).first()
+          : await db.prepare('SELECT revision,saved_at,payload FROM inta_save_versions WHERE owner_id=? AND feature=? AND revision=?').bind(owner,feature,Number(revision)).first();
+        if (revision !== null && !row) throw new ApiError(404,'not_found','Version unavailable.');
+        return json({owner,schema:1,revision:row?.revision||0,savedAt:row?.saved_at||null,value:row ? JSON.parse(row.payload) : null});
+      }
+      if (request.method !== 'PUT') return json({error:{code:'method_not_allowed'}},405,{Allow:'GET, PUT'});
+      requireMutationProtection(request);
+      const body = await readJsonBody(request,1024*1024);
+      const operation = request.headers.get('idempotency-key')||'';
+      if (body?.owner !== owner) throw new ApiError(409,'owner_changed','The active account changed. Reopen My space.');
+      if (body.schema !== 1 || !Number.isSafeInteger(body.base) || body.base < 0 || !UUID_PATTERN.test(operation) ||
+          !(body.value === null || (typeof body.value==='object' && !Array.isArray(body.value)))) throw new ApiError(422,'invalid_save','Invalid save format.');
+      const payload = JSON.stringify(body.value);
+      const result = await db.batch([
+        db.prepare('INSERT INTO inta_save_versions (owner_id,feature,revision,operation,saved_at,payload) SELECT ?,?,?,?,?,? WHERE (SELECT COALESCE(MAX(revision),0) FROM inta_save_versions WHERE owner_id=? AND feature=?)=? AND (SELECT COUNT(*) FROM inta_save_versions WHERE owner_id=? AND saved_at>?)<60 ON CONFLICT DO NOTHING')
+          .bind(owner,feature,body.base+1,operation,new Date().toISOString(),payload,owner,feature,body.base,owner,new Date(Date.now()-60000).toISOString()),
+        db.prepare('SELECT revision,payload,saved_at FROM inta_save_versions WHERE owner_id=? AND feature=? AND operation=?').bind(owner,feature,operation),
+        db.prepare('SELECT MAX(revision) AS head FROM inta_save_versions WHERE owner_id=? AND feature=?').bind(owner,feature)
+      ]);
+      const record=result[1].results[0];
+      if (!record && (result[2].results[0].head||0)===body.base) throw new ApiError(429,'save_limit','Please retry in one minute.');
+      if (!record || record.revision!==body.base+1 || record.payload!==payload) throw new ApiError(409,'save_conflict','Review the latest version. Both originals are preserved.');
+      return json({schema:1,revision:record.revision,savedAt:record.saved_at},result[0].meta.changes ? 201 : 200);
+    }
     if (url.pathname === '/api/profile') {
       if (!['GET', 'POST'].includes(request.method)) return json({error:{code:'method_not_allowed',message:'Use GET or POST.'}},405,{'Allow':'GET, POST'});
-      const identity=requireIdentity(request), database=requireDatabase(env);
+      const identity=requireIdentity(user), database=requireDatabase(env);
       if(request.method==='GET'){
         const row=await database.prepare('SELECT created_at FROM inta_customer_profiles WHERE owner_id = ?').bind(identity.id).first();
         return json({ready:Boolean(row)});
@@ -344,7 +416,7 @@ export async function handleCustomerApi(request, env = {}) {
     }
     if (url.pathname === '/api/requests') {
       if (!['GET', 'POST'].includes(request.method)) return json({error: {code: 'method_not_allowed', message: 'Use GET or POST.'}}, 405, {'Allow': 'GET, POST'});
-      const identity = requireIdentity(request);
+      const identity = requireIdentity(user);
       if (request.method === 'GET') return await listRequests(env, identity);
       requireMutationProtection(request);
       return await createRequest(request, env, identity);
@@ -352,7 +424,7 @@ export async function handleCustomerApi(request, env = {}) {
     const item = /^\/api\/requests\/([^/]+)$/u.exec(url.pathname);
     if (item) {
       if (request.method !== 'DELETE') return json({error: {code: 'method_not_allowed', message: 'Use DELETE.'}}, 405, {'Allow': 'DELETE'});
-      const identity = requireIdentity(request);
+      const identity = requireIdentity(user);
       requireMutationProtection(request);
       return await deleteRequest(request, env, identity, item[1]);
     }
