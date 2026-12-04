@@ -54,11 +54,20 @@ window.addEventListener('inta-world-ready', () => {
     stations: Number(document.documentElement.dataset.intaStations || 0),
     landmarkPositions: game.world.areas?.landing?.intaBrandBodies?.map(body => body.translation()),
     landmarkDynamicCount: game.world.areas?.landing?.intaBrandBodies?.filter(body => !body.isFixed()).length,
+    landingCrates: game.world.explosiveCrates?.items.filter(({reference}) =>
+      Math.hypot(reference.position.x - 47, reference.position.z - 38.5) <= 1.2).length,
+    explosiveCrates: game.world.explosiveCrates?.items.length,
+    timelineYear: game.world.areas?.career?.year.current,
   });
   report('inta:free-roam-ready');
 }, { once: true });
 window.addEventListener('inta-world-error', () => report('inta:free-roam-error'), { once: true });
 document.addEventListener('click', event => {
+  if (event.target.closest('[data-inta-story]')) {
+    const game = Game.getInstance();
+    game.menu.close();
+    game.modals.open('inta-story');
+  }
   const destination = event.target.closest('[data-inta-destination]')?.dataset.intaDestination;
   if (destination) report('inta:free-roam-navigate', { destination });
 });

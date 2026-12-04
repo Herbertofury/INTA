@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {makeBasisCspCompatible} from './free-roam-basis.mjs';
+import {milestones, socialLinks} from './free-roam-profile.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const revision = '70764a94756cc4de564e493c8ba46c4b5fe03ed1';
@@ -62,7 +63,7 @@ function npm(args, env = process.env) {
   else run('npm', args, options);
 }
 function patch(text, anchor, replacement) {
-  if (!text.match(anchor)) throw Error('Missing pinned Folio patch anchor ' + anchor);
+  if (!(typeof anchor === 'string' ? text.includes(anchor) : anchor.test(text))) throw Error('Missing pinned Folio patch anchor ' + anchor);
   return text.replace(anchor, replacement);
 }
 async function inventory(directory, prefix = '') {
@@ -110,6 +111,7 @@ const intro = [
   '<p class="text" data-inta-build>Choose a build in PC Builder.</p>',
   '<ul class="text" data-inta-build-parts></ul>',
   '<nav class="inta-destinations" aria-label="INTA destinations">',
+  '<button type="button" data-inta-story>INTA timeline</button>',
   ...destinations.map(([id, text]) => '<button type="button" data-inta-destination="' + id + '">' + text + '</button>'),
   '</nav>',
 ].join('\n                                ');
@@ -118,6 +120,20 @@ let html = patch(patch(archived('sources/index.html'), /<title>Bruno's<\/title>[
 html = patch(html, /<body>/u, '<body>\n    <button type="button" class="inta-world-start" data-inta-start hidden>Start exploring</button>');
 html = patch(html, /<button class="js-menu-trigger/u, '<button aria-label="World menu" class="js-menu-trigger');
 html = patch(html, /<button class="js-map-trigger/u, '<button aria-label="World map" class="js-map-trigger');
+html = patch(html, /<!-- Discord -->[\s\S]*?<!-- Map -->/u, [
+  '<section class="js-modal modal inta-story" data-name="inta-story" role="dialog" aria-labelledby="inta-story-title">',
+  '<div class="content">',
+  '<button type="button" class="js-close close" aria-label="Close INTA timeline">×</button>',
+  '<h2 class="js-main-focus" id="inta-story-title" tabindex="-1">The INTA timeline</h2>',
+  '<ol>',
+  ...milestones.map(({year, title, description}) => `<li><time>${year}</time><div><h3>${title}</h3><p>${description}</p></div></li>`),
+  '</ol>',
+  '<nav aria-label="Connect with INTA">',
+  ...socialLinks.map(({name, url}) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${name}</a>`),
+  '</nav>',
+  '</div></section>',
+  '<!-- Map -->',
+].join('\n'));
 await writeFile(join(source,'sources','index.html'),html);
 await writeFile(join(source,'sources','index.js'),"import './inta-bridge.js'\n" + archived('sources/index.js'));
 await copyFile(join(root,'scripts','free-roam-bridge.mjs'),join(source,'sources','inta-bridge.js'));
@@ -130,9 +146,98 @@ const landing = patch(archived(landingFile), /    setLetters\(\)[\s\S]*?\n    se
   '    setLetters()\n    {\n        void installLandingBrand(this).catch(error => console.error("INTA landmark", error));\n    }\n\n    setKiosk()');
 await writeFile(join(source,landingFile), "import { installLandingBrand } from '../../../inta-brand.js';\n" + landing);
 const physicsFile = 'sources/Game/Physics/Physics.js';
-let physics = patch(archived(physicsFile), /callback1\(force, bodyPosition\)/u, 'callback1(force, bodyPosition, body2)');
-physics = patch(physics, /callback2\(force, bodyPosition\)/u, 'callback2(force, bodyPosition, body1)');
-await writeFile(join(source, physicsFile), physics);
+await writeFile(join(source, physicsFile), archived(physicsFile));
+
+const cratesFile = 'sources/Game/World/ExplosiveCrates.js';
+let crates = patch(archived(cratesFile), 'this.references = references', [
+  'const originalIds = new Map(references.map((ref, index) => [ref, index]))',
+  '        // Remove the landing stack around (47, 38.5), including its upper crate.',
+  '        this.references = references.filter(({ position }) => Math.hypot(position.x - 47, position.z - 38.5) > 1.2)',
+  '        if (references.length - this.references.length !== 3) throw new Error("Unexpected landing crate placement")',
+].join('\n'));
+crates = patch(crates, /        let i = 0\n        for\(const reference/u, '        for(const reference');
+crates = patch(crates, 'crate.id = i', 'crate.id = originalIds.get(reference)');
+crates = patch(crates, /\n            i\+\+\n/u, '\n');
+await writeFile(join(source, cratesFile), crates);
+
+await writeFile(join(source,'sources','data','social.js'), `export default ${JSON.stringify(socialLinks, null, 2)}\n`);
+const socialFile = 'sources/Game/World/Areas/SocialArea.js';
+let social = patch(archived(socialFile), /        let i = 0\n\n        for\(const link of socialData\)/u, '        for(const link of socialData)');
+social = patch(social, 'i * Math.PI / (socialData.length - 1)', 'link.slot * Math.PI / 7');
+social = patch(social, /                    if\(link.url\)[\s\S]*?this.game.modals.open\(link.modal\)/u,
+  "                    window.open(link.url, '_blank', 'noopener,noreferrer')");
+social = patch(social, /\n\s+i\+\+\n/u, '\n');
+social = patch(social, '        this.setLinks()', [
+  '        // The INTA plaza has no mail link.',
+  '        for (const [key, object] of this.game.objects.list) {',
+  "            if (!this.objects.items.includes(object) || object.visual?.object3D.name !== 'mail') continue",
+  '            this.game.objects.disable(object)',
+  '            this.game.objects.list.delete(key)',
+  '        }',
+  '        this.setLinks()',
+].join('\n'));
+await writeFile(join(source, socialFile), social);
+
+const consoleFile = 'sources/data/consoleLog.js';
+let consoleGuide = patch(archived(consoleFile), /╔═ Socials[\s\S]*?╚[^\n]+/u,
+  ['╔═ INTA profiles ═════════╗', ...socialLinks.map(({name, url}) => `║ ${name} ⇒ ${url}`), '╚═══════════════════════╝'].join('\n'));
+consoleGuide = patch(consoleGuide, /╔═ Devlogs[\s\S]*?╚[^\n]+\n\n/u, '');
+await writeFile(join(source, consoleFile), consoleGuide);
+
+const careerFile = 'sources/Game/World/Areas/CareerArea.js';
+let career = patch(archived(careerFile), 'export class CareerArea extends Area', [
+  "import { InteractivePoints } from '../../InteractivePoints.js'",
+  `const milestones = ${JSON.stringify(milestones.map(({year, plate}) => ({year, plate})))}`,
+  'function plateTexture(lines)',
+  '{',
+  "    const canvas = document.createElement('canvas')",
+  '    canvas.width = 512',
+  '    canvas.height = 128',
+  "    const ctx = canvas.getContext('2d')",
+  "    ctx.fillStyle = '#0f0'",
+  '    ctx.fillRect(0, 0, 512, 128)',
+  "    ctx.fillStyle = '#f00'",
+  "    ctx.font = '700 36px system-ui'",
+  '    ctx.fillText(lines[0], 12, 51, 488)',
+  "    ctx.font = '500 32px system-ui'",
+  '    ctx.fillText(lines[1], 12, 102, 488)',
+  '    const image = new THREE.CanvasTexture(canvas)',
+  '    image.flipY = false',
+  '    image.minFilter = THREE.LinearFilter',
+  '    image.generateMipmaps = false',
+  '    return image',
+  '}',
+  'export class CareerArea extends Area',
+].join('\n'));
+career = patch(career, /        this.setLines\(\)\n        this.setYears\(\)/u, '        this.setYears()\n        this.setLines()');
+career = patch(career, /        for\(const group of lineGroups\)\n        \{/u, [
+  '        for (const group of lineGroups.slice(milestones.length)) group.visible = false',
+  '        const span = milestones.at(-1).year - this.year.start',
+  '        for (const [index, milestone] of milestones.entries())',
+  '        {',
+  '            const group = lineGroups[index]',
+  '            group.position.z = this.year.originZ - this.year.size * (milestone.year - this.year.start) / span',
+].join('\n'));
+career = patch(career, /            line.size = parseFloat\(line.group.userData.size\)\n            line.hasEnd = line.group.userData.hasEnd/u,
+  '            line.size = 1.25\n            line.hasEnd = true');
+career = patch(career, /            line.texture = this.game.resources[^\n]+/u, '            line.texture = plateTexture(milestone.plate)');
+career = patch(career, 'this.year.start = 2008', 'this.year.start = milestones[0].year');
+career = patch(career, 'this.year.start + Math.floor(this.year.offsetTarget)',
+  'this.year.start + Math.floor(this.year.offsetTarget / this.year.size * (milestones.at(-1).year - this.year.start))');
+career = patch(career, '        this.setAchievement()', [
+  '        const story = this.year.group.position.clone()',
+  '        story.x += 1.4',
+  '        story.y += .8',
+  '        this.game.interactivePoints.create(',
+  "            story, 'INTA timeline', InteractivePoints.ALIGN_RIGHT, InteractivePoints.STATE_CONCEALED,",
+  "            () => this.game.modals.open('inta-story'),",
+  "            () => this.game.inputs.interactiveButtons.addItems(['interact']),",
+  "            () => this.game.inputs.interactiveButtons.removeItems(['interact']),",
+  "            () => this.game.inputs.interactiveButtons.removeItems(['interact'])",
+  '        )',
+  '        this.setAchievement()',
+].join('\n'));
+await writeFile(join(source, careerFile), career);
 
 await writeFile(join(source,'sources','inta-bridge.css'), [
   "@font-face{font-family:'Amatic SC';src:url('../static/fonts/amatic-sc.ttf') format('truetype');font-weight:700;font-display:block}",
@@ -142,6 +247,12 @@ await writeFile(join(source,'sources','inta-bridge.css'), [
   'html:not(.is-mode-touch) .game :is(.menu-trigger,.map-trigger):hover .button-inner{transform:translateX(4px)}',
   '.inta-destinations{display:flex;flex-wrap:wrap;gap:.5rem;margin-block:.75rem}',
   '.inta-destinations button{padding:.45rem .65rem;font:inherit;cursor:pointer;touch-action:manipulation}',
+  '.modals .inta-story .content{width:min(37rem,calc(100vw - 2rem));max-height:calc(100dvh - 2rem);overflow:auto;border:1px solid #e2b99260;border-radius:1rem;color:#f3eadc;background:radial-gradient(ellipse at 0 0,#51403c,#25222d 68%);box-shadow:0 1.25rem 4rem #120a19a0}',
+  '.inta-story h2{margin:0 2rem 1.2rem 0;font:800 clamp(1.5rem,4vw,2.25rem)/1.15 Nunito,sans-serif}',
+  '.inta-story ol{margin:0;padding:0;list-style:none}.inta-story li{display:grid;grid-template-columns:3.45rem 1fr;gap:.8rem;padding:.5rem 0;border-top:1px solid #e2b99232}',
+  '.inta-story time{font-weight:800;color:#ffce9e}.inta-story h3{margin:0;font-weight:800}.inta-story p{margin:.12rem 0 .2rem;color:#e9d8d0}',
+  '.inta-story nav{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:1rem}.inta-story nav a{padding:.35rem .62rem;color:#ffdfb9;border:1px solid #d6ae8475;border-radius:2rem}.inta-story a:hover{background:#684b46}.inta-story :focus-visible{outline:2px solid #ffd4a5;outline-offset:3px}',
+  '.modals .inta-story button.close{right:.75rem;top:.7rem;font-size:1.6rem;cursor:pointer}',
 ].join('\n'));
 const game = patch(archived('sources/Game/Game.js'), /this\.init\(\)/u, [
   'this.init()',
@@ -150,7 +261,7 @@ const game = patch(archived('sources/Game/Game.js'), /this\.init\(\)/u, [
 ].join('\n'));
 await writeFile(join(source,'sources','Game','Game.js'),game);
 let map = archived('sources/Game/Map.js');
-for (const [original, room] of [['Projects','Workshop'],['Lab','Repair lab'],['Time Machine','Museum'],['Bowling','Arcade'],['Landing','Support desk'],['Behind<br /> the scene','Discovery']]) {
+for (const [original, room] of [['Projects','Workshop'],['Lab','Repair lab'],['Time Machine','Museum'],['Bowling','Arcade'],['Landing','Support desk'],['Behind<br /> the scene','Discovery'],['Career','INTA timeline'],['Social','Connect with INTA']]) {
   map = patch(map, new RegExp("name: '" + original + "'"), "name: '" + original + "<br />" + room + "'");
 }
 await writeFile(join(source,'sources','Game','Map.js'),map);

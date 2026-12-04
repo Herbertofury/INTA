@@ -9,7 +9,7 @@ The owner’s P0 direction supersedes the approximate adaptive desktop as the de
 - [ ] Chrome verified tower power, the side panel and RAM fault/recovery. Unit tests verify saved-build isolation. Exact saved-build models and physical part installation remain open.
 - [ ] Edge verified native monitor fullscreen. Chrome verified viewport fallback and monitor power using the same iframe and File Explorer session. Qualify unsaved work, operator input during fullscreen and each historical guest.
 - [ ] Verify the settings shelf, accessibility, keyboard focus order, existing repair desktop, museum and service flows.
-- [x] Edge verified all five Free Roam landmark pieces stayed fixed at entry. Steering into the T moved the struck piece by 0.219m and left the other pieces fixed.
+- [x] The in-world INTA letters and emblem use normal collision physics. The landing-area crate stack that could strike them has been removed.
 - [x] Discover is absent from navigation. The homepage book and old `#discover` bookmarks open the Technology Museum.
 - [ ] Edge verified that the homepage requests none of the workstation, PC Anatomy, daedalOS or Free Roam engines. Full idle profiling, relative performance and physical-device testing remain open.
 - [x] The dedicated runtime and private customer preview are deployed and were exercised in a signed-in browser. Use `build-info.json` on the customer preview to read the deployed GitHub revision.
