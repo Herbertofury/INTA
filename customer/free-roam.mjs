@@ -3,7 +3,7 @@ import { getBuildPart } from './pc-builder-catalog.mjs';
 
 const RUNTIME_REVISION = '70764a94756cc4de564e493c8ba46c4b5fe03ed1';
 const RUNTIME_MANIFEST = new URL('./flagship/free-roam/manifest.json', import.meta.url);
-const DESTINATIONS = new Set(['home', 'services', 'workstation', 'pc-builder', 'discover', 'technology-museum', 'arcade']);
+const DESTINATIONS = new Set(['home', 'services', 'workstation', 'pc-builder', 'technology-museum', 'arcade']);
 
 export function validateFreeRoamManifest(manifest) {
   return manifest?.schema === 1 && manifest.revision === RUNTIME_REVISION && manifest.entry === 'index.html';

@@ -15,7 +15,7 @@ export function macGuestURL(id) {
   return url;
 }
 
-export function mountMacGuests(root, screen, { onChange = () => {} } = {}) {
+export function mountMacGuests(root, screen, { onChange = () => {}, onDesktopMessage = () => {} } = {}) {
   const doc = root.ownerDocument;
   const win = doc.defaultView;
   const desktop = desktopOrigin(doc.querySelector('meta[name="inta-desktop-origin"]')?.content, win.location.href);
@@ -24,33 +24,35 @@ export function mountMacGuests(root, screen, { onChange = () => {} } = {}) {
   const guests = new Map();
   let current = null;
   let paused = false;
+  let motion = true;
   const section = doc.createElement('section');
   section.className = 'ws-mac-guests';
   section.hidden = true;
   section.setAttribute('aria-label', 'Workstation display');
-  section.innerHTML = `
-    <div class="ws-mac-controls">
-      <button type="button" data-mac-return>Return to desktop</button>
-      <button type="button" data-mac-expand>Expand desktop</button>
-    </div>
-    <p data-mac-status role="status"></p>`;
+  section.innerHTML = '<p data-mac-status role="status"></p>';
   const status = section.querySelector('[data-mac-status]');
-  const returnButton = section.querySelector('[data-mac-return]');
-  const expandButton = section.querySelector('[data-mac-expand]');
   const menu = doc.createElement('label');
   menu.className = 'ws-mac-selector';
   const menuName = desktop ? 'Monitor system' : 'Classic Macintosh';
   menu.innerHTML = `<span>${menuName}</span>
     <select aria-label="${menuName}">
-      <option value="">${desktop ? 'INTA practice desktop' : 'Choose a guest'}</option>
-      ${[...systems].map(([id, {name}]) => `<option value="${id}">${name}</option>`).join('')}
+      ${desktop ? '<option value="daedalos">daedalOS</option>' : ''}
+      <option value="">INTA repair practice</option>
+      ${[...SYSTEMS].map(([id, {name}]) => `<option value="${id}">${name}</option>`).join('')}
     </select>`;
   const select = menu.querySelector('select');
-  const desktopChildren = [...screen.children].filter(child => !child.matches('.ws-fault-overlay'));
-  root.querySelector('.ws-header-actions').append(menu);
+  const desktopChildren = [...screen.children].filter(child =>
+    !child.matches('.ws-fault-overlay,.ws-screensaver,.ws-monitor-fullscreen,.ws-power-overlay'));
+  (root.querySelector('[data-ws-systems]') || root.querySelector('.ws-header-actions')).prepend(menu);
   screen.append(section);
 
   function setGuestPaused(guest, value) {
+    if (guest.origin && guest.ready) {
+      const state = `${value}:${motion}`;
+      if (guest.lastState === state) return;
+      guest.lastState = state;
+      guest.frame.contentWindow?.postMessage({type:'inta:desk:state',active:!value,motion}, guest.origin);
+    }
     if (guest.ready && guest.mac) {
       guest.frame.contentWindow?.postMessage({
         type: value ? 'emulator_pause' : 'emulator_unpause',
@@ -74,10 +76,10 @@ export function mountMacGuests(root, screen, { onChange = () => {} } = {}) {
     select.value = current || '';
     section.hidden = !current;
     desktopChildren.forEach(child => { child.inert = Boolean(current); });
+    screen.toggleAttribute('data-ws-guest', Boolean(current));
     if (!current) {
       showStatus(null);
       onChange(false);
-      select.focus({preventScroll: true});
       return true;
     }
     if (!guests.has(current)) {
@@ -85,24 +87,18 @@ export function mountMacGuests(root, screen, { onChange = () => {} } = {}) {
       const frame = doc.createElement('iframe');
       frame.title = system.origin ? 'daedalOS desktop' : `${system.name} on Infinite Mac`;
       frame.allow = 'cross-origin-isolated';
-      frame.referrerPolicy = 'no-referrer';
-      frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-pointer-lock allow-downloads');
+      frame.referrerPolicy = system.origin ? 'origin' : 'no-referrer';
+      frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-pointer-lock allow-downloads allow-modals allow-forms allow-popups');
       if (system.origin) frame.className = 'ws-engine-frame';
       else frame.style.setProperty('--mac-ratio', `${system.width} / ${system.height}`);
       frame.src = system.origin || macGuestURL(current).href;
-      const guest = { frame, mac: !system.origin, ready: false, message: `Starting ${system.name}…`, timer: null };
+      const guest = { frame, origin:system.origin, mac: !system.origin, ready: false, message: `Starting ${system.name}…`, timer: null };
       guest.timer = win.setTimeout(() => {
         guest.timer = null;
         if (guest.ready) return;
         guest.message = `${system.name} is taking longer than expected. You can return to the practice desktop.`;
         if (guests.get(current) === guest) showStatus(guest);
       }, 30000);
-      if (system.origin) frame.addEventListener('load', () => {
-        win.clearTimeout(guest.timer);
-        guest.ready = true;
-        guest.message = '';
-        if (guests.get(current) === guest) showStatus(guest);
-      });
       guests.set(current, guest);
       section.prepend(frame);
     }
@@ -115,9 +111,21 @@ export function mountMacGuests(root, screen, { onChange = () => {} } = {}) {
   }
 
   function onMessage(event) {
-    if (event.origin !== ORIGIN || typeof event.data !== 'object' || !event.data) return;
+    if ((event.origin !== ORIGIN && event.origin !== desktop) || typeof event.data !== 'object' || !event.data) return;
     const guest = [...guests.values()].find(item => item.frame.contentWindow === event.source);
     if (!guest) return;
+    if (guest.origin) {
+      if (event.origin !== guest.origin || typeof event.data.type !== 'string' || !event.data.type.startsWith('inta:desktop:')) return;
+      if (event.data.type === 'inta:desktop:ready') {
+        win.clearTimeout(guest.timer);
+        guest.ready = true;
+        guest.message = '';
+        setGuestPaused(guest, guests.get(current) !== guest || paused || doc.hidden);
+        if (guests.get(current) === guest) showStatus(guest);
+      } else if (guests.get(current) === guest && guest.ready && !paused) onDesktopMessage(event.data);
+      return;
+    }
+    if (event.origin !== ORIGIN) return;
     if (event.data.type === 'emulator_loaded') {
       win.clearTimeout(guest.timer);
       guest.ready = true;
@@ -143,36 +151,26 @@ export function mountMacGuests(root, screen, { onChange = () => {} } = {}) {
     const guest = guests.get(current);
     if (guest) setGuestPaused(guest, paused || doc.hidden);
   }
-  function updateExpandLabel() {
-    const expanded = doc.fullscreenElement === screen || screen.classList.contains('ws-screen-expanded');
-    expandButton.textContent = expanded ? 'Return to monitor' : 'Expand desktop';
-  }
   select.addEventListener('change', () => selectGuest(select.value));
-  returnButton.addEventListener('click', () => {
-    selectGuest('');
-    if (doc.fullscreenElement === screen || screen.classList.contains('ws-screen-expanded')) {
-      screen.querySelector('[data-ws-action="fullscreen-screen"]').focus();
-    }
-  });
-  expandButton.addEventListener('click', () => {
-    screen.querySelector('[data-ws-action="fullscreen-screen"]').click();
-    updateExpandLabel();
-  });
-  const resizeObserver = new win.ResizeObserver(updateExpandLabel);
-  resizeObserver.observe(screen);
   win.addEventListener('message', onMessage);
   doc.addEventListener('visibilitychange', updateAvailability);
-  doc.addEventListener('fullscreenchange', updateExpandLabel);
   return {
     selectGuest,
+    selectDefault() { if (desktop && !current) selectGuest('daedalos'); },
+    isDesktopActive: () => current === 'daedalos',
     isActive: () => Boolean(current),
+    setMotion(value) { motion = value; updateAvailability(); },
+    sendDesktop(type, data) {
+      const guest = guests.get(current);
+      if (paused || !guest?.ready || !guest.origin) return false;
+      guest.frame.contentWindow?.postMessage({type:`inta:desk:${type}`,...data},guest.origin);
+      return true;
+    },
     pause() { paused = true; updateAvailability(); },
     resume() { paused = false; updateAvailability(); },
     destroy() {
       win.removeEventListener('message', onMessage);
       doc.removeEventListener('visibilitychange', updateAvailability);
-      doc.removeEventListener('fullscreenchange', updateExpandLabel);
-      resizeObserver.disconnect();
       for (const guest of guests.values()) win.clearTimeout(guest.timer);
       section.remove();
       menu.remove();

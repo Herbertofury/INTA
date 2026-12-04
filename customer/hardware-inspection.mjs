@@ -1,7 +1,7 @@
 const entry = new URL('./flagship/pc-anatomy/inspection.js', import.meta.url);
 const credits = new URL('./flagship/pc-anatomy/credits.txt', import.meta.url);
 
-export function mountHardwareInspection(host, {onSelect, parts}) {
+export function mountHardwareInspection(host, {onSelect, parts, inWorkstation = false}) {
   const doc = host.ownerDocument;
   const figure = doc.createElement('div');
   figure.className = 'hardware-inspection';
@@ -17,6 +17,7 @@ export function mountHardwareInspection(host, {onSelect, parts}) {
     <a href="${credits.href}" target="_blank" rel="noopener">Model credits</a></p>`;
   host.append(figure);
   let inspection;
+  let assembly;
   let disposed = false;
   const routes = new Map(Object.entries(parts).map(([id, model]) => [model, id]));
   routes.set('ssd', routes.get('m2-ssd'));
@@ -33,10 +34,11 @@ export function mountHardwareInspection(host, {onSelect, parts}) {
       .then(({createInspection}) => disposed ? undefined : createInspection(canvas, part => {
         const id = routes.get(part);
         if (id) onSelect(id);
-      }, () => !disposed))
+      }, () => !disposed, {inWorkstation}))
       .then(result => {
         if (disposed || !result) return;
         inspection = result;
+        if (assembly) inspection.configure?.(assembly);
         figure.inert = false;
         figure.classList.remove('hardware-inspection-loading');
         host.classList.add('has-inspection');
@@ -57,6 +59,7 @@ export function mountHardwareInspection(host, {onSelect, parts}) {
     if (button?.hasAttribute('data-overview')) inspection?.focusPart();
   });
   return {
+    configure(value) { assembly = value; inspection?.configure?.(value); },
     select(part) {
       inspection?.focusPart(parts[part]);
     },

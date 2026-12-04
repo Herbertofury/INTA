@@ -129,6 +129,10 @@ const landingFile = 'sources/Game/World/Areas/LandingArea.js';
 const landing = patch(archived(landingFile), /    setLetters\(\)[\s\S]*?\n    setKiosk\(\)/u,
   '    setLetters()\n    {\n        void installLandingBrand(this).catch(error => console.error("INTA landmark", error));\n    }\n\n    setKiosk()');
 await writeFile(join(source,landingFile), "import { installLandingBrand } from '../../../inta-brand.js';\n" + landing);
+const physicsFile = 'sources/Game/Physics/Physics.js';
+let physics = patch(archived(physicsFile), /callback1\(force, bodyPosition\)/u, 'callback1(force, bodyPosition, body2)');
+physics = patch(physics, /callback2\(force, bodyPosition\)/u, 'callback2(force, bodyPosition, body1)');
+await writeFile(join(source, physicsFile), physics);
 
 await writeFile(join(source,'sources','inta-bridge.css'), [
   "@font-face{font-family:'Amatic SC';src:url('../static/fonts/amatic-sc.ttf') format('truetype');font-weight:700;font-display:block}",

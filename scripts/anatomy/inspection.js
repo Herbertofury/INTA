@@ -5,13 +5,14 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {SYSTEM_UNIT_PARTS} from '@/data/systemUnitComponents';
 import {findNodeByIndex} from '@/utils/getMeshCenter';
 
-export async function createInspection(canvas, onSelect, isCurrent) {
+export async function createInspection(canvas, onSelect, isCurrent, {inWorkstation = false} = {}) {
   const renderer = new THREE.WebGLRenderer({canvas, antialias: true, alpha: true});
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(36, 1, .05, 60);
   const controls = new OrbitControls(camera, canvas);
   const pick = new Map();
   const focus = new Map();
+  const meshes = new Map();
   const size = new THREE.Vector2();
   const start = new THREE.Vector2();
   const ray = new THREE.Raycaster();
@@ -73,7 +74,7 @@ export async function createInspection(canvas, onSelect, isCurrent) {
     const center = full.getCenter(new THREE.Vector3());
     const scale = 2.7 / Math.max(...full.getSize(new THREE.Vector3()).toArray());
     model.scale.multiplyScalar(scale);
-    model.position.set(-center.x * scale, .16 - full.min.y * scale, -center.z * scale);
+    model.position.set(-center.x * scale, (inWorkstation ? 0 : .16) - full.min.y * scale, -center.z * scale);
     scene.add(model);
     model.updateMatrixWorld(true);
     const assembled = new THREE.Box3().setFromObject(model);
@@ -86,10 +87,13 @@ export async function createInspection(canvas, onSelect, isCurrent) {
         const node = findNodeByIndex(model, index);
         if (!node) continue;
         group.expandByObject(node);
+        if (!meshes.has(part.id)) meshes.set(part.id, []);
+        meshes.get(part.id).push(node);
         if (part.id !== 'case') node.traverse(mesh => { if (mesh.isMesh) pick.set(mesh, part.id); });
       }
       if (!group.isEmpty()) focus.set(part.id, group.getCenter(new THREE.Vector3()));
     }
+    if (!inWorkstation) {
     const plinth = new THREE.CylinderGeometry(1.65, 1.8, .16, 96);
     const finish = new THREE.MeshStandardMaterial({color: 0x1e272b, roughness: .57, metalness: .4});
     const rim = new THREE.MeshStandardMaterial({color: 0xa8693e, roughness: .38, metalness: .6});
@@ -100,6 +104,7 @@ export async function createInspection(canvas, onSelect, isCurrent) {
     inlay.position.y = .06;
     inlay.rotation.x = -Math.PI / 2;
     scene.add(inlay);
+    }
     scene.add(new THREE.HemisphereLight(0xffeee0, 0x9aadd0, 2.3));
     const softbox = new THREE.DirectionalLight(0xffe7c7, 3.0);
     softbox.position.set(3, 6, 4);
@@ -108,7 +113,7 @@ export async function createInspection(canvas, onSelect, isCurrent) {
     scene.add(softbox, edge);
     const focusPart = id => {
       const target = focus.get(id);
-      const distance = (target && id !== 'case' ? 4.35 : Math.max(7, height * 2.9))
+      const distance = (target && id !== 'case' ? 4.35 : inWorkstation ? height * 1.93 : Math.max(7, height * 2.9))
         * Math.max(1, .88 / Math.max(canvas.clientWidth / Math.max(canvas.clientHeight, 1), .45));
       controls.target.copy(target || overview);
       if (!target) controls.target.y *= .93;
@@ -129,14 +134,27 @@ export async function createInspection(canvas, onSelect, isCurrent) {
       const rect = canvas.getBoundingClientRect();
       pointer.set(2 * (event.clientX - rect.left) / rect.width - 1, 1 - 2 * (event.clientY - rect.top) / rect.height);
       ray.setFromCamera(pointer, camera);
-      const hit = ray.intersectObjects([...pick.keys()], false)[0];
+      const hit = ray.intersectObjects([...pick.keys()], false).find(({object}) => {
+        for(let node=object;node;node=node.parent)if(!node.visible)return false;
+        return true;
+      });
       if (hit) onSelect(pick.get(hit.object));
     });
     controls.addEventListener('change', draw);
     observer = new ResizeObserver(draw);
     observer.observe(canvas);
     focusPart();
-    return {focusPart, rotate, dispose};
+    const panel = findNodeByIndex(model,2234); // GlassSide in the pinned GLB
+    const physical = {motherboard:'motherboard',cpu:'cpu',ram:'memory',gpu:'gpu','m2-ssd':'bootStorage',ssd:'bootStorage',psu:'powerSupply',radiator:'cooler',pump:'cooler'};
+    function configure({sideOpen = false, disconnected = []} = {}) {
+      if (!inWorkstation) return;
+      if (panel) panel.visible = !sideOpen;
+      for (const [part, nodes] of meshes) for (const [index,node] of nodes.entries()) {
+        node.visible = !disconnected.includes(physical[part]) && !(part==='ram' && index===0 && disconnected.includes('dimm'));
+      }
+      draw();
+    }
+    return {focusPart, rotate, configure, dispose};
   } catch (error) {
     dispose();
     throw error;

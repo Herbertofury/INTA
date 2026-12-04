@@ -660,6 +660,11 @@ export function mountTimeCapsule(surface, {
 
   const api = {
     play, stop, setSettings,
+    noteActivity() {
+      if (active || !canIdle() || Date.now() - lastActivity < 1000) return;
+      lastActivity = Date.now();
+      schedule();
+    },
     preview: id => start(itemById.get(id) || classic(), false, true),
     pause() { paused = true; handleVisibility(); },
     resume() { paused = false; handleVisibility(); },

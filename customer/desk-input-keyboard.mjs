@@ -313,6 +313,8 @@ export function mountDeskKeyboard(root, { onKey, onProfile = () => {} } = {}) {
   });
 
   return {
+    reflect(code, down) { byCode.get(code)?.button.classList.toggle('dk-key-physical',down); },
+    clearReflections() { for (const {button} of byCode.values()) button.classList.remove('dk-key-physical'); },
     reset() {
       stopHold();
       modifiers.clear();
@@ -322,7 +324,7 @@ export function mountDeskKeyboard(root, { onKey, onProfile = () => {} } = {}) {
       lastPressed = null;
       renderState();
     },
-    destroy() { stopHold(); abort.abort(); clearTimeout(feedbackTimer); deck.remove(); },
+    destroy() { stopHold(); abort.abort(); clearTimeout(feedbackTimer); controls.remove(); deck.remove(); },
     setProfile,
   };
 }

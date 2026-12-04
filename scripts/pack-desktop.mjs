@@ -1,12 +1,12 @@
 import {createHash} from 'node:crypto';
 import {createRequire} from 'node:module';
-import {mkdir, open, readFile, readdir, writeFile} from 'node:fs/promises';
+import {link, mkdir, open, readFile, readdir, writeFile} from 'node:fs/promises';
 import {resolve, join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {CHUNK_SIZE} from './desktop-runtime-worker.mjs';
 
 export const revision = 'ed9c7a54cc50a6e9125333743164830ad56779a5';
-export async function packDesktop(checkout, output) {
+export async function packDesktop(checkout, output, sharedChunks) {
   // Use the pinned export's own MIME database for its many application formats.
   const mime = createRequire(join(resolve(checkout), 'package.json'))('mime-types');
   const files = Object.create(null), seen = new Set();
@@ -31,7 +31,14 @@ export async function packDesktop(checkout, output) {
         seen.add(hash);
         stored += part.length;
         const target = join(chunks, hash);
-        try { await writeFile(target, part, {flag:'wx'}); }
+        try {
+          const cached = sharedChunks && join(sharedChunks,hash);
+          const cachedBytes = cached && await readFile(cached).catch(error => {
+            if (error.code !== 'ENOENT') throw error;
+          });
+          if (cachedBytes?.equals(part)) await link(cached,target);
+          else await writeFile(target, part, {flag:'wx'});
+        }
         catch (error) {
           if (error.code !== 'EEXIST' || !(await readFile(target)).equals(part)) throw error;
         }

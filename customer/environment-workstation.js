@@ -33,11 +33,11 @@ export function mountAdaptiveEnvironment(root, { openApp, onHelp, onRequest, onA
   const bar = doc.createElement('div');
   bar.className = 'ws-environment-bar';
   bar.innerHTML = '<span class="ws-environment-summary"></span><button type="button" data-ws-app="environment" title="Change the operating system, browser, computer shape and local clock">Personalize this computer</button>';
-  root.querySelector('.ws-header').after(bar);
+  root.querySelector('[data-ws-systems],.ws-header').after(bar);
   const clock = doc.createElement('button');
   clock.type = 'button'; clock.className = 'ws-clock'; clock.dataset.wsApp = 'environment';
   clock.title = 'Personalize the time zone and computer';
-  root.querySelector('.ws-taskbar').insertBefore(clock, root.querySelector('.ws-screen-expand'));
+  root.querySelector('.ws-taskbar').append(clock);
   const menu = doc.createElement('div');
   menu.className = 'ws-system-menubar';
   menu.innerHTML = '<button type="button" data-ws-action="start" aria-expanded="false" aria-haspopup="true" title="Open the app menu"><span class="ws-system-mark" aria-hidden="true"></span><b>INTA</b></button><span>Computer</span><button type="button" data-ws-app="environment">View</button><button type="button" data-ws-app="help">Help</button><span class="ws-system-region"></span>';

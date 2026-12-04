@@ -223,7 +223,7 @@
   outline: 2px solid var(--dk-accent);
   outline-offset: 1px;
 }
-.dk .dk-key.dk-key:active, .dk .dk-key.dk-key.dk-key-struck,
+.dk .dk-key.dk-key:active, .dk .dk-key.dk-key.dk-key-struck, .dk .dk-key.dk-key.dk-key-physical,
 .dk .dk-key.dk-key[aria-pressed="true"] {
   box-shadow: inset 0 1px 2px #1911125e, inset 0 -1px 0 var(--dk-cap-slope);
   transform: translateY(1px);
@@ -271,7 +271,7 @@
   border-bottom-color: #67e5ff;
 }
 .dk[data-profile="gaming"] .dk-key.dk-key:active,
-.dk[data-profile="gaming"] .dk-key.dk-key.dk-key-struck,
+.dk[data-profile="gaming"] .dk-key.dk-key.dk-key-struck, .dk[data-profile="gaming"] .dk-key.dk-key.dk-key-physical,
 .dk[data-profile="gaming"] .dk-key.dk-key[aria-pressed="true"] {
   box-shadow: inset 0 1px 3px #121621, 0 0 4px hsl(var(--dk-light, 210) 90% 70%);
 }

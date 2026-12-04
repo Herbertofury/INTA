@@ -146,7 +146,7 @@ const STEP_MESSAGES = {
   undo: 'Last experiment step undone.',
 };
 
-export function mountPCFaults(root, {onOverlayChange = () => {}} = {}) {
+export function mountPCFaults(root, {onOverlayChange = () => {}, onStateChange = () => {}} = {}) {
   const doc = root.ownerDocument;
   const win = doc.defaultView;
   const panel = doc.createElement('section');
@@ -198,12 +198,14 @@ export function mountPCFaults(root, {onOverlayChange = () => {}} = {}) {
   let anatomy = null;
   let experiment = null;
   let selection = null;
+  let simulatedOff = false;
 
   function renderMonitor(stage) {
     const detached = experiment?.getState().disconnected || [];
     const unavailable = id => selection?.missing.includes(id) || detached.includes(id);
     const noDisplay = stage === 'running' && (unavailable('displayCable') || (unavailable('gpu') && !selection.integrated));
-    const message = noDisplay ? 'No display signal. Check the cable and graphics path.' : MONITOR_MESSAGES[stage];
+    const message = noDisplay ? 'No display signal. Check the cable and graphics path.' :
+      (experiment && simulatedOff && stage === 'off' ? 'Computer powered off' : MONITOR_MESSAGES[stage]);
     const blocked = Boolean(message);
     const changed = overlay.hidden === blocked;
     monitorStatus.textContent = message || '';
@@ -244,25 +246,34 @@ export function mountPCFaults(root, {onOverlayChange = () => {}} = {}) {
     anatomy?.update({build:selection.build, disconnected});
     result.textContent = [message, STAGE_MESSAGES[stage], memory, temperature].filter(Boolean).join(' ');
     renderMonitor(stage);
+    onStateChange(experiment.getState());
+  }
+
+  function begin() {
+    if (experiment) return;
+    selection = snapshotBuild(readActiveBuild());
+    experiment = createPCFaultExperiment(selection);
+    panel.querySelector('[data-fault-missing]').hidden = !selection.missing.length;
+    renderBuildLabel(selection);
   }
 
   function toggle() {
-    if (experiment) {
+    if (!panel.hidden) {
       anatomy?.destroy();
       anatomy = null;
       experiment = null;
       selection = null;
+      simulatedOff = false;
       panel.hidden = true;
       renderMonitor('off');
+      onStateChange(null);
       entry.textContent = 'Simulate hardware faults';
       entry.setAttribute('aria-expanded', 'false');
       entry.focus();
       return;
     }
-    selection = snapshotBuild(readActiveBuild());
-    experiment = createPCFaultExperiment(selection);
+    begin();
     anatomy = mountAnatomy(panel.querySelector('[data-fault-anatomy]'), {build:selection.build});
-    panel.querySelector('[data-fault-missing]').hidden = !selection.missing.length;
     panel.hidden = false;
     entry.textContent = 'Exit hardware simulation';
     entry.setAttribute('aria-expanded', 'true');
@@ -280,6 +291,8 @@ export function mountPCFaults(root, {onOverlayChange = () => {}} = {}) {
       return;
     }
     const part = button.closest('[data-fault-part]')?.dataset.faultPart;
+    if (action === 'power-off') simulatedOff = true;
+    else if (action === 'reset' || action === 'start') simulatedOff = false;
     if (!experiment.dispatch(action, part) && action !== 'start') return;
     const message = part ? `${FAULT_PARTS[part].name} ${action === 'repair' ? 'restored' : 'disconnected'}.` : STEP_MESSAGES[action];
     render(message || 'Ran simulated power and boot checks.');
@@ -294,21 +307,47 @@ export function mountPCFaults(root, {onOverlayChange = () => {}} = {}) {
   panel.addEventListener('click', onAction);
   win.addEventListener(BUILD_CHANGE_EVENT, onBuildChange);
   win.addEventListener('storage', onBuildChange);
-  root.querySelector('.ws-header-actions').append(entry);
-  root.querySelector('.ws-layout').before(panel);
+  (root.querySelector('[data-ws-fault-entry]') || root.querySelector('.ws-header-actions')).append(entry);
+  const tools = root.querySelector('[data-ws-fault-tools]');
+  if (tools) tools.append(panel);
+  else root.querySelector('.ws-layout').before(panel);
   screen.append(overlay);
 
-  return {destroy() {
-    anatomy?.destroy();
-    win.removeEventListener(BUILD_CHANGE_EVENT, onBuildChange);
-    win.removeEventListener('storage', onBuildChange);
-    entry.removeEventListener('click', toggle);
-    panel.removeEventListener('click', onAction);
-    renderMonitor('off');
-    overlay.remove();
-    panel.remove();
-    entry.remove();
-    experiment = null;
-    selection = null;
-  }};
+  return {
+    state: () => experiment?.getState() || null,
+    togglePart(part) {
+      begin();
+      if (experiment.getState().stage === 'off' && !simulatedOff) experiment.dispatch('start');
+      const repair = experiment.getState().disconnected.includes(part);
+      if (!experiment.dispatch(repair ? 'repair' : 'disconnect', part)) return false;
+      if (repair && !simulatedOff && experiment.getState().stage !== 'running') experiment.dispatch('start');
+      render(`${FAULT_PARTS[part].name} ${repair ? 'reconnected' : 'disconnected'}.`);
+      return true;
+    },
+    togglePower() {
+      const stage = experiment?.getState().stage;
+      if (!stage || (stage !== 'off' && stage !== 'no-power')) {
+        begin();
+        simulatedOff = true;
+        experiment.dispatch('power-off');
+      } else {
+        simulatedOff = false;
+        experiment.dispatch('start');
+      }
+      render();
+    },
+    destroy() {
+      anatomy?.destroy();
+      win.removeEventListener(BUILD_CHANGE_EVENT, onBuildChange);
+      win.removeEventListener('storage', onBuildChange);
+      entry.removeEventListener('click', toggle);
+      panel.removeEventListener('click', onAction);
+      experiment = null;
+      selection = null;
+      renderMonitor('off');
+      overlay.remove();
+      panel.remove();
+      entry.remove();
+    },
+  };
 }

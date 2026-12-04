@@ -60,15 +60,27 @@ export async function installLandingBrand(area) {
     const hit = ground?.castRay(new game.RAPIER.Ray({x:position.x,y:5,z:position.z}, {x:0,y:-1,z:0}), 10, false);
     if (hit >= 0) position.y = 5 - hit + .015;
     const {physical} = game.objects.add({model: group, updateMaterials: false}, {
-      type: 'dynamic', position, rotation, mass: .22, sleeping: true,
-      colliders: [{shape:'cuboid', parameters: dimensions.toArray().map(d => d / 2),
+      type: 'fixed', position, rotation, mass: .65, sleeping: true,
+      colliders: [{shape:'cuboid', parameters: [dimensions.x * .44, dimensions.y / 2, dimensions.z * .45],
         position: {x:0, y:dimensions.y / 2, z:0}}],
     });
     area.intaBrandBodies.push(physical.body);
     const collider = physical.colliders[0];
     collider.setActiveEvents(game.RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS);
     collider.setContactForceEventThreshold(5);
-    physical.onCollision = (force, point) => game.audio.groups.get('hitBrick').playRandomNext(force, point);
+    physical.onCollision = (force, point, other) => {
+      if (physical.body.isFixed()) {
+        const car = game.physicalVehicle?.chassis.physical.body;
+        if (other !== car || Math.abs(game.player.accelerating) < .01) return;
+        const from = car.translation();
+        const direction = new THREE.Vector3(point.x - from.x, 0, point.z - from.z).normalize();
+        physical.body.setBodyType(game.RAPIER.RigidBodyType.Dynamic, true);
+        physical.type = 'dynamic';
+        physical.body.applyImpulseAtPoint(direction.multiplyScalar(1.15),
+          {x:point.x, y:point.y + dimensions.y * .6, z:point.z}, true);
+      }
+      game.audio.groups.get('hitBrick').playRandomNext(force, point);
+    };
   }
 
   map.colorSpace = THREE.SRGBColorSpace;

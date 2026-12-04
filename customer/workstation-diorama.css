@@ -1,0 +1,132 @@
+.workstation-view { padding-block:clamp(.35rem,1.2vw,.85rem) 2rem; }
+.workstation-route-title h1 { margin:0 0 .52rem; font-size:clamp(1.55rem,3vw,2.35rem); line-height:1.1; }
+.inta-workstation:has(.ws-physical-desk) { padding:0; }
+.inta-workstation .ws-physical-desk {
+  --desk-floor:#593f31;
+  position:relative;
+  isolation:isolate;
+  display:grid;
+  grid-template-columns:minmax(0, 3fr) minmax(0, 1.02fr);
+  grid-template-rows:auto auto;
+  place-items:end stretch;
+  gap:clamp(.15rem,1vw,.9rem) clamp(.45rem,3vw,2.9rem);
+  padding:clamp(.65rem,1.65vw,1.5rem) clamp(.55rem,4vw,3.4rem) clamp(.45rem,1.6vw,1.2rem);
+  overflow:hidden;
+  border-radius:clamp(.68rem,1.8vw,1.28rem);
+  background:radial-gradient(ellipse at 24% 3%, #70524793, transparent 43%),
+    repeating-linear-gradient(90deg,#ffffff09 0 1px,transparent 1px 22px),
+    linear-gradient(155deg,#313638 1%,#232a2c 46%,#141c21 90%);
+  box-shadow:0 11px 34px #432b211a,inset 0 1px #ffffff30;
+}
+.ws-physical-desk .ws-desk-controls::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:-2.8rem auto -5rem 50%;
+  width:200vw;
+  translate:-50% 0;
+  background:radial-gradient(ellipse at 32% -10%, #b8836177, transparent 60%),
+    repeating-linear-gradient(4deg,#351e1b20 0 1px,transparent 1px 5px),
+    linear-gradient(105deg,#6b4937,#4a342c 68%,#422e28);
+  box-shadow:0 -1px #d3a4836b, inset 0 .56rem 1.7rem #160d0a66;
+}
+.ws-physical-desk .ws-computer { position:relative;z-index:1;inline-size:min(100%,clamp(31rem,calc(146dvh - 40rem),55rem));justify-self:center; }
+.ws-physical-desk .ws-monitor { margin:0;padding:0 0 clamp(.72rem,2.3vw,2rem); }
+.ws-physical-desk .ws-monitor-bezel {
+  padding:clamp(.28rem,1vw,.82rem) clamp(.32rem,1.05vw,.86rem) .2rem;
+  border:1px solid #e5dac3;
+  border-radius:clamp(.55rem,1.35vw,1.1rem);
+  background:linear-gradient(144deg,#f1e7d3,#c3b59c 57%,#a99e88);
+  box-shadow:inset 0 1px 1px #fff9,3px 4px #777060,6px 7px #484038,0 .85rem 1.6rem #080b0c69;
+}
+.ws-physical-desk .ws-monitor[data-style=wide] .ws-monitor-bezel {
+  border-color:#6c7573;
+  background:linear-gradient(144deg,#555d5a,#283135 75%);
+  box-shadow:inset 0 1px #fff2,3px 4px #22292a,0 .85rem 1.6rem #080b0c69;
+}
+.inta-workstation .ws-physical-desk .ws-screen {
+  height:auto;min-height:0;aspect-ratio:1.86;
+  border:clamp(2px,.4vw,5px) solid #464a44;
+  border-radius:.33rem;
+  background:#020409;
+}
+.ws-physical-desk .ws-monitor-chin { position:relative;display:flex;align-items:center;justify-content:space-between;min-height:clamp(.65rem,2.2vw,1.5rem);padding:0 .44rem;color:#4e4236; }
+.ws-physical-desk .ws-monitor[data-style=wide] .ws-monitor-chin { color:#ddd9cd; }
+.ws-physical-desk .ws-monitor-chin b { font:700 clamp(.38rem,.85vw,.68rem)/1 system-ui,sans-serif;letter-spacing:.18em; }
+.ws-physical-desk .ws-monitor-neck { bottom:.16rem;height:clamp(.7rem,2.8vw,2.4rem);background:linear-gradient(95deg,#8a7c68,#cbbfab 55%,#807261); }
+.ws-physical-desk .ws-monitor-foot { bottom:0;height:clamp(.3rem,1.1vw,.8rem);background:linear-gradient(#bdad93,#8d7a64);box-shadow:0 .36rem .6rem #1914128c; }
+.ws-power-overlay { position:absolute;inset:0;background:#040507;z-index:165; }
+.inta-workstation .ws-monitor-fullscreen {
+  position:absolute;top:.34rem;right:.35rem;z-index:170;display:grid;place-items:center;
+  width:2rem;min-width:0;aspect-ratio:1;padding:.36rem;margin:0;
+  background:#121922c4;color:#e7e0d2;border:1px solid #cad2d555;border-radius:.32rem;
+  opacity:.7;
+}
+.inta-workstation .ws-monitor-fullscreen:is(:hover,:focus-visible) { opacity:1;background:#151a22; }
+.ws-monitor-fullscreen svg,.ws-power-control svg { width:100%;height:100%;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.65; }
+.inta-workstation button.ws-power-control {
+  position:relative;display:grid;place-items:center;min-width:0;width:1.45rem;height:1.45rem;
+  background:#383d38;color:#d5dbd0;padding:.26rem;border:1px solid #596258;border-radius:50%;
+  box-shadow:0 1px 2px #141918aa,inset 0 1px #eeeeee26;
+}
+.inta-workstation .ws-physical-desk .ws-monitor-chin button.ws-power-control {
+  display:grid;min-height:0!important;padding:.22rem!important;
+  border-color:#837d69!important;color:#524d3e!important;background:#cec2ab!important;
+}
+.ws-power-control[aria-pressed=true]::after { content:"";position:absolute;width:.27rem;aspect-ratio:1;right:-.43rem;background:#a9ec9e;border-radius:50%;box-shadow:0 0 .46rem #a1ff7e; }
+.ws-physical-tower { position:relative;align-self:end;min-width:0; }
+.ws-physical-tower::before { content:"";position:absolute;inset:auto 0 .1rem;height:16%;border-radius:50%;background:radial-gradient(ellipse,#120d0aba 1%,transparent 69%);pointer-events:none; }
+.ws-physical-desk .ws-tower { min-height:0;height:auto;max-width:none;margin:0;background:none;border:0;overflow:visible; }
+.ws-physical-desk .ws-tower .hardware-inspection-stage { border:0;background:none;box-shadow:none;overflow:visible; }
+.ws-physical-desk .ws-tower canvas { display:block;aspect-ratio:1 / 1.36;min-height:0;width:100%; }
+.ws-physical-desk .ws-tower-art { width:100%;max-height:clamp(110px,29vw,410px); }
+.ws-physical-desk .hardware-inspection-caption { display:none; }
+.ws-physical-desk .hardware-inspection-actions { opacity:0;transition:opacity .16s; }
+.ws-physical-tower:is(:hover,:focus-within) .hardware-inspection-actions { opacity:1; }
+.ws-physical-desk .hardware-inspection-actions button { padding:.15rem .26rem;min-height:1.42rem;font-size:.69rem; }
+.ws-case-switches { position:absolute;z-index:2;bottom:7%;right:10%;display:flex;align-items:center;gap:.36rem; }
+.inta-workstation .ws-case-open { color:#ede8db;background:#1b2327df;border-color:#8b8b79;padding:.18rem .36rem;font-size:.69rem; }
+.ws-case-tools { position:absolute;z-index:9;bottom:10%;right:0;width:min(19rem,66vw);padding:.6rem;border-radius:.52rem;border:1px solid #b1a28f;background:#f5ece0;color:#302922;box-shadow:0 .3rem 1rem #110a08a1; }
+.ws-case-tools .ws-part-tabs { margin:.35rem 0; }
+.ws-case-tools p { margin:.28rem 0;font-weight:650;font-size:.8rem; }
+.ws-case-tools button { min-height:1.75rem;font-size:.75rem; }
+.ws-physical-desk .ws-desk-controls {
+  position:relative;grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(3.15rem,18%);align-items:end;
+  width:min(100%,53rem);justify-self:center;
+  margin:0;padding:0;gap:clamp(.3rem,3.9vw,3.8rem);border:0;background:none;
+}
+.ws-physical-desk .ws-keyboard-bay { width:min(100%,46rem);margin:0;justify-self:center; }
+.ws-physical-desk .dk { --dk-key-h:clamp(14px,2.2vw,24px); }
+.ws-physical-desk .dk .dk-frame { transform:perspective(68rem) rotateX(9deg);transform-origin:bottom;box-shadow:0 .53rem .75rem #23150f9c; }
+.ws-physical-desk .desk-mouse-stage {
+  min-inline-size:0;block-size:clamp(4.2rem,12vw,10.3rem);
+  border:0;background:none;box-shadow:none;
+}
+.ws-physical-desk .desk-mouse { --desk-mouse-scale:clamp(41px,7vw,97px); }
+.inta-workstation .ws-physical-desk .desk-mouse .desk-mouse-device > button:is(.desk-mouse-button,.desk-mouse-grip) {
+  background:transparent;border:0;padding:0;min-height:0;min-width:0;box-shadow:none;
+}
+.inta-workstation .ws-physical-desk .dk .dk-layout button.dk-key.dk-key { min-height:0;padding:0 0 2px; }
+.ws-physical-desk .desk-mouse-caption { display:none; }
+.ws-settings-shelf {
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:start;
+  gap:.42rem;padding-top:.65rem;
+}
+.ws-settings-shelf > details { min-width:0;background:var(--panel);border:1px solid var(--ws-border);border-radius:.48rem; }
+.ws-settings-shelf > details[open] { grid-column:1/-1; }
+.ws-settings-shelf > details > summary { padding:.65rem .75rem;color:var(--ws-ink);font-weight:650;cursor:pointer; }
+.ws-settings-shelf > details > :not(summary) { margin:.35rem .75rem .65rem; }
+.ws-settings-shelf :is(.ws-header-actions,.ws-shelf-row) { display:flex;gap:.45rem .65rem;align-items:center;flex-wrap:wrap; }
+.ws-settings-shelf .ws-mac-selector { display:grid;gap:.2rem; }
+.ws-settings-shelf :is(.dk-controls,.desk-mouse-toolbar,.desk-mouse-wheel-controls) { display:flex;align-items:center;gap:.4rem; }
+.ws-settings-shelf .desk-mouse-wheel-controls { position:static; }
+.ws-settings-shelf :is(.desk-mouse-toolbar,.desk-mouse-wheel-controls) button { padding:.25rem .43rem; }
+.ws-settings-shelf .dk-caption { display:none; }
+.ws-settings-shelf .dk-help { display:none; }
+.ws-physical-desk .ws-screen[data-ws-guest] > :is(.ws-taskbar,.ws-desktop-icons,.ws-windows,.ws-welcome,.ws-wallpaper,.ws-system-menubar,.ws-start-menu) { visibility:hidden; }
+.ws-physical-desk .ws-mac-guests { position:absolute;inset:0;display:block;background:#030408;z-index:40; }
+.ws-physical-desk .ws-mac-guests iframe { position:absolute;inset:0;display:block;margin:auto;max-width:100%;max-height:100%;border:0; }
+.ws-physical-desk .ws-mac-guests iframe.ws-engine-frame { width:100%;height:100%; }
+.ws-mac-guests [data-mac-status]:not([hidden]) { position:absolute;left:50%;bottom:15%;translate:-50% 0;margin:0;max-width:80%;width:max-content;padding:.42rem .55rem;border-radius:.32rem;background:#171f2be0;z-index:1;color:#ece4d5; }
+.inta-workstation .ws-screen:fullscreen,.inta-workstation .ws-screen.ws-screen-expanded { width:100%;height:100%;min-height:0;border:0;border-radius:0;aspect-ratio:auto; }
+.inta-workstation .ws-screen:fullscreen .ws-monitor-fullscreen,.inta-workstation .ws-screen-expanded .ws-monitor-fullscreen { right:calc(.45rem + env(safe-area-inset-right));top:calc(.45re

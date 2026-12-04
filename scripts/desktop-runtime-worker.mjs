@@ -21,7 +21,17 @@ export async function desktopResponse(request, files, readChunk) {
   const bounds = byteRange(range, file.size);
   if (!bounds) return new Response(null, {status:416, headers:{'Content-Range':`bytes */${file.size}`}});
   let [offset, end] = bounds;
-  const headers = {'Content-Type':file.type, 'Accept-Ranges':'bytes', 'Content-Length':String(end-offset+1)};
+  const headers = {
+    'Content-Type':file.type, 'Accept-Ranges':'bytes', 'Content-Length':String(end-offset+1),
+    'X-Content-Type-Options':'nosniff',
+    'Cache-Control':path === 'index.html' ? 'no-cache' : 'public, max-age=3600',
+  };
+  if (file.type === 'text/html') {
+    headers['Content-Security-Policy'] = "frame-ancestors https://inta-flagship-staging.workspace-902914.chatgpt.site https://inta-computer-services.workspace-902914.chatgpt.site https://herbertofury.github.io http://127.0.0.1:* http://localhost:*";
+    headers['Cross-Origin-Opener-Policy'] = 'same-origin';
+    headers['Cross-Origin-Embedder-Policy'] = 'credentialless';
+    headers['Cross-Origin-Resource-Policy'] = 'cross-origin';
+  }
   if (range) headers['Content-Range'] = `bytes ${offset}-${end}/${file.size}`;
   const body = request.method === 'HEAD' || !file.size ? null : new ReadableStream({
     async pull(controller) {

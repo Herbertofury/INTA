@@ -53,6 +53,7 @@ window.addEventListener('inta-world-ready', () => {
     position: game.player.position.toArray(), landmark: document.documentElement.dataset.intaLandmark,
     stations: Number(document.documentElement.dataset.intaStations || 0),
     landmarkPositions: game.world.areas?.landing?.intaBrandBodies?.map(body => body.translation()),
+    landmarkDynamicCount: game.world.areas?.landing?.intaBrandBodies?.filter(body => !body.isFixed()).length,
   });
   report('inta:free-roam-ready');
 }, { once: true });
