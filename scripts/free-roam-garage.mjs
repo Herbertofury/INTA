@@ -80,7 +80,7 @@ function makeSign() {
   canvas.width = 768;
   canvas.height = 176;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#152d36';
+  ctx.fillStyle = '#111010';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.strokeStyle = '#cfb484';
   ctx.lineWidth = 5;
@@ -89,7 +89,7 @@ function makeSign() {
   ctx.fillStyle = '#ffedc9';
   ctx.font = 'bold 65px Nunito, sans-serif';
   ctx.fillText('INTA PAINTWORKS', 122, 76, 615);
-  ctx.fillStyle = '#a6e8d7';
+  ctx.fillStyle = '#e5c69b';
   ctx.font = 'bold 23px Nunito, sans-serif';
   ctx.fillText('DRIVE IN FOR A RESPRAY', 125, 131);
   for (const [index, paint] of Object.values(paints).entries()) {

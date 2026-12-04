@@ -3,7 +3,7 @@ import { InteractivePoints } from './Game/InteractivePoints.js';
 
 // Surveyed spots with foliage behind each sign and clear pavement in front.
 const stations = [
-  ['PC workshop', 'inspect-build', [[43, 13, 0], [38.5, 13, 0], [27.5, 12.5, -.46]]],
+  ['PC workshop', 'inspect-build', [[27.5, 12.5, -.46], [30.5, 19.5, Math.PI]]],
   ['PC repair lab', 'workstation', [[18.5, 12.5, 0], [21.5, 10, .9]]],
   ['Technology Museum', 'technology-museum', [[-54.15, -50.5, Math.PI / 2], [-55, -50.5, Math.PI / 2]]],
   ['Arcade', 'arcade', [[22.5, 67, -.46], [17.5, 58, 0]]],
@@ -92,7 +92,7 @@ function makePlaque(label, logo) {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   const draw = (subtitle = '') => {
-    ctx.fillStyle = '#213e43';
+    ctx.fillStyle = '#111010';
     ctx.fillRect(0, 0, 768, 264);
     ctx.strokeStyle = '#d6ba8d';
     ctx.lineWidth = 8;
@@ -103,7 +103,7 @@ function makePlaque(label, logo) {
     ctx.textBaseline = 'middle';
     ctx.fillText(label, 186, subtitle ? 110 : 132, 543);
     if (subtitle) {
-      ctx.fillStyle = '#abe7dc';
+      ctx.fillStyle = '#e5c69b';
       ctx.font = '750 38px Nunito';
       ctx.fillText(subtitle, 186, 188, 543);
     }
