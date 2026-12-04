@@ -1,3 +1,4 @@
+import {RETAILER_PRODUCTS} from './retailer-products.mjs';
 import {mountAnatomy} from './pc-anatomy.mjs';
 import {loadSnapshot, SNAPSHOT_URL} from './pc-builder-snapshot.mjs';
 import { BUILD_CATALOG, BUILD_SLOTS, CATALOG_REVIEWED_ON, getBuildPart, searchBuildCatalog } from './pc-builder-catalog.mjs';
@@ -320,6 +321,48 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
     );
   }
 
+  function addLiveBestBuy(entry, part) {
+    if (!Object.hasOwn(RETAILER_PRODUCTS, part.id) || document.defaultView.location.hostname === 'herbertofury.github.io') return;
+    const check = make('button', 'Check current Best Buy offer', 'button secondary');
+    check.type = 'button';
+    const result = make('div', '', 'pc-builder-note');
+    result.setAttribute('role', 'status');
+    const dollars = cents => new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD'}).format(cents / 100);
+    check.addEventListener('click', async () => {
+      check.disabled = true;
+      result.textContent = 'Checking Best Buy…';
+      try {
+        const url = new URL('./api/retailer-offers', document.location.href);
+        url.searchParams.set('part', part.id);
+        const response = await fetch(url, {headers: {Accept: 'application/json'}, signal: AbortSignal.timeout(8000)});
+        const payload = await response.json();
+        const offer = payload.offer;
+        if (!response.ok || payload.status !== 'verified' || offer?.model !== part.model) {
+          result.textContent = 'Current offer unavailable here. The product listing can show the latest terms.';
+          return;
+        }
+        const stock = offer.onlineAvailability === null ? 'Online stock unknown'
+          : offer.onlineAvailability ? 'Available online' : 'Unavailable online';
+        const price = offer.priceCents === null ? 'Price unavailable' : dollars(offer.priceCents);
+        result.replaceChildren(
+          make('p', price + ' · ' + stock),
+          make('p', offer.lowestListedShippingCents === null ? 'Shipping shown at retailer' :
+            'Lowest listed shipping ' + dollars(offer.lowestListedShippingCents) + '. Tax and actual delivery depend on your order.'),
+          make('p', offer.productRating === null ? 'Product rating unavailable' :
+            'Product rating ' + offer.productRating + '/5' +
+              (offer.productReviewCount === null ? '' : ' (' + offer.productReviewCount + ' reviews)')),
+          make('p', 'Checked ' + new Date(offer.observedAt).toLocaleString()),
+          link('Open current Best Buy listing', offer.url),
+        );
+      } catch {
+        result.textContent = 'Current offer unavailable here. The product listing can show the latest terms.';
+      } finally {
+        check.disabled = false;
+      }
+    });
+    entry.append(check, result);
+  }
+
   function renderCatalog() {
     const rows = searchBuildCatalog(search.value, filter.value);
     const order = find('[data-price-sort]').value;
@@ -358,6 +401,7 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
         if (comparison.open) renderPartComparison(comparison, part);
       });
       entry.append(links, use, comparison);
+      addLiveBestBuy(entry, part);
       return entry;
     }));
     if (!rows.length) catalog.append(make('p', 'No matches in this catalog. Try the exact part number or a shorter search.'));

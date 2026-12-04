@@ -1,3 +1,4 @@
+import {RETAILER_PRODUCTS} from './retailer-products.mjs';
 // Manufacturer specifications checked on 2026-12-03. Listings identify exact
 // US products and carry no price, stock, delivery or seller assertions.
 import {archivePart, searchSnapshot} from './pc-builder-snapshot.mjs';
@@ -80,9 +81,9 @@ const products = [
   },
   {
     id: 'samsung-990-pro-2tb', slot: 'bootStorage', manufacturer: 'Samsung',
-    name: '990 PRO 2 TB', model: 'MZ-V9P2T0B/AM', description: 'M.2 2280 · PCIe 4.0 ×4 NVMe · Without heatsink',
+    name: '990 PRO 2 TB', model: RETAILER_PRODUCTS['samsung-990-pro-2tb'].model, description: 'M.2 2280 · PCIe 4.0 ×4 NVMe · Without heatsink',
     source: 'https://www.samsung.com/us/business/memory-storage/nvme-ssd/990-pro-pcie-4-0-nvme-ssd-2tb-sku-mz-v9p2t0b-am/',
-    retailer: { name: 'Best Buy', url: 'https://www.bestbuy.com/product/samsung-990-pro-2tb/J3ZYG28J3S' },
+    retailer: { name: 'Best Buy', url: RETAILER_PRODUCTS['samsung-990-pro-2tb'].bestBuyUrl },
     additionalListings: [
       { name: 'Amazon', url: 'https://www.amazon.com/dp/B0BHJJ9Y77' },
       { name: 'Newegg', url: 'https://www.newegg.com/p/N82E16820147861' },

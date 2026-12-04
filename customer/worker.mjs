@@ -1,5 +1,6 @@
 /** Sites dispatch owns sign-in and injects trusted visitor identity. */
 import {handleCustomerApi} from './server/api.mjs';
+import {handleRetailerOffers} from './server/retailer-offers.mjs';
 import {FILMS, FILM_CANDIDATES, FILM_RELEASE} from './time-capsule-films.mjs';
 
 const filmPaths = items => new Map(items.map(item => ['/' + item.src, item.id + '.mp4']));
@@ -81,7 +82,7 @@ export function secureResponse(response, isolated = false, world = false) {
 
 export default {
   async fetch(request, env) {
-    const api = await handleCustomerApi(request, env);
+    const api = await handleRetailerOffers(request, env) ?? await handleCustomerApi(request, env);
     if (api) return secureResponse(api);
     if (!['GET', 'HEAD'].includes(request.method)) return secureResponse(new Response('Method not allowed', {status: 405, headers: {'Allow': 'GET, HEAD'}}));
     const url = new URL(request.url);

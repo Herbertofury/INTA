@@ -298,10 +298,15 @@ export function buildCustomer({pages = false} = {}) {
   writeJson(join(dist, '.openai/inta-build.json'), {owner: OWNER, version});
   buildClient(join(dist, 'client'), version);
   ensureDirectory(join(dist, 'server'));
-  const worker = readFileSync(join(SOURCE, 'worker.mjs'), 'utf8').replace("from './server/api.mjs'", "from './api.mjs'");
+  const worker = readFileSync(join(SOURCE, 'worker.mjs'), 'utf8').replace("from './server/api.mjs'", "from './api.mjs'")
+    .replace("from './server/retailer-offers.mjs'", "from './retailer-offers.mjs'");
   if (worker.includes("from './server/api.mjs'")) throw Error('Worker API import was not normalized for the deployment.');
   writeFileSync(join(dist, 'server/index.js'), worker);
   for (const name of ['api.mjs','customer-auth.mjs','oauth4webapi.mjs','oauth4webapi.LICENSE.md']) copy(join(SOURCE,'server',name),join(dist,'server',name));
+  const retailerApi = readFileSync(join(SOURCE, 'server/retailer-offers.mjs'), 'utf8')
+    .replace("from '../retailer-products.mjs'", "from './retailer-products.mjs'");
+  writeFileSync(join(dist, 'server/retailer-offers.mjs'), retailerApi);
+  copy(join(SOURCE, 'retailer-products.mjs'), join(dist, 'server/retailer-products.mjs'));
   copy(join(SOURCE, 'time-capsule-films.mjs'), join(dist, 'server/time-capsule-films.mjs'));
   copy(join(SOURCE, 'time-capsule-availability.mjs'), join(dist, 'server/time-capsule-availability.mjs'));
   copy(join(ROOT, '.openai/hosting.json'), join(dist, '.openai/hosting.json'));
