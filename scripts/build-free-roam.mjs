@@ -186,7 +186,6 @@ await writeFile(join(source, consoleFile), consoleGuide);
 
 const careerFile = 'sources/Game/World/Areas/CareerArea.js';
 let career = patch(archived(careerFile), 'export class CareerArea extends Area', [
-  "import { InteractivePoints } from '../../InteractivePoints.js'",
   "import { applyRoadLabel, roadYear } from '../../../inta-career.js'",
   "import { milestones } from '../../../inta-profile.js'",
   'export class CareerArea extends Area',
@@ -212,19 +211,6 @@ career = patch(career, 'line.elevationTarget = line.isUp ? this.lines.activeElev
 career = patch(career, 'this.year.start = 2008', 'this.year.start = milestones[0].year');
 career = patch(career, 'this.year.start + Math.floor(this.year.offsetTarget)',
   'roadYear(this.lines.items, this.game.player.position.z)');
-career = patch(career, '        this.setAchievement()', [
-  '        const story = this.year.group.position.clone()',
-  '        story.x += 1.4',
-  '        story.y += .8',
-  '        this.game.interactivePoints.create(',
-  "            story, 'INTA timeline', InteractivePoints.ALIGN_RIGHT, InteractivePoints.STATE_CONCEALED,",
-  "            () => this.game.modals.open('inta-story'),",
-  "            () => this.game.inputs.interactiveButtons.addItems(['interact']),",
-  "            () => this.game.inputs.interactiveButtons.removeItems(['interact']),",
-  "            () => this.game.inputs.interactiveButtons.removeItems(['interact'])",
-  '        )',
-  '        this.setAchievement()',
-].join('\n'));
 await writeFile(join(source, careerFile), career);
 
 await writeFile(join(source,'sources','inta-bridge.css'), [
