@@ -1,5 +1,5 @@
 import {prepareMascotAtlas,mascotAtlasFrame} from './mascot-atlas.mjs';
-import {chooseSiegeUpgrade,createSiege,siegeUpgrades,stepSiege} from './pinball-siege.mjs';
+import {chooseSiegeUpgrade,createDailySiege,createSiege,siegeUpgrades,stepSiege} from './pinball-siege.mjs';
 /* INTA customer arcade. Original pinball, with thin adapters over the shared
  * Cyber Survivors and Packet Duel engines. No game starts before Play.
  * Local scores are entertainment data; games never touch service requests. */
@@ -8,10 +8,16 @@ const TAU = Math.PI * 2;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const recordKey = 'inta.customer.arcade.v1';
+const validScore = value => Number.isSafeInteger(value)&&value>=0;
+const dailyScores = value => Object.fromEntries(Object.entries(value||{})
+  .filter(([day,score])=>/^\d{4}-\d{2}-\d{2}$/.test(day)&&validScore(score))
+  .sort(([a],[b])=>b.localeCompare(a)).slice(0,14));
 const readRecord = () => {
   let saved;
   try { saved=JSON.parse(localStorage.getItem(recordKey) || '{}'); } catch { saved={}; }
-  return Object.fromEntries(['pinball','siege','survivors'].map(key=>[key,Number.isSafeInteger(saved?.[key])&&saved[key]>=0?saved[key]:0]));
+  const record=Object.fromEntries(['pinball','siege','survivors'].map(key=>[key,validScore(saved?.[key])?saved[key]:0]));
+  record.daily=dailyScores(saved?.daily);
+  return record;
 };
 const writeRecord = value => { try { localStorage.setItem(recordKey, JSON.stringify(value)); return true; } catch { return false; } };
 
@@ -92,7 +98,9 @@ const CHARACTER_CUES = Object.freeze({
   cards:{start:['I’ll watch your side of the table. Keep a balance of affordable cards and defenses.','Wave'],turn:['Check your energy and your opponent’s Guard before choosing a target.','Thinking'],victory:['Signal secured! Careful trades made the difference.','Congratulate'],defeat:['A fresh opening hand can change the match. Let’s try again.','Explain'],draw:['A close match. Try another opening to break the tie.','Acknowledge']},
 });
 export function arcadeCompanionEvent(game,type,character,details={}) {
-  const cue=CHARACTER_CUES[game]?.[type];if(!cue)return null;
+  const cue=game==='pinball'&&type==='start'&&details.mode&&details.mode!=='classic'
+    ? ['Five waves incoming. Let’s keep the relay online.','Wave'] : CHARACTER_CUES[game]?.[type];
+  if(!cue)return null;
   return {...details,game,type,character,text:cue[0],animation:cue[1]};
 }
 
@@ -119,6 +127,8 @@ export function createFrameLoop(onFrame,{request=callback=>requestAnimationFrame
 }
 
 export const PINBALL = Object.freeze({width:480,height:680,radius:9,gravity:740});
+// W3C Standard Gamepad button indices, stored as a mask for press and release edges.
+const PINBALL_PAD = Object.freeze({action:1,nudge:1<<1,fire:1<<2,left:(1<<4)|(1<<6),right:(1<<5)|(1<<7),start:1<<9,up:1<<12,down:1<<13});
 const walls = [
   [30,645,30,124], [30,124,61,60], [61,60,152,31], [152,31,330,31],
   [330,31,401,60], [401,60,452,121], [452,121,452,655],
@@ -359,7 +369,7 @@ function paintPinball(ctx,s,{motion=true,art=null,aim=null}={}) {
   }
   text(ctx,'INTA  /  AFTER HOURS',232,69,11,'#92a8c6','center',700);
   if(s.siege){
-    text(ctx,'SIGNAL SIEGE',232,167,26,'#e5e2f9','center',800);
+    text(ctx,s.siege.day?'DAILY RELAY':'SIGNAL SIEGE',232,167,26,'#e5e2f9','center',800);
     text(ctx,'RELAY DEFENSE',232,189,9,'#92ded9');
   }else{
     text(ctx,'PACKET',232,177,36,'#eae7df','center',800);
@@ -451,18 +461,21 @@ function paintPinball(ctx,s,{motion=true,art=null,aim=null}={}) {
 
 function mountPinball(host,options) {
   let s=createPinballState(),mode='classic',running=false,last=0,acc=0,scoreStamp=0,destroyed=false,begun=false;
+  let gamepadIndex=null,gamepadButtons=0,gamepadCharge=false,expanded=false;
   const keys=new Set(),pointerHolds=new Map(),sessions=new Map();
   let settings=options.settings,notice='Ready to play.';
   const art={};
   const record=options.record;
+  const modeName=()=>mode==='classic'?'Packet Pinball':mode==='daily'?'Daily Relay':'Signal Siege';
   host.innerHTML=`<section class="inta-pinball" aria-labelledby="inta-pinball-title">
-    <div class="inta-arcade-intro"><div><span class="inta-arcade-kicker">THE CLASSIC, RECONNECTED</span><h3 id="inta-pinball-title">Packet Pinball<span>.</span></h3><p>A little nostalgia. One more ball.</p></div><div class="inta-arcade-record"><span>PERSONAL BEST</span><strong data-high>${record.pinball.toLocaleString()}</strong><small>Saved on this browser</small></div></div>
-    <div class="inta-pinball-modes" role="group" aria-label="Pinball mode"><button type="button" data-mode="classic" aria-pressed="true">Classic table</button><button type="button" data-mode="siege" aria-pressed="false">Signal Siege</button></div>
+    <div class="inta-arcade-intro"><div><span class="inta-arcade-kicker">THE CLASSIC, RECONNECTED</span><h3 id="inta-pinball-title">Packet Pinball<span>.</span></h3><p>A little nostalgia. One more ball.</p></div><div class="inta-arcade-record"><span>PERSONAL BEST</span><strong data-high>${record.pinball.toLocaleString()}</strong><small data-record-scope>Saved on this browser</small></div></div>
+    <div class="inta-pinball-modes" role="group" aria-label="Pinball mode"><button type="button" data-mode="classic" aria-pressed="true">Classic table</button><button type="button" data-mode="siege" aria-pressed="false">Signal Siege</button><button type="button" data-mode="daily" aria-pressed="false">Daily Relay</button></div>
     <div class="inta-pinball-layout"><div class="inta-pinball-cabinet"><div class="inta-pinball-scoreboard"><div><span>SCORE</span><strong data-score>000000</strong></div><div><span data-ball-label>BALL</span><strong data-ball>1 / 3</strong></div><div><span data-boost-label>BOOST</span><strong data-boost>1×</strong></div></div><div class="inta-pinball-screen"><canvas width="480" height="680" tabindex="0" aria-label="Packet Pinball playfield">Use the flipper buttons and Launch to play Packet Pinball.</canvas><div class="inta-game-overlay" data-overlay></div></div><div class="inta-pinball-controls"><button type="button" data-hold="left" title="Left arrow or A">Left flipper</button><button type="button" data-launch title="Hold Space and release to launch">Launch</button><button type="button" data-hold="fire" hidden title="Hold X to use automatic aim">Fire</button><button type="button" data-hold="right" title="Right arrow or D">Right flipper</button></div></div>
-    <aside class="inta-pinball-aside"><h4 data-guide-title>Classic table</h4><ol data-guide></ol><div class="inta-arcade-inline-controls"><button type="button" data-pause disabled>Pause</button><button type="button" data-nudge disabled title="Three quick nudges cause a tilt">Nudge</button><button type="button" data-restart>New game</button><button type="button" data-fullscreen>Fullscreen</button></div><p class="inta-game-status" role="status" data-notice>${notice}</p></aside></div></section>`;
+    <aside class="inta-pinball-aside"><h4 data-guide-title>Classic table</h4><ol data-guide></ol><p data-gamepad-guide hidden>Use the shoulder buttons to flip. Hold and release the bottom face button to launch. The left face button fires, the right stick aims, and Start pauses. Use the D-pad and bottom face button to choose upgrades.</p><div class="inta-arcade-inline-controls"><button type="button" data-pause disabled>Pause</button><button type="button" data-nudge disabled title="Three quick nudges cause a tilt">Nudge</button><button type="button" data-restart>New game</button><button type="button" data-fullscreen>Fullscreen</button></div><p class="inta-game-status" role="status" data-notice>${notice}</p></aside></div></section>`;
   const q=selector=>host.querySelector(selector),canvas=q('canvas'),ctx=canvas.getContext('2d'),overlay=q('[data-overlay]');
   const clock=createFrameLoop(loop);
   const controls={left:false,right:false,charge:false,fire:false,aim:null};
+  const gamepadAim={x:0,y:0};
   const cabinet=q('.inta-pinball-cabinet');
   cabinet.querySelector('.inta-pinball-controls').append(q('[data-fullscreen]'));
   function loadArt(names){
@@ -474,6 +487,7 @@ function mountPinball(host,options) {
     }
   }
   const scoreKey=()=>mode==='siege'?'siege':'pinball';
+  const bestScore=()=>s.siege?.day ? record.daily[s.siege.day]||0 : record[scoreKey()]||0;
 
   function updateScore(){
     const siege=s.siege;
@@ -482,7 +496,8 @@ function mountPinball(host,options) {
     q('[data-ball]').textContent=siege?`${siege.wave} / 5`:`${s.ballNumber} / 3`;
     q('[data-boost-label]').textContent=siege?'RELAY':'BOOST';
     q('[data-boost]').textContent=siege?`${Math.ceil(100*siege.hull/siege.maxHull)}%`:s.multiplier+'×';
-    q('[data-high]').textContent=(record[scoreKey()]||0).toLocaleString();
+    q('[data-high]').textContent=bestScore().toLocaleString();
+    q('[data-record-scope]').textContent=siege?.day?`${siege.day} UTC · This browser`:'Saved on this browser';
     q('[data-launch]').disabled=s.phase!=='ready'||!running;
     q('[data-launch]').textContent=s.phase==='ready'?'Launch':'Ball in play';
     q('[data-hold=fire]').disabled=!running||s.phase!=='playing';
@@ -497,26 +512,39 @@ function mountPinball(host,options) {
   }
   function clearControls(){
     keys.clear();pointerHolds.clear();
+    gamepadCharge=false;
     Object.assign(controls,{left:false,right:false,charge:false,fire:false,aim:null});
     host.querySelectorAll('[data-held]').forEach(button=>button.removeAttribute('data-held'));
   }
-  function stop(){running=false;clock.stop();last=0;acc=0;clearControls();updateScore();paint();}
-  function pause(reason='Your game is paused.'){if(!running)return;stop();notice=reason;q('[data-notice]').textContent=notice;overlay.hidden=false;overlay.innerHTML=`<span class="inta-arcade-kicker">TAKE YOUR TIME</span><h4>Game paused.</h4><p>${esc(reason)}</p><button type="button" data-start class="inta-arcade-primary">Resume Pinball</button>`;options.audio.stop();}
+  function stop(){running=false;clock.stop();last=0;acc=0;clearControls();saveHigh();updateScore();paint();}
+  function pause(reason='Your game is paused.'){
+    if(!running)return;
+    stop();notice=reason;q('[data-notice]').textContent=notice;overlay.hidden=false;
+    overlay.innerHTML=`<h4>Game paused.</h4><p>${esc(reason)}</p><button type="button" data-start class="inta-arcade-primary">Resume ${modeName()}</button>`;
+    options.audio.stop();
+    if(host.contains(document.activeElement))overlay.querySelector('button').focus({preventScroll:true});
+  }
   function fresh(){
     s=createPinballState();
-    if(mode==='siege') {
-      s.siege=createSiege(Date.now());
+    if(mode!=='classic') {
+      s.siege=mode==='daily'?createDailySiege():createSiege(Date.now());
       s.balls=5;
     }
     begun=false;
   }
   function resume(){
     if(destroyed||s.siege?.stage==='draft')return;
-    if(s.phase==='over')fresh();
-    if(!begun){begun=true;options.react?.('start');}
+    if(s.phase==='over'||(!begun&&s.siege?.day&&s.siege.day!==new Date().toISOString().slice(0,10)))fresh();
+    if(!begun){begun=true;options.react?.('start',{mode});}
     running=true;overlay.hidden=true;updateScore();options.audio.unlock();clock.start();canvas.focus({preventScroll:true});
   }
-  function saveHigh(){const key=scoreKey();if(s.score>(record[key]||0)){record[key]=s.score;writeRecord(record);}}
+  function saveHigh(){
+    if(s.score<=bestScore())return;
+    const day=s.siege?.day;
+    if(day)record.daily=dailyScores({...record.daily,[day]:s.score});
+    else record[scoreKey()]=s.score;
+    writeRecord(record);
+  }
   function draft(){
     overlay.hidden=false;
     overlay.innerHTML=`<h4>Wave ${s.siege.wave} cleared</h4><p>Choose an upgrade for the next wave.</p><div class="inta-siege-draft">${s.siege.choices.map(key=>`<button type="button" data-upgrade="${key}"><strong>${siegeUpgrades[key].name}</strong><span>${siegeUpgrades[key].description}</span></button>`).join('')}</div>`;
@@ -525,17 +553,20 @@ function mountPinball(host,options) {
   function menu(){
     overlay.hidden=false;
     if(s.siege?.stage==='draft'){draft();return;}
-    const siege=mode==='siege';
-    overlay.innerHTML=`<h4>${siege?'Signal Siege':'Packet Pinball'}</h4><p>${siege?'Defend the relay through five waves. Use recoil to steer and draft upgrades between waves.':'Light the rollover lanes for a multiplier. Keep three balls alive with your flippers.'}</p><button type="button" data-start class="inta-arcade-primary">${begun&&s.phase!=='over'?'Resume':siege?'Start Siege':'Play Pinball'}</button>`;
+    const instructions=mode==='classic'?'Light the rollover lanes for a multiplier. Keep three balls alive with your flippers.':
+      mode==='daily'?'The same seed all day for every player. A new relay challenge starts at midnight UTC.':
+      'Defend the relay through five waves. Use recoil to steer and draft upgrades between waves.';
+    const startLabel=mode==='classic'?'Play Pinball':mode==='daily'?'Start Daily Relay':'Start Siege';
+    overlay.innerHTML=`<h4>${modeName()}</h4><p>${instructions}</p><button type="button" data-start class="inta-arcade-primary">${begun&&s.phase!=='over'?'Resume':startLabel}</button>`;
   }
   function showMode(){
-    const siege=mode==='siege';
+    const siege=!!s.siege;
     host.querySelector('.inta-pinball').classList.toggle('inta-siege',siege);
     host.querySelectorAll('[data-mode]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.mode===mode)));
     q('[data-hold=fire]').hidden=!siege;
     q('[data-guide-title]').textContent=siege?'Defend the relay':'Classic table';
     q('[data-guide]').innerHTML=siege?'<li><strong>Launch and aim</strong><span>Hold Space to charge. Aim and hold click, or hold X or Fire for automatic aim.</span></li><li><strong>Use the recoil</strong><span>Shots push the ball back. Ram drones at speed to conserve your next shot.</span></li><li><strong>Survive five waves</strong><span>Draft an upgrade when each wave clears. The carrier changes its attack when damaged.</span></li>':'<li><strong>Launch the ball</strong><span>Hold Space or Launch. Release in the amber band and hit a lane for the skill shot.</span></li><li><strong>Keep it moving</strong><span>Use ← and →, A and D, or the touch flippers. Each ball has one eight-second save.</span></li><li><strong>Build a multiplier</strong><span>Light three lanes for a multiplier. Eight bumper hits activate double scoring.</span></li>';
-    canvas.setAttribute('aria-label',siege?'Signal Siege playfield. Arrows control flippers, Space launches, X fires.':'Packet Pinball playfield. Arrows control flippers, Space launches.');
+    canvas.setAttribute('aria-label',`${modeName()} playfield. Arrows control flippers, Space launches${siege?', X fires':''}.`);
     if(siege)loadArt(['scout','gunner','rammer','carrier','relay']);
     menu();updateScore();paint();
   }
@@ -556,7 +587,7 @@ function mountPinball(host,options) {
         case 'siege-victory':
         case 'over': {
           const won=e.type==='siege-victory';
-          options.react?.(won?'victory':'defeat',{score:s.score});saveHigh();stop();overlay.hidden=false;
+          options.react?.(won?'victory':'defeat',{score:s.score});stop();overlay.hidden=false;
           overlay.innerHTML=`<h4>${won?'Relay secured':s.siege?'Mission ended':'Game over'}</h4><p>${s.score.toLocaleString()} points${s.siege?` · ${s.siege.kills} drones down`:''}</p><button class="inta-arcade-primary" type="button" data-restart>Play again</button>`;
           overlay.querySelector('button').focus({preventScroll:true});
           notice=won?'All five waves cleared.':'Game finished.';break;
@@ -565,14 +596,23 @@ function mountPinball(host,options) {
     }
     q('[data-notice]').textContent=notice;updateScore();
   }
-  function loop(now){if(destroyed||!running)return;if(!host.isConnected){destroy();return;}acc+=Math.min(.08,last?(now-last)/1000:0);last=now;while(acc>=1/120&&running){acc-=1/120;stepPinball(s,1/120,controls);events();}if(settings.motion!==false&&s.phase==='playing'){s.trail.push({x:s.ball.x,y:s.ball.y});if(s.trail.length>10)s.trail.shift();}paint();if(now-scoreStamp>180){updateScore();scoreStamp=now;}}
+  function loop(now){
+    if(!host.isConnected){destroy();return;}
+    readGamepad();
+    if(!running){syncControllerClock();return;}
+    acc+=Math.min(.08,last?(now-last)/1000:0);last=now;
+    while(acc>=1/120&&running){acc-=1/120;stepPinball(s,1/120,controls);events();}
+    if(settings.motion!==false&&s.phase==='playing'){s.trail.push({x:s.ball.x,y:s.ball.y});if(s.trail.length>10)s.trail.shift();}
+    paint();if(now-scoreStamp>180){updateScore();scoreStamp=now;}
+  }
   function launch(){if(!running)return;options.audio.unlock();if(launchPinball(s)){events();updateScore();}}
   function click(e){
     const button=e.target.closest('button');if(!button||!host.contains(button))return;
     if(button.dataset.mode&&button.dataset.mode!==mode){
-      saveHigh();stop();sessions.set(mode,{state:s,begun});mode=button.dataset.mode;
+      stop();sessions.set(mode,{state:s,begun});mode=button.dataset.mode;
       const saved=sessions.get(mode);if(saved){s=saved.state;begun=saved.begun;}else fresh();
-      notice='Ready to play.';q('[data-notice]').textContent=notice;showMode();return;
+      if(!begun&&s.siege?.day&&s.siege.day!==new Date().toISOString().slice(0,10))fresh();
+      notice='Ready to play.';q('[data-notice]').textContent=notice;showMode();syncControllerClock();return;
     }
     if(button.dataset.upgrade&&chooseSiegeUpgrade(s,button.dataset.upgrade)){options.audio.play('upgrade');resume();return;}
     if(button.hasAttribute('data-start'))resume();
@@ -580,21 +620,68 @@ function mountPinball(host,options) {
     else if(button.hasAttribute('data-restart')){saveHigh();fresh();resume();}
     else if(button.hasAttribute('data-nudge')){nudgePinball(s,s.ball.x<240?1:-1);events();}
     else if(button.hasAttribute('data-launch')&&e.detail===0)launch();
-    else if(button.hasAttribute('data-fullscreen')){
-      if(document.fullscreenElement===cabinet)document.exitFullscreen?.().catch(()=>{});
-      else cabinet.requestFullscreen?.().catch(()=>{});
-    }
+    else if(button.hasAttribute('data-fullscreen'))toggleFullscreen();
   }
-  function refreshInput(){
-    const held=name=>[...pointerHolds.values()].includes(name);
-    controls.left=keys.has('left')||held('left');
-    controls.right=keys.has('right')||held('right');
-    controls.charge=keys.has('charge')||held('charge');
-    controls.fire=keys.has('fire')||held('fire')||held('aim');
-    if(!held('aim'))controls.aim=null;
+  function refreshInput(pad=gamepadButtons,stick=controls.aim===gamepadAim?gamepadAim:null){
+    const pointerActions=[...pointerHolds.values()];
+    const held=name=>pointerActions.includes(name);
+    controls.left=keys.has('left')||held('left')||!!(pad&PINBALL_PAD.left);
+    controls.right=keys.has('right')||held('right')||!!(pad&PINBALL_PAD.right);
+    controls.charge=keys.has('charge')||held('charge')||gamepadCharge;
+    controls.fire=keys.has('fire')||held('fire')||held('aim')||!!(pad&PINBALL_PAD.fire);
+    if(!held('aim'))controls.aim=stick;
+  }
+  function syncControllerClock(){
+    if(destroyed||running)return;
+    if(gamepadIndex!==null&&settings.games!==false&&!document.hidden&&document.hasFocus()&&host.contains(document.activeElement))clock.start();
+    else clock.stop();
+  }
+  function controllerConnection(e){
+    if(e.type==='gamepadconnected'&&e.gamepad.mapping==='standard'&&gamepadIndex===null)gamepadIndex=e.gamepad.index;
+    if(e.type==='gamepaddisconnected'&&e.gamepad.index===gamepadIndex){gamepadIndex=null;gamepadButtons=0;gamepadCharge=false;refreshInput(0,null);}
+    q('[data-gamepad-guide]').hidden=gamepadIndex===null;
+    syncControllerClock();
+  }
+  function readGamepad(){
+    if(gamepadIndex===null||!host.contains(document.activeElement))return;
+    let pad;
+    try{pad=navigator.getGamepads()?.[gamepadIndex];}catch{return;}
+    if(!pad?.connected)return;
+    const buttons=pad.buttons.reduce((mask,button,index)=>mask|(button.pressed?1<<index:0),0);
+    const pressed=buttons&~gamepadButtons;
+    gamepadButtons=buttons;
+    if(!running){
+      const choices=[...overlay.querySelectorAll('button')];
+      if(overlay.hidden||!choices.length)return;
+      const focus=choices.indexOf(document.activeElement);
+      if(pressed&(PINBALL_PAD.up|PINBALL_PAD.down)){
+        const direction=pressed&PINBALL_PAD.up?-1:1;
+        choices[(focus+direction+choices.length)%choices.length].focus({preventScroll:true});
+      }
+      if(pressed&(PINBALL_PAD.action|PINBALL_PAD.start)) (choices.find(button=>button===document.activeElement)||choices[0]).click();
+      return;
+    }
+    if(pressed&PINBALL_PAD.start){pause();return;}
+    if(pressed&PINBALL_PAD.nudge){nudgePinball(s,s.ball.x<240?1:-1);events();}
+    if((pressed&PINBALL_PAD.action)&&s.phase==='ready')gamepadCharge=true;
+    if(gamepadCharge&&!(buttons&PINBALL_PAD.action)){gamepadCharge=false;launch();}
+    const x=pad.axes[2]||0,y=pad.axes[3]||0;
+    gamepadAim.x=s.ball.x+x*180;gamepadAim.y=s.ball.y+y*180;
+    refreshInput(buttons,x*x+y*y>.09?gamepadAim:null);
+  }
+  function syncFullscreen(){
+    cabinet.classList.toggle('inta-pinball-expanded',expanded);
+    q('[data-fullscreen]').textContent=expanded||document.fullscreenElement===cabinet?'Exit fullscreen':'Fullscreen';
+  }
+  async function toggleFullscreen(){
+    if(expanded){expanded=false;syncFullscreen();return;}
+    if(document.fullscreenElement===cabinet){await document.exitFullscreen().catch(()=>{});return;}
+    try{if(cabinet.requestFullscreen){await cabinet.requestFullscreen();return;}}catch{/* Try the viewport layout. */}
+    if(!destroyed){expanded=true;syncFullscreen();}
   }
   const keyActions={arrowleft:'left',a:'left',arrowright:'right',d:'right',' ':'charge',x:'fire',p:'pause',shift:'nudge'};
   function key(e){
+    if(e.type==='keydown'&&e.key==='Escape'&&expanded){expanded=false;syncFullscreen();return;}
     if(!host.contains(document.activeElement))return;
     const focused=e.target.dataset||{};
     const action=e.key===' '&&focused.hold?focused.hold:keyActions[e.key.toLowerCase()];
@@ -640,22 +727,32 @@ function mountPinball(host,options) {
     }
     refreshInput();
   }
-  function visibility(){if(document.hidden)pause('Paused while you are away.');}
-  function blur(){pause('Paused when the window lost focus.');}
-  function focusOutside(e){if(running&&!host.contains(e.target)&&e.target.closest('dialog,[role="dialog"]'))pause('Your service request comes first. Resume when you are ready.');}
+  function visibility(){if(document.hidden)pause('Paused while you are away.');syncControllerClock();}
+  function blur(){pause('Paused when the window lost focus.');syncControllerClock();}
+  function focusOutside(e){
+    if(!host.contains(e.target)){
+      clearControls();gamepadButtons=0;
+      if(running&&e.target.closest('dialog,[role="dialog"]'))pause('Your service request comes first. Resume when you are ready.');
+    }
+    syncControllerClock();
+  }
   const subscriptions=new AbortController();
   const opts={signal:subscriptions.signal};
   host.addEventListener('click',click,opts);
   for(const type of ['pointerdown','pointerup','pointermove','pointercancel','lostpointercapture'])host.addEventListener(type,pointer,opts);
   for(const type of ['keydown','keyup'])document.addEventListener(type,key,opts);
   document.addEventListener('visibilitychange',visibility,opts);document.addEventListener('focusin',focusOutside,opts);window.addEventListener('blur',blur,opts);
-  document.addEventListener('fullscreenchange',()=>{q('[data-fullscreen]').textContent=document.fullscreenElement===cabinet?'Exit fullscreen':'Fullscreen';},opts);
-  function destroy(){if(destroyed)return;saveHigh();stop();clock.destroy();destroyed=true;subscriptions.abort();}
+  document.addEventListener('fullscreenchange',syncFullscreen,opts);
+  window.addEventListener('gamepadconnected',controllerConnection,opts);
+  window.addEventListener('gamepaddisconnected',controllerConnection,opts);
+  window.addEventListener('focus',syncControllerClock,opts);
+  try{for(const pad of navigator.getGamepads?.()||[])if(pad?.connected&&pad.mapping==='standard')controllerConnection({type:'gamepadconnected',gamepad:pad});}catch{/* Gamepad permission can be unavailable. */}
+  function destroy(){if(destroyed)return;stop();clock.destroy();destroyed=true;subscriptions.abort();}
   loadArt(['vpe-flipper','vpe-pop-bumper']);
   showMode();
-  return{destroy,pause,refreshCharacter:paint,inspect:()=>({phase:s.phase,running,ball:{...s.ball},score:s.score,
+  return{destroy,pause(){if(expanded){expanded=false;syncFullscreen();}pause();},refreshCharacter:paint,inspect:()=>({phase:s.phase,running,ball:{...s.ball},score:s.score,
     mode,multiplier:s.multiplier,charge:s.charge,chargeHits:s.chargeHits,overdrive:s.t<s.overdriveUntil,
-    siege:s.siege&&{stage:s.siege.stage,wave:s.siege.wave,hull:s.siege.hull,kills:s.siege.kills,shots:s.siege.shots,
+    siege:s.siege&&{stage:s.siege.stage,wave:s.siege.wave,day:s.siege.day,hull:s.siege.hull,kills:s.siege.kills,shots:s.siege.shots,
       enemies:s.siege.enemies.length,bolts:s.siege.bolts.length,choices:[...s.siege.choices],upgrades:{...s.siege.upgrades}}}),
     setSettings(value){settings=value;if(!settings.motion)s.trail=[];if(settings.games===false)pause();paint();}};
 }

@@ -2,7 +2,7 @@ import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {chooseSiegeUpgrade, createSiege} from '../pinball-siege.mjs';
+import {chooseSiegeUpgrade, createDailySiege, createSiege} from '../pinball-siege.mjs';
 
 const {createPinballState,launchPinball,stepPinball,nudgePinball,createFrameLoop,cardDestination}=await import('../arcade.js');
 
@@ -88,6 +88,29 @@ test('Signal Siege shoots and recoils along the visual aim direction',()=>{
   assert.ok(state.ball.vy>90);
   stepPinball(state,1/120,{fire:true,aim:{x:232,y:180}});
   assert.equal(state.siege.shots,1);
+});
+
+test('Daily Relay uses one seed throughout a UTC date and rotates at midnight',()=>{
+  const start=Date.parse('2026-12-04T00:00:00Z');
+  const first=createDailySiege(start);
+  assert.equal(first.day,'2026-12-04');
+  assert.deepEqual(first,createDailySiege(start+86399999));
+  const next=createDailySiege(start+86400000);
+  assert.equal(next.day,'2026-12-05');
+  assert.notEqual(next.seed,first.seed);
+});
+
+test('the shooter lane prevents early fire without blocking the right side of the table',()=>{
+  const playAt=(x,y)=>{
+    const state=createPinballState();
+    state.siege=createSiege();
+    state.phase='playing';
+    state.ball={x,y,vx:0,vy:0};
+    stepPinball(state,1/120,{fire:true});
+    return state.siege.shots;
+  };
+  assert.equal(playAt(437,445),0);
+  assert.equal(playAt(408,345),1);
 });
 
 test('Signal Siege can complete a seeded five-wave run with four valid drafts',()=>{

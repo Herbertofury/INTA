@@ -22,6 +22,12 @@ export function createSiege(seed = 18332) {
     sequence:0, kills:0, shots:0, elapsed:0, enemies:[], bolts:[], warnings:[], choices:[], upgrades:{}};
 }
 
+export function createDailySiege(now = Date.now()) {
+  const day = new Date(now).toISOString().slice(0,10);
+  const seed = Math.imul(Math.floor(now / 86400000),0x9e3779b1) >>> 0;
+  return {...createSiege(seed),day};
+}
+
 function rand(siege) {
   siege.seed = (Math.imul(siege.seed,1664525)+1013904223)>>>0;
   return siege.seed / 4294967296;
@@ -113,7 +119,8 @@ export function stepSiege(table,dt,input) {
     siege.enemies.push(drone(siege));
     siege.nextSpawn=time+(siege.wave===maxWave?1.7:1.75-siege.wave*.19);
   }
-  if (input.fire && time>=siege.cooldown && ball.x<406 && table.t>=table.tiltUntil) {
+  const inShooterLane = ball.x > 421 && ball.y > 192;
+  if (input.fire && time>=siege.cooldown && !inShooterLane && table.t>=table.tiltUntil) {
     const best=siege.enemies.filter(enemy=>enemy.hp>0).reduce((target,enemy)=>!target ||
       Math.hypot(enemy.x-ball.x,enemy.y-ball.y)<Math.hypot(target.x-ball.x,target.y-ball.y)?enemy:target,null);
     const aim=input.aim ?? best ?? relay;
