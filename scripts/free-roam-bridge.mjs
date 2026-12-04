@@ -1,6 +1,9 @@
 import { Howler } from 'howler';
 import { Game } from './Game/Game.js';
 
+import { installCampus } from './inta-campus.js';
+
+let updateDisplay;
 const parentOrigin = location.origin;
 const report = (type, data = {}) => {
   if (parent !== window) parent.postMessage({ type, ...data }, parentOrigin);
@@ -10,6 +13,7 @@ let active = true;
 function renderBuild(build) {
   const name = document.querySelector('[data-inta-build]');
   const list = document.querySelector('[data-inta-build-parts]');
+  updateDisplay?.(build);
   name.textContent = build ? build.name : 'Choose a build in PC Builder.';
   list.replaceChildren(...(build?.parts || []).map(part => {
     const item = document.createElement('li');
@@ -37,7 +41,10 @@ window.addEventListener('message', event => {
   setActive(event.data.visible === true && !document.hidden);
   if (event.data.visible) renderBuild(event.data.build);
 });
-window.addEventListener('inta-world-ready', () => report('inta:free-roam-ready'), { once: true });
+window.addEventListener('inta-world-ready', () => {
+  updateDisplay = installCampus(Game.getInstance(), destination => report('inta:free-roam-navigate', { destination }));
+  report('inta:free-roam-ready');
+}, { once: true });
 window.addEventListener('inta-world-error', () => report('inta:free-roam-error'), { once: true });
 document.addEventListener('click', event => {
   const destination = event.target.closest('[data-inta-destination]')?.dataset.intaDestination;

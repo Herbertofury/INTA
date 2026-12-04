@@ -11,7 +11,7 @@ import {makeBasisCspCompatible} from './free-roam-basis.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const revision = '70764a94756cc4de564e493c8ba46c4b5fe03ed1';
 const folder = 'folio-2025-' + revision;
-const work = join(root, 'outputs', 'flagship-upstream');
+const work = resolve(process.env.INTA_FLAGSHIP_UPSTREAM || join(root, 'outputs', 'flagship-upstream'));
 const source = join(work, folder);
 const archive = join(work, folder + '.tar.gz');
 const runtime = join(work, 'free-roam-runtime');
@@ -121,6 +121,7 @@ html = patch(html, /<button class="js-map-trigger/u, '<button aria-label="World 
 await writeFile(join(source,'sources','index.html'),html);
 await writeFile(join(source,'sources','index.js'),"import './inta-bridge.js'\n" + archived('sources/index.js'));
 await copyFile(join(root,'scripts','free-roam-bridge.mjs'),join(source,'sources','inta-bridge.js'));
+await copyFile(join(root,'scripts','free-roam-campus.mjs'),join(source,'sources','inta-campus.js'));
 await writeFile(join(source,'sources','inta-bridge.css'), [
   "@font-face{font-family:'Amatic SC';src:url('../static/fonts/amatic-sc.ttf') format('truetype');font-weight:700;font-display:block}",
   "@font-face{font-family:Nunito;src:url('../static/fonts/nunito.ttf') format('truetype');font-weight:200 1000;font-display:block}",
@@ -136,6 +137,11 @@ const game = patch(archived('sources/Game/Game.js'), /this\.init\(\)/u, [
   "            .catch(error => { console.error(error); window.dispatchEvent(new Event('inta-world-error')) })",
 ].join('\n'));
 await writeFile(join(source,'sources','Game','Game.js'),game);
+let map = archived('sources/Game/Map.js');
+for (const [original, room] of [['Projects','Workshop'],['Lab','Repair lab'],['Time Machine','Museum'],['Bowling','Arcade'],['Landing','Support desk'],['Behind<br /> the scene','Discovery']]) {
+  map = patch(map, new RegExp("name: '" + original + "'"), "name: '" + original + "<br />" + room + "'");
+}
+await writeFile(join(source,'sources','Game','Map.js'),map);
 const reveal = patch(archived('sources/Game/Reveal.js'), /const next = \(\) =>\s*\{\s*this.updateStep\(1\)/u, [
   "const enter = document.querySelector('[data-inta-start]')",
   '                    const next = () =>',
@@ -160,7 +166,7 @@ const files = await inventory(dist);
 const manifest = {schema:1, revision, entry:'index.html', files};
 await writeFile(join(dist,'manifest.json'),JSON.stringify(manifest,null,2) + '\n');
 if (await info(runtime)) {
-  const expected = join(await realpath(root), 'outputs', 'flagship-upstream', 'free-roam-runtime');
+  const expected = join(await realpath(work), 'free-roam-runtime');
   if (await realpath(runtime) !== expected) throw Error('Free Roam output resolves outside its workspace.');
   const existing = JSON.parse(await readFile(join(runtime,'manifest.json'),'utf8'));
   if (existing.schema !== 1 || existing.revision !== revision) throw Error('Refusing to replace an unrelated runtime.');

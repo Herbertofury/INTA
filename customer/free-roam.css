@@ -31,6 +31,28 @@
   display: none;
 }
 
+.free-roam-inspect-button {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: .65rem;
+  inset-inline-end: .65rem;
+}
+.free-roam-inspect-button[hidden] { display: none; }
+
+.free-roam-inspection {
+  inline-size: min(42rem, 88vw);
+  max-block-size: 80dvh;
+  overflow: auto;
+  background: #fff8eb;
+  color: #322923;
+  border: 1px solid #ae9477;
+  border-radius: .7rem;
+  padding: clamp(1rem, 3vw, 2rem);
+}
+.free-roam-inspection form { float: right; }
+.free-roam-inspection button { padding: .5em .8em; cursor: pointer; }
+.free-roam-inspection::backdrop { background: #241e1bbd; }
+
 @media (max-width: 42rem) {
   .free-roam-stage {
     block-size: max(19rem, calc(100dvh - 10rem));
