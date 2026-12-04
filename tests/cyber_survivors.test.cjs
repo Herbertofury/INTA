@@ -20,3 +20,45 @@ test("defensive pulse affects nearby enemies and cannot fire again during rechar
   g.step(run,1/60);
   assert.ok(run.pulseCooldown<9);
 });
+
+test("station cargo responds to both controls and damages a threat while sliding", () => {
+  const run = g.newRun(5,"analyst","endpoint",120,{world:"station"});
+  const [cargo] = run.crates;
+  const initialX = cargo.x;
+  run.nextSpawn = 100;
+  run.x = cargo.x - 41;
+  run.y = cargo.y;
+  for (let frame=0;frame<25;frame++) g.step(run,1/60,1);
+  assert.ok(cargo.x > initialX + 5);
+  assert.ok(run.x <= cargo.x - 35);
+  g.spawn(run,"lint-sprite");
+  const [enemy] = run.enemies;
+  enemy.x = cargo.x+55;
+  enemy.y = cargo.y;
+  enemy.hp = enemy.max = 100;
+  run.cool.yara = 60;
+  assert.ok(g.usePulse(run));
+  enemy.x = cargo.x+44;
+  const afterPulse = enemy.hp;
+  for (let frame=0;frame<6;frame++) g.step(run,1/60);
+  assert.ok(enemy.hp < afterPulse, "the sliding cargo deals its own damage");
+  assert.deepEqual(g.restore(JSON.stringify(run)),run);
+  assert.equal(g.restore({...run,crates:[{...cargo,vx:Infinity}]}),null);
+});
+
+test("the station simulation keeps players outside machinery and supports all three environments", () => {
+  for (const stage of Object.keys(g.stages)) {
+    const run = g.newRun(2,"analyst",stage,120,{world:"station"});
+    const layout = g.arena(run);
+    const [,x,y,radius] = layout.props[0];
+    run.x=x;
+    run.y=y+radius+32;
+    run.nextSpawn=100;
+    for (let frame=0;frame<45;frame++) g.step(run,1/60,0,-1);
+    assert.ok(Math.hypot(run.x-x,run.y-y)>=radius+17-1e-6);
+    assert.equal(g.arena(run).width,1840);
+  }
+  const classic=g.newRun(2);
+  assert.deepEqual(g.arena(classic),{width:960,height:540});
+  assert.equal(classic.crates,undefined);
+});

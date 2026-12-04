@@ -447,7 +447,7 @@ html[data-theme=home] .scene-sticker{color:#765541;border-color:#9c6c4c33;backgr
 }
 
 html[data-theme="home"] .desktop-scene {
-  --room-wall: radial-gradient(ellipse at 76% 0%, #e3e7d3aa, transparent 62%),
+  --room-wall: radial-gradient(ellipse at 82% 3%, #c6e1efc7, #d7eaf0a0 24%, transparent 64%),
     radial-gradient(ellipse at 35% 0%, #fff8eb, transparent 69%),
     repeating-linear-gradient(90deg, #fff8ed40 0 1px, #63453412 1px 2px, transparent 2px 42px),
     linear-gradient(155deg, #ecdfcf, #d8bea4);

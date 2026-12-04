@@ -78,6 +78,72 @@ html[data-theme=home] .inta-arcade :is(.inta-pinball-cabinet,.inta-survivors-scr
 .inta-pinball-screen { border: 1px solid #7494ac; }
 .inta-pinball-aside { align-self: start; }
 .inta-survivors-screen { border-color: #427380; }
+
+.inta-survivors .inta-survivors-screen {
+  display: grid;
+  isolation: isolate;
+  height: clamp(345px, 57vh, 660px);
+  background: #0a1324;
+}
+.inta-survivors .inta-survivors-screen canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  background: transparent;
+}
+.inta-survivors-world { pointer-events: none; }
+.inta-survivors-input { z-index: 1; }
+.inta-survivors .inta-survivors-screen .inta-game-overlay {
+  z-index: 2;
+  align-items: flex-start;
+  justify-content: center;
+  text-align: left;
+  padding: 25px clamp(18px, 4vw, 65px) 60px;
+  background: linear-gradient(90deg, #081326f5 1%, #0a1629de 34%, #0b162f45 68%, #0b16271a 100%);
+}
+.inta-survivors-screen .inta-game-overlay :is(h4, p) {
+  color: #f5f8ff;
+  text-shadow: 0 2px 16px #081124;
+}
+.inta-survivors-screen .inta-game-overlay h4 { max-width: 12ch; font-size: clamp(2rem, 5vw, 5rem); }
+.inta-survivors-dock {
+  position: absolute;
+  z-index: 3;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  gap: 5px;
+}
+.inta-arcade .inta-survivors-dock button {
+  padding: 7px 9px;
+  min-height: 34px;
+  font-size: .78rem;
+  color: #edf7ff;
+  background: #091829e8;
+  border-color: #678097;
+}
+.inta-survivors-screen:has([data-overlay]:not([hidden])) .inta-survivors-dock button:disabled { display: none; }
+.inta-survivors .inta-survivors-screen:fullscreen { height: 100%; width: 100%; border: 0; border-radius: 0; }
+.inta-survivors .inta-survivors-screen.inta-survivors-expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  height: 100dvh;
+  width: 100vw;
+  border: 0;
+  border-radius: 0;
+}
+.inta-survivors-tool-icon { width: 19px; height: 19px; object-fit: contain; flex: none; }
+.inta-survivors-build > span { display: inline-flex; align-items: center; gap: 5px; }
+.inta-upgrade-options:has(.inta-survivors-tool-icon) button { gap: 5px; }
+@media (max-width: 580px) {
+  .inta-survivors .inta-survivors-screen { height: clamp(375px, 55vh, 515px); }
+  .inta-survivors .inta-survivors-screen .inta-game-overlay { background: linear-gradient(90deg, #081326f5, #0a162985 70%, #0b162730); }
+  .inta-arcade .inta-survivors-dock button { min-height: 44px; }
+}
 .inta-survivors-setup { margin-bottom: .45rem; }
 .inta-survivors-setup [data-pulse]:not(:disabled) { color: #102321; background: #a4e9d1; border-color: #6dbca8; }
 .inta-arcade .inta-duel-header { padding-bottom: .5rem; }
