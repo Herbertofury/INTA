@@ -269,9 +269,10 @@ async function route(){
     current?link.setAttribute('aria-current',current):link.removeAttribute('aria-current');
   });
   const accountLink=$('.account-link');if(view==='account')accountLink.setAttribute('aria-current','page');else accountLink.removeAttribute('aria-current');
-  companion?.setContext(view==='arcade'?'games':view,settings.hints?(view==='about'?'Familiar faces, good stories and a little INTA history.':undefined):undefined,{greet:view!=='workstation'});
+  const isWorkbench=view==='workstation'||view==='pc-builder';
+  companion?.setContext(view==='arcade'?'games':view,settings.hints?(view==='about'?'Familiar faces, good stories and a little INTA history.':undefined):undefined,{greet:!isWorkbench});
   syncCompanionLifecycle();
-  if(settings.roam&&settings.followStyle!=='stay'&&view!=='home')companion?.moveTo(innerWidth-155,['arcade','workstation'].includes(view)?innerHeight-170:Math.min(innerHeight-170,150));
+  if(settings.roam&&settings.followStyle!=='stay'&&view!=='home')companion?.moveTo(innerWidth-155,(isWorkbench||view==='arcade')?innerHeight-170:Math.min(innerHeight-170,150));
   if(view==='arcade'){
     if(!arcade&&!arcadePending){$('#arcade-root').innerHTML='<p role="status" class="eyebrow">Warming up the arcade…</p>';arcadePending=import('./arcade.js').then(({mountArcade})=>{arcade=mountArcade($('#arcade-root'),{onExit:()=>{location.hash='home';},settings:{sound:settings.sound,motion:!reduced.matches&&settings.motion!=='off',games:settings.games,character:COMPANION_CATALOG.find(c=>c.name===settings.character)?.id||'clippy'},onCompanionEvent:event=>{if(event.text&&settings.hints)companion?.speak(event.text,event.animation||'Pleased',{showBubble:false});}});if(currentView!=='arcade')arcade.pause?.();}).catch(()=>{$('#arcade-root').innerHTML='<h1>The arcade needs a moment.</h1><p>Try refreshing, or come back to it after we help with your computer.</p><button class="button primary" data-action="schedule">Get help</button>';}).finally(()=>arcadePending=null);}
   }
