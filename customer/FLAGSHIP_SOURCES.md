@@ -70,3 +70,9 @@ The local Windows 11 Pro installation reported build `22631`. Its stock system w
 ## Existing INTA display path
 
 `customer/workstation.js` owns the physical monitor, existing desktop, window/task state, original fullscreen and fallback classes, and the emulator application. `customer/environment-workstation.js` currently changes appearance attributes and labels on that one window manager. The existing emulator opens as a window inside it. Preserve those paths while developing the replacement monitor surface. Fullscreen must resize or restyle the active surface in place without reparenting or replacing a live iframe or emulator canvas. Use a stable session registry and distinguish guest-managed state from INTA's simulated hardware and fault state. Existing scope, source acquisition and build evidence alone leave G001, G002, G003, G009 and G010 open.
+
+## Windows hardware inventory
+
+The PC Builder report importer accepts the same model-only JSON from the PowerShell scanner and the portable Rust launcher. The launcher invokes the installed Windows CIM queries only after `--scan`. It writes JSON to standard output for review and never connects to the site. Build it with `rustc --edition 2024 -C opt-level=s -C strip=symbols native/inventory-scanner/windows_inventory.rs -o outputs/flagship-execution/inta-windows-inventory.exe`.
+
+A local Windows desktop run produced CPU, graphics, motherboard, individual memory-module and storage groups. The real output opened in PC Builder's review pane. The existing INTA Local Development key embedded an Authenticode signature in the local test binary. Windows reported its certificate chain as untrusted. Distribution through PC Builder requires the approved public signing identity and the laptop, pairing and recovery checks in G007.
