@@ -1,4 +1,4 @@
-const foregroundControls = '.site-header, #petz-launch, .petz-dock, .petz-camera-action, [aria-label="INTA website companion"], dialog';
+const foregroundControls = '.site-header, #petz-launch, .petz-dock, [aria-label="INTA website companion"], dialog';
 
 export function mountPetzOverlay({sendInput, shelfPointer, onLayout, root = document.body}) {
   const canvas = document.createElement('canvas');
@@ -136,6 +136,9 @@ export function mountPetzOverlay({sendInput, shelfPointer, onLayout, root = docu
 
   return {
     canvas,
+    captureBlob() {
+      return new Promise(resolve => currentFrame ? canvas.toBlob(resolve) : resolve(null));
+    },
     capture() {
       if (!currentFrame) return;
       // The modal previews the last original render. The game writes the full

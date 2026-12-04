@@ -7,11 +7,11 @@ export const stations = [
   ['lab', 'PC repair lab', 'workstation', [.9, -.9, 1.7, -1.7]],
   ['timeMachine', 'Technology Museum', 'technology-museum', [-.9, .9, 1.7, -1.7]],
   ['bowling', 'Arcade', 'arcade', [-.9, .9, 1.7, -1.7]],
-  ['landing', 'Support desk', 'services', [.9, -.9, 1.7, -1.7]],
+  ['landing', 'Support desk', 'services', [-1.7, 2.1, -.9, 1.7]],
   ['behindTheScene', 'Discovery room', 'discover', [-.9, .9, 1.7, -1.7]],
 ];
 
-function siteForStation(game, spawn, angles, personal) {
+function siteForStation(game, spawn, angles, personal, landing) {
   const {world} = game.physics;
   const {Cuboid, Ray, QueryFilterFlags} = game.RAPIER;
   const terrain = game.world.floor?.physical.colliders[0];
@@ -32,6 +32,7 @@ function siteForStation(game, spawn, angles, personal) {
         spawn.position.x + Math.sin(bearing) * distance, 0,
         spawn.position.z + Math.cos(bearing) * distance,
       );
+      if (landing && Math.hypot(position.x - 44, position.z - 41.6) < 4.35) continue;
       position.y = groundAt(position);
       if (!Number.isFinite(position.y)) continue;
       const direction = spawn.position.clone().sub(position).setY(0).normalize();
@@ -88,7 +89,7 @@ export function installCampus(game, navigate) {
   for (const [area, label, route, angles] of stations) {
     const spawn = game.respawns.getByName(area);
     const personal = area === 'projects';
-    const site = siteForStation(game, spawn, angles, personal);
+    const site = siteForStation(game, spawn, angles, personal, area === 'landing');
     if (!site) continue;
     const {position, rotation, front, width, depth} = site;
     const group = new THREE.Group();

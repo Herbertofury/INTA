@@ -115,6 +115,8 @@ function reset(message = '') {
   }
 }
 
+document.getElementById('petz-snapshot').addEventListener('click', () => session?.snapshot?.());
+
 adopt.addEventListener('click', () => {
   if (!session?.adopt()) adopt.hidden = true;
 });

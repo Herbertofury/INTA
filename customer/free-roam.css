@@ -31,12 +31,16 @@
   display: none;
 }
 
-.free-roam-inspect-button {
+.free-roam-stage .free-roam-inspect-button {
   position: absolute;
   z-index: 1;
   inset-block-start: .65rem;
   inset-inline-end: .65rem;
+  border-color: #f3dfca;
+  color: #fff7ec;
+  background: #261d20ed;
 }
+.free-roam-stage .free-roam-inspect-button:hover { background: #49312c; }
 .free-roam-inspect-button[hidden] { display: none; }
 
 .free-roam-inspection {

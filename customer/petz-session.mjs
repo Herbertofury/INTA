@@ -176,11 +176,6 @@ export async function startCatz({source, playpenStage, onReady, onAssetsReady, o
         setLayer: engine._inta_catz_set_shelf_layer,
         stop,
         getCanvas: () => overlay.canvas,
-        onCamera(x, y) {
-          const point = y << 16 | x;
-          engine._inta_catz_post_input(0x0201, 1, point);
-          engine._inta_catz_post_input(0x0202, 0, point);
-        },
       });
     }
     document.addEventListener('visibilitychange', syncActivation, {signal: activation.signal});
@@ -191,6 +186,11 @@ export async function startCatz({source, playpenStage, onReady, onAssetsReady, o
       else onFailure?.(error);
     });
     return {
+      async snapshot() {
+        if (closed || dialogs.hasOpenDialog()) return;
+        const image = await overlay.captureBlob();
+        if (!closed && image) photos.present('INTA Catz photo.png', image, 'image/png');
+      },
       setScene(desktop) {
         return !closed && Boolean(engine._inta_catz_set_scene(Number(desktop)));
       },

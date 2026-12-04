@@ -19,10 +19,9 @@ const readStyle = () => {
   catch { return true; }
 };
 
-export function mountPetzShelf({move, show, setLayer, stop, getCanvas, onCamera}) {
+export function mountPetzShelf({move, show, setLayer, stop, getCanvas}) {
   const shell = document.getElementById('petz-shelf');
   const art = document.getElementById('petz-shelf-pixels');
-  const camera = shell.querySelector('.petz-camera-action');
   const titleBar = document.getElementById('petz-shelf-title');
   const icon = document.getElementById('petz-shelf-icon');
   const menus = document.getElementById('petz-shelf-menus');
@@ -116,7 +115,6 @@ export function mountPetzShelf({move, show, setLayer, stop, getCanvas, onCamera}
     shell.style.setProperty('--petz-caption-height', `${20 * unit * magnification}px`);
     shell.style.setProperty('--petz-menu-font', `${Math.max(9, Math.min(21, width * xScale / 19))}px`);
     menus.hidden = art.hidden;
-    camera.hidden = art.hidden;
     maximize.hidden = !hasPixels;
     sizeHandle.hidden = !hasPixels || Boolean(normalRect);
     if (!hasIcon && hasPixels) {
@@ -226,10 +224,6 @@ export function mountPetzShelf({move, show, setLayer, stop, getCanvas, onCamera}
     if (show(true)) focusTitle = true;
   }, options);
   close.addEventListener('click', stop, options);
-  camera.addEventListener('click', () => {
-    if (shelf?.visible) onCamera(shelf.left + Math.floor(shelf.width * 37 / 167),
-      shelf.top + Math.floor(shelf.height * 93 / 333));
-  }, options);
   maximize.addEventListener('click', maximizeShelf, options);
   titleBar.addEventListener('dblclick', maximizeShelf, options);
   style.addEventListener('click', () => {
