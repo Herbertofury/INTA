@@ -102,3 +102,14 @@
   .inta-duel .inta-duel-target-core { font-size:11px; }
 }
 @media (prefers-reduced-motion:reduce) { .inta-duel-award { animation:none; } }
+
+.inta-duel-arena { position:relative; isolation:isolate; background:radial-gradient(ellipse at top right,#67465b38,transparent 57%),radial-gradient(ellipse at bottom left,#2b778b38,transparent 61%),#0e1829; }
+.inta-duel-core-group { position:relative; }
+.inta-duel-health-change { position:absolute; right:12%; top:34%; z-index:3; font:bold 1.5rem monospace; color:#ffe097; text-shadow:0 2px 6px #101724; pointer-events:none; }
+.inta-duel-transfer { position:absolute; top:-5px; left:-5px; z-index:6; pointer-events:none; width:10px; height:10px; border-radius:50%; background:white; box-shadow:0 0 6px 3px #65e3ff,0 0 18px 5px #63adfc; }
+.inta-duel-card[data-target],.inta-duel-target-core[data-target] { outline:2px solid #e7c485; outline-offset:1px; }
+.inta-duel-hand .inta-duel-card:not(:disabled):is(:hover,:focus-visible) { transform:translateY(-3px); box-shadow:0 5px 18px #060b1b75; }
+.inta-duel-card-art { background-image:radial-gradient(ellipse at 38% 22%,#a2e2ff30,transparent 65%),repeating-linear-gradient(125deg,transparent 0 10px,#8dc9e507 11px 12px); }
+@media(prefers-reduced-motion:reduce){.inta-duel-hand .inta-duel-card:not(:disabled):is(:hover,:focus-visible){transform:none;}}
+
+.inta-duel-replay{margin:1rem 0;border:1px solid #426074;border-radius:10px;padding:12px;background:#111d2b;color:#dcefff}.inta-duel-replay summary{cursor:pointer;font-weight:650}.inta-duel-replay label{display:flex;align-items:center;gap:.6rem;padding:.7rem 0}.inta-duel-replay input{flex:1;accent-color:#76e2cc}.inta-duel-replay section{padding:.65rem 0}.inta-duel-replay section div{display:flex;flex-wrap:wrap;gap:8px;padding:.5rem 0}.inta-duel-replay section span{display:inline-flex;align-items:center;gap:5px;font-size:.82rem}.inta-duel-replay section img,.inta-duel-replay section svg{width:22px;height:22px}

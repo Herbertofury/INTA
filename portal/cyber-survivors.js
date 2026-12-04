@@ -31,13 +31,52 @@
   const own=(o,k)=>Object.hasOwn(o,k), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   function random(s){let n=s.rng||0xabc123;n^=n<<13;n^=n>>>17;n^=n<<5;s.rng=n>>>0;return s.rng/4294967296;}
   const classicArena={width:W,height:H};
-  function arena(s){return s?.world==='station'?stationArenas[s.stage]:classicArena;}
+  function arena(s){return s?.world==='campus'?campuses[s.stage]:s?.world==='station'?stationArenas[s.stage]:classicArena;}
   const stationArenas=Object.fromEntries(Object.entries(plans).map(([name,plan])=>[name,{...station,...plan}]));
+  function buildCampus(stage) {
+    const columns=7,rows=5,props=[],crates=[],districts=[];
+    const names=['Dock','Relay','Observatory','Foundry','Exchange','Archive','Harbor'];
+    const wings=['North','Upper','Central','Lower','South'];
+    for(let row=0;row<rows;row++)for(let col=0;col<columns;col++){
+      const offsetX=col*station.width,offsetY=row*station.height;
+      const plan=plans[stage],center=col===3&&row===2;
+      const flip=(row+col)%2===1;
+      const projectX=x=>offsetX+(flip&&!center?station.width-x:x);
+      districts.push({name:wings[row]+' '+names[col],x:offsetX+station.width/2,y:offsetY+station.height/2});
+      plan.props.forEach(([kind,x,y,r],i)=>{
+        if(center||(i+row+col)%3!==0)props.push([kind,projectX(x),offsetY+y,r]);
+      });
+      plan.crates.forEach(([x,y],i)=>{
+        if(center||i===(row+col)%6||i===(row+col+3)%6)crates.push([projectX(x),offsetY+y]);
+      });
+    }
+    return {width:columns*station.width,height:rows*station.height,columns,rows,props,crates,districts};
+  }
+  const campuses=Object.fromEntries(Object.keys(plans).map(key=>[key,buildCampus(key)]));
+  function flyPackets(s,dt){
+    for(const effect of s.impacts)effect.life-=dt;
+    s.impacts=s.impacts.filter(effect=>effect.life>0);
+    s.packets=s.packets.filter(shot=>{
+      const target=s.enemies.find(e=>e.uid===shot.target&&e.hp>0);
+      if(!target)return false;
+      const dx=target.x-shot.x,dy=target.y-shot.y,d=Math.hypot(dx,dy),step=dt*580;
+      if(d>step+7){
+        shot.x+=dx/d*step;shot.y+=dy/d*step;
+        return true;
+      }
+      const weapon=weapons[shot.weapon];
+      hit(s,target,shot.damage,weapon.counter);
+      s.impacts.push({x:target.x,y:target.y,life:.23,weapon:shot.weapon});
+      if(shot.weapon==='backup'&&target.hp<=0)s.hp=Math.min(s.max,s.hp+2);
+      return false;
+    });
+  }
   function newRun(seed,role="analyst",stage="endpoint",duration=300,{world}={}){
     if(!own(roles,role)||!own(stages,stage)||![120,300,900,1800,0].includes(duration))throw Error("Invalid run");
     const r=roles[role], layout=arena({stage,world});
     const run={version:1,rng:seed>>>0,role,stage,duration,t:0,hp:r.hp,max:r.hp,x:layout.width/2,y:layout.height/2,level:1,xp:0,kills:0,bossKills:0,nextBoss:45,nextSpawn:0,hitCd:0,build:{[r.starter]:1},cool:{},enemies:[],drops:[],archive:[],phase:"running",choices:[],notice:"",serial:0};
-    if(world==='station') {run.world=world; run.crates=layout.crates.map(([x,y])=>({x,y,vx:0,vy:0,spin:0}));}
+    if(world==='campus')Object.assign(run,{packets:[],impacts:[],visited:[],district:17});
+    if(world==='station'||world==='campus') {run.world=world; run.crates=layout.crates.map(([x,y])=>({x,y,vx:0,vy:0,spin:0}));}
     return run;
   }
   function separate(body,x,y,radius){
@@ -79,7 +118,7 @@
   function spawn(s,id,boss=false){
     if(!own(threats,id)||s.enemies.length>=LIMIT)return false;
     const d=threats[id],a=random(s)*Math.PI*2,scale=1+s.t/105;
-    const hp=Math.round((boss?185:d.style==="shield"?37:21)*scale),layout=s.world==='station'?stationArenas[s.stage]:null;
+    const hp=Math.round((boss?185:d.style==="shield"?37:21)*scale),layout=s.world?arena(s):null;
     const enemy={uid:++s.serial,id,x:clamp(s.x+Math.cos(a)*520,8,(layout?.width??W)-8),y:clamp(s.y+Math.sin(a)*340,8,(layout?.height??H)-8),hp,max:hp,boss,shield:d.style==="shield"?1:0,attack:0,pulse:0};
     if(layout)constrain(enemy,boss?23:12,layout);
     s.enemies.push(enemy);return true;
@@ -103,7 +142,7 @@
   const PULSE_COOLDOWN=9, PULSE_RANGE=132;
   function usePulse(s) {
     if (s?.phase!=="running" || (s.pulseCooldown || 0) > 0) return false;
-    const layout=s.world==='station'?stationArenas[s.stage]:null;
+    const layout=s.world?arena(s):null;
     s.pulseCooldown = PULSE_COOLDOWN;
     for (const enemy of s.enemies) {
       const dx=enemy.x-s.x, dy=enemy.y-s.y, distance=Math.hypot(dx,dy);
@@ -123,21 +162,33 @@
     }
     return true;
   }
-  function step(s,dt,dx=0,dy=0){
+  function step(s,dt,dx=0,dy=0,physics=null){
     if(s.phase!=="running"||!Number.isFinite(dt)||dt<=0||dt>.1)return;
     s.t+=dt;s.hitCd=Math.max(0,s.hitCd-dt);
     if (s.pulseCooldown) s.pulseCooldown=Math.max(0,s.pulseCooldown-dt);const d=Math.hypot(dx,dy)||1;
-    const layout=s.world==='station'?stationArenas[s.stage]:null;
+    const layout=s.world?arena(s):null;
     const speed=layout?235:185;
     s.x=clamp(s.x+dx/d*speed*dt,12,(layout?.width??W)-12);
     s.y=clamp(s.y+dy/d*speed*dt,12,(layout?.height??H)-12);
-    if(layout){
+    if(layout&&physics){
+      physics.step(s,dt,dx/d*speed,dy/d*speed);
+    }else if(layout){
       constrain(s,17,layout);
       for(const crate of s.crates)if(separate(s,crate.x,crate.y,CRATE_RADIUS+17)){
         crate.vx+=dx/d*220*dt;crate.vy+=dy/d*220*dt;
       }
       constrain(s,17,layout);
       stepCrates(s,dt,layout);
+    }
+    if(s.world==='campus'){
+      flyPackets(s,dt);
+      s.district=Math.min(4,Math.floor(s.y/station.height))*7+Math.min(6,Math.floor(s.x/station.width));
+      const relay=layout.districts[s.district];
+      if(!s.visited.includes(s.district)&&Math.hypot(s.x-relay.x,s.y-relay.y)<100){
+        s.visited.push(s.district);
+        if(s.visited.length>1){s.hp=Math.min(s.max,s.hp+12);s.xp+=3;}
+        s.notice=relay.name+' relay online · '+s.visited.length+'/35 stations';
+      }
     }
     const stage=stages[s.stage];
     if(s.t>=s.nextBoss){
@@ -172,8 +223,11 @@
       const targets=s.enemies.filter(e=>e.hp>0&&dist(e,s)<=w.radius+lv*9).sort((a,b)=>dist(a,s)-dist(b,s)).slice(0,w.targets+Math.floor((lv-1)/2));
       if(!targets.length)continue;
       s.cool[id]=w.interval/ (1+(lv-1)*.15);
-      for(const e of targets)hit(s,e,w.damage+7*(lv-1),w.counter);
-      if(id==="backup"&&targets.some(e=>e.hp<=0))s.hp=Math.min(s.max,s.hp+2);
+      for(const e of targets){
+        if(s.world==='campus')s.packets.push({x:s.x,y:s.y,target:e.uid,weapon:id,damage:w.damage+7*(lv-1)});
+        else hit(s,e,w.damage+7*(lv-1),w.counter);
+      }
+      if(s.world!=="campus"&&id==="backup"&&targets.some(e=>e.hp<=0))s.hp=Math.min(s.max,s.hp+2);
     }
     s.enemies=s.enemies.filter(e=>{
       if(e.hp>0)return true;s.kills++;if(e.boss){s.bossKills++;s.notice="Contained: "+threats[e.id].name;}
@@ -191,11 +245,16 @@
       const s=typeof raw==="string"?JSON.parse(raw):raw;
       if(!s||s.version!==1||!own(roles,s.role)||!own(stages,s.stage)||![0,120,300,900,1800].includes(s.duration))return null;
       if(!["running","upgrade","victory","defeat"].includes(s.phase)||!Number.isFinite(s.t)||s.t<0||s.t>86400||!Number.isFinite(s.hp)||s.hp<0||s.hp>roles[s.role].hp||s.max!==roles[s.role].hp)return null;
-      if(s.world!==undefined&&s.world!=='station')return null;
+      if(s.world!==undefined&&s.world!=='station'&&s.world!=='campus')return null;
       const layout=arena(s);
       if(!Number.isFinite(s.x)||!Number.isFinite(s.y)||s.x<0||s.x>layout.width||s.y<0||s.y>layout.height)return null;
-      if(s.world==='station'&&(!Array.isArray(s.crates)||s.crates.length!==layout.crates.length||s.crates.some(c=>
+      if(s.world&&(!Array.isArray(s.crates)||s.crates.length!==layout.crates.length||s.crates.some(c=>
         !c||!['x','y','vx','vy','spin'].every(k=>Number.isFinite(c[k]))||c.x<0||c.x>layout.width||c.y<0||c.y>layout.height||Math.max(Math.abs(c.vx),Math.abs(c.vy))>1000)))return null;
+      if(s.world==='campus'){
+        if(!Array.isArray(s.visited)||s.visited.some(i=>!Number.isInteger(i)||!layout.districts[i]))return null;
+        if(!Array.isArray(s.packets)||s.packets.some(p=>!p||!own(weapons,p.weapon)||![p.x,p.y,p.damage,p.target].every(Number.isFinite)))return null;
+        if(!Array.isArray(s.impacts)||s.impacts.some(p=>!p||!own(weapons,p.weapon)||![p.x,p.y,p.life].every(Number.isFinite)))return null;
+      }
       if(!s.build||!Object.keys(s.build).length||Object.entries(s.build).some(([k,v])=>!own(weapons,k)||!Number.isInteger(v)||v<1||v>5))return null;
       if(!s.cool||Object.entries(s.cool).some(([k,v])=>!own(weapons,k)||!Number.isFinite(v)))return null;
       if(!Array.isArray(s.enemies)||s.enemies.length>LIMIT||s.enemies.some(e=>!own(threats,e.id)||!["x","y","hp","max","attack","pulse","shield"].every(k=>Number.isFinite(e[k]))))return null;

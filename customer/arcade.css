@@ -170,3 +170,10 @@ html[data-theme=home] .inta-arcade :is(.inta-pinball-cabinet,.inta-survivors-scr
 .inta-arcade .inta-duel .inta-duel-board-row .inta-duel-card:disabled { opacity: .86; cursor: default; }
 .inta-arcade .inta-duel .inta-duel-hand .inta-duel-card:disabled { opacity: .66; cursor: default; }
 .inta-arcade .inta-duel .inta-duel-card-art img { filter: drop-shadow(0 2px 4px #000a); }
+
+.inta-relay-atlas:not([hidden]){position:absolute;inset:0;z-index:5;overflow:auto;padding:clamp(12px,2vw,25px);color:#e7f7ff;background:linear-gradient(125deg,#0c2336fa,#111b32fb)}
+.inta-relay-atlas h4{font-size:1.35rem;margin:0}.inta-relay-atlas p{font-size:.86rem;margin:4px 0 9px}
+.inta-relay-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-bottom:7px}
+.inta-arcade .inta-relay-grid button{font:600 .76rem/1.16 system-ui;color:#d2e8fb;padding:6px 3px;border:1px solid #566979;background:#15283c;min-height:35px}
+.inta-arcade .inta-relay-grid button[data-online=true]{background:#15473f;border-color:#70d5bc}
+@media(max-width:550px){.inta-relay-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.inta-arcade .inta-survivors-dock button{padding:5px;font-size:.7rem}}

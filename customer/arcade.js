@@ -398,18 +398,23 @@ async function sharedEngines(base) {
 }
 
 function mountSurvivors(host,{engine,threats,settings:initialSettings,audio,record,character,react=()=>{}}) {
-  let settings=initialSettings,state=null,last=0,acc=0,running=false,destroyed=false,keys=new Set(),target=null,hudStamp=0,beams=[],avatarAction='idle';
-  let pulseEffect,world,preview,layout,fallbackFullscreen=false;
+  let settings=initialSettings,state=null,last=0,acc=0,running=false,destroyed=false,keys=new Set(),target=null,hudStamp=0,avatarAction='idle';
+  let waypoint=null,atlasResume=false,pulseEffect,world,preview,layout,fallbackFullscreen=false,physics,makePhysics;
+  import('./survivors-physics.mjs').then(module=>{
+    if(destroyed)return;
+    makePhysics=module.createCargoPhysics;
+    if(state)physics=makePhysics(state,engine.arena(state));
+  }).catch(()=>{});
   const views={endpoint:'Quarantine Deck',network:'Relay Station',ai:'Model Vault'};
   const toolIcons={suricata:'suricata.png',yara:'yara-x.png',backup:'restic.png'};
   host.innerHTML=`<section class="inta-survivors" aria-labelledby="inta-survivors-title">
-    <div class="inta-arcade-intro"><div><span class="inta-arcade-kicker">INTA / CONTAINMENT DIVISION</span><h3 id="inta-survivors-title">Cyber Survivors<span>.</span></h3><p>Hold the station. Take cover behind machinery, shove cargo into threats and upgrade your defenses.</p></div><div class="inta-arcade-record"><span>BEST CONTAINMENT</span><strong data-best>${record.survivors}</strong><small>Threats contained</small></div></div>
+    <div class="inta-arcade-intro"><div><span class="inta-arcade-kicker">INTA / CONTAINMENT DIVISION</span><h3 id="inta-survivors-title">Cyber Survivors<span>.</span></h3><p>Explore 35 districts. Bring relays online to recover integrity and earn telemetry. Launch cargo into incoming threats with your pulse.</p></div><div class="inta-arcade-record"><span>BEST CONTAINMENT</span><strong data-best>${record.survivors}</strong><small>Threats contained</small></div></div>
     <div class="inta-survivors-setup"><label>Specialist<select data-role>${Object.entries(engine.roles).map(([key,r])=>`<option value="${key}">${esc(r.name)}</option>`).join('')}</select></label><label>Environment<select data-stage>${Object.entries(engine.stages).map(([key,s])=>`<option value="${key}">${esc(s.name)}</option>`).join('')}</select></label><label>Session<select data-duration><option value="120">2 minutes</option><option value="300">5 minutes</option><option value="900">15 minutes</option><option value="0">Endless</option></select></label><button type="button" class="inta-arcade-primary" data-start>Start run</button></div>
     <div class="inta-survivors-hud"><div><span>INTEGRITY</span><strong data-health>—</strong></div><div><span>ELAPSED</span><strong data-time>0:00</strong></div><div><span>LEVEL</span><strong data-level>1</strong></div><div><span>CONTAINED</span><strong data-kills>0</strong></div></div>
     <div class="inta-survivors-screen">
       <canvas class="inta-survivors-input" width="960" height="540" tabindex="0" aria-label="Cyber Survivors arena. WASD or arrow keys move. Drag on the arena on touch screens. E releases a defensive pulse. P or Space pauses."></canvas>
       <div class="inta-game-overlay" data-overlay><span class="inta-arcade-kicker">CONTAINMENT PROTOCOL</span><h4 data-zone-title>Quarantine Deck</h4><p>Move with WASD, arrow keys, or drag. Press E for a defensive pulse.<br>Collect telemetry to unlock stronger defenses.</p><button type="button" data-start class="inta-arcade-primary">Launch mission</button></div>
-      <div class="inta-survivors-dock"><button type="button" data-pause disabled>Pause</button><button type="button" data-pulse disabled>Pulse · E</button><button type="button" data-survivors-full aria-label="Enter fullscreen" aria-pressed="false">Fullscreen</button></div>
+      <div class="inta-relay-atlas" role="dialog" aria-label="Station atlas" hidden></div><div class="inta-survivors-dock"><button type="button" data-atlas disabled>Map · M</button><button type="button" data-pause disabled>Pause</button><button type="button" data-pulse disabled>Pulse · E</button><button type="button" data-survivors-full aria-label="Enter fullscreen" aria-pressed="false">Fullscreen</button></div>
     </div>
     <div class="inta-survivors-build" data-build>Choose your specialist and environment to begin.</div><p class="inta-game-status" role="status" data-status>All damage and timing are game balance. No changes are made to your computer.</p>
     <details class="inta-arcade-casebook"><summary>Field notes &amp; documented threats</summary><div data-archive><p>Contain threats to unlock their real defensive responses.</p></div></details>
@@ -420,7 +425,7 @@ function mountSurvivors(host,{engine,threats,settings:initialSettings,audio,reco
   const colors={rush:'#ffad78',swarm:'#f0d461',shield:'#c6b0ff',burst:'#ff6f90',drain:'#51e3f0'};
   function updatePreview(){
     const stage=q('[data-stage]').value;
-    preview=engine.newRun(0,'analyst',stage,120,{world:'station'});
+    preview=engine.newRun(0,'analyst',stage,120,{world:'campus'});
     const label=q('[data-zone-title]');
     if(label)label.textContent=views[stage];
     if(!state)paint();
@@ -458,6 +463,7 @@ function mountSurvivors(host,{engine,threats,settings:initialSettings,audio,reco
     }
     pauseButton.textContent=running?'Pause':'Resume';
     pauseButton.disabled=state.phase!=='running';
+    q('[data-atlas]').disabled=state.phase!=='running';
     pulseButton.disabled=!running||state.pulseCooldown>0;
     pulseButton.textContent=state.pulseCooldown>0?`Pulse · ${Math.ceil(state.pulseCooldown)}s`:'Pulse · E';
   }
@@ -470,7 +476,7 @@ function mountSurvivors(host,{engine,threats,settings:initialSettings,audio,reco
     ctx.lineWidth=1;
     ctx.strokeRect(left,top,w,h);
     ctx.fillStyle='#8098af';
-    for(const [,x,y]of layout.props)ctx.fillRect(mx(x)-2,my(y)-2,4,4);
+    layout.districts.forEach((r,i)=>{ctx.fillStyle=view.visited.includes(i)?'#66ffbb':'#687c96';ctx.fillRect(mx(r.x)-1,my(r.y)-1,3,3);});
     ctx.fillStyle='#efb77e';
     for(const crate of view.crates)ctx.fillRect(mx(crate.x)-1,my(crate.y)-1,2,2);
     ctx.fillStyle='#ee778a';
@@ -492,8 +498,8 @@ function mountSurvivors(host,{engine,threats,settings:initialSettings,audio,reco
     }
     ctx.setTransform(pixelRatio,0,0,pixelRatio,0,0);
     ctx.clearRect(0,0,width,height);
-    const fit=Math.min(width/layout.width,height/layout.height);
-    const left=(width-layout.width*fit)/2,top=(height-layout.height*fit)/2;
+    const fit=Math.min(width/1050,height/675);
+    const left=width/2-view.x*fit,top=height/2-view.y*fit;
     const project=(x,y,h=0)=>is3d?world.project(x,y,layout,h):{x:left+x*fit,y:top+y*fit-h*10};
     if(is3d)world.render(view,layout,{running,preview:!state,motion:settings.motion!==false,pulse:pulseEffect,pulseRange:engine.PULSE_RANGE});
     else {
@@ -519,9 +525,25 @@ function mountSurvivors(host,{engine,threats,settings:initialSettings,audio,reco
     }
     if(!state)return;
     const ship=project(view.x,view.y,.78);
-    for(const beam of beams){
-      const end=project(beam.x,beam.y,.65);
-      path(ctx,[[ship.x,ship.y],[end.x,end.y]],`rgba(151,233,255,${Math.max(0,beam.life*5)})`,2);
+    const packetColors={yara:'#75e9ff',suricata:'#ffaf72',backup:'#89ffc6',filter:'#ffcc74',input:'#d8a7ff',access:'#92c1ff',rate:'#ff90aa',patch:'#a9fa8a'};
+    if(!is3d)for(const shot of view.packets){
+      const p=project(shot.x,shot.y,.72),tint=packetColors[shot.weapon];
+      circle(ctx,p.x,p.y,8,tint+'44');
+      circle(ctx,p.x,p.y,4,tint);
+      circle(ctx,p.x,p.y,1.8,'#fff');
+    }
+    for(const flash of view.impacts){
+      const p=project(flash.x,flash.y,.65);
+      ctx.save();ctx.globalAlpha=Math.min(1,flash.life*5);
+      circle(ctx,p.x,p.y,settings.motion===false?6:5+(1-flash.life/.23)*13,null,packetColors[flash.weapon],2);
+      ctx.restore();
+    }
+    text(ctx,layout.districts[view.district].name.toUpperCase(),14,23,12,'#f5fbff','left');
+    text(ctx,view.visited.length+' / 35 RELAYS',14,40,10,'#9ae9e6','left');
+    if(waypoint!==null){
+      const mark=layout.districts[waypoint],dx=mark.x-view.x,dy=mark.y-view.y;
+      if(Math.hypot(dx,dy)<100)waypoint=null;
+      else text(ctx,mark.name+' '+['E','SE','S','SW','W','NW','N','NE'][(Math.round(Math.atan2(dy,dx)/(Math.PI/4))+8)%8],14,57,11,'#f7d38b','left');
     }
     for(const e of view.enemies){
       const threat=threats[e.id],color=colors[threat.style],p=project(e.x,e.y,e.boss ? .87 : .62);
@@ -554,9 +576,9 @@ function mountSurvivors(host,{engine,threats,settings:initialSettings,audio,reco
   function stop(){running=false;clock.stop();last=0;acc=0;keys.clear();target=null;save();hud();paint();audio.stop();}
   function pause(reason='You can return to your game whenever you are ready.'){if(!running)return;stop();overlay.hidden=false;overlay.innerHTML=`<span class="inta-arcade-kicker">YOUR PROGRESS IS HERE</span><h4>Paused.</h4><p>${esc(reason)}</p><button type="button" data-resume class="inta-arcade-primary">Resume run</button>`;}
   function resume(){if(!state||state.phase!=='running')return;running=true;overlay.hidden=true;audio.unlock();hud();canvas.focus({preventScroll:true});clock.start();}
-  function start(){stop();state=engine.newRun(Date.now()>>>0,q('[data-role]').value,q('[data-stage]').value,Number(q('[data-duration]').value),{world:'station'});beams=[];pulseEffect=null;avatarAction='idle';react('start');archive();q('[data-status]').textContent='Move to avoid threats. Your security stack attacks automatically.';resume();}
+  function start(){stop();waypoint=null;q('.inta-relay-atlas').hidden=true;state=engine.newRun(Date.now()>>>0,q('[data-role]').value,q('[data-stage]').value,Number(q('[data-duration]').value),{world:'campus'});physics?.destroy();physics=makePhysics?.(state,engine.arena(state));pulseEffect=null;avatarAction='idle';react('start');archive();q('[data-status]').textContent='Move to avoid threats. Your security stack attacks automatically.';resume();}
   function changedPhase(){if(state.phase==='upgrade'){react('level',{level:state.level});stop();audio.unlock();audio.play('upgrade');overlay.hidden=false;overlay.innerHTML=`<span class="inta-arcade-kicker">LEVEL ${state.level}</span><h4>Build your defense.</h4><p>Choose one upgrade to continue.</p><div class="inta-upgrade-options">${state.choices.map(id=>`<button type="button" data-upgrade="${id}">${toolIcon(id,true)}<strong>${esc(id==='repair'?'Restore backup':engine.weapons[id].name)}</strong><span>${esc(id==='repair'?'Restore 30 integrity.':engine.weapons[id].info)}</span></button>`).join('')}</div>`;q('[data-upgrade]')?.focus({preventScroll:true});}else if(['victory','defeat'].includes(state.phase)){react(state.phase,{level:state.level,score:state.kills,bosses:state.bossKills});stop();archive();overlay.hidden=false;overlay.innerHTML=`<span class="inta-arcade-kicker">${state.phase==='victory'?'ENVIRONMENT SECURED':'RUN COMPLETE'}</span><h4>${state.kills} threats<br>contained.</h4><p>${state.bossKills} bosses · Level ${state.level}<br>Your field notes are available below.</p><button type="button" data-start class="inta-arcade-primary">Play again</button>`;q('[data-status]').textContent=state.phase==='victory'?'Run won. Read your field notes to connect the game with real defensive actions.':'Run complete. A different specialist or upgrade can change your approach.';}}
-  function loop(now){if(!running||destroyed)return;if(!host.isConnected){destroy();return;}acc+=Math.min(.08,last?(now-last)/1000:0);last=now;let dx=Number(keys.has('arrowright')||keys.has('d'))-Number(keys.has('arrowleft')||keys.has('a')),dy=Number(keys.has('arrowdown')||keys.has('s'))-Number(keys.has('arrowup')||keys.has('w'));if(target&&!dx&&!dy){dx=target.x-state.x;dy=target.y-state.y;if(Math.hypot(dx,dy)<10)dx=dy=0;}avatarAction=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):dy?(dy<0?'up':'down'):'idle';const before=new Map(state.enemies.map(e=>[e.uid,e.hp]));while(acc>=1/60&&running){engine.step(state,1/60,dx,dy);acc-=1/60;if(state.phase!=='running')changedPhase();}if(settings.motion!==false)for(const e of state.enemies)if(e.hp<(before.get(e.uid)??e.hp))beams.push({x:e.x,y:e.y,life:.15});beams=beams.map(b=>({...b,life:b.life-.016})).filter(b=>b.life>0);if(now-hudStamp>200){hud();hudStamp=now;if(state.notice&&q('[data-status]').textContent!==state.notice)q('[data-status]').textContent=state.notice;}paint();}
+  function loop(now){if(!running||destroyed)return;if(!host.isConnected){destroy();return;}acc+=Math.min(.08,last?(now-last)/1000:0);last=now;let dx=Number(keys.has('arrowright')||keys.has('d'))-Number(keys.has('arrowleft')||keys.has('a')),dy=Number(keys.has('arrowdown')||keys.has('s'))-Number(keys.has('arrowup')||keys.has('w'));if(target&&!dx&&!dy){dx=target.x-state.x;dy=target.y-state.y;if(Math.hypot(dx,dy)<10)dx=dy=0;}avatarAction=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):dy?(dy<0?'up':'down'):'idle';while(acc>=1/60&&running){engine.step(state,1/60,dx,dy,physics);acc-=1/60;if(state.phase!=='running')changedPhase();}if(now-hudStamp>200){hud();hudStamp=now;if(state.notice&&q('[data-status]').textContent!==state.notice)q('[data-status]').textContent=state.notice;}paint();}
   function pulse() {
     if (!running || !engine.usePulse(state)) return;
     pulseEffect={x:state.x,y:state.y,t:state.t};
@@ -564,12 +586,40 @@ function mountSurvivors(host,{engine,threats,settings:initialSettings,audio,reco
     q('[data-status]').textContent='Defensive pulse deployed. It recharges in nine seconds.';
     hud();
   }
-  function click(e){const b=e.target.closest('button');if(!b||!host.contains(b))return;if(b.hasAttribute('data-start'))start();else if(b.hasAttribute('data-resume'))resume();else if(b.hasAttribute('data-pause'))running?pause():resume();else if(b.hasAttribute('data-pulse')){pulse();canvas.focus({preventScroll:true});}else if(b.hasAttribute('data-survivors-full'))toggleFullscreen();else if(b.dataset.upgrade&&engine.upgrade(state,b.dataset.upgrade))resume();}
-  function key(e){if(!host.contains(document.activeElement)||e.target.matches('select,input,textarea,button'))return;const k=e.key.toLowerCase();if(k==='e'&&e.type==='keydown'&&!e.repeat){e.preventDefault();pulse();return;}if(['arrowleft','arrowright','arrowup','arrowdown','w','a','s','d',' ','p'].includes(k)){e.preventDefault();if(e.type==='keydown'){if((k===' '||k==='p')&&!e.repeat){running?pause():resume();return;}keys.add(k);}else keys.delete(k);}}
+  function toggleAtlas(){
+    if(state?.phase!=='running')return;
+    const atlas=q('.inta-relay-atlas');
+    if(!atlas.hidden){
+      atlas.hidden=true;
+      if(atlasResume)resume();
+      else q('[data-atlas]').focus();
+      return;
+    }
+    atlasResume=running;
+    if(running)pause();
+    atlas.hidden=false;
+    atlas.innerHTML='<h4>Station atlas</h4><p>Choose a dark relay to plot a course. Online relays allow instant transit.</p><div class="inta-relay-grid">'+layout.districts.map((r,i)=>
+      '<button type="button" data-relay="'+i+'" aria-label="'+esc(r.name)+'" data-online="'+state.visited.includes(i)+'" title="'+esc(r.name)+'">'+(i===state.district?'◆ ':state.visited.includes(i)?'● ':'')+esc(r.name)+'</button>').join('')+'</div><button type="button" data-close-atlas>Close map</button>';
+    atlas.querySelector('[data-relay="'+state.district+'"]').focus();
+  }
+  function click(e){const b=e.target.closest('button');if(!b||!host.contains(b))return;if(b.hasAttribute('data-atlas')||b.hasAttribute('data-close-atlas'))toggleAtlas();
+    else if(b.hasAttribute('data-relay')){
+      const i=Number(b.dataset.relay),relay=layout.districts[i];
+      if(state.visited.includes(i)){
+        state.x=relay.x;state.y=relay.y;state.district=i;waypoint=null;
+        physics?.destroy();physics=makePhysics?.(state,layout);
+      }else waypoint=i;
+      toggleAtlas();paint();
+    }else if(b.hasAttribute('data-start'))start();else if(b.hasAttribute('data-resume'))resume();else if(b.hasAttribute('data-pause'))running?pause():resume();else if(b.hasAttribute('data-pulse')){pulse();canvas.focus({preventScroll:true});}else if(b.hasAttribute('data-survivors-full'))toggleFullscreen();else if(b.dataset.upgrade&&engine.upgrade(state,b.dataset.upgrade))resume();}
+  function key(e){
+    if(!host.contains(document.activeElement))return;
+    const k=e.key.toLowerCase();
+    if(e.type==='keydown'&&!e.repeat&&(k==='m'||(k==='escape'&&!q('.inta-relay-atlas').hidden))&&!e.target.matches('select,input,textarea')){e.preventDefault();toggleAtlas();return;}
+    if(!q('.inta-relay-atlas').hidden||e.target.matches('select,input,textarea,button'))return;if(k==='e'&&e.type==='keydown'&&!e.repeat){e.preventDefault();pulse();return;}if(['arrowleft','arrowright','arrowup','arrowdown','w','a','s','d',' ','p'].includes(k)){e.preventDefault();if(e.type==='keydown'){if((k===' '||k==='p')&&!e.repeat){running?pause():resume();return;}keys.add(k);}else keys.delete(k);}}
   function point(e){
     const rect=canvas.getBoundingClientRect();
-    const fit=Math.min(rect.width/layout.width,rect.height/layout.height);
-    const left=rect.left+(rect.width-layout.width*fit)/2,top=rect.top+(rect.height-layout.height*fit)/2;
+    const fit=Math.min(rect.width/1050,rect.height/675);
+    const left=rect.left+rect.width/2-state.x*fit,top=rect.top+rect.height/2-state.y*fit;
     const hit=world?.pick(e.clientX,e.clientY,layout)||{x:(e.clientX-left)/fit,y:(e.clientY-top)/fit};
     target={x:clamp(hit.x,17,layout.width-17),y:clamp(hit.y,17,layout.height-17)};
   }
@@ -602,9 +652,9 @@ function mountSurvivors(host,{engine,threats,settings:initialSettings,audio,reco
   function blur(){pause('Paused when the window lost focus.');}
   function focusOutside(e){if(running&&!host.contains(e.target)&&e.target.closest('dialog,[role="dialog"]'))pause('Your service request comes first.');}
   host.addEventListener('click',click);document.addEventListener('keydown',key);document.addEventListener('keyup',key);document.addEventListener('visibilitychange',hidden);document.addEventListener('focusin',focusOutside);window.addEventListener('blur',blur);canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointermove',move);canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',up);
-  function destroy(){if(destroyed)return;stop();clock.destroy();destroyed=true;world?.destroy();world=null;document.removeEventListener('fullscreenchange',updateFullscreen);document.removeEventListener('keydown',escapeFullscreen);if(document.fullscreenElement===screen)document.exitFullscreen().catch(()=>{});host.removeEventListener('click',click);document.removeEventListener('keydown',key);document.removeEventListener('keyup',key);document.removeEventListener('visibilitychange',hidden);document.removeEventListener('focusin',focusOutside);window.removeEventListener('blur',blur);canvas.removeEventListener('pointerdown',down);canvas.removeEventListener('pointermove',move);canvas.removeEventListener('pointerup',up);canvas.removeEventListener('pointercancel',up);}
+  function destroy(){if(destroyed)return;stop();clock.destroy();destroyed=true;physics?.destroy();world?.destroy();world=null;document.removeEventListener('fullscreenchange',updateFullscreen);document.removeEventListener('keydown',escapeFullscreen);if(document.fullscreenElement===screen)document.exitFullscreen().catch(()=>{});host.removeEventListener('click',click);document.removeEventListener('keydown',key);document.removeEventListener('keyup',key);document.removeEventListener('visibilitychange',hidden);document.removeEventListener('focusin',focusOutside);window.removeEventListener('blur',blur);canvas.removeEventListener('pointerdown',down);canvas.removeEventListener('pointermove',move);canvas.removeEventListener('pointerup',up);canvas.removeEventListener('pointercancel',up);}
   updatePreview();return{destroy,pause,refreshCharacter:paint,inspect:()=>state&&({phase:state.phase,running,x:state.x,y:state.y,
-    health:state.hp,level:state.level,kills:state.kills,pulseCooldown:state.pulseCooldown||0,world:world?.stats()||null,stage:state.stage,crates:state.crates.map(({x,y})=>({x,y}))}),setSettings(value){settings=value;if(settings.games===false)pause();if(!settings.motion)beams=[];paint();}};
+    health:state.hp,level:state.level,kills:state.kills,pulseCooldown:state.pulseCooldown||0,world:world?.stats()||null,physics:physics?"Rapier 2D":"portable",packets:state.packets.length,impacts:state.impacts.length,district:state.district,visited:state.visited.length,stage:state.stage,crates:state.crates.map(({x,y})=>({x,y}))}),setSettings(value){settings=value;if(settings.games===false)pause();paint();}};
 }
 
 /** Mount a dormant arcade. Games start only after an explicit play action.

@@ -62,3 +62,51 @@ test("the station simulation keeps players outside machinery and supports all th
   assert.deepEqual(g.arena(classic),{width:960,height:540});
   assert.equal(classic.crates,undefined);
 });
+
+test("campus packets travel before damage and relays award recovery once", () => {
+  const run = g.newRun(17,"analyst","network",120,{world:"campus"});
+  const layout = g.arena(run);
+  assert.equal(layout.districts.length,35);
+  assert.equal(layout.width*layout.height,35*1840*1200);
+  run.nextSpawn=60;
+  g.spawn(run,"lint-sprite");
+  const enemy=run.enemies[0];
+  enemy.x=run.x+170;
+  enemy.y=run.y;
+  g.step(run,1/60);
+  assert.equal(run.packets.length,1);
+  assert.equal(enemy.hp,enemy.max);
+  const origin=run.packets[0].x;
+  g.step(run,1/60);
+  assert.ok(run.packets[0].x>origin);
+  assert.deepEqual(g.restore(JSON.stringify(run)),run);
+  for(let i=0;i<20;i++)g.step(run,1/60);
+  assert.ok(enemy.hp<enemy.max);
+  assert.ok(run.impacts.length);
+  run.hp=55;
+  Object.assign(run,{x:layout.districts[8].x,y:layout.districts[8].y});
+  g.step(run,1/60);
+  g.step(run,1/60);
+  assert.equal(run.hp,67);
+  assert.deepEqual(run.visited,[17,8]);
+});
+
+test("Rapier moves impulsed cargo and blocks movement through machinery", async () => {
+  const {createCargoPhysics}=await import("../customer/survivors-physics.mjs");
+  const s=g.newRun(2,"responder","endpoint",120,{world:"campus"});
+  const layout=g.arena(s),c=s.crates[0];
+  s.x=c.x-75;s.y=c.y;
+  let sim=createCargoPhysics(s,layout);
+  try {
+    const old=c.x;
+    g.usePulse(s);
+    for(let i=0;i<15;i++)g.step(s,1/60,0,0,sim);
+    assert.ok(c.x>old+22);
+    sim.destroy();sim=null;
+    const [,x,y,r]=layout.props[0];
+    s.x=x;s.y=y+r+45;
+    sim=createCargoPhysics(s,layout);
+    for(let i=0;i<100;i++)g.step(s,1/60,0,-1,sim);
+    assert.ok(s.y>=y+r+15);
+  } finally {sim?.destroy();}
+});

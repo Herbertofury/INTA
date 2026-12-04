@@ -23,6 +23,7 @@ const signatures = {
 const modelFiles = {
   server: 'machine_wireless.glb', station: 'satelliteDish_detailed.glb', reactor: 'machine_generatorLarge.glb',
   ship: 'craft_cargoA.glb', canister: 'barrel.glb', rock: 'meteor_detailed.glb',
+  tower:'chimney_detailed.glb',vault:'structure_closed.glb',tank:'machine_barrelLarge.glb',turret:'turret_single.glb',
   corridor: 'corridor-wide.glb', hatch: 'gate-door-window.glb',
 };
 const sources = new Map();
@@ -65,6 +66,11 @@ export function createSurvivorsWorld(element, { threats, onDraw, onUnavailable }
   const marker = new Object3D(), vector = new Vector3(), look = new Vector3();
   const ray = new Raycaster(), ndc = new Vector2();
   const particles = new InstancedMesh(own(new IcosahedronGeometry(.22, 0)), lightMaterial('#8dfafa'), 400);
+  const packetMesh=own(new InstancedMesh(own(new IcosahedronGeometry(.19,1)), lightMaterial('#ffffff'), 512));
+  packetMesh.frustumCulled=false;
+  const spectrum={yara:0x77eaff,suricata:0xff9f60,backup:0x68ffb0,filter:0xffd074,input:0xb89aff,access:0x99c8ff,rate:0xff8faa,patch:0xaaff82};
+  const shotColor=new Color();
+  scene.add(packetMesh);
   const eyes = new InstancedMesh(own(new BoxGeometry(.36, .16, .28)), lightMaterial('#fdf2c1'), 220);
   const halos = new InstancedMesh(own(new RingGeometry(.94, 1, 32).rotateX(-Math.PI / 2)),
     own(new MeshBasicMaterial({ color: '#c6b9ff', side: DoubleSide, transparent: true, opacity: .8 })), 220);
@@ -111,6 +117,7 @@ export function createSurvivorsWorld(element, { threats, onDraw, onUnavailable }
   const zoneResources = new Set();
   const models = Object.keys(modelFiles);
   let modelCount = 0;
+  let pendingDraw=0;
   const resize = new ResizeObserver(() => { if (!disposed && !latest?.running) onDraw(); });
   let latest;
   resize.observe(element);
@@ -156,7 +163,7 @@ export function createSurvivorsWorld(element, { threats, onDraw, onUnavailable }
       destination.add(mesh);
       if (fallback) fallback.visible = false;
       modelCount++;
-      if (!latest?.running) onDraw();
+      if (!latest?.running && !pendingDraw) pendingDraw=requestAnimationFrame(()=>{pendingDraw=0;if(!disposed&&!latest?.running)onDraw();});
     }).catch(() => {});
   }
   function floorLabel(colors, x, z, angle) {
@@ -221,20 +228,33 @@ export function createSurvivorsWorld(element, { threats, onDraw, onUnavailable }
     const amber = zone(new MeshBasicMaterial({ color: colors.glow }));
     const floor = box(group, cube, dark, 0, -.65, 0, width + 1.1, 1.22, depth + 1.1);
     floor.name = 'structural deck';
-    const tiles = new InstancedMesh(cube, deck, 23 * 15);
     const color = new Color();
-    for (let j = 0; j < 15; j++) for (let i = 0; i < 23; i++) {
-      const idx = j * 23 + i;
-      marker.position.set((i + .5) * width / 23 - width / 2, -.069, (j + .5) * depth / 15 - depth / 2);
-      marker.scale.set(width / 23 - .035, .135, depth / 15 - .035);
-      marker.rotation.set(0, 0, 0);
-      marker.updateMatrix();
-      tiles.setMatrixAt(idx, marker.matrix);
-      tiles.setColorAt(idx, color.setScalar(.67 + ((i * 43 + j * 17) % 31) / 72));
+    for(const [sector,relay] of layout.districts.entries()){
+      const tiles=zone(new InstancedMesh(cube,deck,23*15));
+      tiles.position.set(relay.x*scale-width/2,0,relay.y*scale-depth/2);
+      for(let j=0;j<15;j++)for(let i=0;i<23;i++){
+        const idx=j*23+i;
+        marker.position.set((i-11)*2,-.069,(j-7)*2);
+        marker.scale.set(1.965,.135,1.965);
+        marker.rotation.set(0,0,0);
+        marker.updateMatrix();
+        tiles.setMatrixAt(idx,marker.matrix);
+        color.setHSL(.52+(sector%7)*.024,.12+(sector%3)*.07,.67+((i*43+j*17)%31)/120);
+        tiles.setColorAt(idx,color);
+      }
+      group.add(tiles);
     }
-    group.add(tiles);
     const boxes = [];
     const staticBox = (...args) => { boxes.push(box(...args)); };
+    layout.districts.forEach((relay,i)=>{
+      const x=relay.x*scale-width/2,z=relay.y*scale-depth/2;
+      floorLabel({...colors,label:'RELAY '+String(i+1).padStart(2,'0'),bay:relay.name.toUpperCase()},x+8,z+4.3,0);
+      staticBox(group,ring,i%2?rail:amber,x,.04,z,2.9,1,2.9);
+      staticBox(group,cube,painted,x,.008,z+7,width/layout.columns-.5,.014,.72);
+      staticBox(group,cube,rail,x,.019,z+7,width/layout.columns-1,.012,.05);
+      staticBox(group,cube,painted,x-6,.008,z,.64,.014,depth/layout.rows);
+      staticBox(group,cube,amber,x-6,.021,z,.055,.014,depth/layout.rows-.5);
+    });
     for (const side of [-1, 1]) {
       staticBox(group, cube, neutral, 0, -.23, side * depth / 2, width, .53, .26);
       staticBox(group, cube, rail, 0, .065, side * depth / 2, width, .041, .058);
@@ -265,7 +285,10 @@ export function createSurvivorsWorld(element, { threats, onDraw, onUnavailable }
       socket.rotation.y = x > layout.width / 2 ? -.35 : 2.8;
       pad.add(socket);
       const core = box(socket, cylinder, neutral, 0, .62, 0, .65, 1.23, .65);
-      install(type, socket, size * scale * 1.75, core);
+      const col=Math.floor(x/1840),row=Math.floor(y/1200);
+      const industry=['tank','server','station','tower','reactor','vault','turret'][col];
+      const installation=(Math.floor(y/50)+row)%3===0?industry:type;
+      install(installation, socket, size * scale * 1.75, core);
       group.add(pad);
     }
     for (const side of [-1, 1]) {
@@ -338,8 +361,8 @@ export function createSurvivorsWorld(element, { threats, onDraw, onUnavailable }
     previousX = state.x;
     previousY = state.y;
     const wide = Math.max(0, 1.45 - camera.aspect);
-    const focusX = ship.position.x * .89;
-    const focusZ = ship.position.z * .83;
+    const focusX = ship.position.x;
+    const focusZ = ship.position.z;
     camera.position.set(focusX, (options.preview ? 23 : 15.4) + wide * 7, focusZ + (options.preview ? 19 : 11.3) + wide * 5);
     look.set(focusX, 0, focusZ - 2.8);
     camera.lookAt(look);
@@ -382,6 +405,23 @@ export function createSurvivorsWorld(element, { threats, onDraw, onUnavailable }
       place(crate, body.x, body.y, 0);
       crate.rotation.y = options.motion ? body.spin : 0;
     });
+    packetMesh.count=0;
+    for(const shot of state.packets){
+      const enemy=state.enemies.find(e=>e.uid===shot.target);
+      if(!enemy)continue;
+      const angle=Math.atan2(enemy.x-shot.x,enemy.y-shot.y);
+      for(let k=0;k<(options.motion?3:1);k++){
+        const size=1-k*.27;
+        place(marker,shot.x-Math.sin(angle)*k*7,shot.y-Math.cos(angle)*k*7,.68);
+        marker.scale.set(size,size,size*1.65);
+        marker.rotation.set(0,angle,0);
+        marker.updateMatrix();
+        packetMesh.setMatrixAt(packetMesh.count,marker.matrix);
+        packetMesh.setColorAt(packetMesh.count++,shotColor.setHex(k?spectrum[shot.weapon]:0xfaffff));
+      }
+    }
+    packetMesh.instanceMatrix.needsUpdate=true;
+    if(packetMesh.instanceColor)packetMesh.instanceColor.needsUpdate=true;
     const effect = options.pulse;
     pulse.visible = Boolean(effect && state.t - effect.t < .55);
     if (pulse.visible) {
@@ -405,6 +445,7 @@ export function createSurvivorsWorld(element, { threats, onDraw, onUnavailable }
   }
   function destroy() {
     disposed = true;
+    cancelAnimationFrame(pendingDraw);
     resize.disconnect();
     surface.removeEventListener('webglcontextlost', unavailable);
     surface.remove();

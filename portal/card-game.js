@@ -602,9 +602,35 @@
     if (container.firstElementChild?.hasAttribute("data-inta-card-game")) return;
     container.innerHTML = `<div class="inta-duel" data-inta-card-game data-no-link></div>`;
     const pane = container.firstElementChild;
+    let replay=[],reviewIndex=0;
+    function snapshotBoard(match) {
+      return {round:match.round,caption:match.log.at(-1)||"Opening hand",sides:match.sides.map(side=>({
+        health:side.health,energy:side.energy,board:side.board.map(unit=>({id:unit.id,health:unit.health,shield:unit.shield}))
+      }))};
+    }
+    function replayFrame(){
+      const frame=replay[reviewIndex];
+      if(!frame)return '';
+      return '<p aria-live="polite">Round '+frame.round+' · '+esc(frame.caption)+'</p>'+frame.sides.map((side,i)=>
+        '<section><strong>'+(i?'Rival':'You')+' · '+side.health+' integrity</strong><div>'+side.board.map(unit=>{
+          const card=pool[unit.id];
+          return '<span>'+cardArt(card)+esc(card.name)+' · '+unit.health+' HP'+(unit.shield?' · Shield':'')+'</span>';
+        }).join('')+(side.board.length?'':'Empty board')+'</div></section>').join('');
+    }
     function paint(preferred = "") {
       const m = current.match;
       pane.innerHTML = !m ? lobby(pool) : m.phase === "opening" ? openMatch(pool, m) : m.phase === "playing" ? matchPage(pool, m) : endMatch(pool, m);
+      if(m&&replay.length){
+        const details=document.createElement('details');
+        details.className='inta-duel-replay';
+        details.innerHTML='<summary>Review the duel · '+replay.length+' moves</summary><label>Move <output>'+ (reviewIndex+1) +'</output><input type="range" aria-label="Review move" min="0" max="'+(replay.length-1)+'" value="'+reviewIndex+'"></label><div data-reviewed-board>'+replayFrame()+'</div>';
+        pane.append(details);
+        details.querySelector('input').addEventListener('input',e=>{
+          reviewIndex=Number(e.target.value);
+          details.querySelector('output').textContent=String(reviewIndex+1);
+          details.querySelector('[data-reviewed-board]').innerHTML=replayFrame();
+        });
+      }
       if (current.confirm) pane.querySelector(`.${cls("log")}`).open = true;
       if (!preferred) return;
       const nodes = Array.from(pane.querySelectorAll("[data-focus]"));
@@ -612,8 +638,13 @@
       position?.focus({preventScroll:true});
     }
     function commit(move, keep = "", event = null) {
+      const previous=current.match;
+      const selected=current.picked?.type==='play'?pane.querySelector('[data-focus="h-'+current.picked.i+'"]'):pane.querySelector('[aria-pressed="true"][data-move="select-attack"]');
+      const origin=(selected||event?.target?.closest('button'))?.getBoundingClientRect();
+      const destination=event?.target?.closest('[data-target]')?.getBoundingClientRect();
       const next = transition(current.match, pool, move);
       if (!next) return;
+      replay.push(snapshotBoard(next));reviewIndex=replay.length-1;
       current.match = next;
       current.picked = null;
       current.confirm = false;
@@ -622,7 +653,51 @@
         : move.type === "play" ? "card" : null;
       if (cue && event) globalThis.INTATrainingAudio?.play(cue,event);
       paint(next.phase === "ended" ? "result" : keep || "turn-notice");
+      if(root.matchMedia?.('(prefers-reduced-motion: reduce)').matches || pane.closest('[data-motion="false"]'))return;
+      const cores=pane.querySelectorAll('.inta-duel-core-group');
+      next.sides.forEach((side,index)=>{
+        const before=previous.sides[index];
+        const core=cores[index===0?1:0];
+        const delta=side.health-before.health;
+        if(delta&&core){
+          const label=document.createElement('strong');
+          label.className='inta-duel-health-change';
+          label.textContent=(delta>0?'+':'')+delta;
+          core.append(label);
+          const animation=label.animate([{opacity:1,transform:'translateY(3px)'},{opacity:0,transform:'translateY(-22px)'}],{duration:900});
+          animation.onfinish=()=>label.remove();
+        }
+        for(const unit of side.board){
+          const older=before.board.find(other=>other.uid===unit.uid);
+          const card=pane.querySelector('[data-focus="'+(index===0?'y-':'t-')+unit.uid+'"]');
+          if(!card)continue;
+          if(!older)card.animate([{opacity:.1,transform:'translateY(18px) rotate(-5deg) scale(.83)'},{opacity:1,transform:'none'}],{duration:340,easing:'ease-out'});
+          else if(older.health>unit.health || older.shield&&!unit.shield)card.animate([{filter:'brightness(2)',transform:'translateX(-4px)'},{transform:'translateX(3px)'},{filter:'none',transform:'none'}],{duration:360});
+        }
+      });
+      if(origin&&destination&&move.target){
+        const board=pane.querySelector('.inta-duel-arena');
+        if(!board)return;
+        const bolt=document.createElement('i');
+        bolt.className='inta-duel-transfer';
+        board.append(bolt);
+        const frame=board.getBoundingClientRect();
+        const point=r=>'translate('+Math.round(r.x+r.width/2-frame.x)+'px,'+Math.round(r.y+r.height/2-frame.y)+'px)';
+        const flight=bolt.animate([{transform:point(origin),opacity:1},{transform:point(destination),opacity:1,offset:.8},{transform:point(destination)+' scale(2)',opacity:0}],{duration:360,easing:'ease-out'});
+        flight.onfinish=()=>bolt.remove();
+      }
     }
+    pane.addEventListener('keydown',event=>{
+      if(event.key==='Escape'&&current.picked){current.picked=null;paint('turn-notice');return;}
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+      const row=event.target.closest('.inta-duel-hand,.inta-duel-board-row');
+      if(!row)return;
+      const buttons=[...row.querySelectorAll('button:not(:disabled)')];
+      if(!buttons.length)return;
+      const i=buttons.indexOf(event.target);
+      const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:(i+(event.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length;
+      event.preventDefault();buttons[next].focus();
+    });
     pane.addEventListener("click", event => {
       const button = event.target.closest("button[data-move]");
       if (!button || !pane.contains(button) || button.disabled) return;
@@ -631,7 +706,7 @@
       current.hint = "";
       if (move === "faction" && !current.match && Object.hasOwn(FACTIONS, key)) {current.faction = key; paint(focus); return;}
       if (move === "difficulty" && !current.match && Object.hasOwn(DIFFICULTIES, key)) {current.difficulty = key; paint(focus); return;}
-      if (move === "start" || move === "retry") {current.confirm = false; makeFresh(move === "retry"); paint("opening-title"); return;}
+      if (move === "start" || move === "retry") {current.confirm = false; replay=[];reviewIndex=0;makeFresh(move === "retry"); paint("opening-title"); return;}
       if (move === "leave" && current.match?.phase !== "playing") {current.match = null; current.confirm = false; paint("start"); return;}
       if (move === "swap" && current.match?.phase === "opening") {
         const i = Number(key); current.swaps.has(i) ? current.swaps.delete(i) : current.swaps.add(i); paint(focus); return;
