@@ -301,3 +301,25 @@ test('unconfigured providers stay disabled and callback failures never create id
   assert.equal(response.headers.get('location'),'/?accountLogin=retry#account');
   assert.equal(f.DB.sqlite.prepare('SELECT count(*) AS n FROM inta_provider_subjects').get().n,0);
 });
+
+test('structured PC review is saved on one private hardware request without quoting or ordering', async t => {
+  const f = fixture(t);
+  const key = crypto.randomUUID();
+  const partsRequest = {version: 1, name: 'SSD replacement', service: 'sourcing', items:[
+    {slot:'bootStorage', catalogId:'samsung-990-pro-2tb', label:'Samsung 990 PRO 2 TB (MZ-V9P2T0B/AM)'},
+  ]};
+  const payload = {...example(), service:'hardware', partsRequest};
+  const response = await f.submit({key, payload});
+  assert.equal(response.status, 201);
+  assert.deepEqual((await response.json()).request.partsRequest, partsRequest);
+  const retry = await f.submit({key, payload});
+  assert.equal(retry.status, 200);
+  const list = await (await f.call('/api/requests')).json();
+  assert.equal(list.requests.length,1);
+  assert.deepEqual(list.requests[0].partsRequest, partsRequest);
+  assert.deepEqual((await (await f.call('/api/requests',{user:'bob'})).json()).requests,[]);
+  const invalid = await f.submit({payload:{...payload,service:'printer'}});
+  assert.equal(invalid.status,422);
+  const repeated = await f.submit({payload:{...payload,partsRequest:{...partsRequest,items:[...partsRequest.items,...partsRequest.items]}}});
+  assert.equal(repeated.status,422);
+});

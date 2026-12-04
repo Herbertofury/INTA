@@ -1,3 +1,4 @@
+import {normalizePartsRequest} from '../parts-request.mjs';
 /**
  * INTA customer request API for the Sites Worker dispatch boundary.
  * The dispatch service owns authentication and strips/replaces its identity
@@ -16,7 +17,7 @@ const SIGN_IN = '/signin-with-chatgpt?return_to=%2F%23account';
 const SIGN_OUT = '/signout-with-chatgpt?return_to=%2F%23account';
 const SERVICES = Object.freeze(['windows', 'malware', 'wifi', 'printer', 'email', 'data-recovery', 'hardware', 'business', 'web-design', 'feedback', 'other']);
 const TIMES = Object.freeze(['morning', 'afternoon', 'evening', 'anytime']);
-const REQUEST_FIELDS = new Set(['name', 'email', 'phone', 'service', 'mode', 'customerType', 'preferredDate', 'preferredTime', 'timezone', 'contactMethod', 'message', 'consent']);
+const REQUEST_FIELDS = new Set(['name', 'email', 'phone', 'service', 'mode', 'customerType', 'preferredDate', 'preferredTime', 'timezone', 'contactMethod', 'message', 'consent', 'partsRequest']);
 const RECEIPT_MESSAGE = 'Your request is saved. This is not a confirmed appointment. Call or email INTA if you need a prompt response.';
 
 class ApiError extends Error {
@@ -170,6 +171,14 @@ export function validateRequest(input, now = new Date()) {
     message: text('message', 10, 4000, true),
     consent: input.consent === true,
   };
+  if (input.partsRequest !== undefined) {
+    try {
+      if (payload.service !== 'hardware') throw Error('A parts list belongs with a hardware request.');
+      payload.partsRequest = normalizePartsRequest(input.partsRequest);
+    } catch (error) {
+      errors.partsRequest = error.message;
+    }
+  }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(payload.email)) errors.email = 'Enter a valid email address.';
   if (payload.phone && (!/^[+\d() .\-xext]+$/iu.test(payload.phone) || payload.phone.replace(/\D/g, '').length < 7)) errors.phone = 'Enter a phone number with at least seven digits.';
   if (payload.contactMethod === 'phone' && !payload.phone) errors.phone = 'Enter a number so INTA can call you.';

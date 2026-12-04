@@ -1,3 +1,4 @@
+import {PARTS_SERVICES} from './parts-request.mjs';
 import {mountAccountSaves} from './account-saves.mjs';
 import {mountDeskLamp} from './interactive-desk-lamp.mjs';
 import {createActivityHistory} from './activity-bubbles.mjs';
@@ -363,12 +364,16 @@ async function openGuide(context){
   if(!helpGuide&&!helpPending){$('#help-root').innerHTML='<p role="status">Getting your helpful guide ready…</p>';helpPending=import('./help.js').then(({mountHelp})=>{helpGuide=mountHelp($('#help-root'),{onRequest:requestFromContext,onSpeak:text=>companion?.speak(text,'Explain'),onResolved:()=>activity.show('fix-reported'),onShare:shareGuideActivity,onClose:()=>hideDialog(helpDialog),settings:{hints:settings.hints}});}).catch(()=>{$('#help-root').innerHTML='<h2>Let’s get you a hand.</h2><p>The guide couldn’t load. You can still reach INTA.</p><button class="button primary" data-action="schedule">Request help</button><a href="mailto:herb@intacomputerservices.com">Message INTA</a><button data-close-help>Close</button>';$('#help-root [data-close-help]').onclick=()=>hideDialog(helpDialog);}).finally(()=>helpPending=null);}
   if(helpPending)await helpPending;if(!helpDialog.open)return;helpGuide?.setSettings({hints:settings.hints});helpGuide?.open(context);helpGuide?.setCompanion?.({name:settings.character});
 }
+let pendingPartsRequest = null;
+
 function requestFromContext(context={}){
   if(helpDialog.open)hideDialog(helpDialog);
   const category=context.category||context.topic||'other',service=context.service&&SERVICES.some(s=>s.id===context.service)?context.service:category==='slow'?'windows':category==='data'?'data-recovery':SERVICES.some(s=>s.id===category)?category:'hardware';
   const tried=(context.attempted||context.attemptedSteps||context.steps||[]).map(step=>typeof step==='string'?step:[step.title||step.step||step.label||'',step.result||step.outcome||''].filter(Boolean).join(': '));
   const lines=[context.issue||context.message||'',context.part?`Part: ${context.part}`:'',context.model?`Model: ${context.model}`:'',context.os?`Operating system: ${context.os}`:'',context.browser?`Browser: ${context.browser}`:'',tried.length?`What I tried:\n${tried.join('\n')}`:'',context.build?`Virtual build I am exploring:\n${typeof context.build==='string'?context.build:JSON.stringify(context.build)}`:''].filter(Boolean);
-  openRequest(service);if(lines.length){
+  openRequest(service);
+  pendingPartsRequest = context.partsRequest ?? null;
+  if(lines.length){
     const old=form.elements.message.value,addition=(context.summary||lines.join('\n\n')).slice(0,3000);
     const userText=lastGuidedDraft&&old.includes(lastGuidedDraft)?old.replace(lastGuidedDraft,'').replace(/^\s*Additional notes:\s*/,'').trim():old;
     const combined=userText&&!addition.includes(userText)?`${addition}\n\nAdditional notes:\n${userText}`:addition;
@@ -400,7 +405,9 @@ async function ensurePCBuilder(){
   pcBuilderPending=import('./pc-builder.mjs').then(({mountPCBuilder})=>{
     pcBuilder=mountPCBuilder(host,{
       onOpenInteractivePC:()=>{location.hash='workstation';},
-      onRequestReview:({summary})=>requestFromContext({topic:'hardware',message:summary}),
+      onRequestReview:({summary,partsRequest})=>requestFromContext({
+        topic:'hardware', message:summary, partsRequest,
+      }),
     });
   }).catch(()=>{
     const message=document.createElement('p'),retry=document.createElement('button');
@@ -579,16 +586,24 @@ async function renderProfileSetup(attempt){
   }catch{/* Requests remain available when profile setup is unavailable. */}
 }
 
-async function loadRequests(){const list=$('#request-list');if(!list||currentView!=='account')return;const attempt=++requestReadSequence;const current=()=>attempt===requestReadSequence&&currentView==='account'&&list===$('#request-list');list.innerHTML='<p role="status">Checking your requests…</p>';try{const response=await fetch('./api/requests',{credentials:'same-origin',signal:AbortSignal.timeout(7000)});const data=await response.json();if(!current())return;if(!response.ok)throw new Error(data.error?.message||'We couldn’t load your requests.');list.innerHTML=data.requests.length?data.requests.map(r=>`<article class="request-item"><div><small>${esc(r.reference)}</small><h3>${esc(SERVICES.find(s=>s.id===r.service)?.name||'Computer help')}</h3><p>${r.service==='web-design'?'Website project':r.mode==='onsite'?'On-site visit':'Remote help'} · ${esc(formatDate(r.preferredDate))} · ${esc(r.preferredTime)} (MT)</p></div><div><span class="request-status">Saved to My space</span><button class="text-button" data-delete-request="${esc(r.id)}" data-reference="${esc(r.reference)}" title="Delete this request and its personal details">Delete</button></div><div class="request-detail"><p>${esc(r.message)}</p><p>Appointment not yet confirmed.</p></div></article>`).join(''):'<div class="empty-requests"><h3>Nothing to worry about here.</h3><p>Your requests will appear here when you save one.</p></div>';
+function savedPartsMarkup(partsRequest) {
+  if (!partsRequest) return '';
+  return `<h4>${esc(partsRequest.name)}</h4>
+    <p>${esc(PARTS_SERVICES[partsRequest.service])}</p>
+    <ul>${partsRequest.items.map(item=>`<li>${esc(item.label)}</li>`).join('')}</ul>`;
+}
+
+async function loadRequests(){const list=$('#request-list');if(!list||currentView!=='account')return;const attempt=++requestReadSequence;const current=()=>attempt===requestReadSequence&&currentView==='account'&&list===$('#request-list');list.innerHTML='<p role="status">Checking your requests…</p>';try{const response=await fetch('./api/requests',{credentials:'same-origin',signal:AbortSignal.timeout(7000)});const data=await response.json();if(!current())return;if(!response.ok)throw new Error(data.error?.message||'We couldn’t load your requests.');list.innerHTML=data.requests.length?data.requests.map(r=>`<article class="request-item"><div><small>${esc(r.reference)}</small><h3>${esc(SERVICES.find(s=>s.id===r.service)?.name||'Computer help')}</h3><p>${r.service==='web-design'?'Website project':r.mode==='onsite'?'On-site visit':'Remote help'} · ${esc(formatDate(r.preferredDate))} · ${esc(r.preferredTime)} (MT)</p></div><div><span class="request-status">Saved to My space</span><button class="text-button" data-delete-request="${esc(r.id)}" data-reference="${esc(r.reference)}" title="Delete this request and its personal details">Delete</button></div><div class="request-detail"><p>${esc(r.message)}</p>${savedPartsMarkup(r.partsRequest)}<p>Appointment not yet confirmed.</p></div></article>`).join(''):'<div class="empty-requests"><h3>Nothing to worry about here.</h3><p>Your requests will appear here when you save one.</p></div>';
     $$('[data-delete-request]',list).forEach(button=>button.addEventListener('click',()=>confirmDelete(button.dataset.deleteRequest,button.dataset.reference)));
   }catch(error){if(current())list.innerHTML=`<p role="alert">${esc(error.message)} Your saved requests have not been changed.</p>`;}}
 function confirmDelete(id,reference){openInfo('Remove this request?',`<p>Delete <strong>${esc(reference)}</strong> and the personal details you submitted. This cannot be undone. If you already arranged an appointment by phone or email, contact INTA to cancel that appointment.</p><div class="account-actions"><button class="button secondary" id="delete-cancel">Keep it</button><button class="button primary" id="delete-confirm">Delete request</button></div>`,'YOUR INFORMATION');$('#delete-cancel').addEventListener('click',()=>hideDialog(infoDialog));$('#delete-confirm').addEventListener('click',async event=>{const button=event.currentTarget;button.disabled=true;try{const response=await fetch(`./api/requests/${encodeURIComponent(id)}`,{method:'DELETE',credentials:'same-origin',headers:{'Content-Type':'application/json','X-INTA-CSRF':session.csrfToken},body:'{}',signal:AbortSignal.timeout(10000)});if(!response.ok){const data=await response.json();throw new Error(data.error?.message||'The request could not be deleted.');}hideDialog(infoDialog);toast('Request deleted.');loadRequests();}catch(error){toast(error.message);button.disabled=false;}});}
 
-function formData(){const values=new FormData(form);return {name:String(values.get('name')||'').trim(),email:String(values.get('email')||'').trim(),phone:String(values.get('phone')||'').trim(),service:values.get('service'),mode:values.get('service')==='web-design'?'remote':values.get('mode'),customerType:values.get('service')==='web-design'?'business':values.get('customerType'),preferredDate:values.get('preferredDate')||'',preferredTime:values.get('preferredTime'),timezone:'America/Denver',contactMethod:values.get('contactMethod'),message:String(values.get('message')||'').trim(),consent:values.get('consent')==='on'};}
+function formData(){const values=new FormData(form);return {name:String(values.get('name')||'').trim(),email:String(values.get('email')||'').trim(),phone:String(values.get('phone')||'').trim(),
+  ...(values.get('service')==='hardware'&&pendingPartsRequest?{partsRequest:pendingPartsRequest}:{}),service:values.get('service'),mode:values.get('service')==='web-design'?'remote':values.get('mode'),customerType:values.get('service')==='web-design'?'business':values.get('customerType'),preferredDate:values.get('preferredDate')||'',preferredTime:values.get('preferredTime'),timezone:'America/Denver',contactMethod:values.get('contactMethod'),message:String(values.get('message')||'').trim(),consent:values.get('consent')==='on'};}
 function openRequest(service){
   if(submitting){showDialog(requestDialog);return;}
   if(infoDialog.open)hideDialog(infoDialog);if(helpDialog.open)hideDialog(helpDialog);
-  if(lastReceipt){form.reset();lastReceipt=null;requestKey=null;formStep=0;lastGuidedDraft='';earlierRequestDraft='';$('#previous-request-draft')?.remove();}
+  if(lastReceipt){form.reset();pendingPartsRequest=null;lastReceipt=null;requestKey=null;formStep=0;lastGuidedDraft='';earlierRequestDraft='';$('#previous-request-draft')?.remove();}
   if(service){$('#request-service').value=service;formStep=0;requestKey=crypto.randomUUID();}
   form.hidden=false;$('#request-success').hidden=true;$('.form-progress').hidden=false;$('#request-title').textContent='Let’s get it sorted.';
   if(session?.authenticated){if(!form.elements.name.value)form.elements.name.value=session.user.name;if(!form.elements.email.value)form.elements.email.value=session.user.email;}
@@ -607,13 +622,48 @@ function renderRequestKind(){
   $('#request-customer-field').hidden=design||feedback;
   $('.form-progress li').textContent=design?'Your project':'Your issue';
 }
+function renderPartsAttachment(review, attachment) {
+  if (!attachment) return;
+  const section = document.createElement('section');
+  const title = document.createElement('h3');
+  title.textContent = attachment.name;
+  const action = document.createElement('label');
+  action.textContent = 'Help with this build';
+  const select = document.createElement('select');
+  for (const [key, label] of Object.entries(PARTS_SERVICES)) select.add(new Option(label, key));
+  select.value = attachment.service;
+  select.addEventListener('change', () => {
+    pendingPartsRequest = {...attachment, service: select.value};
+    requestKey = crypto.randomUUID();
+  });
+  action.append(select);
+  const list = document.createElement('ul');
+  for (const item of attachment.items) {
+    const row = document.createElement('li');
+    row.textContent = item.label;
+    list.append(row);
+  }
+  const drop = document.createElement('button');
+  drop.className = 'text-button';
+  drop.type = 'button';
+  drop.textContent = 'Remove parts attachment';
+  drop.addEventListener('click', () => {
+    pendingPartsRequest = null;
+    requestKey = crypto.randomUUID();
+    section.remove();
+    $('#request-submit').focus();
+  });
+  section.append(title, list, action, drop);
+  review.append(section);
+}
+
 function renderFormStep(){
   renderRequestKind();
 
   $$('.form-step').forEach(el=>el.hidden=Number(el.dataset.step)!==formStep);$$('.form-progress li').forEach((el,index)=>{el.classList.toggle('current',index===formStep);index===formStep?el.setAttribute('aria-current','step'):el.removeAttribute('aria-current');});
   $('#request-back').hidden=formStep===0;$('#request-next').hidden=formStep===2;$('#request-submit').hidden=formStep!==2;$('#request-step-label').textContent=`Step ${formStep+1} of 3`;$('#request-next').innerHTML=formStep===0?'A good time <span aria-hidden="true">+</span>':'Review request <span aria-hidden="true">+</span>';$('#form-error').hidden=true;
   renderRequestTip();
-  if(formStep===2){companion?.setRequestState?.('review');const d=formData();$('#request-review').innerHTML=`<dl><dt>${d.service==='web-design'?'Your project':d.service==='feedback'?'Your feedback':'Your issue'}</dt><dd>${esc(SERVICES.find(s=>s.id===d.service)?.name)}</dd>${['web-design','feedback'].includes(d.service)?'':`<dt>Help</dt><dd>${d.mode==='onsite'?'On-site in Colorado':'Remote session'} · ${esc(d.customerType)}</dd>`}<dt>Your name</dt><dd>${esc(d.name)}</dd><dt>Contact</dt><dd>${esc(d.contactMethod==='phone'?d.phone:d.email)}</dd><dt>Best time</dt><dd>${esc(formatDate(d.preferredDate))}, ${esc(d.preferredTime)} (Mountain Time)</dd>${d.service==='feedback'?'':`<dt>${d.service==='web-design'?'Pricing':'Starting rate'}</dt><dd>${d.service==='web-design'||d.mode==='onsite'?'Quoted individually':`From $${d.customerType==='business'?30:20}/hour · agreed before work`}</dd>`}</dl><p>${esc(d.message)}</p>`;renderRouteNote();}
+  if(formStep===2){companion?.setRequestState?.('review');const d=formData();$('#request-review').innerHTML=`<dl><dt>${d.service==='web-design'?'Your project':d.service==='feedback'?'Your feedback':'Your issue'}</dt><dd>${esc(SERVICES.find(s=>s.id===d.service)?.name)}</dd>${['web-design','feedback'].includes(d.service)?'':`<dt>Help</dt><dd>${d.mode==='onsite'?'On-site in Colorado':'Remote session'} · ${esc(d.customerType)}</dd>`}<dt>Your name</dt><dd>${esc(d.name)}</dd><dt>Contact</dt><dd>${esc(d.contactMethod==='phone'?d.phone:d.email)}</dd><dt>Best time</dt><dd>${esc(formatDate(d.preferredDate))}, ${esc(d.preferredTime)} (Mountain Time)</dd>${d.service==='feedback'?'':`<dt>${d.service==='web-design'?'Pricing':'Starting rate'}</dt><dd>${d.service==='web-design'||d.mode==='onsite'?'Quoted individually':`From $${d.customerType==='business'?30:20}/hour · agreed before work`}</dd>`}</dl><p>${esc(d.message)}</p>`;renderPartsAttachment($('#request-review'),d.partsRequest);renderRouteNote();}
 }
 function renderRouteNote(){const live=onlineAvailable();$('#request-submit').textContent=live?'Save request':'Prepare email request';$('#request-route-note').innerHTML=live?'This private preview saves your request to My space. It does not notify a technician. For service, call or email INTA.':`Next, open your email app with this request ready to review. <strong>You choose when to send.</strong> Preparing a draft does not book an appointment.${apiConfig&&!session?.authenticated?` You can also <a href="${esc(session.signInUrl)}" target="_top">sign in</a> to save it to My space.`:''}`;}
 function validateStep(step){const visible=$(`.form-step[data-step="${step}"]`);for(const control of $$('input,select,textarea',visible)){if(control.required&&!String(control.value).trim()&&control.type!=='checkbox'){control.focus();return 'Please fill in the highlighted field.';}if(!control.checkValidity()){control.reportValidity();return 'Please check the highlighted field.';}}

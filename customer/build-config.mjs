@@ -274,13 +274,13 @@ export function compareBuildPart(id, parts = {}) {
   return resultFor(checks);
 }
 
-export function summarizeBuild(build) {
-  const parts = Object.entries(CONFIG_SLOTS).flatMap(([slot, label]) => {
+export function summarizeBuild(build, {includeParts = true} = {}) {
+  const parts = includeParts ? Object.entries(CONFIG_SLOTS).flatMap(([slot, label]) => {
     const id = build.parts[slot];
     if (!id) return [];
     const product = getBuildPart(id);
     return [`${label}: ${product?.slot === slot ? `${product.manufacturer} ${product.name} (${product.model})` : `Unverified part (${id})`}`];
-  });
+  }) : [];
   const { checks } = getBuildCompatibility(build.parts);
   return [
     'Please review this PC parts list and let me know which parts fit and what sourcing or installation would cost.',

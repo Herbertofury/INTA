@@ -493,7 +493,15 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
   find('[data-build-review]').hidden = typeof onRequestReview !== 'function';
   find('[data-build-review]').addEventListener('click', () => keep(() => {
     const build = currentDraft();
-    onRequestReview?.({ build, summary: summarizeBuild(build) });
+    const items = Object.entries(build.parts).map(([slot, catalogId]) => {
+      const part = getBuildPart(catalogId);
+      const description = part ? [part.manufacturer, part.name].filter(Boolean).join(' ') : 'Unverified part';
+      const identity = part && !part.historical ? ' (' + part.model + ')' : ' · unverified model';
+      return {slot, catalogId, label: (CONFIG_SLOTS[slot] + ' · ' + description + identity).slice(0, 140)};
+    });
+    onRequestReview?.({build, summary: summarizeBuild(build, {includeParts:false}), partsRequest: {
+      version: 1, name: build.name, service: 'compatibility', items,
+    }});
   }));
   find('[data-build-export]').addEventListener('click', () => keep(() => {
     const url = URL.createObjectURL(new Blob([JSON.stringify(currentDraft(), null, 2)], { type: 'application/json' }));

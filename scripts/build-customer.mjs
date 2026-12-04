@@ -302,7 +302,11 @@ export function buildCustomer({pages = false} = {}) {
     .replace("from './server/retailer-offers.mjs'", "from './retailer-offers.mjs'");
   if (worker.includes("from './server/api.mjs'")) throw Error('Worker API import was not normalized for the deployment.');
   writeFileSync(join(dist, 'server/index.js'), worker);
-  for (const name of ['api.mjs','customer-auth.mjs','oauth4webapi.mjs','oauth4webapi.LICENSE.md']) copy(join(SOURCE,'server',name),join(dist,'server',name));
+  for (const name of ['customer-auth.mjs','oauth4webapi.mjs','oauth4webapi.LICENSE.md']) copy(join(SOURCE,'server',name),join(dist,'server',name));
+  const requestApi = readFileSync(join(SOURCE, 'server/api.mjs'), 'utf8')
+    .replace("from '../parts-request.mjs'", "from './parts-request.mjs'");
+  writeFileSync(join(dist, 'server/api.mjs'), requestApi);
+  copy(join(SOURCE, 'parts-request.mjs'), join(dist, 'server/parts-request.mjs'));
   const retailerApi = readFileSync(join(SOURCE, 'server/retailer-offers.mjs'), 'utf8')
     .replace("from '../retailer-products.mjs'", "from './retailer-products.mjs'");
   writeFileSync(join(dist, 'server/retailer-offers.mjs'), retailerApi);
