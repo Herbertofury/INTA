@@ -7,6 +7,7 @@ import {dirname, extname, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
 import {ANATOMY_PREFIX, anatomyAsset, copyAnatomy} from './pc-anatomy-assets.mjs';
+import {desktopOrigin} from '../customer/desktop-origin.mjs';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SOURCE = join(ROOT, 'customer');
@@ -186,7 +187,7 @@ function resetOwnedOutput(directory, markerRelative) {
   ensureDirectory(directory);
 }
 
-function buildClient(destination, version) {
+function buildClient(destination, version, desktop) {
   ensureDirectory(destination);
   copyAnatomy(destination);
   for (const item of readdirSync(SOURCE, {withFileTypes: true})) {
@@ -248,8 +249,9 @@ function buildClient(destination, version) {
     }
     copy(world.manifest, join(destination, WORLD_PATH, 'manifest.json'));
     html = revealFreeRoam(html);
-    writeFileSync(index, html);
   }
+  if (desktop) html = html.replace('</head>', `  <meta name="inta-desktop-origin" content="${desktop}">\n</head>`);
+  if (world || desktop) writeFileSync(index, html);
   for (const match of html.matchAll(/(?:src|href)=["']([^"'#?]+)(?:[?#][^"']*)?["']/gu)) {
     const route = match[1];
     if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/iu.test(route) || route.startsWith('/')) continue;
@@ -288,9 +290,11 @@ export function prepareMigrations() {
   return output;
 }
 
-export function buildCustomer({pages = false} = {}) {
+export function buildCustomer({pages = false, desktop = process.env.INTA_DESKTOP_ORIGIN} = {}) {
   const hosting = JSON.parse(readFileSync(join(ROOT, '.openai/hosting.json'), 'utf8'));
   if (!hosting.project_id || hosting.static != null || hosting.d1 !== 'DB') throw Error('Customer Worker requires its existing Sites identity, DB binding and no static-only mode.');
+  const runtime = desktopOrigin(desktop, 'https://inta-computer-services.workspace-902914.chatgpt.site');
+  if (desktop && !runtime) throw Error('INTA_DESKTOP_ORIGIN must be the dedicated HTTPS desktop origin.');
   const version = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
   const dist = join(ROOT, 'dist');
   if (existsSync(dist)) {
@@ -307,7 +311,7 @@ export function buildCustomer({pages = false} = {}) {
   } else ensureDirectory(dist);
   // The marker records only verified, task-owned generated output for rebuilds.
   writeJson(join(dist, '.openai/inta-build.json'), {owner: OWNER, version});
-  buildClient(join(dist, 'client'), version);
+  buildClient(join(dist, 'client'), version, runtime);
   ensureDirectory(join(dist, 'server'));
   const worker = readFileSync(join(SOURCE, 'worker.mjs'), 'utf8').replace("from './server/api.mjs'", "from './api.mjs'")
     .replace("from './server/retailer-offers.mjs'", "from './retailer-offers.mjs'");

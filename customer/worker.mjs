@@ -105,7 +105,9 @@ export default {
     if (desktop && asset.ok && request.method === 'GET' && asset.headers.get('Content-Type')?.includes('text/html') && (url.pathname.endsWith('/') || url.pathname.endsWith('/index.html'))) {
       const headers = new Headers(asset.headers);
       for (const key of ['Content-Length','Content-Encoding','ETag']) headers.delete(key);
-      const html = (await asset.text()).replace('</head>', `<meta name="inta-desktop-origin" content="${desktop}"></head>`);
+      const html = (await asset.text())
+        .replace(/<meta name="inta-desktop-origin" content="[^"]*">/u, '')
+        .replace('</head>', `<meta name="inta-desktop-origin" content="${desktop}"></head>`);
       asset = new Response(html, {status:asset.status, headers});
     }
     return secureResponse(asset, nativePage || Boolean(petz5?.endsWith('.js')), url.pathname.startsWith('/flagship/free-roam/'), desktop);
