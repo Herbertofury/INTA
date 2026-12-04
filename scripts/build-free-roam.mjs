@@ -121,7 +121,7 @@ html = patch(html, /<body>/u, '<body>\n    <button type="button" class="inta-wor
 html = patch(html, /<button class="js-menu-trigger/u, '<button aria-label="World menu" class="js-menu-trigger');
 html = patch(html, /<button class="js-map-trigger/u, '<button aria-label="World map" class="js-map-trigger');
 html = patch(html, /<!-- Discord -->[\s\S]*?<!-- Map -->/u, [
-  '<section class="js-modal modal inta-story" data-name="inta-story" role="dialog" aria-labelledby="inta-story-title">',
+  '<section class="js-modal modal inta-story" data-name="inta-story" role="dialog" aria-modal="true" aria-labelledby="inta-story-title">',
   '<div class="content">',
   '<button type="button" class="js-close close" aria-label="Close INTA timeline">×</button>',
   '<h2 class="js-main-focus" id="inta-story-title" tabindex="-1">The INTA timeline</h2>',
@@ -247,6 +247,7 @@ await writeFile(join(source,'sources','inta-bridge.css'), [
   'html:not(.is-mode-touch) .game :is(.menu-trigger,.map-trigger):hover .button-inner{transform:translateX(4px)}',
   '.inta-destinations{display:flex;flex-wrap:wrap;gap:.5rem;margin-block:.75rem}',
   '.inta-destinations button{padding:.45rem .65rem;font:inherit;cursor:pointer;touch-action:manipulation}',
+  '.modals:has(.inta-story.is-displayed){z-index:10}',
   '.modals .inta-story .content{width:min(37rem,calc(100vw - 2rem));max-height:calc(100dvh - 2rem);overflow:auto;border:1px solid #e2b99260;border-radius:1rem;color:#f3eadc;background:radial-gradient(ellipse at 0 0,#51403c,#25222d 68%);box-shadow:0 1.25rem 4rem #120a19a0}',
   '.inta-story h2{margin:0 2rem 1.2rem 0;font:800 clamp(1.5rem,4vw,2.25rem)/1.15 Nunito,sans-serif}',
   '.inta-story ol{margin:0;padding:0;list-style:none}.inta-story li{display:grid;grid-template-columns:3.45rem 1fr;gap:.8rem;padding:.5rem 0;border-top:1px solid #e2b99232}',
