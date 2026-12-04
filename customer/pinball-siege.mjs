@@ -115,6 +115,8 @@ export function chooseSiegeUpgrade(table,key) {
   siege.nextSpawn=siege.elapsed+1.6;
   siege.stage='combat';
   siege.choices=[];
+  table.ballSaveUsed=false;
+  table.saveUntil=table.t+8;
   return true;
 }
 
@@ -129,21 +131,21 @@ export function stepSiege(table,dt,input) {
     const interval=siege.wave%maxWave===0?1.7:Math.max(.72,1.75-siege.wave*.19);
     siege.nextSpawn=time+interval;
   }
-  const inShooterLane = ball.x > 421 && ball.y > 192;
-  if (input.fire && time>=siege.cooldown && !inShooterLane && table.t>=table.tiltUntil) {
-    const best=siege.enemies.filter(enemy=>enemy.hp>0).reduce((target,enemy)=>!target ||
+  if (input.fire && time>=siege.cooldown && !table.inShooter && table.t>=table.tiltUntil) {
+    const aim=input.aim ?? siege.enemies.filter(enemy=>enemy.hp>0).reduce((target,enemy)=>!target ||
       Math.hypot(enemy.x-ball.x,enemy.y-ball.y)<Math.hypot(target.x-ball.x,target.y-ball.y)?enemy:target,null);
-    const aim=input.aim ?? best ?? relay;
-    const angle=Math.atan2(aim.y-ball.y,aim.x-ball.x);
-    const boost=siege.upgrades.capacitor??0;
-    const recoil=105+35*(siege.upgrades.vector??0);
-    const spread=siege.upgrades.split ? [-.14,.14] : [0];
-    for (const offset of spread) launchBolt(siege,ball.x,ball.y,angle+offset,680+boost*85,1+boost);
-    ball.vx-=Math.cos(angle)*recoil;
-    ball.vy-=Math.sin(angle)*recoil;
-    siege.cooldown=time+.235/Math.pow(1.25,siege.upgrades.vent??0);
-    siege.shots++;
-    table.events.push({type:'siege-fire'});
+    if(aim){
+      const angle=Math.atan2(aim.y-ball.y,aim.x-ball.x);
+      const boost=siege.upgrades.capacitor??0;
+      const recoil=105+35*(siege.upgrades.vector??0);
+      const spread=siege.upgrades.split ? [-.14,.14] : [0];
+      for (const offset of spread) launchBolt(siege,ball.x,ball.y,angle+offset,680+boost*85,1+boost);
+      ball.vx-=Math.cos(angle)*recoil;
+      ball.vy-=Math.sin(angle)*recoil;
+      siege.cooldown=time+.235/Math.pow(1.25,siege.upgrades.vent??0);
+      siege.shots++;
+      table.events.push({type:'siege-fire'});
+    }
   }
 
   for (const enemy of siege.enemies) {

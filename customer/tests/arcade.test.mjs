@@ -3,8 +3,17 @@ import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {chooseSiegeUpgrade, createDailySiege, createEndlessSiege, createSiege} from '../pinball-siege.mjs';
+import {bumpers,drain,rollovers,shooter} from '../pinball-table.mjs';
 
 const {createPinballState,launchPinball,stepPinball,nudgePinball,createFrameLoop,cardDestination}=await import('../arcade.js');
+
+function finishBallReturn(state) {
+  assert.equal(state.phase,'returning');
+  assert.equal(launchPinball(state),false);
+  for(let frame=0;frame<90&&state.phase==='returning';frame++)stepPinball(state,1/120);
+  assert.equal(state.phase,'ready');
+  assert.deepEqual(state.ball,{x:shooter.x,y:shooter.y,vx:0,vy:0});
+}
 
 test('pinball requires a deliberate launch and rejects duplicate launches',()=>{
   const state=createPinballState();
@@ -38,7 +47,8 @@ test('three unsaved drains end a game without a fourth ball',()=>{
     state.phase='playing';state.saveUntil=0;
     state.ball={x:240,y:710,vx:0,vy:50};stepPinball(state,1/120);
     assert.equal(state.ballNumber,Math.min(3,ball+1));
-    assert.equal(state.phase,ball===3?'over':'ready');
+    if(ball<3)finishBallReturn(state);
+    else assert.equal(state.phase,'over');
   }
   const final=structuredClone(state);stepPinball(state,1/120);assert.deepEqual(state,final);
 });
@@ -47,21 +57,23 @@ test('ball save grants one relaunch per ball instead of an infinite save loop',(
   const state=createPinballState();launchPinball(state);
   state.ball={x:240,y:710,vx:0,vy:50};stepPinball(state,1/120);
   assert.equal(state.ballNumber,1);assert.ok(state.events.some(e=>e.type==='save'));
+  finishBallReturn(state);
   launchPinball(state);state.ball={x:240,y:710,vx:0,vy:50};stepPinball(state,1/120);
   assert.equal(state.ballNumber,2);assert.equal(state.ballSaveUsed,false);
 });
 
 test('three different rollover lanes earn one circuit multiplier and reset the lane lights',()=>{
   const state=createPinballState();state.phase='playing';
-  for(const [x,y] of [[132,113],[231,102],[330,113]]){state.ball={x,y,vx:0,vy:0};stepPinball(state,1/120);}
+  for(const {x,y} of rollovers){state.ball={x,y,vx:0,vy:0};stepPinball(state,1/120);}
   assert.equal(state.multiplier,2);assert.deepEqual(state.lights,[false,false,false]);
   assert.equal(state.score,1750);assert.ok(state.events.some(e=>e.type==='circuit'));
 });
 
 test('bumper collision produces points and a separating, finite impulse',()=>{
-  const state=createPinballState();state.phase='playing';state.ball={x:164,y:190,vx:0,vy:120};
+  const {x,y,r}=bumpers[0];
+  const state=createPinballState();state.phase='playing';state.ball={x,y:y-r-7,vx:0,vy:120};
   stepPinball(state,1/120);assert.equal(state.score,100);assert.ok(state.ball.vy<0);
-  assert.ok(Math.hypot(state.ball.x-164,state.ball.y-225)>=36.9);
+  assert.ok(Math.hypot(state.ball.x-x,state.ball.y-y)>=r+8.9);
 });
 
 test('nudge has a tilt consequence and tilt releases held flippers',()=>{
@@ -101,16 +113,50 @@ test('Daily Relay uses one seed throughout a UTC date and rotates at midnight',(
 });
 
 test('the shooter lane prevents early fire without blocking the right side of the table',()=>{
-  const playAt=(x,y)=>{
+  const playAt=(x,y,inShooter)=>{
     const state=createPinballState();
     state.siege=createSiege();
     state.phase='playing';
+    state.inShooter=inShooter;
     state.ball={x,y,vx:0,vy:0};
-    stepPinball(state,1/120,{fire:true});
+    stepPinball(state,1/120,{fire:true,aim:{x:223,y:200}});
     return state.siege.shots;
   };
-  assert.equal(playAt(437,445),0);
-  assert.equal(playAt(408,345),1);
+  assert.equal(playAt(shooter.x,445,true),0);
+  assert.equal(playAt(shooter.railX-15,345,false),1);
+});
+
+test('the side guides and center drain release descending balls across the new table without nudging',()=>{
+  for(let x=42;x<=410;x+=2)for(const vx of [-180,-50,0,50,180]){
+    const state=createPinballState();
+    state.phase='playing';state.ball={x,y:390,vx,vy:85};
+    for(let frame=0;frame<1440&&state.phase==='playing';frame++){
+      stepPinball(state,1/120);
+      assert.ok(state.ball.x>=20&&state.ball.x<=460,JSON.stringify({x,vx,ball:state.ball}));
+    }
+    assert.equal(state.phase,'returning',JSON.stringify({x,vx,ball:state.ball}));
+    finishBallReturn(state);
+  }
+});
+
+test('released flippers open the center drain, powered flippers can send the ball back up the table',()=>{
+  const state=createPinballState();state.phase='playing';state.ball={x:drain.x,y:551,vx:0,vy:100};
+  for(let frame=0;frame<160&&state.phase==='playing';frame++)stepPinball(state,1/120);
+  finishBallReturn(state);
+  for(const [side,x] of [['left',176],['right',270]]){
+    state.phase='playing';state.ball={x,y:553,vx:0,vy:75};
+    for(let frame=0;frame<7;frame++)stepPinball(state,1/120,{[side]:true});
+    assert.ok(state.ball.vy<-300,JSON.stringify({side,ball:state.ball}));
+  }
+});
+
+test('full and partial launches clear the shooter gate at every charge level',()=>{
+  for(const charge of [0,.25,.5,.75,1]){
+    const state=createPinballState();state.charge=charge;launchPinball(state);
+    for(let frame=0;frame<240&&state.inShooter;frame++)stepPinball(state,1/120);
+    assert.equal(state.phase,'playing');assert.equal(state.inShooter,false);
+    assert.ok(state.ball.x<shooter.railX);
+  }
 });
 
 test('Signal Siege can complete a seeded five-wave run with four valid drafts',()=>{
@@ -127,9 +173,10 @@ test('Signal Siege can complete a seeded five-wave run with four valid drafts',(
       assert.equal(chooseSiegeUpgrade(state,preference??state.siege.choices[0]),true);
       drafts++;
     }
-    const {x,y,vy}=state.ball;
-    if(y>612&&vy>0&&frame%30===0&&state.nudgeTimes.filter(t=>state.t-t<2).length<2)nudgePinball(state,x<240?1:-1);
-    stepPinball(state,1/120,{left:y<597&&x<265&&vy>0,right:y<597&&x>215&&vy>0,fire:true});
+    const {x,y,vx,vy}=state.ball;
+    const projectedX=x+vx*.18;
+    if(y>525&&y<640&&vy>0&&Math.abs(projectedX-drain.x)<36&&frame%8===0&&state.nudgeTimes.filter(t=>state.t-t<2).length<2)nudgePinball(state,x<drain.x?1:-1);
+    stepPinball(state,1/120,{left:y>495&&x>100&&projectedX<224,right:y>495&&x<342&&projectedX>=224,fire:y<500||vy<0});
     assert.ok(Object.values(state.ball).every(Number.isFinite));
     state.events.length=0;
   }

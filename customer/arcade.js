@@ -1,5 +1,6 @@
 import {prepareMascotAtlas,mascotAtlasFrame} from './mascot-atlas.mjs';
 import {chooseSiegeUpgrade,createDailySiege,createEndlessSiege,createSiege,siegeUpgrades,stepSiege} from './pinball-siege.mjs';
+import {PINBALL,bumpers,cabinetRail,circuit,drain,flipperAngle,flipperLength,flipperRubber,flippers,laneGuides,laneHeads,launchGate,launchGateSegment,rollovers,shooter,shooterRail,slingFaces,slingSegments,solidRails} from './pinball-table.mjs';
 /* INTA customer arcade. Original pinball, with thin adapters over the shared
  * Cyber Survivors and Packet Duel engines. No game starts before Play.
  * Local scores are entertainment data; games never touch service requests. */
@@ -126,7 +127,7 @@ export function createFrameLoop(onFrame,{request=callback=>requestAnimationFrame
   };
 }
 
-export const PINBALL = Object.freeze({width:480,height:680,radius:9,gravity:740});
+export {PINBALL};
 // W3C Standard Gamepad button indices, stored as a mask for press and release edges.
 const PINBALL_PAD = Object.freeze({action:1,nudge:1<<1,fire:1<<2,left:(1<<4)|(1<<6),right:(1<<5)|(1<<7),start:1<<9,up:1<<12,down:1<<13});
 const PINBALL_MODES = {
@@ -135,30 +136,20 @@ const PINBALL_MODES = {
   daily:{title:'Daily Relay',tab:'Daily Relay',start:'Start Daily Relay',guide:'The same seed all day for every player. A new relay challenge starts at midnight UTC.'},
   endless:{title:'Endless Relay',tab:'Endless Relay',start:'Start Endless Relay',guide:'Survive as long as you can. A stronger carrier arrives every fifth wave.'},
 };
-const walls = [
-  [30,645,30,124], [30,124,61,60], [61,60,152,31], [152,31,330,31],
-  [330,31,401,60], [401,60,452,121], [452,121,452,655],
-  [421,640,421,192], [421,192,398,157],
-  [32,499,125,551], [408,499,355,551],
-  [61,394,118,505], [118,505,72,505], [72,505,61,394],
-  [389,394,343,505], [343,505,397,505], [397,505,389,394]
-];
-const bumpers = [{x:164,y:225,r:28},{x:300,y:225,r:28},{x:232,y:312,r:29}];
-const rollovers = [{x:132,y:113},{x:231,y:102},{x:330,y:113}];
-
 export function createPinballState() {
-  return {ball:{x:437,y:612,vx:0,vy:0},phase:'ready',score:0,ballNumber:1,balls:3,
+  return {ball:{x:shooter.x,y:shooter.y,vx:0,vy:0},phase:'ready',score:0,ballNumber:1,balls:3,
     multiplier:1,lights:[false,false,false],bumperFlash:[0,0,0],targetFlash:[0,0,0],
-    left:0,right:0,charge:0,t:0,lastScore:0,combo:0,events:[],trail:[],saveUntil:0,
-    nudgeTimes:[],tiltUntil:0,gateCooldown:0,ballSaveUsed:false,
+    left:0,right:0,charge:0,t:0,lastScore:0,combo:0,events:[],trail:[],saveUntil:0,returning:null,inShooter:false,
+    nudgeTimes:[],tiltUntil:0,gateCooldown:0,slingCooldown:[0,0],ballSaveUsed:false,
     chargeHits:0,overdriveUntil:0,skillUntil:0,flashes:[]};
 }
 
 export function launchPinball(state) {
   if (state.phase !== 'ready') return false;
-  state.ball.vy = -(1000 + state.charge * 230);
+  state.ball.vy = -(1070 + state.charge * 230);
   state.ball.vx = -4;
-  state.phase = 'playing'; if(!state.ballSaveUsed)state.saveUntil = state.t + 8;
+  state.phase = 'playing';state.inShooter=true;
+  if(!state.ballSaveUsed)state.saveUntil = state.t + 8;
   state.skillUntil = state.charge >= .62 && state.charge <= .84 ? state.t + 3.2 : 0;
   state.charge = 0; state.events.push({type:'launch'}); return true;
 }
@@ -190,7 +181,28 @@ function segmentBounce(b, ax, ay, bx, by, thickness = 0, restitution = .79, surf
   b.x += nx*(radius-distance+.08); b.y += ny*(radius-distance+.08);
   const toward = (b.vx-surfaceX)*nx+(b.vy-surfaceY)*ny;
   if (toward < 0) { b.vx -= (1+restitution)*toward*nx; b.vy -= (1+restitution)*toward*ny; }
-  return true;
+  return toward < 0;
+}
+
+function returnBall(s,reason) {
+  s.phase='returning';
+  s.returning={started:s.t,fromX:reason==='short-launch'?shooter.x:clamp(s.ball.x,48,390)};
+  Object.assign(s.ball,{x:s.returning.fromX,y:drain.y,vx:0,vy:0});
+  s.inShooter=false;s.trail=[];s.charge=0;s.skillUntil=0;
+  s.events.push({type:reason});
+}
+
+function advanceReturn(s) {
+  const progress=clamp((s.t-s.returning.started)/.72,0,1);
+  if(progress<.82){
+    s.ball.x=s.returning.fromX+(shooter.x-s.returning.fromX)*progress/.82;
+    s.ball.y=drain.y;
+  }else{
+    s.ball.y=drain.y+(shooter.y-drain.y)*(progress-.82)/.18;
+    s.ball.x=shooter.x;
+  }
+  if(progress<1)return;
+  s.returning=null;s.phase='ready';s.events.push({type:'returned'});
 }
 
 export function stepPinball(s, dt, input = {}) {
@@ -213,12 +225,21 @@ function simulatePinball(s, dt, input) {
   s.left += clamp((input.left && !tilt ? 1 : 0)-s.left,-dt*12,dt*18);
   s.right += clamp((input.right && !tilt ? 1 : 0)-s.right,-dt*12,dt*18);
   if (leftOld===0&&s.left>0 || rightOld===0&&s.right>0) s.events.push({type:'flipper-up'});
+  if(s.phase==='returning'){advanceReturn(s);return;}
   if (s.phase === 'ready') { if (input.charge) s.charge = Math.min(1,s.charge+dt*.72); return; }
   const b=s.ball, oldY=b.y;
   b.vy+=PINBALL.gravity*dt;
   const drag=Math.pow(.9992,dt*120); b.vx*=drag; b.vy*=drag;
   b.x+=b.vx*dt; b.y+=b.vy*dt;
-  for (const wall of walls) segmentBounce(b,...wall,2,.8);
+  if(s.inShooter && b.x<shooter.railX-PINBALL.radius)s.inShooter=false;
+  for (const rail of solidRails) segmentBounce(b,...rail,2,.74);
+  if(!s.inShooter)segmentBounce(b,...launchGateSegment,2,.72);
+  // Beveled lane entries shed a near-stationary ball toward the corresponding inlane.
+  if(Math.abs(b.vx)<8&&Math.abs(b.vy)<13){
+    for(const [x,y] of laneHeads){
+      if(Math.abs(b.x-x)<3&&b.y<y&&y-b.y<12)b.vx=x<drain.x?28:-28;
+    }
+  }
   for (let i=0;i<bumpers.length;i++) {
     const bumper=bumpers[i],dx=b.x-bumper.x,dy=b.y-bumper.y,d=Math.hypot(dx,dy)||1;
     if (d < bumper.r+PINBALL.radius) {
@@ -242,37 +263,39 @@ function simulatePinball(s, dt, input) {
       if(s.lights.every(Boolean)){s.multiplier=Math.min(5,s.multiplier+1);s.lights.fill(false);scoreHit(s,500,232,145,'circuit');}
     }
   }
-  for(const [x,side,old] of [[140,'left',leftOld],[340,'right',rightOld]]) {
-    const left=side==='left',p=s[side],a=left?.33-p*.91:Math.PI-.33+p*.91;
-    const endX=x+Math.cos(a)*91,endY=570+Math.sin(a)*91;
-    const omega=(p-old)/dt*(left?-.91:.91);
-    const dx=b.x-x,dy=b.y-570;
-    const contact=segmentBounce(b,x,570,endX,endY,8,.86,-omega*dy,omega*dx);
-    if(contact && p>.35 && p>old && b.y<599) {
-      b.vy=Math.min(b.vy,-550-(1-Math.abs(dx)/110)*180);
-      b.vx+=(left?1:-1)*125;
+  for(const flipper of flippers) {
+    const {x,y,side,direction}=flipper,old=direction===1?leftOld:rightOld;
+    const amount=s[side],angle=flipperAngle(flipper,amount);
+    const endX=x+Math.cos(angle)*flipperLength,endY=y+Math.sin(angle)*flipperLength;
+    const omega=(flipperAngle(flipper,amount)-flipperAngle(flipper,old))/dt;
+    const contact=segmentBounce(b,x,y,endX,endY,flipperRubber,.63,-omega*(b.y-y),omega*(b.x-x));
+    if(contact && amount>old && b.y<y) {
+      b.vy=Math.min(b.vy,-475);
       s.events.push({type:'flip'});
     }
   }
-  // Sling rubbers provide a deliberate kick without tunnelling or random impulses.
-  if(s.gateCooldown===0 && b.y>414 && b.y<521 && ((b.x>68 && b.x<126)||(b.x>338 && b.x<397))) {
-    b.vx+=(b.x<240?1:-1)*125;b.vy=Math.min(b.vy,-240);s.gateCooldown=.18;
-    scoreHit(s,25,b.x,b.y,'sling');
+  for (const [index,face] of slingSegments.entries()) {
+    s.slingCooldown[index]=Math.max(0,s.slingCooldown[index]-dt);
+    if(segmentBounce(b,...face,3,.68)&&s.slingCooldown[index]===0){
+      b.vx+=(index===0?1:-1)*145;b.vy=Math.min(b.vy,-245);
+      s.slingCooldown[index]=.28;
+      scoreHit(s,25,b.x,b.y,'sling');
+    }
   }
   const speed=Math.hypot(b.vx,b.vy);
   if(speed>1450){b.vx*=1450/speed;b.vy*=1450/speed;}
-  // The shooter lane is isolated from the drain; a weak shot may be relaunched.
-  if(b.x>426 && b.y>612 && b.vy>0){b.x=437;b.y=612;b.vx=b.vy=0;s.phase='ready';}
-  else if(b.y>699){
-    if(s.t<s.saveUntil){s.ball={x:437,y:612,vx:0,vy:0};s.phase='ready';s.events.push({type:'save'});s.saveUntil=0;s.ballSaveUsed=true;}
-    else if(s.ballNumber<s.balls){s.ballNumber++;s.ball={x:437,y:612,vx:0,vy:0};s.phase='ready';s.ballSaveUsed=false;s.events.push({type:'drain'});}
-    else{s.phase='over';if(s.siege)s.siege.stage='lost';s.events.push({type:'over'});}
-    s.trail=[];s.charge=0;s.skillUntil=0;
-  }
   if (b.y < -30 || ![b.x,b.y,b.vx,b.vy].every(Number.isFinite)) {
-    s.ball={x:437,y:612,vx:0,vy:0};s.phase='ready';s.events.push({type:'save'});
+    if(!Number.isFinite(b.x))b.x=drain.x;
+    returnBall(s,'save');return;
   }
-  if(oldY<358 && b.y>=358 && b.x>130 && b.x<335 && s.gateCooldown===0){scoreHit(s,50,b.x,b.y,'gate');s.gateCooldown=.4;}
+  if(s.inShooter && b.y>shooter.y && b.vy>0){returnBall(s,'short-launch');return;}
+  if(b.y>drain.y){
+    if(s.t<s.saveUntil){s.saveUntil=0;s.ballSaveUsed=true;returnBall(s,'save');}
+    else if(s.ballNumber<s.balls){s.ballNumber++;s.ballSaveUsed=false;returnBall(s,'drain');}
+    else{s.phase='over';if(s.siege)s.siege.stage='lost';s.events.push({type:'over'});s.trail=[];}
+    return;
+  }
+  if(oldY<circuit.y && b.y>=circuit.y && Math.abs(b.x-circuit.x)<87 && s.gateCooldown===0){scoreHit(s,50,b.x,b.y,'gate');s.gateCooldown=.4;}
 }
 
 export function nudgePinball(s, direction=1) {
@@ -315,6 +338,64 @@ function path(ctx,points,color,width=1) {ctx.strokeStyle=color;ctx.lineWidth=wid
 function circle(ctx,x,y,r,fill,stroke,width=1){ctx.beginPath();ctx.arc(x,y,r,0,TAU);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.stroke();}}
 function text(ctx,value,x,y,size,color='#eae7df',align='center',weight=600){ctx.font=`${weight} ${size}px ui-sans-serif,system-ui,sans-serif`;ctx.fillStyle=color;ctx.textAlign=align;ctx.fillText(value,x,y);}
 
+function paintPinballDeck(ctx,mode) {
+  const W=PINBALL.width,H=PINBALL.height;
+  const accent=mode==='endless'?'#b884dc':mode==='classic'?'#f3b777':'#58d8c0';
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle='#0b1019';ctx.fillRect(0,0,W,H);
+  const finish=ctx.createLinearGradient(0,32,0,655);
+  finish.addColorStop(0,mode==='classic'?'#1d5269':'#38284c');finish.addColorStop(.55,'#172743');finish.addColorStop(1,'#111827');
+  ctx.save();ctx.beginPath();
+  cabinetRail.forEach(([x,y],index)=>index?ctx.lineTo(x,y):ctx.moveTo(x,y));
+  ctx.closePath();ctx.clip();ctx.fillStyle=finish;ctx.fillRect(0,0,W,H);
+  const tableGlow=ctx.createRadialGradient(223,259,25,223,259,307);
+  tableGlow.addColorStop(0,'#a6d8f13b');tableGlow.addColorStop(1,'#6eb9ed00');
+  ctx.fillStyle=tableGlow;ctx.fillRect(0,0,W,H);
+  for(const direction of [-1,1]){
+    const x=anchor=>223+direction*anchor;
+    for(let step=0;step<4;step++){
+      path(ctx,[[x(74+step*17),61],[x(113+step*15),142],[x(113+step*15),320],[x(80+step*13),373]],'#a4bdd123',1);
+      circle(ctx,x(80+step*13),373,3,'#38465e','#9bb6d55c');
+    }
+    for(let i=0;i<4;i++){
+      const y=129+i*52;
+      path(ctx,[[x(193),y],[x(162),y+15],[x(162),y+29]],'#a1bfcc31',2);
+    }
+    path(ctx,[[x(178),471],[x(172),539],[x(146),614]],'#324d68',31);
+    path(ctx,[[x(178),471],[x(172),539],[x(146),614]],'#6195ad70',1);
+    path(ctx,[[x(125),456],[x(81),529],[x(47),551]],'#538dad24',32);
+    path(ctx,[[x(125),456],[x(81),529],[x(47),551]],'#8edbca4c',2);
+  }
+  ctx.fillStyle='#101b2d';ctx.fillRect(shooter.railX,shooter.gateY,42,479);
+  path(ctx,[[shooter.x,189],[shooter.x,595]],'#536d8760',2);
+  for(let y=242;y<575;y+=63)path(ctx,[[shooter.x-5,y+4],[shooter.x,y],[shooter.x+5,y+4]],'#a8c0d375',1.5);
+  ctx.restore();
+
+  ctx.lineJoin='round';ctx.lineCap='round';
+  for(const rail of [cabinetRail,shooterRail,...laneGuides]){
+    path(ctx,rail,'#0a111e',13);path(ctx,rail,'#a1b5c8',5);path(ctx,rail,'#e1e9f2ba',1.5);
+  }
+  for(const [x,y] of laneHeads)circle(ctx,x,y,4,'#e7c593','#253b50',1.25);
+  for(const face of slingFaces){
+    const [top,base]=face;
+    const side=top[0]<223?-1:1;
+    const foot=[base[0]+side*24,base[1]+7];
+    ctx.beginPath();ctx.moveTo(...top);ctx.lineTo(...base);ctx.lineTo(...foot);ctx.closePath();
+    ctx.fillStyle='#293c57';ctx.fill();
+    path(ctx,face,'#0c1524',14);path(ctx,face,accent,6);path(ctx,face,'#f0e3d78e',1.5);
+    circle(ctx,...top,4,'#172a3e','#d4dfec',1.5);circle(ctx,...base,4,'#172a3e','#d4dfec',1.5);
+  }
+  ctx.lineJoin='miter';ctx.lineCap='butt';
+
+  const apron=ctx.createLinearGradient(0,631,0,678);
+  apron.addColorStop(0,'#27384e');apron.addColorStop(1,'#0a101b');
+  ctx.fillStyle=apron;ctx.fillRect(28,633,386,39);
+  ctx.fillStyle='#070c15';ctx.fillRect(drain.x-43,638,86,27);
+  path(ctx,[[29,633],[drain.x-47,633],[drain.x-43,638]],'#8b9aaf',2);
+  path(ctx,[[drain.x+43,638],[drain.x+47,633],[413,633]],'#8b9aaf',2);
+  text(ctx,'OUTLANE',61,624,8,'#acb9ca');text(ctx,'OUTLANE',382,624,8,'#acb9ca');
+}
+
 function paintSiege(ctx,s,art,aim,motion) {
   const {siege}=s;
   const pulse=motion?(1+Math.sin(s.t*3))*.5:0;
@@ -355,25 +436,17 @@ function paintSiege(ctx,s,art,aim,motion) {
   }
 }
 
-function paintPinball(ctx,s,{motion=true,art=null,aim=null}={}) {
-  const W=480,H=680;
-  ctx.clearRect(0,0,W,H);ctx.fillStyle='#0b1019';ctx.fillRect(0,0,W,H);
-  const field=ctx.createLinearGradient(0,0,480,680);field.addColorStop(0,s.siege?.endless?'#372549':s.siege?'#29243f':'#22425a');field.addColorStop(.44,s.siege?'#171c34':'#101b2d');field.addColorStop(1,'#10131f');
-  ctx.fillStyle=field;ctx.beginPath();ctx.moveTo(30,650);ctx.lineTo(30,124);ctx.quadraticCurveTo(45,35,152,31);ctx.lineTo(330,31);ctx.quadraticCurveTo(447,42,452,121);ctx.lineTo(452,650);ctx.closePath();ctx.fill();
-  ctx.save();ctx.globalAlpha=.42;ctx.strokeStyle='#26384f';ctx.lineWidth=1;
-  for(let y=160;y<650;y+=35){path(ctx,[[36,y],[416,y]],'#24344a');}
-  for(let x=55;x<420;x+=35){path(ctx,[[x,150],[x,650]],'#24344a');}ctx.restore();
-  const illumination = ctx.createRadialGradient(221,277,12,221,277,260);
-  illumination.addColorStop(0,s.t < s.overdriveUntil ? '#dd7a413e' : '#55a4bc33');
-  illumination.addColorStop(1,'#3f9db600');
-  ctx.fillStyle = illumination; ctx.fillRect(32,31,418,619);
-  // Printed circuit traces, part of the table artwork rather than extra effects.
-  for(const side of [-1,1]) {
-    path(ctx,[[240+side*32,390],[240+side*85,430],[240+side*85,482]],'#455b7c',2);
-    path(ctx,[[240+side*51,381],[240+side*104,421],[240+side*104,470]],'#233b5c',2);
-    circle(ctx,240+side*85,482,4,'#0c1421','#7c99bf',2);
+function paintPinball(ctx,s,{motion,art,aim,deck}) {
+  ctx.drawImage(deck,0,0);
+  path(ctx,launchGate,s.inShooter?'#7d989a85':'#d4e3f3',3);
+  if(s.phase==='returning'){
+    path(ctx,[[s.returning.fromX,drain.y],[shooter.x,drain.y],[shooter.x,shooter.y]],'#f4cf9c87',3);
+    text(ctx,'BALL RETURN',drain.x,677,9,'#edceaa','center',750);
+  }else text(ctx,'DRAIN',drain.x,657,10,'#90a1b6','center',750);
+  for(const [index,face] of slingFaces.entries()){
+    const flash=s.slingCooldown[index];
+    if(flash>.16)path(ctx,face,`rgba(255,242,208,${(flash-.16)/.12})`,4);
   }
-  text(ctx,'INTA  /  AFTER HOURS',232,69,11,'#92a8c6','center',700);
   if(s.siege){
     const combatMode=s.siege.endless?'endless':s.siege.day?'daily':'siege';
     text(ctx,PINBALL_MODES[combatMode].title.toUpperCase(),232,167,26,'#e5e2f9','center',800);
@@ -381,7 +454,6 @@ function paintPinball(ctx,s,{motion=true,art=null,aim=null}={}) {
   }else{
     text(ctx,'PACKET',232,177,36,'#eae7df','center',800);
     text(ctx,'P I N B A L L',232,198,13,'#a8b9d2');
-    text(ctx,'KEEP THE SIGNAL ALIVE',232,395,10,'#7189aa');
   }
   for(const [i,r] of rollovers.entries()) {
     circle(ctx,r.x,r.y,17,s.lights[i]?'#e9b77a':'#152239',s.lights[i]?'#ffe3b8':'#6382ae',2);
@@ -429,23 +501,20 @@ function paintPinball(ctx,s,{motion=true,art=null,aim=null}={}) {
     }
     text(ctx,`+${hit.points}`,hit.x,hit.y-20-age*34,13,'#ffe6b7');ctx.restore();
   }
-  for(const points of [[[61,394],[118,505],[72,505]],[[389,394],[343,505],[397,505]]]) {
-    ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fillStyle='#1f3451';ctx.fill();ctx.lineWidth=4;ctx.strokeStyle='#84a4ce';ctx.stroke();
-  }
-  walls.slice(0,11).forEach(w=>{path(ctx,[[w[0],w[1]],[w[2],w[3]]],'#111b2b',11);path(ctx,[[w[0],w[1]],[w[2],w[3]]],'#8eabc8',3);});
-  path(ctx,[[137,358],[325,358]],'#b18b58',2);text(ctx,'S I G N A L   G A T E',232,375,9,'#d6b27d');
+  ctx.setLineDash([4,5]);path(ctx,[[circuit.x-87,circuit.y],[circuit.x+87,circuit.y]],'#d4ad73',2);ctx.setLineDash([]);
+  if(!s.siege)text(ctx,'SIGNAL GATE',circuit.x,circuit.y+17,10,'#e7bf8a');
   if(s.siege&&art)paintSiege(ctx,s,art,aim,motion);
-  for(const [x,side] of [[140,'left'],[340,'right']]) {
-    const left=side==='left',a=left?.33-s[side]*.91:Math.PI-.33+s[side]*.91;
-    const end=[x+Math.cos(a)*91,570+Math.sin(a)*91];
+  for(const flipper of flippers) {
+    const {x,y,side,direction}=flipper,angle=flipperAngle(flipper,s[side]);
+    const end=[x+Math.cos(angle)*flipperLength,y+Math.sin(angle)*flipperLength];
     const component=art?.['vpe-flipper'];
     if(component?.naturalWidth){
-      ctx.save();ctx.translate(x,570);ctx.rotate(a);if(!left)ctx.scale(1,-1);
+      ctx.save();ctx.translate(x,y);ctx.rotate(angle);if(direction===-1)ctx.scale(1,-1);
       ctx.globalAlpha=s.t<s.tiltUntil?.55:1;
-      ctx.drawImage(component,-24.5,-26,131,52.4);ctx.restore();
+      ctx.drawImage(component,-19.4,-19,104,38);ctx.restore();
     }else{
-      ctx.lineCap='round';path(ctx,[[x,570],end],'#0b1019',23);path(ctx,[[x,570],end],s.t<s.tiltUntil?'#707b89':'#e9bd85',16);path(ctx,[[x,568],[end[0],end[1]-2]],'#fff0d0',3);ctx.lineCap='butt';
-      circle(ctx,x,570,8,'#8e6b43','#f4d4a7',2);
+      ctx.lineCap='round';path(ctx,[[x,y],end],'#0b1019',flipperRubber*2+4);path(ctx,[[x,y],end],s.t<s.tiltUntil?'#707b89':'#e9bd85',flipperRubber*2);path(ctx,[[x,y-2],[end[0],end[1]-2]],'#fff0d0',3);ctx.lineCap='butt';
+      circle(ctx,x,y,7,'#8e6b43','#f4d4a7',2);
     }
   }
   ctx.fillStyle='#0a111d';ctx.fillRect(429,626,16,32);ctx.fillStyle='#b2c8de';ctx.fillRect(432,632+s.charge*15,10,7);
@@ -457,11 +526,10 @@ function paintPinball(ctx,s,{motion=true,art=null,aim=null}={}) {
   if(motion&&s.phase==='playing') {
     for(let i=0;i<s.trail.length;i++){const p=s.trail[i];circle(ctx,p.x,p.y,2+i*.35,`rgba(170,207,255,${i/s.trail.length*.2})`);}
   }
-  if(s.phase!=='over') {
+  if(s.phase!=='over'&&(motion||s.phase!=='returning')) {
     const b=s.ball;circle(ctx,b.x+2,b.y+4,10,'#0008');
     const steel=ctx.createRadialGradient(b.x-3,b.y-4,1,b.x,b.y,9);steel.addColorStop(0,'#fff');steel.addColorStop(.35,'#d9e7f6');steel.addColorStop(1,'#4b6683');circle(ctx,b.x,b.y,9,steel);circle(ctx,b.x-3,b.y-4,2,'#fff');
   }
-  text(ctx,'LEFT',103,625,10,'#6d84a3');text(ctx,'RIGHT',364,625,10,'#6d84a3');
   if(s.t<s.tiltUntil)text(ctx,'T I L T',232,522,21,'#eeac99');
   else if(s.phase==='playing'&&s.t<s.saveUntil)text(ctx,'BALL SAVE ACTIVE',232,522,10,'#c5dafa');
 }
@@ -472,6 +540,9 @@ function mountPinball(host,options) {
   const keys=new Set(),pointerHolds=new Map(),sessions=new Map();
   let settings=options.settings,notice='Ready to play.';
   const art={};
+  // The board and rail artwork is static. Only game pieces and feedback animate.
+  const deck=document.createElement('canvas');
+  deck.width=PINBALL.width;deck.height=PINBALL.height;
   const record=options.record;
   const modeName=()=>PINBALL_MODES[mode].title;
   host.innerHTML=`<section class="inta-pinball" aria-labelledby="inta-pinball-title">
@@ -507,7 +578,7 @@ function mountPinball(host,options) {
     q('[data-record-scope]').textContent=siege?.day?`${siege.day} UTC · This browser`:
       siege?.endless&&record.endlessWave?`Furthest wave ${record.endlessWave}`:'Saved on this browser';
     q('[data-launch]').disabled=s.phase!=='ready'||!running;
-    q('[data-launch]').textContent=s.phase==='ready'?'Launch':'Ball in play';
+    q('[data-launch]').textContent=s.phase==='ready'?'Launch':s.phase==='returning'?'Returning':'Ball in play';
     q('[data-hold=fire]').disabled=!running||s.phase!=='playing';
     q('[data-pause]').disabled=s.phase==='over'||siege?.stage==='draft'||!begun;
     q('[data-pause]').textContent=running?'Pause':'Resume';
@@ -515,7 +586,7 @@ function mountPinball(host,options) {
   }
   function paint(){
     if(!ctx)return;
-    paintPinball(ctx,s,{motion:settings.motion!==false,art,aim:controls.aim});
+    paintPinball(ctx,s,{motion:settings.motion!==false,art,aim:controls.aim,deck});
     options.character?.draw(ctx,350,470,64,s.t*1000,s.phase==='over'?(s.siege?.stage==='victory'?'celebrate':'recover'):s.phase==='ready'?'think':'idle',settings.motion!==false);
   }
   function clearControls(){
@@ -571,6 +642,7 @@ function mountPinball(host,options) {
   }
   function showMode(){
     const siege=!!s.siege;
+    paintPinballDeck(deck.getContext('2d'),mode);
     const section=host.querySelector('.inta-pinball');
     section.classList.toggle('inta-siege',siege);
     section.dataset.pinballMode=mode;
@@ -591,8 +663,10 @@ function mountPinball(host,options) {
         case 'overdrive': options.react?.('overdrive',{score:s.score});notice='Overdrive grants double points for ten seconds.';break;
         case 'skill': notice='Skill shot!';break;
         case 'circuit': options.react?.('circuit',{multiplier:s.multiplier,score:s.score});notice=`Circuit complete. ${s.multiplier}× multiplier.`;break;
-        case 'save': notice='Ball saved. Launch again.';break;
-        case 'drain': options.react?.('ball-lost',{ball:s.ballNumber,score:s.score});notice=`Ball ${s.ballNumber} of ${s.balls} is ready.`;break;
+        case 'save': notice='Ball saved. Returning to the shooter.';break;
+        case 'drain': options.react?.('ball-lost',{ball:s.ballNumber,score:s.score});notice='Returning the next ball.';break;
+        case 'short-launch': notice='Short launch. Returning to the shooter.';break;
+        case 'returned': notice=`Ball ${s.ballNumber} of ${s.balls} is ready. Launch when ready.`;break;
         case 'tilt': notice='Tilt. Your flippers return in three seconds.';break;
         case 'launch': notice='Ball in play.';break;
         case 'siege-alarm': notice=`Relay at ${Math.ceil(100*s.siege.hull/s.siege.maxHull)}% integrity.`;break;
@@ -697,7 +771,9 @@ function mountPinball(host,options) {
     if(e.type==='keydown'&&e.key==='Escape'&&expanded){expanded=false;syncFullscreen();return;}
     if(!host.contains(document.activeElement))return;
     const focused=e.target.dataset||{};
-    const action=e.key===' '&&focused.hold?focused.hold:keyActions[e.key.toLowerCase()];
+    const symbol=e.key.toLowerCase();
+    if(symbol==='f'&&e.type==='keydown'&&!e.repeat&&e.target===canvas){e.preventDefault();toggleFullscreen();return;}
+    const action=e.key===' '&&focused.hold?focused.hold:keyActions[symbol];
     if(!action||e.target.matches('input,select,textarea')||(e.target.matches('button')&&!focused.hold&&!e.target.hasAttribute('data-launch')&&action!=='pause'))return;
     if(action==='fire'&&!s.siege)return;
     e.preventDefault();
@@ -727,12 +803,14 @@ function mountPinball(host,options) {
     if(e.type==='pointerdown'){
       if(!running||e.button!==0)return;
       const button=e.target.closest('[data-hold],[data-launch]');
-      const action=e.target===canvas&&s.siege&&s.phase==='playing'?'aim':button?.disabled?null:button?.dataset.hold||(button?'charge':null);
+      const aim=e.target===canvas?point(e):null;
+      const plunger=aim&&s.phase==='ready'&&aim.x>shooter.railX&&aim.y>shooter.y-35;
+      const action=plunger?'charge':aim&&s.siege&&s.phase==='playing'?'aim':button?.disabled?null:button?.dataset.hold||(button?'charge':null);
       if(!action)return;
       pointerHolds.set(e.pointerId,action);
       e.target.setPointerCapture?.(e.pointerId);
       if(button)button.dataset.held='true';
-      if(action==='aim')controls.aim=point(e);
+      if(action==='aim')controls.aim=aim;
       options.audio.unlock();
     }else{
       const action=pointerHolds.get(e.pointerId);
@@ -766,7 +844,7 @@ function mountPinball(host,options) {
   function destroy(){if(destroyed)return;stop();clock.destroy();destroyed=true;subscriptions.abort();}
   loadArt(['vpe-flipper','vpe-pop-bumper']);
   showMode();
-  return{destroy,pause(){if(expanded){expanded=false;syncFullscreen();}pause();},refreshCharacter:paint,inspect:()=>({phase:s.phase,running,ball:{...s.ball},score:s.score,
+  return{destroy,pause(){if(expanded){expanded=false;syncFullscreen();}pause();},refreshCharacter:paint,inspect:()=>({phase:s.phase,running,ball:{...s.ball},ballNumber:s.ballNumber,inShooter:s.inShooter,score:s.score,
     mode,multiplier:s.multiplier,charge:s.charge,chargeHits:s.chargeHits,overdrive:s.t<s.overdriveUntil,
     siege:s.siege&&{stage:s.siege.stage,wave:s.siege.wave,day:s.siege.day,endless:s.siege.endless,hull:s.siege.hull,kills:s.siege.kills,shots:s.siege.shots,
       enemies:s.siege.enemies.length,bolts:s.siege.bolts.length,choices:[...s.siege.choices],upgrades:{...s.siege.upgrades}}}),

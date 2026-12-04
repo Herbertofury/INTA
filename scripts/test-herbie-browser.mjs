@@ -43,6 +43,26 @@ try {
     const canvas = frame.locator('.js-canvas');
     const state = () => canvas.evaluate(() => JSON.parse(window.render_game_to_text()));
     const capture = label => iframe.screenshot({path:output+tag+label+'.png'});
+    const checkTailLenses = async (sampling = false) => {
+      const result = await canvas.evaluate((_, sampling) => {
+        const {left,right,leftReference,rightReference} = qaGame.world.visualVehicle.boostTrails;
+        const placements = [[leftReference,left,'L'],[rightReference,right,'R']].map(([reference,trail,side]) => {
+          const fixture = reference.parent.getObjectByName(`bug_taillight_us_${side}_glass`);
+          const glass = fixture.children.find(part => part.isMesh && /^bug_ta(?:il|li)light_us_glass_R[LR]/u.test(part.material.name));
+          glass.geometry.computeBoundingBox();
+          const middle = glass.localToWorld(glass.geometry.boundingBox.getCenter(reference.position.clone()));
+          const emitter = reference.getWorldPosition(reference.position.clone());
+          const sample = trail.dataTexture.source.data.data;
+          return {lens:glass.material.name,offset:emitter.distanceTo(middle),
+            sampleGap:sampling ? emitter.distanceTo(middle.set(sample[0],sample[1],sample[2])) : 0,
+            visible:sampling ? sample[3]>0 : true};
+        });
+        return {placements,separation:leftReference.position.distanceTo(rightReference.position)};
+      },sampling);
+      assert.ok(result.separation>1 && result.separation<1.2,JSON.stringify(result));
+      assert.ok(result.placements.every(item=>item.visible&&item.offset<.08&&item.sampleGap<.06),JSON.stringify(result));
+      return result;
+    };
     const profile = () => canvas.evaluate(() => new Promise(resolve => {
       const frames = [];
       let previous;
@@ -105,6 +125,7 @@ try {
       console.log(JSON.stringify({mobile,vehicleReadyMs:Math.round(performance.now()-started)}));
       assert.equal(transfer,chunks);
       assert.equal((await state()).vehicle.model,'1969 Herbie');
+      await checkTailLenses();
       assert.equal((await state()).vehicle.tires.length,4);
       assert.ok((await state()).vehicle.tires.every(tire=>/^bug_tire_15x4_gy_/.test(tire.model)&&Math.abs(tire.radius-.3415)<.0001));
       await canvas.evaluate(() => {
@@ -242,6 +263,7 @@ try {
           assert.equal(boosted.garage.boostTrail,true);
           assert.ok(boosted.vehicle.lighting.boostBrightness>0);
           assert.equal(boosted.vehicle.lighting.boostColor,'#00bfff');
+          console.log(JSON.stringify({herbieBoostLenses:await checkTailLenses(true)}));
           await capture('boost');
         } finally {
           await page.keyboard.up('Shift');
@@ -335,7 +357,16 @@ try {
       await frame.getByRole('button',{name:'Exit vehicle',exact:true}).waitFor();
       assert.equal((await state()).perspective.walking,false);
     }
-    if (testHerbie) await frame.getByRole('button',{name:'Original car',exact:true}).click();
+    if (testHerbie) {
+      await frame.getByRole('button',{name:'Original car',exact:true}).click();
+      await canvas.evaluate(() => {
+        const vehicle = qaGame.world.visualVehicle;
+        const {leftReference,rightReference} = vehicle.boostTrails;
+        if(leftReference.parent!==vehicle.parts.chassis||rightReference.parent!==vehicle.parts.chassis||
+          JSON.stringify(leftReference.position.toArray())!==JSON.stringify([-1.28,.1,-.55])||
+          JSON.stringify(rightReference.position.toArray())!==JSON.stringify([-1.28,.1,.55]))throw Error('Original boost emitters did not return to their stock positions');
+      });
+    }
     assert.equal((await state()).vehicle,undefined);
     if (testHerbie) {
       const savedMileage = await canvas.evaluate(() => Number(localStorage.getItem('inta:free-roam:beetle-odometer')));
@@ -361,6 +392,7 @@ try {
           await editions.selectOption(key);
           for (let attempt = 0; attempt < 120 && (await state()).vehicle.model !== name; attempt++) await page.waitForTimeout(250);
           assert.equal((await state()).vehicle.model,name);
+          await checkTailLenses();
           await frame.locator('.js-menu .js-close').click();
           assert.equal(await frame.getByRole('button',{name:'Radio',exact:true}).isVisible(),key !== 'bug_hrb_1997');
           assert.equal((await state()).garage.paint,key === 'bug_hrb_1969' ? 'inta-green' : 'factory');
@@ -387,11 +419,12 @@ try {
         await frame.locator('.js-menu .js-close').click();
         console.log(JSON.stringify({vehicleSwitching:options.map(([,name]) => name)}));
         const crossing = async (label,region) => {
-          const crossed = page.waitForEvent('framenavigated',child => child.url().includes('/free-roam/') &&
-            (new URL(child.url()).searchParams.get('region') ?? 'mainland') === region);
           await frame.getByRole('button',{name:'World map',exact:true}).click();
-          await frame.getByRole('button',{name:label,exact:true}).click();
-          await crossed;
+          await Promise.all([
+            page.waitForEvent('framenavigated',{timeout:60000,predicate:child => child.url().includes('/free-roam/') &&
+              (new URL(child.url()).searchParams.get('region') ?? 'mainland') === region}),
+            frame.getByRole('button',{name:label,exact:true}).click(),
+          ]);
           await frame.locator('html.input-filter-wandering').waitFor({timeout:60000});
           await frame.getByRole('button',{name:'Original car',exact:true}).waitFor({timeout:60000});
           const destination = await state();

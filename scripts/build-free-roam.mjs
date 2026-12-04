@@ -539,6 +539,9 @@ const trailsFile = 'sources/Game/Trails.js';
 let trails = patch(archived(trailsFile), '        this.emissiveMultiplier = uniform(5)',
   '        this.emissiveMultiplier = uniform(5)\n        this.intaTint = uniform(new THREE.Color())\n        this.intaTintMix = uniform(0)');
 trails = patch(trails, 'modelViewMatrix, positionGeometry', 'modelViewMatrix, mix, positionGeometry');
+trails = patch(trails, 'item.alpha = 0', 'item.alpha = 0\n        item.intaWidth = uniform(1)');
+trails = patch(trails, 'vec3(positionGeometry.x, positionGeometry.y, 0)', 'vec3(positionGeometry.x.mul(item.intaWidth), positionGeometry.y.mul(item.intaWidth), 0)');
+trails = patch(trails, 'axis.assign(axis.normalize())', 'axis.assign(axis.div(sinTheta.max(0.0001)))');
 trails = patch(trails, 'return vec4(vec3(baseColor), ratio.oneMinus().mul(alpha))',
   'return vec4(mix(baseColor, this.intaTint.mul(baseColor.r.max(baseColor.g).max(baseColor.b)), this.intaTintMix), ratio.oneMinus().mul(alpha))');
 trails = patch(trails, 'const positionDelta = item.lastPosition.clone().sub(item.position)\n            const distance = positionDelta.length()', `const distance = item.lastPosition.distanceTo(item.position)

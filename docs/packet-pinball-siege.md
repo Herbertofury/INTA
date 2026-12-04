@@ -10,6 +10,12 @@ Endless Relay keeps the same cabinet and weapons through successive waves. Enemy
 
 A standard-mapped controller can operate the flippers with its shoulders or triggers, charge and launch with the bottom face button, and nudge and fire with the right and left face buttons. The right stick aims. Start pauses, and the D-pad and bottom face button select upgrades. Controller menus only listen while pinball has focus. Fullscreen uses the browser API when available and an in-page expanded cabinet otherwise. Both display modes keep the in-progress game. [W3C Gamepad mapping](https://www.w3.org/TR/gamepad/#remapping), [WHATWG Fullscreen API](https://fullscreen.spec.whatwg.org/)
 
+## Redesigned playfield
+
+The four modes share one set of rail, gate, sling and flipper dimensions. The lower deck has open inlanes that feed the flippers, separate outlanes that run to the return trough, and a center drain wide enough for the ball to pass between the lowered flippers. Slings fire on physical contact, with an independent cooldown on each side. The shooter lane has a return gate and cannot fire combat weapons before the ball exits. A drain feeds the current or replacement ball back to the shooter in 0.72 seconds. The launch control then becomes available again. Press and release Space, use the Launch button, or hold and release the on-table plunger. F toggles fullscreen with the playfield focused.
+
+Combat aiming fires at live targets, and a draft choice arms an eight-second ball save for the start of the next wave. Manual aim keeps its directional recoil.
+
 ## Verification and remaining scope
 
 - [x] Preserve Classic and give the combat mode its own runs and records.
@@ -20,6 +26,7 @@ A standard-mapped controller can operate the flippers with its shoulders or trig
 - [x] Verify Daily Relay rollover and isolated records in Edge, including an in-progress run across midnight and a record after reload. Verify the 390 px touch launch and fire controls in the expanded cabinet when native fullscreen is unavailable. Verify controller launch, flipper, aim, fire, pause, D-pad upgrade selection and entry into wave two via browser-injected Standard Gamepad input. Physical controller and phone verification remain open.
 - [x] Play Endless Relay into wave two in the browser and verify that its score and furthest wave are saved separately. Simulation tests verify continuation past wave five, stronger later carriers and relay repair after the permanent upgrades cap.
 - [x] Check all four mode buttons at 320 px. At 844×390, native fullscreen keeps the playfield and controls side by side and returns to the same active run when closed.
+- [x] Reproduce the old side and flipper traps and verify 925 descending trajectories reach the new return and finish at the shooter without a nudge. Isolated tests cover low and high launches, flipper strikes, the center drain, and the one-save-per-ball rule in Classic. In Edge, pause during an actual return, resume, launch from the on-table plunger, and repeat the drain and relaunch using touch at 390 px.
 - [ ] Multi-sector campaign, expanded fleet and weapon roster, long-term progression, additional challenge modes and broader input, accessibility and real-device testing.
 - [ ] Live 3D view with visual parity across both renderers, a table editor and sharing, and the remaining scenarios in the requested benchmark.
 

@@ -218,15 +218,38 @@ function setupModel(game, scene, status, curves, radio, key, configuration) {
   const cursor = new THREE.Vector2();
   const actionTargets = new Map();
   const hint = document.querySelector('[data-inta-vehicle-hint]');
-  const lamps = mountHerbieLights(game,body);
+  const lensBounds = new THREE.Box3();
+  const lensSurface = new THREE.Raycaster();
+  const toBody = body.matrixWorld.clone().invert();
   const boostAnchors = ['L','R'].map((side,index) => {
-    const reference = original.boostTrails[index ? 'rightReference' : 'leftReference'];
-    const lamp = body.getObjectByName(`bug_taillight_us_${side}_glass`);
-    const position = new THREE.Vector3();
-    if (lamp) body.worldToLocal(lamp.getWorldPosition(position));
-    else position.set(index ? -0.62 : 0.62,0.64,-1.75);
-    return {reference,position,originalPosition:reference.position.clone(),parent:reference.parent};
+    const trails = original.boostTrails;
+    const reference = index ? trails.rightReference : trails.leftReference;
+    const trail = index ? trails.right : trails.left;
+    const lens = body.getObjectByName(`bug_taillight_us_${side}_glass`);
+    const redGlass = [];
+    lens?.traverse(part => {
+      if (part.isMesh && /^bug_ta(?:il|li)light_us_glass_R[LR](?:\.|$)/u.test(part.material.name)) redGlass.push(part);
+    });
+    // COLLADA lamp nodes share the model origin. Locate the exposed red lens
+    // itself, excluding the amber indicator in the same assembly.
+    const bounds = lensBounds.makeEmpty();
+    for (const part of redGlass) {
+      if (!part.geometry.boundingBox) part.geometry.computeBoundingBox();
+      bounds.union(part.geometry.boundingBox.clone().applyMatrix4(toBody.clone().multiply(part.matrixWorld)));
+    }
+    if (bounds.isEmpty()) throw Error(`Missing Herbie ${side} rear lamp geometry`);
+    const position = bounds.getCenter(new THREE.Vector3());
+    position.z = bounds.min.z - .12;
+    const origin = body.localToWorld(position.clone());
+    const direction = body.localToWorld(position.clone().add(new THREE.Vector3(0,0,1))).sub(origin).normalize();
+    lensSurface.set(origin,direction);
+    const hit = lensSurface.intersectObjects(redGlass,false)[0];
+    if (hit) body.worldToLocal(position.copy(hit.point));
+    else position.z = bounds.min.z;
+    position.z -= .012;
+    return {reference,trail,position,originalPosition:reference.position.clone(),parent:reference.parent};
   });
+  const lamps = mountHerbieLights(game,body);
   let boostMix = 0;
   let boostPreview = false;
   const controlDistance = 9.5;
@@ -566,7 +589,8 @@ function setupModel(game, scene, status, curves, radio, key, configuration) {
       horn.play().catch(() => {});
     }
     hornPressed = honking;
-  }, 8);
+  // Folio publishes physics at 5 and samples the boost emitters at 8.
+  }, 6);
   onTick(() => {
     reflectMirrors(shown && game.view.intaPerspective === 'cockpit');
     const time = game.ticker.elapsed;
@@ -616,9 +640,11 @@ function setupModel(game, scene, status, curves, radio, key, configuration) {
       personalityRow.hidden = !state;
       if (state) showPersonality();
       for (const object of originalObjects) object.visible = !state;
-      for (const {reference,position,originalPosition,parent} of boostAnchors) {
+      for (const {reference,trail,position,originalPosition,parent} of boostAnchors) {
         (state ? body : parent).add(reference);
         reference.position.copy(state ? position : originalPosition);
+        trail.intaWidth.value = state ? .46 : 1;
+        trail.lastPosition.set(Infinity,Infinity,Infinity);
       }
       if (!state) boostMix = 0;
       car.intaRearDrive = state;
