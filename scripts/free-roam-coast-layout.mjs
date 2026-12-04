@@ -5,6 +5,19 @@ export const heightRange = [-2.4, 8];
 export const arrival = { x: 43, z: 48, radius: 13 };
 export const garage = { x: 51, z: -43, radius: 12 };
 export const social = { x: -23, z: 17, radius: 13 };
+export const quayBoardwalk = { inside: 11.05, outside: 12.55, from: 2.50, to: 6.95 };
+export const quayPlinthRadius = .94;
+export const quayStations = Array.from({length:8},(_, index) => {
+  const angle = (158 + index * (222 / 7)) * Math.PI / 180;
+  const x = Math.cos(angle) * 8.45, z = Math.sin(angle) * 8.45;
+  return { x, z, yaw:Math.atan2(-x,-z) };
+});
+export const quayFurnishings = {
+  benches: [[-7.45,8.2,.72],[8.1,7.9,-.62]],
+  lanterns: [[-7.85,10.25,0],[8.65,9.6,.3]],
+  trees: [[-13.9,5.2,'cherry'],[11.9,8.8,'birch'],[14.35,-5.2,'cherry'],[14.35,2.5,'oak']],
+  scrub: [[-13.7,3.75],[12.9,8.95],[13.85,-7.1],[14.05,4.6]],
+};
 export const overlook = { x: -45, z: -57, radius: 9 };
 export const paddock = { x: 41, z: 67, radius: 8 };
 export const plazas = [arrival, garage, social, overlook, paddock];
@@ -12,7 +25,7 @@ export const stops = [
   { id: 'landing', name: 'Arrival garden', x: arrival.x, z: arrival.z, rotation: Math.PI },
   { id: 'coast-circuit', name: 'Juniper Circuit', x: 44, z: 64.9, rotation: Math.PI },
   { id: 'inta-garage', name: 'INTA Paintworks', x: 51, z: -36.1, rotation: Math.PI / 2 },
-  { id: 'coast-social', name: 'Social Quay', x: -22, z: 22, rotation: 0 },
+  { id: 'coast-social', name: 'Social Quay', x: -22, z: 22, rotation: Math.PI / 2 },
   { id: 'coast-overlook', name: 'North Lookout', x: -45, z: -57, rotation: 0 },
 ];
 

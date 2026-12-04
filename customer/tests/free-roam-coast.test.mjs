@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { arrival, checkpoints, circuitLength, garage, nearRoad, overlook, raceStep, routes, sampleGround, size, stops } from '../../scripts/free-roam-coast-layout.mjs';
+import { arrival, checkpoints, circuitLength, garage, nearRoad, overlook, quayBoardwalk, quayFurnishings,
+  quayPlinthRadius, quayStations, raceStep, routes, sampleGround, size, social, stops } from '../../scripts/free-roam-coast-layout.mjs';
 
 test('Juniper Coast has a full-sized road loop and clear facility approaches', () => {
   const circuit = routes[0];
@@ -14,6 +15,25 @@ test('Juniper Coast has a full-sized road loop and clear facility approaches', (
     for (const z of [garage.z - 2.9,garage.z,garage.z + 7.5]) assert.equal(sampleGround(x,z).height,0);
   }
   assert.ok(nearRoad(overlook.x,overlook.z - 4.65).mainDistance > 3.4);
+});
+
+test('Social Quay leaves its driving area and boardwalk clear', () => {
+  assert.equal(quayStations.length,8);
+  for (const [index,station] of quayStations.entries()) {
+    assert.ok(Math.hypot(station.x,station.z) - quayPlinthRadius > 7);
+    assert.ok(Math.hypot(station.x,station.z) + quayPlinthRadius < quayBoardwalk.inside - 1.4);
+    assert.equal(sampleGround(social.x + station.x,social.z + station.z).height,0);
+    for (const other of quayStations.slice(0,index)) {
+      assert.ok(Math.hypot(station.x - other.x,station.z - other.z) - 2 * quayPlinthRadius > 2.6);
+    }
+  }
+  for (const [x,z] of [...quayFurnishings.trees,...quayFurnishings.scrub]) {
+    assert.ok(Math.hypot(x,z) > quayBoardwalk.outside + 1.15);
+  }
+  for (const [x,z] of [...quayFurnishings.benches,...quayFurnishings.lanterns]) {
+    const angle = (Math.atan2(z,x) + Math.PI * 2) % (Math.PI * 2);
+    assert.ok(angle < quayBoardwalk.from && angle > quayBoardwalk.to - Math.PI * 2);
+  }
 });
 
 test('a timed lap requires a westbound start and ordered checkpoints on the main circuit', () => {

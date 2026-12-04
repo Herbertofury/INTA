@@ -11,7 +11,8 @@ import { Benches } from './Game/World/Benches.js';
 import { Lanterns } from './Game/World/Lanterns.js';
 import { installLandingBrand } from './inta-brand.js';
 import { socialLinks } from './inta-profile.js';
-import { arrival, checkpoints, circuitLength, garage, heightRange, nearRoad, overlook, paddock, raceStep, randomAt, resolution,
+import { arrival, checkpoints, circuitLength, garage, heightRange, nearRoad, overlook, paddock, quayBoardwalk,
+  quayFurnishings, quayPlinthRadius, quayStations, raceStep, randomAt, resolution,
   roadWidth, routes, sampleGround, size, social, stops, tileSize } from './inta-coast-layout.js';
 
 const palette = {
@@ -149,14 +150,24 @@ function plaque(group, title, caption, x, y, z, width, yaw = 0) {
   group.add(face);
 }
 
+function groundHeight(game, x, z) {
+  const ray = new game.RAPIER.Ray({x,y:12,z},{x:0,y:-1,z:0});
+  const terrain = game.world.floor.physical.colliders[0];
+  const hit = terrain.castRay(ray,16,false);
+  return hit >= 0 ? 12 - hit : sampleGround(x,z).height;
+}
+
 function fixed(game, group, x, z, colliders = []) {
-  const y = sampleGround(x,z).height;
+  const y = groundHeight(game,x,z);
   if (colliders.length) {
+    const shapes = colliders.map(collider => {
+      if (!Array.isArray(collider)) return collider;
+      const [x,y,z,w,h,d,yaw = 0] = collider;
+      return { shape:'cuboid', position:{x,y,z}, parameters:[w / 2,h / 2,d / 2],
+        quaternion: new THREE.Quaternion().setFromAxisAngle(up,yaw) };
+    });
     game.objects.add({model:group, updateMaterials:false}, {
-      type:'fixed', position:{x,y,z}, colliders:colliders.map(([x,y,z,w,h,d,yaw = 0]) => ({
-        shape:'cuboid', position:{x,y,z}, parameters:[w / 2,h / 2,d / 2],
-        quaternion: new THREE.Quaternion().setFromAxisAngle(up,yaw),
-      })),
+      type:'fixed', position:{x,y,z}, colliders:shapes,
     });
   } else {
     group.position.set(x,y,z);
@@ -366,40 +377,50 @@ function arrivalPlaza(game, travel) {
 
 function socialQuay(game) {
   const plaza = new THREE.Group();
+  plaza.name = 'Social Quay';
   const parts = batch(plaza);
-  const light = pigment(palette.light,.7), copper = pigment(palette.copper), sandstone = pigment(palette.cream);
+  const copper = pigment(palette.copper), sandstone = pigment(palette.cream);
   const wood = pigment(palette.wood), shadow = pigment(palette.shadow);
-  for (let i = 0; i < 68; i++) {
-    const angle = (i / 68) * Math.PI * 2;
-    if (angle > 1.34 && angle < 1.80) continue;
-    const x = Math.cos(angle) * 9.4, z = Math.sin(angle) * 9.4;
-    parts.block(i % 5 === 0 ? pigment('#9c7154') : wood,x,.065,z,2.05,.13,.82,-angle);
-    if (i % 9 === 0) lantern(parts,x,.1,z);
-  }
-  parts.add(new THREE.CylinderGeometry(3.8,4.1,.32,12),shadow,0,.17,-2,Math.PI / 12);
-  parts.add(new THREE.CylinderGeometry(3.57,3.57,.23,12),sandstone,0,.39,-2,Math.PI / 12);
-  parts.add(new THREE.CylinderGeometry(3.8,3.3,.5,12),copper,0,3.43,-2,Math.PI / 12);
-  parts.add(new THREE.ConeGeometry(3.68,1.3,12),shadow,0,4.28,-2,Math.PI / 12);
-  parts.add(new THREE.CylinderGeometry(.36,.56,.33,8),copper,0,5.0,-2,Math.PI / 12);
-  parts.add(new THREE.OctahedronGeometry(.33),light,0,5.39,-2,Math.PI / 12);
-  parts.add(new THREE.CylinderGeometry(2.85,2.85,.055,12),light,0,3.15,-2,Math.PI / 12);
   const solid = [];
-  for (const side of [-1,1]) {
-    for (const depth of [-2.04,2.04]) {
-      parts.block(wood,side * 2.03,1.84,-2 + depth,.25,2.64,.26);
-      parts.block(sandstone,side * 2.03,.62,-2 + depth,.48,.3,.48);
+  const plankColors = [wood,pigment('#976b50'),pigment('#8c604e'),pigment('#ab7a56')];
+  const {inside,outside,from,to} = quayBoardwalk;
+  const count = 82;
+  const step = (to - from) / count;
+  const polar = (radius,angle) => new THREE.Vector2(radius * Math.cos(angle),-radius * Math.sin(angle));
+  for (let i = 0; i < count; i++) {
+    const a = from + i * step, b = a + step - .0022;
+    const top = new THREE.Shape([polar(inside,a),polar(outside,a),polar(outside,b),polar(inside,b)]);
+    parts.add(new THREE.ShapeGeometry(top).rotateX(-Math.PI / 2),plankColors[(i * 23 + (i >> 2)) % plankColors.length],0,.046,0);
+    for (const radius of [inside + .095,outside - .095]) {
+      const angle = (a + b) / 2;
+      parts.block(shadow,radius * Math.cos(angle),.047,radius * Math.sin(angle),.027,.014,.032);
     }
   }
-  solid.push([0,.19,-2,5.92,.38,4.6]);
-  plaque(plaza,'SOCIAL QUAY','FIND INTA ONLINE',0,3.42,1.80,2.96);
+  const ring = radius => new THREE.RingGeometry(radius - .045,radius + .045,64).rotateX(-Math.PI / 2);
+  for (const [radius,material] of [[2.63,copper],[2.81,sandstone]]) parts.add(ring(radius),material,0,.020,0);
+  for (let i = 0; i < 8; i++) {
+    const length = i % 2 ? 1.46 : 2.42;
+    const shape = new THREE.Shape([new THREE.Vector2(0,0),new THREE.Vector2(-.26,.40),new THREE.Vector2(0,length),new THREE.Vector2(.26,.40)]);
+    parts.add(new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2),i % 2 ? sandstone : copper,0,.022,0,i * Math.PI / 4);
+  }
+
+  const entrance = { x:4.75, z:9.35 };
+  for (const x of [entrance.x - 1.34,entrance.x + 1.34]) {
+    parts.block(shadow,x,.065,entrance.z,.40,.20,.44);
+    parts.block(wood,x,.64,entrance.z,.18,1.28,.17);
+    parts.block(copper,x,1.29,entrance.z,.24,.075,.24);
+  }
+  parts.block(shadow,entrance.x,.89,entrance.z,2.90,.85,.13);
+  plaque(plaza,'SOCIAL QUAY','FIND INTA ONLINE',entrance.x,.90,entrance.z + .071,2.72);
+  plaque(plaza,'SOCIAL QUAY','FIND INTA ONLINE',entrance.x,.90,entrance.z - .071,2.72,Math.PI);
+  solid.push([entrance.x,.65,entrance.z,2.95,1.3,.23]);
+
   const originals = game.resources.areasModel.scene.getObjectByName('social').children;
   for (const [index, link] of socialLinks.entries()) {
-    const angle = 2.03 + index * (Math.PI * 1.58 / 7);
-    const x = Math.cos(angle) * 7.3, z = Math.sin(angle) * 7.3 - 2;
-    const yaw = Math.atan2(-x,-2 - z);
-    parts.add(new THREE.CylinderGeometry(.82,.98,.23,6),shadow,x,.14,z,yaw);
-    parts.add(new THREE.CylinderGeometry(.53,.56,.70,6),sandstone,x,.59,z,yaw);
-    parts.add(new THREE.CylinderGeometry(.74,.63,.19,6),copper,x,1.01,z,yaw);
+    const {x,z,yaw} = quayStations[index];
+    parts.add(new THREE.CylinderGeometry(.81,quayPlinthRadius,.29,6),shadow,x,.095,z,yaw);
+    parts.add(new THREE.CylinderGeometry(.58,.63,.63,6),sandstone,x,.545,z,yaw);
+    parts.add(new THREE.CylinderGeometry(.73,.64,.16,6),copper,x,.926,z,yaw);
     const prefix = `${link.name.toLowerCase()}physicaldynamic`;
     const original = originals.find(mesh => mesh.isMesh && mesh.name.toLowerCase().startsWith(prefix));
     const sculpture = original.clone(false);
@@ -410,17 +431,24 @@ function socialQuay(game) {
     const center = box.getCenter(new THREE.Vector3());
     sculpture.geometry.translate(-center.x,-box.min.y,-center.z);
     sculpture.scale.setScalar(Math.min(1.32 / Math.max(dimensions.x,dimensions.z),1.13 / dimensions.y));
-    sculpture.position.set(x,1.11,z);
+    sculpture.position.set(x,1.006,z);
     sculpture.rotation.set(0,yaw,0);
     sculpture.castShadow = sculpture.receiveShadow = true;
     game.materials.updateObject(sculpture);
     plaza.add(sculpture);
-    plaque(plaza,link.name,'',x + Math.sin(yaw) * .57,.68,z + Math.cos(yaw) * .57,1.13,yaw);
-    solid.push([x,.44,z,1.17,.87,1.17]);
-    point(game,social.x + x + Math.sin(yaw) * 1.12,social.z + z + Math.cos(yaw) * 1.12,link.name,() => {
+    plaque(plaza,link.name,'',x + Math.sin(yaw) * .63,.584,z + Math.cos(yaw) * .63,1.11,yaw);
+    solid.push({shape:'cylinder',position:{x,y:.15,z},parameters:[.21,.85]},
+      {shape:'cylinder',position:{x,y:.59,z},parameters:[.42,.67]});
+    point(game,social.x + x + Math.sin(yaw) * 1.52,social.z + z + Math.cos(yaw) * 1.52,link.name,() => {
       if (link.url) window.open(link.url, '_blank','noopener,noreferrer');
       else game.modals.open(link.modal);
     });
+  }
+  for (const angle of [2.63,3.52,4.39,5.27,6.17,6.82]) {
+    const x = 10.44 * Math.cos(angle), z = 10.44 * Math.sin(angle);
+    parts.block(shadow,x,.095,z,.31,.26,.31);
+    lantern(parts,x,.19,z);
+    solid.push([x,.48,z,.29,1.05,.29]);
   }
   parts.finish();
   fixed(game,plaza,social.x,social.z,solid);
@@ -450,7 +478,7 @@ function overlookAndPaddock(game) {
   const deck = new THREE.Group();
   const parts = batch(deck);
   const wood = pigment(palette.wood), sage = pigment(palette.sage), cream = pigment(palette.cream);
-  const posts = [];
+  const posts = [[0,.085,-2.6,7,.17,4.2]];
   for (let i = -6; i <= 6; i++) {
     parts.block(wood,i * .54,.095,-2.6,.52,.16,4.2);
     if (i % 3 === 0) {
@@ -498,27 +526,30 @@ function placement([x,y,z,s,yaw = 0]) {
   return object;
 }
 
-function nativePlantings(tiles) {
+function nativePlantings(game, tiles) {
   const random = randomAt(281);
   const curated = [
     [34,41,'cherry'],[38,37,'cherry'],[46,37,'birch'],[51,38,'cherry'],[54,43,'cherry'],[55,48,'oak'],[53,55,'cherry'],[35,56,'oak'],
-    [-32,10,'cherry'],[-14,12,'cherry'],[-12,23,'oak'],[-17,10,'birch'],[-35,20,'birch'],
+    ...quayFurnishings.trees.map(([x,z,species]) => [social.x + x,social.z + z,species]),
     [-54,-54,'cherry'],[-42,-48,'birch'],[-35,-57,'cherry'],[45,-49,'birch'],[58,-48,'cherry'],[58,-39,'oak'],
   ];
   function tileAt(x,z) {return tiles.find(tile => Math.abs(tile.x-x) <= tileSize / 2 && Math.abs(tile.z-z) <= tileSize / 2);}
   for (const [x,z,species] of curated) {
     if (nearRoad(x,z).distance < 4.6) continue;
-    const y = sampleGround(x,z).height;
+    const y = groundHeight(game,x,z);
     if (y < -.03) continue;
     tileAt(x,z).trees.push([x,y,z,.60 + random() * .18,random() * Math.PI * 2,species]);
   }
-  for (const [x,z] of [[35,42],[34,54],[37,39],[49,39],[52,42],[54,53],[51,56],[-15,20],[-30,22],[56,-47],[45,-45]]) {
-    tileAt(x,z).scrub.push([x,sampleGround(x,z).height + .39,z,1.10 + random() * .34,random() * Math.PI * 2]);
+  const scrub = quayFurnishings.scrub.map(([x,z]) => [social.x + x,social.z + z]);
+  for (const [x,z] of [[35,42],[34,54],[37,39],[49,39],[52,42],[54,53],[51,56],[56,-47],[45,-45],...scrub]) {
+    const height = groundHeight(game,x,z);
+    if (height < -.10 || nearRoad(x,z).distance < 2.75) continue;
+    tileAt(x,z).scrub.push([x,height + .39,z,1.10 + random() * .34,random() * Math.PI * 2]);
   }
 }
 
 function streamFoliage(game, tiles) {
-  nativePlantings(tiles);
+  nativePlantings(game,tiles);
   const forests = [
     ['oak','#b4b536','#d8cf3b'], ['birch','#ff4f2b','#ff903f'], ['cherry','#ff6d6d','#ff9990'],
   ].map(([species,dark,light]) => {
@@ -613,17 +644,24 @@ function gravelAndPlantings(game) {
 }
 
 function furnishLevel(game) {
+  const atQuay = ([x,z,yaw]) => [social.x + x,social.z + z,yaw];
   const positionAssets = (key,locations) => {
     const original = game.resources[key].scene.children[0];
+    const local = original.clone();
+    local.position.set(0,0,0);
+    local.rotation.set(0,0,0);
+    local.scale.setScalar(1);
+    const baseOffset = -new THREE.Box3().setFromObject(local,true).min.y;
     game.resources[key] = {scene:{children:locations.map(([x,z,yaw]) => {
       const item = original.clone();
-      item.position.set(x,sampleGround(x,z).height,z);
+      item.position.set(x,groundHeight(game,x,z) + baseOffset + .008,z);
       item.rotation.set(0,yaw,0);
+      item.scale.setScalar(1);
       return item;
     })}};
   };
-  positionAssets('benchesModel',[[40.2,41.45,0],[45.5,41.45,0],[51.8,51.4,-.8],[-29,17.2,.55],[-18,10.5,0],[-47.4,-56.6,.2]]);
-  positionAssets('lanternsModel',[[36,41.7,0],[50.4,41.9,0],[35.1,54.5,.3],[50.5,54.2,0],[-30,21,0],[-18,21,0],[47.5,-39.5,.3],[54.5,-39.5,0]]);
+  positionAssets('benchesModel',[[40.2,41.45,0],[45.5,41.45,0],[51.8,51.4,-.8],[-47.4,-56.6,.2],...quayFurnishings.benches.map(atQuay)]);
+  positionAssets('lanternsModel',[[36,41.7,0],[50.4,41.9,0],[35.1,54.5,.3],[50.5,54.2,0],[47.5,-39.5,.3],[54.5,-39.5,0],...quayFurnishings.lanterns.map(atQuay)]);
   game.world.benches = new Benches();
   game.world.lanterns = new Lanterns();
 }
