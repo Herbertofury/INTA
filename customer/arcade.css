@@ -85,6 +85,9 @@ html[data-theme=home] .inta-arcade :is(.inta-pinball-cabinet,.inta-survivors-scr
 .inta-siege .inta-pinball-cabinet{--arc-gold:#92e0cc;--arc-line:#3a6468;background:linear-gradient(138deg,#173439,#151a2a 55%,#322432)}
 .inta-siege .inta-pinball-scoreboard strong{color:#a3f5d7}
 .inta-siege .inta-pinball-screen{border-color:#68b9ad}
+.inta-pinball[data-pinball-mode=endless] .inta-pinball-cabinet{--arc-gold:#e1c0f5;--arc-line:#66557a}
+.inta-pinball[data-pinball-mode=endless] .inta-pinball-scoreboard strong{color:#e6ccfc}
+.inta-pinball[data-pinball-mode=endless] .inta-pinball-screen{border-color:#ba91d9}
 .inta-siege .inta-pinball-controls{grid-template-columns:repeat(4,minmax(0,1fr))}
 .inta-siege .inta-pinball-cabinet [data-hold=fire]{color:#092024;background:#9be4d2;border-color:#c9fff2;font-weight:800}
 .inta-siege-draft{display:grid;gap:.5rem;width:min(100%,21rem);text-align:left}
@@ -94,6 +97,15 @@ html[data-theme=home] .inta-arcade :is(.inta-pinball-cabinet,.inta-survivors-scr
 .inta-pinball-cabinet:is(:fullscreen,.inta-pinball-expanded){display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.25rem;background:#0a101b;border:0;padding:0;border-radius:0}
 .inta-pinball-expanded{position:fixed;inset:0;z-index:1200;overscroll-behavior:contain}
 .inta-pinball-cabinet:is(:fullscreen,.inta-pinball-expanded) :is(.inta-pinball-screen,.inta-pinball-controls,.inta-pinball-scoreboard){width:min(94vw,calc((100dvh - 8rem) * .7059));flex:none}
+.inta-pinball-cabinet:is(:fullscreen,.inta-pinball-expanded) .inta-pinball-screen canvas{max-height:none}
+@media (orientation:landscape) and (max-height:620px){
+  .inta-pinball-cabinet:is(:fullscreen,.inta-pinball-expanded){display:grid;grid-template-columns:min(52vw,calc((100dvh - 1rem) * .7059)) minmax(10.5rem,12rem);grid-template-rows:auto auto;align-content:center;justify-content:center;gap:.5rem;padding:.45rem}
+  .inta-pinball-cabinet:is(:fullscreen,.inta-pinball-expanded) :is(.inta-pinball-screen,.inta-pinball-controls,.inta-pinball-scoreboard){width:100%}
+  .inta-pinball-cabinet:is(:fullscreen,.inta-pinball-expanded) .inta-pinball-screen{grid-area:1/1/3/2}
+  .inta-pinball-cabinet:is(:fullscreen,.inta-pinball-expanded) .inta-pinball-scoreboard{grid-area:1/2;align-self:end;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr) minmax(0,1fr);gap:.375rem;padding:.65rem}
+  .inta-pinball-cabinet:is(:fullscreen,.inta-pinball-expanded) .inta-pinball-scoreboard strong{font-size:1rem;letter-spacing:0;overflow-wrap:anywhere}
+  .inta-pinball-cabinet:is(:fullscreen,.inta-pinball-expanded) .inta-pinball-controls{grid-area:2/2;align-self:start;grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 .inta-survivors-screen { border-color: #427380; }
 
 .inta-survivors .inta-survivors-screen {

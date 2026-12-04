@@ -2,7 +2,7 @@ import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {chooseSiegeUpgrade, createDailySiege, createSiege} from '../pinball-siege.mjs';
+import {chooseSiegeUpgrade, createDailySiege, createEndlessSiege, createSiege} from '../pinball-siege.mjs';
 
 const {createPinballState,launchPinball,stepPinball,nudgePinball,createFrameLoop,cardDestination}=await import('../arcade.js');
 
@@ -136,6 +136,37 @@ test('Signal Siege can complete a seeded five-wave run with four valid drafts',(
   assert.equal(drafts,4);
   assert.equal(state.siege.stage,'victory');
   assert.ok(state.siege.kills>=30);
+});
+
+test('Endless Relay clears the fifth wave into another draft and scales later carriers',()=>{
+  const state=createPinballState();
+  state.siege=createEndlessSiege(18332);
+  launchPinball(state);
+  state.siege.wave=5;
+  state.siege.spawned=14;
+  stepPinball(state,1/120);
+  assert.equal(state.siege.stage,'draft');
+  assert.ok(chooseSiegeUpgrade(state,state.siege.choices[0]));
+  assert.equal(state.siege.wave,6);
+  state.siege.wave=10;
+  state.siege.nextSpawn=0;
+  stepPinball(state,1/120);
+  const [carrier]=state.siege.enemies;
+  assert.equal(carrier.type,'carrier');
+  assert.ok(carrier.hp>45);
+});
+
+test('Endless Relay still offers a useful upgrade after all permanent upgrades cap',()=>{
+  const state=createPinballState();
+  state.siege=createEndlessSiege();
+  launchPinball(state);
+  Object.assign(state.siege,{wave:18,spawned:18,hull:30,upgrades:{split:1,capacitor:3,vent:3,vector:3,shield:3,impact:3}});
+  stepPinball(state,1/120);
+  assert.deepEqual(state.siege.choices,['repair']);
+  assert.equal(chooseSiegeUpgrade(state,'repair'),true);
+  assert.equal(state.siege.hull,65);
+  assert.equal(state.siege.stage,'combat');
+  assert.equal(state.siege.wave,19);
 });
 
 function frameHarness(){

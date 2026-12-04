@@ -6,6 +6,8 @@ Use Space to launch, the flippers to control the ball and the pointer to aim and
 
 Daily Relay gives everyone the same starting seed until midnight UTC. Paused runs keep their original date. Starting a new run uses the current date. Each day's best is local to the browser, with up to 14 dates retained separately from Classic and Signal Siege.
 
+Endless Relay keeps the same cabinet and weapons through successive waves. Enemy groups grow and arrive sooner. Every fifth wave fields a carrier with an upgraded hull and a faster firing cycle. At the end of its upgrade pool, the relay can still be repaired between waves. Best score and furthest wave are saved separately in the browser.
+
 A standard-mapped controller can operate the flippers with its shoulders or triggers, charge and launch with the bottom face button, and nudge and fire with the right and left face buttons. The right stick aims. Start pauses, and the D-pad and bottom face button select upgrades. Controller menus only listen while pinball has focus. Fullscreen uses the browser API when available and an in-page expanded cabinet otherwise. Both display modes keep the in-progress game. [W3C Gamepad mapping](https://www.w3.org/TR/gamepad/#remapping), [WHATWG Fullscreen API](https://fullscreen.spec.whatwg.org/)
 
 ## Verification and remaining scope
@@ -16,6 +18,8 @@ A standard-mapped controller can operate the flippers with its shoulders or trig
 - [x] Play the browser build through the first wave and upgrade draft with keyboard controls, switch modes and verify the saved Classic session returns, test pause and fullscreen, and launch and fire at a 390 px touch viewport.
 - [x] Run a seeded simulation through all five waves, all four upgrade drafts and victory. The browser run verifies the initial progression and the simulation verifies the ending.
 - [x] Verify Daily Relay rollover and isolated records in Edge, including an in-progress run across midnight and a record after reload. Verify the 390 px touch launch and fire controls in the expanded cabinet when native fullscreen is unavailable. Verify controller launch, flipper, aim, fire, pause, D-pad upgrade selection and entry into wave two via browser-injected Standard Gamepad input. Physical controller and phone verification remain open.
+- [x] Play Endless Relay into wave two in the browser and verify that its score and furthest wave are saved separately. Simulation tests verify continuation past wave five, stronger later carriers and relay repair after the permanent upgrades cap.
+- [x] Check all four mode buttons at 320 px. At 844×390, native fullscreen keeps the playfield and controls side by side and returns to the same active run when closed.
 - [ ] Multi-sector campaign, expanded fleet and weapon roster, long-term progression, additional challenge modes and broader input, accessibility and real-device testing.
 - [ ] Live 3D view with visual parity across both renderers, a table editor and sharing, and the remaining scenarios in the requested benchmark.
 

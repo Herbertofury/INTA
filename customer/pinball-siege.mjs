@@ -15,6 +15,7 @@ export const siegeUpgrades = Object.freeze({
   vector:{name:'Vector thruster',description:'Boosts weapon recoil for sharper course corrections.'},
   shield:{name:'Shield relay',description:'Restores 40 integrity and increases maximum integrity by 20.'},
   impact:{name:'Reinforced ball',description:'Increases damage when you ram a drone at speed.'},
+  repair:{name:'Emergency repair',description:'Restore 25 relay integrity before the next wave.'},
 });
 
 export function createSiege(seed = 18332) {
@@ -28,6 +29,10 @@ export function createDailySiege(now = Date.now()) {
   return {...createSiege(seed),day};
 }
 
+export function createEndlessSiege(seed) {
+  return {...createSiege(seed),endless:true};
+}
+
 function rand(siege) {
   siege.seed = (Math.imul(siege.seed,1664525)+1013904223)>>>0;
   return siege.seed / 4294967296;
@@ -36,10 +41,12 @@ function rand(siege) {
 function drone(siege) {
   const index = siege.spawned++;
   const wave = siege.wave;
-  const type = wave === maxWave && index === 0 ? 'carrier' : wave >= 3 && index%4 === 3 ? 'rammer' :
+  const type = wave % maxWave === 0 && index === 0 ? 'carrier' : wave >= 3 && index%4 === 3 ? 'rammer' :
     wave >= 2 && index%3 === 1 ? 'gunner' : 'scout';
   const stats = kinds[type];
-  return {id:++siege.sequence,type,x:type==='carrier'?232:75+rand(siege)*315,y:42-stats.radius,hp:stats.hp,maxHp:stats.hp,
+  const bossTier=type==='carrier'?Math.min(5,Math.floor(wave/maxWave)-1):0;
+  const hp=stats.hp+bossTier*8;
+  return {id:++siege.sequence,type,x:type==='carrier'?232:75+rand(siege)*315,y:42-stats.radius,hp,maxHp:hp,bossTier,
     phase:rand(siege)*Math.PI*2, radius:stats.radius, age:0,nextFire:siege.elapsed+1.1+rand(siege)*1.8,ramAt:0,stagger:0};
 }
 
@@ -78,15 +85,16 @@ function endSiege(table,victory) {
 
 function nextDraft(table) {
   const siege=table.siege;
-  if (siege.wave===maxWave) {
+  if (siege.wave===maxWave&&!siege.endless) {
     endSiege(table,true);
     return;
   }
-  const available=Object.keys(siegeUpgrades).filter(key=>(siege.upgrades[key]??0)<(key==='split'?1:3));
+  const available=Object.keys(siegeUpgrades).filter(key=>key!=='repair'&&(siege.upgrades[key]??0)<(key==='split'?1:3));
   siege.choices=[];
   while (siege.choices.length<3 && available.length) {
     siege.choices.push(available.splice(Math.floor(rand(siege)*available.length),1)[0]);
   }
+  if(siege.endless&&siege.choices.length<3)siege.choices.push('repair');
   siege.bolts.length=siege.warnings.length=0;
   siege.hull=Math.min(siege.maxHull,siege.hull+10);
   siege.stage='draft';
@@ -96,7 +104,8 @@ function nextDraft(table) {
 export function chooseSiegeUpgrade(table,key) {
   const siege=table.siege;
   if (siege?.stage!=='draft' || !siege.choices.includes(key)) return false;
-  siege.upgrades[key]=(siege.upgrades[key]??0)+1;
+  if(key==='repair')siege.hull=Math.min(siege.maxHull,siege.hull+25);
+  else siege.upgrades[key]=(siege.upgrades[key]??0)+1;
   if (key==='shield') {
     siege.maxHull+=20;
     siege.hull=Math.min(siege.maxHull,siege.hull+40);
@@ -114,10 +123,11 @@ export function stepSiege(table,dt,input) {
   if (siege.stage!=='combat' || table.phase!=='playing') return;
   const {ball}=table;
   const time=siege.elapsed+=dt;
-  const total=4+siege.wave*2;
+  const total=Math.min(18,4+siege.wave*2);
   if (time>=siege.nextSpawn && siege.spawned<total) {
     siege.enemies.push(drone(siege));
-    siege.nextSpawn=time+(siege.wave===maxWave?1.7:1.75-siege.wave*.19);
+    const interval=siege.wave%maxWave===0?1.7:Math.max(.72,1.75-siege.wave*.19);
+    siege.nextSpawn=time+interval;
   }
   const inShooterLane = ball.x > 421 && ball.y > 192;
   if (input.fire && time>=siege.cooldown && !inShooterLane && table.t>=table.tiltUntil) {
@@ -143,7 +153,7 @@ export function stepSiege(table,dt,input) {
     const carrier=enemy.type==='carrier';
     const phase=enemy.hp/enemy.maxHp;
     const direction=Math.atan2(relay.y-enemy.y,relay.x-enemy.x);
-    const speed=kinds[enemy.type].speed+siege.wave*2;
+    const speed=kinds[enemy.type].speed+Math.min(15,siege.wave)*2;
     enemy.x+=(Math.cos(direction)*speed*.6+Math.sin(enemy.age*2+enemy.phase)*21)*dt;
     if (!carrier || enemy.y<125) enemy.y+=Math.sin(direction)*speed*dt;
     if (!carrier && Math.hypot(enemy.x-relay.x,enemy.y-relay.y)<enemy.radius+16) {
@@ -156,7 +166,7 @@ export function stepSiege(table,dt,input) {
       const angle=Math.atan2(ball.y-enemy.y,ball.x-enemy.x);
       const fan=carrier ? (phase<.45 ? [-.43,-.22,0,.22,.43] : [-.29,0,.29]) : [0];
       for (const offset of fan) siege.warnings.push({x:enemy.x,y:enemy.y,angle:angle+offset,until:time+.5,damage:carrier?10:5});
-      enemy.nextFire=time+(carrier&&phase<.45?1.65:2.75);
+      enemy.nextFire=time+(carrier&&phase<.45?1.65:2.75)-enemy.bossTier*.09;
     }
     const dx=ball.x-enemy.x,dy=ball.y-enemy.y,d=Math.hypot(dx,dy);
     if (time>enemy.ramAt && d<enemy.radius+9 && d>.001) {
