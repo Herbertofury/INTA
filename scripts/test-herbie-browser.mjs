@@ -105,6 +105,8 @@ try {
       console.log(JSON.stringify({mobile,vehicleReadyMs:Math.round(performance.now()-started)}));
       assert.equal(transfer,chunks);
       assert.equal((await state()).vehicle.model,'1969 Herbie');
+      assert.equal((await state()).vehicle.tires.length,4);
+      assert.ok((await state()).vehicle.tires.every(tire=>/^bug_tire_15x4_gy_/.test(tire.model)&&Math.abs(tire.radius-.3415)<.0001));
       await canvas.evaluate(() => {
         qaGame.physicalVehicle.moveTo({x:39.53,y:1.06,z:37.82},Math.PI);
       });
@@ -221,9 +223,40 @@ try {
         try { await garage.waitFor(); } finally { await page.keyboard.up('w'); }
         await garage.getByRole('button',{name:'INTA Green',exact:true}).click();
         assert.equal((await state()).garage.paint,'inta-green');
+        await garage.getByRole('button',{name:'Boost',exact:true}).click();
+        const boostHex = garage.getByRole('textbox',{name:'Hex color'});
+        await boostHex.fill('#00bfff');
+        await boostHex.press('Tab');
+        assert.equal((await state()).vehicle.lighting.boostColor,'#00bfff');
         await capture('paintworks');
         await garage.getByRole('button',{name:'Apply changes',exact:true}).click();
         assert.equal((await state()).garage.paint,'inta-green');
+        await canvas.evaluate(() => qaGame.physicalVehicle.moveTo({x:39.53,y:1.06,z:37.82},Math.PI));
+        await page.waitForTimeout(700);
+        await canvas.focus();
+        await page.keyboard.down('w');
+        await page.keyboard.down('Shift');
+        try {
+          for(let attempt=0;attempt<18&&!(await state()).garage.boostTrail;attempt++) await page.waitForTimeout(80);
+          const boosted=await state();
+          assert.equal(boosted.garage.boostTrail,true);
+          assert.ok(boosted.vehicle.lighting.boostBrightness>0);
+          assert.equal(boosted.vehicle.lighting.boostColor,'#00bfff');
+          await capture('boost');
+        } finally {
+          await page.keyboard.up('Shift');
+          await page.keyboard.up('w');
+        }
+        const trailJump = await canvas.evaluate(async () => {
+          const item = qaGame.world.visualVehicle.boostTrails.left;
+          const data = item.dataTexture.source.data.data;
+          const before = Array.from(data).some((value,index) => index % 4 === 3 && value > 0);
+          const {x,y,z} = qaGame.physicalVehicle.position;
+          qaGame.physicalVehicle.moveTo({x:x-30,y,z},Math.PI);
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          return {before,after:Array.from(data).some((value,index) => index > 3 && index % 4 === 3 && value > 0)};
+        });
+        assert.deepEqual(trailJump,{before:true,after:false});
       }
     }
 
@@ -254,6 +287,16 @@ try {
       assert.ok((await state()).position[1] > y+.11);
       await page.keyboard.up('Space');
       await page.waitForTimeout(800);
+      await canvas.click({position:{x:360,y:190}});
+      for(let attempt=0;attempt<12&&!(await state()).perspective.locked;attempt++)await page.waitForTimeout(50);
+      assert.equal((await state()).perspective.locked,true);
+      const yaw=(await state()).perspective.yaw;
+      await page.mouse.move(510,218,{steps:4});
+      for(let attempt=0;attempt<12&&(await state()).perspective.yaw===yaw;attempt++)await page.waitForTimeout(50);
+      assert.notEqual((await state()).perspective.yaw,yaw);
+      await canvas.evaluate(()=>document.exitPointerLock());
+      for(let attempt=0;attempt<12&&(await state()).perspective.locked;attempt++)await page.waitForTimeout(50);
+      assert.equal((await state()).perspective.locked,false);
     }
     await capture('walking');
     if (mobile) {

@@ -103,6 +103,7 @@ function publicSourcePath(route) {
   if (COMPANION_RUNTIME.has(route)) return true;
   if (EMULATOR_RUNTIME.has(route)) return true;
   if (/^assets\/cyber-survivors\/(?:(?:rapier|renderer-vendor)\.mjs|(?:chimney_detailed|structure_closed|machine_barrelLarge|turret_single|barrel|corridor-wide|craft_cargoA|gate-door-window|machine_generatorLarge|machine_wireless|meteor_detailed|satelliteDish_detailed)\.glb)$/u.test(route)) return true;
+  if (/^assets\/pinball\/(?:bumper|flipper|pulse|shield|drone-down)\.ogg$/u.test(route)) return true;
   if (extension === '.acs') return companionSourceFiles().includes(route);
   if (route.startsWith('assets/')) return ASSET_EXTENSIONS.has(extension);
   if (route.startsWith('core/')) return CORE_EXTENSIONS.has(extension);

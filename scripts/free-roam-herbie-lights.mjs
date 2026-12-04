@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import {texture, uniform} from 'three/tsl';
 
 // These material names are the outputs of the selected JBeam glow maps.
 const lampChannels = [
@@ -15,6 +16,10 @@ export function mountHerbieLights(game,body) {
   const {player} = game;
   const levels = {headlights:0, tail:0, left:0, right:0, gauges:0, highBeam:0, dashSignal:0};
   const lamps = new Map();
+  const brakeLevel = uniform(0);
+  const boostLevel = uniform(0);
+  const boostColor = uniform(new THREE.Color('#ff7753'));
+  const factoryBoost = new THREE.Color('#ff7753');
   body.traverse(mesh => {
     if (!mesh.isMesh) return;
     const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
@@ -23,8 +28,13 @@ export function mountHerbieLights(game,body) {
       const channel = lampChannels.find(([pattern]) => pattern.test(material.name))?.[1];
       if (!channel) return material;
       if (!lamps.has(material)) {
-        const lamp = material.clone();
+        const lamp = channel === 'tail' ? new THREE.MeshPhysicalNodeMaterial() : material.clone();
         lamp.emissiveIntensity = 0;
+        if (channel === 'tail') {
+          THREE.MeshPhysicalMaterial.prototype.copy.call(lamp,material);
+          const pattern = texture(material.emissiveMap).rgb;
+          lamp.emissiveNode = pattern.mul(brakeLevel).add(boostColor.mul(pattern.r.max(pattern.g).max(pattern.b)).mul(boostLevel));
+        }
         lamps.set(material,{lamp,channel});
       }
       return lamps.get(material).lamp;
@@ -71,7 +81,7 @@ export function mountHerbieLights(game,body) {
     return signal === -1 ? 'Left indicator.' : signal === 1 ? 'Right indicator.' : 'Indicators off.';
   }
 
-  function update(available, animate) {
+  function update(available, animate, boost = 0) {
     const now = game.ticker.elapsed;
     const power = available ? selected : 0;
     const braking = Math.min(player.braking || 0,1);
@@ -82,6 +92,8 @@ export function mountHerbieLights(game,body) {
     }
     const phase = available && signal !== 0 && (now - phaseStart) % 0.86 < 0.47 ? signal : 0;
     const tail = available ? Math.max(braking * 1.65,power ? 0.36 : 0) : 0;
+    brakeLevel.value = tail;
+    boostLevel.value = available ? boost * 2.1 : 0;
     if (power !== previousPhase || tail !== levels.tail || phase !== lit) {
       levels.headlights = [0,1.5,3.55][power];
       levels.tail = tail;
@@ -92,7 +104,7 @@ export function mountHerbieLights(game,body) {
       levels.dashSignal = phase !== 0 ? 1.05 : 0;
       beam.intensity = [0,38,92][power];
       beam.angle = power === 2 ? 0.27 : 0.34;
-      for (const {lamp,channel} of lamps.values()) lamp.emissiveIntensity = levels[channel];
+      for (const {lamp,channel} of lamps.values()) if (channel !== 'tail') lamp.emissiveIntensity = levels[channel];
       previousPhase = power;
       lit = phase;
     }
@@ -111,7 +123,9 @@ export function mountHerbieLights(game,body) {
 
   return {
     lightsSwitch, lever, cycle, indicate, update, lids,
+    setBoostColor(hex) { if (hex) boostColor.value.set(hex); else boostColor.value.copy(factoryBoost); },
     describe:() => ({headlights:selected,indicator:signal,originalGlowMaterials:lamps.size,
+      boostBrightness:boostLevel.value,boostColor:'#' + boostColor.value.getHexString(),tailBrightness:brakeLevel.value,
       eyelids:lids.map(({position}) => position)}),
   };
 }

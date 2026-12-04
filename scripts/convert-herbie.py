@@ -210,7 +210,8 @@ class Conversion:
         definition = self.skin_material(glow.get('off',name))
         stages = [stage for stage in definition.get('Stages', []) if stage]
         main = stages[0] if stages else {}
-        color_layers = [stage for stage in stages if stage.get('baseColorMap') and '.color.' in stage['baseColorMap']
+        color_layers = [stage for stage in stages if stage.get('baseColorMap')
+                        and not any(channel in stage['baseColorMap'] for channel in ('.data.', '.normal.'))
                         and not stage['baseColorMap'].endswith('/default_b.color.png')]
         layer = color_layers[-1] if color_layers else None
         paint_index = 1 if 'paint2' in name else 0
@@ -243,12 +244,24 @@ class Conversion:
                 if definition.get('alphaTest') and image.channels == 4:
                     links.new(texture.outputs['Alpha'], shader.inputs['Alpha'])
                     m.surface_render_method = 'DITHERED'
-        if name in ('bug_speedometer', 'bug_gauges', 'bug_gauges_needle'):
+        if 'glass' not in name and (name in ('bug_speedometer', 'bug_gauges', 'bug_gauges_needle') or
+                                    name.startswith(('bug_tire','bug_rim','bug_hubcap','bug_ragtop','bug_body_paint'))):
             for field, socket in (('metallicMap', 'Metallic'), ('roughnessMap', 'Roughness')):
                 image = self.image(main.get(field), False)
                 if image:
                     texture = self.tex_node(nodes, links, image, None)
                     links.new(texture.outputs['Color'], shader.inputs[socket])
+        if name.startswith('bug_tire') and main.get('ambientOcclusionMap'):
+            image = self.image(main['ambientOcclusionMap'],False)
+            if image:
+                output = bpy.data.node_groups.get('glTF Material Output')
+                if output is None:
+                    output = bpy.data.node_groups.new('glTF Material Output','ShaderNodeTree')
+                    output.interface.new_socket(name='Occlusion',in_out='INPUT',socket_type='NodeSocketFloat')
+                occlusion = nodes.new('ShaderNodeGroup')
+                occlusion.node_tree = output
+                texture = self.tex_node(nodes,links,image,None)
+                links.new(texture.outputs['Color'],occlusion.inputs['Occlusion'])
         if glow:
             active = self.skin_material(glow['on']) if glow.get('on') else {}
             lit = next((stage for stage in active.get('Stages', []) if stage.get('emissiveMap')), {})
@@ -341,6 +354,15 @@ class Conversion:
         missing = sorted(set(meshes) - objects.keys())
         center = self.group('Herbie')
         wheel_groups = {}
+        tire_radii = {}
+        for axle in ('F','R'):
+            for slot, part in self.selected.items():
+                if not slot.startswith(f'tire_{axle}_'):
+                    continue
+                wheel_data = self.parts.get(part,{}).get('pressureWheels',[])
+                for row in wheel_data:
+                    if isinstance(row,dict) and 'radius' in row:
+                        tire_radii[axle] = float(row['radius'])
         base_wheel_meshes = {}
         # The authored rim/tire meshes sit near the wheel hub. Their slot offsets
         # put them on their own axle, with their original mirror rotations.
@@ -428,6 +450,7 @@ class Conversion:
             'selectedParts':self.selected,
             'configurationRepairs':self.configuration_repairs,
             'wheelCenters': {key: list(group.location) for key, group in wheel_groups.items()},
+            'tireRadii': tire_radii,
             'hingeNodes': {key: value for key, value in nodes.items() if re.match(r'^(d[234][lr]|h[123][lr]|t[123][lr])$', key)},
             'sourceFiles': sorted(self.inputs | {self.config_path}),
         }

@@ -77,6 +77,22 @@ html[data-theme=home] .inta-arcade :is(.inta-pinball-cabinet,.inta-survivors-scr
 .inta-pinball-cabinet { padding: .4rem; border-radius: .8rem; box-shadow: 0 .8rem 1.5rem #0a162635; }
 .inta-pinball-screen { border: 1px solid #7494ac; }
 .inta-pinball-aside { align-self: start; }
+.inta-pinball-modes{display:flex;gap:.5rem;margin:0 0 .8rem}
+.inta-pinball-modes button{min-height:2.6rem}
+.inta-pinball-modes button[aria-pressed=true]{background:#174149;color:#f2fbf7;border-color:#67bfb1}
+.inta-pinball-cabinet [data-fullscreen]{grid-column:1/-1;min-height:2rem;padding:.3rem;font-size:.8rem}
+.inta-pinball-screen canvas,.inta-pinball-controls button{touch-action:none}
+.inta-siege .inta-pinball-cabinet{--arc-gold:#92e0cc;--arc-line:#3a6468;background:linear-gradient(138deg,#173439,#151a2a 55%,#322432)}
+.inta-siege .inta-pinball-scoreboard strong{color:#a3f5d7}
+.inta-siege .inta-pinball-screen{border-color:#68b9ad}
+.inta-siege .inta-pinball-controls{grid-template-columns:repeat(4,minmax(0,1fr))}
+.inta-siege .inta-pinball-cabinet [data-hold=fire]{color:#092024;background:#9be4d2;border-color:#c9fff2;font-weight:800}
+.inta-siege-draft{display:grid;gap:.5rem;width:min(100%,21rem);text-align:left}
+.inta-siege-draft button{display:grid;gap:.22rem;justify-items:start;text-align:left;padding:.65rem .85rem;border-color:#529b97;background:#1d3a42}
+.inta-siege-draft button strong{color:#c0f7e8}
+.inta-siege-draft button span{font-size:.78rem;color:#d6e8ea}
+.inta-pinball-cabinet:fullscreen{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.25rem;background:#0a101b;border:0;padding:0}
+.inta-pinball-cabinet:fullscreen :is(.inta-pinball-screen,.inta-pinball-controls,.inta-pinball-scoreboard){width:min(94vw,calc((100dvh - 8rem) * .7059));flex:none}
 .inta-survivors-screen { border-color: #427380; }
 
 .inta-survivors .inta-survivors-screen {

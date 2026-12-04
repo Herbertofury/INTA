@@ -44,6 +44,7 @@ export function installPerspectives(game, activeVehicle) {
   const smoothed = new THREE.Vector3();
   const walkingPosition = new THREE.Vector3();
   const movement = new THREE.Vector3();
+  const walkingVelocity = new THREE.Vector3();
   const orientation = new THREE.Quaternion();
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const height = 1.67;
@@ -65,6 +66,8 @@ export function installPerspectives(game, activeVehicle) {
   let pitch = 0;
   let verticalSpeed = 0;
   let jumpHeld = false;
+  let jumpWindow = 0;
+  let groundWindow = 0;
   let snap = true;
   let pointer;
   let photoPending = false;
@@ -93,6 +96,7 @@ export function installPerspectives(game, activeVehicle) {
     const action = game.inputs.actions.get(name);
     return action?.active ? action.value : 0;
   };
+  const coarsePointer = matchMedia('(pointer: coarse)');
   const forward = () => heading.set(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.sin(yaw) * Math.cos(pitch));
 
   function announce() {
@@ -107,7 +111,7 @@ export function installPerspectives(game, activeVehicle) {
     lockMouse.hidden = !foot || typeof game.canvasElement.requestPointerLock !== 'function';
     walkingButton.textContent = foot ? 'Enter vehicle' : 'Exit vehicle';
     touch.hidden = !foot;
-    status.textContent = foot ? 'WASD walks. Space jumps. Shift runs. Ctrl crouches. Drag to look.' : `${label} camera`;
+    status.textContent = foot ? 'WASD to move, Shift to run, Space to jump. Click the view to look around.' : `${label} camera`;
     if (!foot && mode === 'overhead') {
       camera.fov = baseFov;
       camera.near = baseNear;
@@ -175,20 +179,21 @@ export function installPerspectives(game, activeVehicle) {
         status.textContent = 'Stop the vehicle before getting out.';
         return;
       }
-      const step = target.set(0, 0, -1.62).applyQuaternion(vehicle.quaternion);
-      const distance = Math.hypot(step.x, step.z);
-      const carBlock = castDirection.set(step.x, 0, step.z).normalize();
-      if (world.castRay(new RAPIER.Ray(vehicle.position, carBlock), distance, true, flags, undefined, undefined, carBody)) {
-        status.textContent = 'Clear the driver’s side before getting out.';
+      const safeExit = [-1.62,1.62].some(side => {
+        const step = target.set(0,0,side).applyQuaternion(vehicle.quaternion);
+        const distance = Math.hypot(step.x,step.z);
+        const carBlock = castDirection.set(step.x,0,step.z).normalize();
+        if (world.castRay(new RAPIER.Ray(vehicle.position,carBlock),distance,true,flags,undefined,undefined,carBody)) return false;
+        desired.copy(vehicle.position).add(step);
+        const ground = world.castRay(new RAPIER.Ray(desired,{x:0,y:-1,z:0}),2.4,true,flags,undefined,undefined,carBody);
+        if (!ground) return false;
+        desired.y += capsuleHalfLength + capsuleRadius + 0.06 - ground.timeOfImpact;
+        return !world.intersectionWithShape(desired,unchangedRotation,standingShape,flags,undefined,undefined,carBody);
+      });
+      if (!safeExit) {
+        status.textContent = 'Park beside a clear, level spot to get out.';
         return;
       }
-      desired.copy(vehicle.position).add(step);
-      const ground = world.castRay(new RAPIER.Ray(desired, { x: 0, y: -1, z: 0 }), 5, true, flags, undefined, undefined, carBody);
-      if (!ground) {
-        status.textContent = 'Park on solid ground to get out.';
-        return;
-      }
-      desired.y += capsuleHalfLength + capsuleRadius + 0.06 - ground.timeOfImpact;
       const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(...desired.toArray()));
       const collider = world.createCollider(RAPIER.ColliderDesc.capsule(capsuleHalfLength, capsuleRadius), body);
       const controller = world.createCharacterController(0.035);
@@ -203,7 +208,9 @@ export function installPerspectives(game, activeVehicle) {
       yaw = Math.atan2(-vehicle.forward.z, vehicle.forward.x);
       pitch = 0;
       verticalSpeed = 0;
+      walkingVelocity.set(0,0,0);
       jumpHeld = false;
+      jumpWindow = groundWindow = 0;
     }
     snap = true;
     announce();
@@ -245,10 +252,15 @@ export function installPerspectives(game, activeVehicle) {
       }
     }
     const grounded = foot.controller.computedGrounded();
+    groundWindow = grounded && verticalSpeed <= 0 ? 0.09 : Math.max(0,groundWindow-dt);
+    jumpWindow = jump && !jumpHeld ? 0.13 : Math.max(0,jumpWindow-dt);
     if (foot.swimming) {
       const rise = (waterLevel - 0.38 - position.y) * 8;
       verticalSpeed = THREE.MathUtils.clamp((verticalSpeed + rise * dt) * Math.exp(-4 * dt), -2.8, 2.8);
-    } else if (grounded) verticalSpeed = jump && !jumpHeld ? 4.65 : -1;
+    } else if (groundWindow && jumpWindow) {
+      verticalSpeed = 4.65;
+      groundWindow = jumpWindow = 0;
+    } else if (grounded && verticalSpeed <= 0) verticalSpeed = -0.6;
     else verticalSpeed = Math.max(-18, verticalSpeed - 9.81 * dt);
     jumpHeld = jump;
     const speed = foot.swimming ? 2.3 : foot.crouched ? 1.65 : running ? 5.3 : 3.1;
@@ -256,7 +268,10 @@ export function installPerspectives(game, activeVehicle) {
     sideways.set(-heading.z, 0, heading.x);
     movement.copy(heading).multiplyScalar(moving).addScaledVector(sideways, strafing);
     if (movement.lengthSq() > 1) movement.normalize();
-    movement.multiplyScalar(speed * dt).setY(verticalSpeed * dt);
+    movement.multiplyScalar(speed);
+    const response = movement.lengthSq() > 0 ? (grounded ? 23 : 10) : 30;
+    walkingVelocity.lerp(movement,1-Math.exp(-response*dt));
+    movement.copy(walkingVelocity).multiplyScalar(dt).setY(verticalSpeed*dt);
     foot.controller.computeColliderMovement(foot.collider, movement, flags);
     walkingPosition.copy(foot.body.translation()).add(foot.controller.computedMovement());
     foot.body.setNextKinematicTranslation(walkingPosition);
@@ -274,8 +289,8 @@ export function installPerspectives(game, activeVehicle) {
       return;
     }
     if (foot) {
-      const eyeOffset = height - capsuleHalfLength - capsuleRadius - (foot.crouched ? 0.23 : 0);
-      desired.copy(foot.body.translation()).addScaledVector(THREE.Object3D.DEFAULT_UP, eyeOffset);
+      const eyeOffset = height - capsuleHalfLength - capsuleRadius - (foot.crouched ? 0.22 : 0);
+      desired.copy(foot.body.translation()).addScaledVector(THREE.Object3D.DEFAULT_UP,eyeOffset);
       target.copy(desired).add(forward());
     } else if (mode === 'chase' || mode === 'cinematic') {
       target.copy(vehicle.position).y += 0.4;
@@ -299,7 +314,11 @@ export function installPerspectives(game, activeVehicle) {
       camera.near = 0.055;
       camera.updateProjectionMatrix();
     }
-    if (snap || reducedMotion.matches || (!foot && mode !== 'chase' && mode !== 'cinematic') || smoothed.distanceToSquared(desired) > 25) smoothed.copy(desired);
+    if (foot) {
+      const eyeResponse = snap || reducedMotion.matches ? 1 : 1-Math.exp(-game.ticker.delta*24);
+      smoothed.set(desired.x,THREE.MathUtils.lerp(smoothed.y,desired.y,eyeResponse),desired.z);
+      target.copy(smoothed).add(forward());
+    } else if (snap || reducedMotion.matches || (mode !== 'chase' && mode !== 'cinematic') || smoothed.distanceToSquared(desired) > 25) smoothed.copy(desired);
     else smoothed.lerp(desired, 1 - Math.exp(-game.ticker.delta * 22));
     snap = false;
     camera.position.copy(smoothed);
@@ -316,8 +335,21 @@ export function installPerspectives(game, activeVehicle) {
   }
 
   const canvas = game.canvasElement;
+  const mouseLocked = () => document.pointerLockElement === canvas;
+  function captureMouse() {
+    if (!foot || mouseLocked() || coarsePointer.matches || typeof canvas.requestPointerLock !== 'function') return;
+    canvas.focus({preventScroll:true});
+    try {
+      canvas.requestPointerLock()?.catch(() => { status.textContent = 'Drag the view to look around.'; });
+    } catch { status.textContent = 'Drag the view to look around.'; }
+  }
+  function interactAhead(event) {
+    const bounds = canvas.getBoundingClientRect();
+    activeVehicle()?.interact({clientX:bounds.x+bounds.width/2,clientY:bounds.y+bounds.height/2,shiftKey:event.shiftKey},camera);
+  }
   canvas.addEventListener('pointerdown', event => {
     if (view.freeMode.enabled || (!foot && mode === 'overhead') || isPaused() || event.button !== 0) return;
+    if (mouseLocked()) return;
     const adjust = activeVehicle()?.adjustment(event,camera);
     pointer = { id:event.pointerId, x:event.clientX, y:event.clientY,
       startX:event.clientX, startY:event.clientY, adjust, steps:0 };
@@ -325,7 +357,9 @@ export function installPerspectives(game, activeVehicle) {
   });
   canvas.addEventListener('pointerup', event => {
     if ((!pointer || !pointer.dragged) && event.button === 0 && !isPaused()) {
-      activeVehicle()?.interact(event, camera);
+      if (foot && event.pointerType === 'mouse' && !mouseLocked()) captureMouse();
+      else if (mouseLocked()) interactAhead(event);
+      else activeVehicle()?.interact(event,camera);
     }
   });
   canvas.addEventListener('pointermove', event => {
@@ -369,19 +403,13 @@ export function installPerspectives(game, activeVehicle) {
     photoPending = true;
     status.textContent = 'Taking photo.';
   });
-  lockMouse.addEventListener('click', async () => {
-    if (!foot) return;
-    try {
-      await canvas.requestPointerLock();
-      status.textContent = 'Mouse locked. Escape releases it.';
-    } catch {
-      status.textContent = 'Mouse lock was unavailable. Drag to look around.';
-    }
-  });
+  lockMouse.addEventListener('click',captureMouse);
   document.addEventListener('pointerlockchange', () => {
-    const locked = document.pointerLockElement === canvas;
+    const locked = mouseLocked();
     lockMouse.textContent = locked ? 'Mouse locked' : 'Lock mouse';
     lockMouse.disabled = locked;
+    document.documentElement.classList.toggle('inta-ground-aim',locked && Boolean(foot));
+    if (locked) status.textContent = 'Aim at an object and press E or click. Escape releases the mouse.';
   });
   for (const button of touch.querySelectorAll('[data-inta-walk-move]')) {
     const action = button.dataset.intaWalkMove;
@@ -397,7 +425,8 @@ export function installPerspectives(game, activeVehicle) {
   document.addEventListener('keydown', event => {
     if (event.repeat || event.target.closest('button,input,select,textarea,[contenteditable="true"]')) return;
     if (event.code === 'KeyC') chooseView();
-    if (event.code === 'KeyG') toggleWalking();
+    if (event.code === 'KeyG') { toggleWalking(); if (foot) captureMouse(); }
+    if (event.code === 'KeyE' && foot && !isPaused()) interactAhead(event);
     if (event.code === 'ControlLeft' || event.code === 'ControlRight') crouchKey = true;
   });
   document.addEventListener('keyup', event => {
@@ -458,6 +487,6 @@ export function installPerspectives(game, activeVehicle) {
   toolbar.hidden = false;
   setView(preferred);
   return {
-    describe: () => ({ mode: foot ? 'walking' : mode, camera: camera.position.toArray(), walking: Boolean(foot), crouched:foot?.crouched ?? false, swimming:foot?.swimming ?? false }),
+    describe: () => ({ mode: foot ? 'walking' : mode, camera: camera.position.toArray(), walking: Boolean(foot), crouched:foot?.crouched ?? false, swimming:foot?.swimming ?? false, yaw, pitch, locked:mouseLocked() }),
   };
 }

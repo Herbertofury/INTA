@@ -134,6 +134,7 @@ async function installConfiguration(directory,configuration) {
     name:herbieVariants.get(configuration),
     modelParts, modelBytes,
     sourcePaint:converted.sourcePaint?.baseColor?.slice(0,3),
+    tireRadii:converted.tireRadii,
     hasRadio:converted.originalRadio ?? configuration !== 'bug_hrb_1997',
     imperial:converted.selectedParts?.bug_odometer === 'bug_odometer_imperial',
     speedometer:converted.selectedParts?.skin_speedometer,
@@ -394,6 +395,7 @@ await writeFile(join(source,'sources','inta-bridge.css'), [
   '.inta-vehicle-hint{position:fixed;z-index:7;left:50%;bottom:4.5rem;transform:translateX(-50%);padding:.32rem .65rem;border:1px solid #cfbd92a8;border-radius:.34rem;background:#20251eee;color:#fff3d5;box-shadow:0 .25rem .8rem #12121077;font:750 .85rem Nunito,sans-serif;pointer-events:none}.inta-vehicle-hint[hidden],html:not(.input-filter-wandering):not(.input-filter-racing) .inta-vehicle-hint{display:none}',
   '.inta-walk-pad{display:none;position:fixed;z-index:8;left:max(.5rem,env(safe-area-inset-left));bottom:max(4.5rem,calc(env(safe-area-inset-bottom) + 3.6rem));grid-template-columns:repeat(3,2.7rem);gap:.18rem;touch-action:none}.is-mode-touch.input-filter-wandering .inta-walk-pad:not([hidden]){display:grid}.inta-walk-pad button{min-height:2.7rem;border:1px solid #b6c3bb7d;border-radius:.34rem;background:#1a302ed9;color:#fff0d3;font:800 1.08rem Nunito,sans-serif;touch-action:none}.inta-walk-pad button:active{background:#436a60}.inta-walk-pad :first-child{grid-column:2}.inta-walk-pad :nth-child(2){grid-column:1}.inta-walk-pad :nth-child(n+5){font-size:.75rem}',
   '@media(pointer:coarse){.input-filter-wandering .inta-walk-pad:not([hidden]){display:grid}}',
+  'html.inta-ground-aim body::after{content:"";position:fixed;z-index:7;left:50%;top:50%;width:5px;height:5px;border:1px solid #131b26;border-radius:50%;background:#fff5df;transform:translate(-50%,-50%);pointer-events:none}',
   '@media(pointer:coarse){.inta-perspectives [data-inta-pointer-lock]{display:none}}',
   '.options [data-inta-personality-row][hidden]{display:none}.options [data-inta-trust]{display:block;font-size:.84em}.options [data-inta-personality]{min-height:2.65rem;padding:.3rem .65rem;border:1px solid #c1baa6;background:#232c2a;color:#f8ecd5;border-radius:.35rem;font:inherit;cursor:pointer}',
   '.options [data-inta-vehicle-row][hidden]{display:none}.options :is([data-inta-camera-select],[data-inta-vehicle]){min-height:2.65rem;max-width:100%;padding:.25rem;border:1px solid #c1baa6;background:#232c2a;color:#f8ecd5;border-radius:.35rem;font:inherit}.options :is([data-inta-camera-fov],[data-inta-camera-sensitivity]){width:min(100%,8rem);accent-color:#c7a96e}',
@@ -539,6 +541,22 @@ let trails = patch(archived(trailsFile), '        this.emissiveMultiplier = unif
 trails = patch(trails, 'modelViewMatrix, positionGeometry', 'modelViewMatrix, mix, positionGeometry');
 trails = patch(trails, 'return vec4(vec3(baseColor), ratio.oneMinus().mul(alpha))',
   'return vec4(mix(baseColor, this.intaTint.mul(baseColor.r.max(baseColor.g).max(baseColor.b)), this.intaTintMix), ratio.oneMinus().mul(alpha))');
+trails = patch(trails, 'const positionDelta = item.lastPosition.clone().sub(item.position)\n            const distance = positionDelta.length()', `const distance = item.lastPosition.distanceTo(item.position)
+
+            // Recovery, fast travel and switching cars must never connect distant trail segments.
+            if(distance > 12)
+            {
+                for(let index = 0; index < data.length; index += 4)
+                {
+                    data[index] = item.position.x
+                    data[index + 1] = item.position.y
+                    data[index + 2] = item.position.z
+                    data[index + 3] = 0
+                }
+                item.lastPosition.copy(item.position)
+                item.dataTexture.needsUpdate = true
+                continue
+            }`);
 await writeFile(join(source, trailsFile), trails);
 let reveal = patch(archived('sources/Game/Reveal.js'), /const next = \(\) =>\s*\{\s*this.updateStep\(1\)/u, [
   "const enter = document.querySelector('[data-inta-start]')",

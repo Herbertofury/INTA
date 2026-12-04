@@ -2,6 +2,7 @@ import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {chooseSiegeUpgrade, createSiege} from '../pinball-siege.mjs';
 
 const {createPinballState,launchPinball,stepPinball,nudgePinball,createFrameLoop,cardDestination}=await import('../arcade.js');
 
@@ -74,6 +75,44 @@ test('invalid or suspension-sized time steps cannot corrupt the simulation',()=>
   const state=createPinballState(),before=structuredClone(state);
   for(const dt of [NaN,Infinity,-1,0,10])stepPinball(state,dt,{left:true});
   assert.deepEqual(state,before);
+});
+
+test('Signal Siege shoots and recoils along the visual aim direction',()=>{
+  const state=createPinballState();
+  state.siege=createSiege(18332);
+  state.phase='playing';
+  state.ball={x:232,y:475,vx:0,vy:0};
+  stepPinball(state,1/120,{fire:true,aim:{x:232,y:180}});
+  assert.equal(state.siege.shots,1);
+  assert.ok(state.siege.bolts[0].vy<0);
+  assert.ok(state.ball.vy>90);
+  stepPinball(state,1/120,{fire:true,aim:{x:232,y:180}});
+  assert.equal(state.siege.shots,1);
+});
+
+test('Signal Siege can complete a seeded five-wave run with four valid drafts',()=>{
+  const state=createPinballState();
+  state.siege=createSiege(18332);
+  state.balls=5;
+  let drafts=0;
+  for(let frame=0;frame<18000&&state.phase!=='over';frame++){
+    if(state.phase==='ready'){state.charge=.76;launchPinball(state);}
+    if(state.siege.stage==='draft'){
+      assert.equal(chooseSiegeUpgrade(state,'unavailable'),false);
+      assert.equal(new Set(state.siege.choices).size,3);
+      const preference=['capacitor','shield'].find(key=>state.siege.choices.includes(key));
+      assert.equal(chooseSiegeUpgrade(state,preference??state.siege.choices[0]),true);
+      drafts++;
+    }
+    const {x,y,vy}=state.ball;
+    if(y>612&&vy>0&&frame%30===0&&state.nudgeTimes.filter(t=>state.t-t<2).length<2)nudgePinball(state,x<240?1:-1);
+    stepPinball(state,1/120,{left:y<597&&x<265&&vy>0,right:y<597&&x>215&&vy>0,fire:true});
+    assert.ok(Object.values(state.ball).every(Number.isFinite));
+    state.events.length=0;
+  }
+  assert.equal(drafts,4);
+  assert.equal(state.siege.stage,'victory');
+  assert.ok(state.siege.kills>=30);
 });
 
 function frameHarness(){

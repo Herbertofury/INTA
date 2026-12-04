@@ -27,7 +27,7 @@ const trustKey = 'inta:free-roam:herbie-trust';
 const personalityKey = 'inta:free-roam:herbie-personality';
 const mileageKey = 'inta:free-roam:beetle-odometer';
 const driverHeightAdjustment = -0.83;
-const original1969TireRadius = 0.3376462;
+const originalGoodyearRadius = 0.3415;
 const corners = ['FR', 'FL', 'RR', 'RL'];
 
 async function loadVehicleBuffer(configuration) {
@@ -158,7 +158,8 @@ function setupModel(game, scene, status, curves, radio, key, configuration) {
     const roll = new THREE.Group();
     const tire = steering.children.find(part => /(?:^|_)tire_/u.test(part.name));
     const measuredRadius = tire ? tireBounds.setFromObject(tire).getSize(new THREE.Vector3()).y * 0.5 : 0;
-    const radius = Number.isFinite(measuredRadius) && measuredRadius > 0 ? measuredRadius : original1969TireRadius;
+    const sourceRadius = configuration.tireRadii?.[corner[0]];
+    const radius = sourceRadius ?? (Number.isFinite(measuredRadius) && measuredRadius > 0 ? measuredRadius : originalGoodyearRadius);
     roll.add(...[...steering.children]);
     steering.add(roll);
     return {
@@ -218,6 +219,16 @@ function setupModel(game, scene, status, curves, radio, key, configuration) {
   const actionTargets = new Map();
   const hint = document.querySelector('[data-inta-vehicle-hint]');
   const lamps = mountHerbieLights(game,body);
+  const boostAnchors = ['L','R'].map((side,index) => {
+    const reference = original.boostTrails[index ? 'rightReference' : 'leftReference'];
+    const lamp = body.getObjectByName(`bug_taillight_us_${side}_glass`);
+    const position = new THREE.Vector3();
+    if (lamp) body.worldToLocal(lamp.getWorldPosition(position));
+    else position.set(index ? -0.62 : 0.62,0.64,-1.75);
+    return {reference,position,originalPosition:reference.position.clone(),parent:reference.parent};
+  });
+  let boostMix = 0;
+  let boostPreview = false;
   const controlDistance = 9.5;
   const box = new THREE.Box3();
   const targets = covers.map(cover => {
@@ -392,6 +403,8 @@ function setupModel(game, scene, status, curves, radio, key, configuration) {
   const mirrorNormal = new THREE.Vector3();
   const mirrorRay = new THREE.Vector3();
   const mirrorQuaternion = new THREE.Quaternion();
+  const mirrorViewProjection = new THREE.Matrix4();
+  const mirrorFrustum = new THREE.Frustum();
   const {renderer} = game.rendering;
   let mirrorFrame = 0;
   let nextMirror = 0;
@@ -407,9 +420,16 @@ function setupModel(game, scene, status, curves, radio, key, configuration) {
   }
 
   function renderMirror() {
-    const mirror = mirrors[mirrorFrame++ % mirrors.length];
-    if (!mirror) return;
     const viewCamera = game.view.camera;
+    mirrorFrustum.setFromProjectionMatrix(mirrorViewProjection.multiplyMatrices(viewCamera.projectionMatrix,viewCamera.matrixWorldInverse),
+      viewCamera.coordinateSystem,viewCamera.reversedDepth);
+    let mirror;
+    for (let index=0;index<mirrors.length;index++) {
+      const surface=mirrors[mirrorFrame++ % mirrors.length];
+      surface.mesh.updateWorldMatrix(true,false);
+      if(mirrorFrustum.intersectsObject(surface.mesh)){mirror=surface;break;}
+    }
+    if (!mirror) return;
     const previous = renderer.getRenderTarget();
     const previousMrt = renderer.getMRT();
     const previousAutoClear = renderer.autoClear;
@@ -520,7 +540,9 @@ function setupModel(game, scene, status, curves, radio, key, configuration) {
     if (speedometer) speedometer.quaternion.copy(speedometerStart).multiply(rotation.setFromAxisAngle(axisZ,
       THREE.MathUtils.degToRad(speedometerAngle(configuration.speedometer,speed))));
     if (ignitionKey) ignitionKey.quaternion.copy(ignitionStart).multiply(rotation.setFromAxisAngle(axisZ, -0.58 * ignition));
-    lamps.update(ignition !== 0,game.view.intaPerspective === 'cockpit');
+    const boosting = ignition === 2 && !player.intaOnFoot && car.goingForward && player.boosting && player.accelerating > 0;
+    boostMix = THREE.MathUtils.lerp(boostMix,boosting ? 1 : 0,1 - Math.exp(-dt * (boosting ? 25 : 12)));
+    lamps.update(ignition !== 0,game.view.intaPerspective === 'cockpit',boostPreview ? 1 : boostMix);
     roof?.update(dt,ignition !== 0);
     if (ignition !== 0 && (wipers || wiperPosition > 0)) {
       if (wiperPosition === 0) playEffect('wipers.ogg');
@@ -594,6 +616,11 @@ function setupModel(game, scene, status, curves, radio, key, configuration) {
       personalityRow.hidden = !state;
       if (state) showPersonality();
       for (const object of originalObjects) object.visible = !state;
+      for (const {reference,position,originalPosition,parent} of boostAnchors) {
+        (state ? body : parent).add(reference);
+        reference.position.copy(state ? position : originalPosition);
+      }
+      if (!state) boostMix = 0;
       car.intaRearDrive = state;
       if (!state) car.intaFrontHop = null;
       car.wheels.settings.radius = state ? driveRadius : originalRadius;
@@ -651,8 +678,10 @@ function setupModel(game, scene, status, curves, radio, key, configuration) {
         resprayAmount.value = swatch ? 1 : 0;
         if (swatch) respray.value.set(swatch);
       },
-      setLights(colors,boostPreview) {
-        const active = boostPreview ? colors.boost : colors.glow;
+      setLights(colors,preview) {
+        boostPreview = preview;
+        lamps.setBoostColor(colors.boost);
+        const active = colors.glow;
         spread.intensity = active ? 11 : 0;
         if (active) spread.color.set(active);
       },
@@ -683,6 +712,7 @@ function setupModel(game, scene, status, curves, radio, key, configuration) {
       following:follower.active, mirrors:reflecting ? mirrors.length : 0,
       lighting:lamps.describe(),
       odometer:{meters:mileage, imperial:configuration.imperial},
+      tires:wheels.map(({radius,steering})=>({radius,model:steering.children[0]?.children.find(part=>/(?:^|_)tire_/u.test(part.name))?.name})),
       ragtop:roof?.describe(),
       windows:windows.map(({lowered,open}) => ({lowered, ventOpen:open})),
       openings:targets.filter(item => item.open).map(item => item.cover.name), radio:radio.describe(),
