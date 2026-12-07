@@ -90,6 +90,23 @@ jobs:
           rustc --edition=2021 --test native/inta-companion-core/src/lib.rs -o "$RUNNER_TEMP/inta-customer-core-tests"
           "$RUNNER_TEMP/inta-customer-core-tests"
           node scripts/build-customer.mjs --pages
+      - name: Preserve the already-published customer site while refreshing the Hub
+        env:
+          INTA_PUBLIC_CUSTOMER_SHA: 58a9b102cd18d50f7a68e1ab643bfca252349a8e
+        run: |
+          set -euo pipefail
+          [[ "$INTA_PUBLIC_CUSTOMER_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags --depth=1 origin "$INTA_PUBLIC_CUSTOMER_SHA"
+          [[ "$(git rev-parse FETCH_HEAD)" == "$INTA_PUBLIC_CUSTOMER_SHA" ]]
+          preserved="$(mktemp -d "$RUNNER_TEMP/inta-public-customer.XXXXXX")"
+          git archive "$INTA_PUBLIC_CUSTOMER_SHA" package.json customer scripts/build-customer.mjs assets/inta-brand portal data .openai/hosting.json |
+            tar -x -C "$preserved"
+          (cd "$preserved"; node scripts/build-customer.mjs --pages)
+          test -s "$preserved/site/customer/index.html"
+          test -s "$preserved/site/customer/petz-release.json"
+          test ! -e "$preserved/site/customer/assets/wallpapers"
+          mv site/customer "$preserved/current-customer-for-review"
+          mv "$preserved/site/customer" site/customer
       - name: Add the original Catz release to the customer site
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
@@ -102,7 +119,7 @@ jobs:
           import assert from 'node:assert/strict';
           import {createHash} from 'node:crypto';
           import {readFileSync} from 'node:fs';
-          const manifest = JSON.parse(readFileSync('customer/petz-release.json', 'utf8'));
+          const manifest = JSON.parse(readFileSync('site/customer/petz-release.json', 'utf8'));
           for (const {file, size, sha256} of Object.values(manifest.artifacts)) {
             const bytes = readFileSync(`site/customer/petz-media/${file}`);
             assert.equal(bytes.length, size, file);
