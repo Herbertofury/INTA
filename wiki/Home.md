@@ -40,7 +40,7 @@ The release reports BIOS, UEFI, OVMF Secure Boot with enrolled keys and <a href=
 
 [All releases and previous versions](https://github.com/Herbertofury/INTA/releases) · [Connected release status](https://github.com/Herbertofury/INTA/issues/76)
 
-**260 tools · 22 playbooks · 11 tool categories**
+**268 tools · 22 playbooks · 11 tool categories**
 
 <a id="free-tools"></a>
 

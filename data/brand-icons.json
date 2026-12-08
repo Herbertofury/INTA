@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "checkedAt": "2026-11-26",
+  "checkedAt": "2026-12-07",
   "policy": "Authentic publisher website/app icons, cached locally; publisher favicon cache only when recorded; no generated placeholders. Downloads remain separate from evidence links.",
   "assets": {
     "i4538691198fe0ea7526e": {
@@ -4588,6 +4588,118 @@
       "height": 32,
       "checkedAt": "2026-11-27",
       "sourceSha256": "f7b7b5c218773ef6cbb4cff2568a5c2b026c77f9e0f23bc3b2d3efef062cc4f1"
+    },
+    "ib37753d00823107caaba": {
+      "path": "assets/brand-icons/b37753d00823107caaba.png",
+      "sourceUrl": "https://raw.githubusercontent.com/Kenshin9977/diskray/6972225669eec30b5a14db9ba87f2c12f1badf32/assets/diskray-256.png",
+      "resolvedSourceUrl": "https://raw.githubusercontent.com/Kenshin9977/diskray/6972225669eec30b5a14db9ba87f2c12f1badf32/assets/diskray-256.png",
+      "sourceKind": "publisher-declared application or website icon",
+      "publisherHost": "github.com",
+      "sha256": "b37753d00823107caabacfb7a8181681fab5b437f3c68d2a88e94182027c4875",
+      "mimeType": "image/png",
+      "width": 64,
+      "height": 64,
+      "checkedAt": "2026-12-07",
+      "sourceSha256": "fcc6de1c470343ad7d453c46a1262a79dab9af7cf98bb426d9709651c3e71fc2",
+      "evidenceUrl": "https://github.com/Kenshin9977/diskray"
+    },
+    "i36f6e42d1bff32eacf5a": {
+      "path": "assets/brand-icons/36f6e42d1bff32eacf5a.png",
+      "sourceUrl": "https://www.jam-software.com/themes/custom/jam_theme/favicon.ico",
+      "resolvedSourceUrl": "https://www.jam-software.com/themes/custom/jam_theme/favicon.ico",
+      "sourceKind": "publisher-declared application or website icon",
+      "publisherHost": "www.jam-software.com",
+      "sha256": "36f6e42d1bff32eacf5ab5eafc414f6212b3138e5f17784cd14ed5c9195c6daf",
+      "mimeType": "image/png",
+      "width": 48,
+      "height": 48,
+      "checkedAt": "2026-12-07",
+      "sourceSha256": "f0308eb3980a338d743e1f207a9fceca2ac4d6815dec3f5575e99e1312bbe3c0",
+      "evidenceUrl": "https://www.jam-software.com/treesize"
+    },
+    "ie99693dfde038d155b8c": {
+      "path": "assets/brand-icons/e99693dfde038d155b8c.png",
+      "sourceUrl": "https://assets.dappcdn.com/images/logos/spacesniffer.webp",
+      "resolvedSourceUrl": "https://assets.dappcdn.com/images/logos/spacesniffer.webp",
+      "sourceKind": "publisher-linked official mirror application icon",
+      "publisherHost": "www.uderzo.it",
+      "sha256": "e99693dfde038d155b8cf69ce6247477e7957665fa1ffa68aef2bf818a55a162",
+      "mimeType": "image/png",
+      "width": 64,
+      "height": 64,
+      "checkedAt": "2026-12-07",
+      "sourceSha256": "db26ffddf5d73362da738cf8ade6b2af11c309aa10a6c13c79a2da2ee2d11bdc",
+      "evidenceUrl": "https://www.uderzo.it/main_products/space_sniffer/download.html"
+    },
+    "ic22a423171cb6d42b1a8": {
+      "path": "assets/brand-icons/c22a423171cb6d42b1a8.png",
+      "sourceUrl": "https://www.r-studio.com/images/rtt.png",
+      "resolvedSourceUrl": "https://www.r-studio.com/images/rtt.png",
+      "sourceKind": "publisher-declared application or website icon",
+      "publisherHost": "www.r-studio.com",
+      "sha256": "c22a423171cb6d42b1a84bbd7ed72aeaa25c0344ab9e759f895462cf3fb9bd64",
+      "mimeType": "image/png",
+      "width": 64,
+      "height": 64,
+      "checkedAt": "2026-12-07",
+      "sourceSha256": "3acafad2e7f5a849d6662a0ade12fe0d3b4b40482368129e45d720d7dde8b87a",
+      "evidenceUrl": "https://www.r-studio.com/"
+    },
+    "i94a4506ef12dc83b8280": {
+      "path": "assets/brand-icons/94a4506ef12dc83b8280.png",
+      "sourceUrl": "https://www.ufsexplorer.com/favicons/favicon-96x96.png",
+      "resolvedSourceUrl": "https://www.ufsexplorer.com/favicons/favicon-96x96.png",
+      "sourceKind": "publisher-declared application or website icon",
+      "publisherHost": "www.ufsexplorer.com",
+      "sha256": "94a4506ef12dc83b82806e08034ba6d2e269b47a02f0c3f35896afc58a6ca02d",
+      "mimeType": "image/png",
+      "width": 64,
+      "height": 64,
+      "checkedAt": "2026-12-07",
+      "sourceSha256": "01c20a4552da9a949c5efc231dbd8aefaa66ec592875190fbe516d40257e3d0b",
+      "evidenceUrl": "https://www.ufsexplorer.com/"
+    },
+    "i53a6c4e1c14fbf29efd4": {
+      "path": "assets/brand-icons/53a6c4e1c14fbf29efd4.png",
+      "sourceUrl": "https://www.cleverfiles.com/wp-content/uploads/2020/05/ddMacFinalIcon.png",
+      "resolvedSourceUrl": "https://www.cleverfiles.com/wp-content/uploads/2020/05/ddMacFinalIcon.png",
+      "sourceKind": "publisher-declared application or website icon",
+      "publisherHost": "www.cleverfiles.com",
+      "sha256": "53a6c4e1c14fbf29efd45f7ed07ee97eaec9f7a744e0435769b62c870d2090ab",
+      "mimeType": "image/png",
+      "width": 64,
+      "height": 64,
+      "checkedAt": "2026-12-07",
+      "sourceSha256": "7b6c4a6543934eccca89db6eb17899c55d15ce55c67c896ffab972a7d80042c9",
+      "evidenceUrl": "https://www.cleverfiles.com/"
+    },
+    "ie098875c2f09cc876245": {
+      "path": "assets/brand-icons/e098875c2f09cc876245.png",
+      "sourceUrl": "https://cdn-uat.ccleaner.com/site/jp3bmkh4/rc_48.png",
+      "resolvedSourceUrl": "https://cdn-uat.ccleaner.com/site/jp3bmkh4/rc_48.png",
+      "sourceKind": "publisher-declared application or website icon",
+      "publisherHost": "www.ccleaner.com",
+      "sha256": "e098875c2f09cc8762458651cbe7b7fce06eb9de9c63b09927ef57df11e212f0",
+      "mimeType": "image/png",
+      "width": 48,
+      "height": 48,
+      "checkedAt": "2026-12-07",
+      "sourceSha256": "0c25f0232a4f9ef49ce2989c86a01d88cedd9201fba76179f09ed0d6de041ca6",
+      "evidenceUrl": "https://www.ccleaner.com/recuva"
+    },
+    "if9059b9023d26e72c6ed": {
+      "path": "assets/brand-icons/f9059b9023d26e72c6ed.png",
+      "sourceUrl": "https://store-images.s-microsoft.com/image/apps.15649.13962106574996230.bf0d4490-07ff-4c8a-860e-26399fb1a8fb.d35dba0b-0444-4722-a1c9-52f4fc0ce30c",
+      "resolvedSourceUrl": "https://store-images.s-microsoft.com/image/apps.15649.13962106574996230.bf0d4490-07ff-4c8a-860e-26399fb1a8fb.d35dba0b-0444-4722-a1c9-52f4fc0ce30c",
+      "sourceKind": "publisher-declared application or website icon",
+      "publisherHost": "apps.microsoft.com",
+      "sha256": "f9059b9023d26e72c6ed5f9b2bfbfcb2d90d1986ce802ad3c3e494e7e89ed80f",
+      "mimeType": "image/png",
+      "width": 64,
+      "height": 64,
+      "checkedAt": "2026-12-07",
+      "sourceSha256": "213d5deb42c68e14a9f71687c68f4eec789fce6090c7049a23f4140b87199b55",
+      "evidenceUrl": "https://apps.microsoft.com/detail/9n26s50ln705"
     }
   },
   "brands": [
@@ -18226,12 +18338,165 @@
       "downloadPage": "https://github.com/itsfatduck/optimizerDuck/releases/tag/v2.29.0",
       "kind": "tool",
       "assetId": "i4a18f27159a99d3e342"
+    },
+    {
+      "id": "diskray",
+      "toolId": "diskray",
+      "name": "DiskRay",
+      "names": [
+        "DiskRay"
+      ],
+      "urls": [
+        "https://github.com/Kenshin9977/diskray",
+        "https://github.com/Kenshin9977/diskray/releases/tag/v0.2.0",
+        "https://github.com/Kenshin9977/diskray#readme",
+        "https://github.com/Kenshin9977/diskray/releases/download/v0.2.0/diskray-0.2.0-x64.zip",
+        "https://github.com/Kenshin9977/diskray/releases/download/v0.2.0/diskray-0.2.0-x64-setup.exe"
+      ],
+      "hosts": [
+        "github.com"
+      ],
+      "downloadPage": "https://github.com/Kenshin9977/diskray/releases/tag/v0.2.0",
+      "kind": "tool",
+      "assetId": "ib37753d00823107caaba"
+    },
+    {
+      "id": "treesize-free",
+      "toolId": "treesize-free",
+      "name": "TreeSize Free",
+      "names": [
+        "TreeSize Free"
+      ],
+      "urls": [
+        "https://www.jam-software.com/treesize",
+        "https://www.jam-software.com/treesize_free",
+        "https://knowledgebase.jam-software.com/7052"
+      ],
+      "hosts": [
+        "www.jam-software.com"
+      ],
+      "downloadPage": "https://www.jam-software.com/treesize_free",
+      "kind": "tool",
+      "assetId": "i36f6e42d1bff32eacf5a"
+    },
+    {
+      "id": "spacesniffer",
+      "toolId": "spacesniffer",
+      "name": "SpaceSniffer",
+      "names": [
+        "SpaceSniffer"
+      ],
+      "urls": [
+        "https://www.uderzo.it/main_products/space_sniffer/",
+        "https://www.uderzo.it/main_products/space_sniffer/download.html"
+      ],
+      "hosts": [
+        "www.uderzo.it"
+      ],
+      "downloadPage": "https://www.uderzo.it/main_products/space_sniffer/download.html",
+      "kind": "tool",
+      "assetId": "ie99693dfde038d155b8c"
+    },
+    {
+      "id": "r-studio-recovery",
+      "toolId": "r-studio-recovery",
+      "name": "R-Studio Data Recovery",
+      "names": [
+        "R-Studio Data Recovery"
+      ],
+      "urls": [
+        "https://www.r-studio.com/",
+        "https://www.r-studio.com/Data_Recovery_Download.shtml",
+        "https://www.r-studio.com/downloads/Recovery_Manual.pdf"
+      ],
+      "hosts": [
+        "www.r-studio.com"
+      ],
+      "downloadPage": "https://www.r-studio.com/Data_Recovery_Download.shtml",
+      "kind": "tool",
+      "assetId": "ic22a423171cb6d42b1a8"
+    },
+    {
+      "id": "ufs-explorer",
+      "toolId": "ufs-explorer",
+      "name": "UFS Explorer",
+      "names": [
+        "UFS Explorer"
+      ],
+      "urls": [
+        "https://www.ufsexplorer.com/",
+        "https://www.ufsexplorer.com/download/",
+        "https://www.ufsexplorer.com/support/"
+      ],
+      "hosts": [
+        "www.ufsexplorer.com"
+      ],
+      "downloadPage": "https://www.ufsexplorer.com/download/",
+      "kind": "tool",
+      "assetId": "i94a4506ef12dc83b8280"
+    },
+    {
+      "id": "disk-drill",
+      "toolId": "disk-drill",
+      "name": "Disk Drill",
+      "names": [
+        "Disk Drill"
+      ],
+      "urls": [
+        "https://www.cleverfiles.com/",
+        "https://www.cleverfiles.com/disk-drill-windows.html",
+        "https://www.cleverfiles.com/help/how-to-install-disk-drill/",
+        "https://www.cleverfiles.com/disk-drill-mac.html"
+      ],
+      "hosts": [
+        "www.cleverfiles.com"
+      ],
+      "downloadPage": "https://www.cleverfiles.com/disk-drill-windows.html",
+      "kind": "tool",
+      "assetId": "i53a6c4e1c14fbf29efd4"
+    },
+    {
+      "id": "recuva",
+      "toolId": "recuva",
+      "name": "Recuva",
+      "names": [
+        "Recuva"
+      ],
+      "urls": [
+        "https://www.ccleaner.com/recuva",
+        "https://www.ccleaner.com/recuva/download",
+        "https://support.ccleaner.com/s/article/how-do-i-download-recuva?language=en_US"
+      ],
+      "hosts": [
+        "www.ccleaner.com"
+      ],
+      "downloadPage": "https://www.ccleaner.com/recuva/download",
+      "kind": "tool",
+      "assetId": "ie098875c2f09cc876245"
+    },
+    {
+      "id": "windows-file-recovery",
+      "toolId": "windows-file-recovery",
+      "name": "Windows File Recovery",
+      "names": [
+        "Windows File Recovery"
+      ],
+      "urls": [
+        "https://support.microsoft.com/en-us/windows/experience/backup-recovery/windows-file-recovery",
+        "https://apps.microsoft.com/detail/9n26s50ln705"
+      ],
+      "hosts": [
+        "support.microsoft.com"
+      ],
+      "downloadPage": "https://apps.microsoft.com/detail/9n26s50ln705",
+      "kind": "tool",
+      "assetId": "if9059b9023d26e72c6ed"
     }
   ],
   "coverage": {
-    "tools": 258,
-    "brands": 773,
-    "assets": 350,
+    "tools": 268,
+    "brands": 782,
+    "assets": 360,
     "unresolved": []
   },
   "failures": [

@@ -1,16 +1,16 @@
 {
   "schemaVersion": 1,
-  "asOf": "2026-12-01",
+  "asOf": "2026-12-07",
   "structuralStatus": "passed",
   "counts": {
     "serviceAreas": 8,
     "jobs": 22,
-    "tools": 260,
+    "tools": 268,
     "toolCategories": 11,
     "fieldNotes": 95,
     "researchItems": 58,
     "scenarioToolChoices": 72,
-    "reviewedRecords": 1024,
+    "reviewedRecords": 1043,
     "dueReviews": 0
   },
   "coverage": [
@@ -7270,6 +7270,196 @@
       "url": "https://github.com/itsfatduck/optimizerDuck/releases/tag/v2.29.0"
     },
     {
+      "kind": "tool",
+      "id": "diskray",
+      "title": "DiskRay",
+      "reviewedAt": "2026-12-07",
+      "dueAt": "2027-02-05",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://github.com/Kenshin9977/diskray"
+    },
+    {
+      "kind": "acquisition",
+      "id": "diskray/windows-portable",
+      "title": "Download Windows x64 portable · ZIP",
+      "reviewedAt": "2026-12-07",
+      "dueAt": "2027-01-06",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://api.github.com/repos/Kenshin9977/diskray/releases/tags/v0.2.0"
+    },
+    {
+      "kind": "acquisition",
+      "id": "diskray/windows-installer",
+      "title": "Download Windows x64 installer · EXE",
+      "reviewedAt": "2026-12-07",
+      "dueAt": "2027-01-06",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://api.github.com/repos/Kenshin9977/diskray/releases/tags/v0.2.0"
+    },
+    {
+      "kind": "acquisition",
+      "id": "diskray/official-acquisition",
+      "title": "Open verified publisher release",
+      "reviewedAt": "2026-12-07",
+      "dueAt": "2027-01-06",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://github.com/Kenshin9977/diskray#readme"
+    },
+    {
+      "kind": "tool",
+      "id": "treesize-free",
+      "title": "TreeSize Free",
+      "reviewedAt": "2026-12-07",
+      "dueAt": "2027-02-05",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://www.jam-software.com/treesize"
+    },
+    {
+      "kind": "acquisition",
+      "id": "treesize-free/official-acquisition",
+      "title": "Choose the official installer or portable ZIP",
+      "reviewedAt": "2026-12-07",
+      "dueAt": "2027-01-06",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://knowledgebase.jam-software.com/7052"
+    },
+    {
+      "kind": "tool",
+      "id": "spacesniffer",
+      "title": "SpaceSniffer",
+      "reviewedAt": "2026-12-07",
+      "dueAt": "2027-02-05",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://www.uderzo.it/main_products/space_sniffer/"
+    },
+    {
+      "kind": "acquisition",
+      "id": "spacesniffer/official-acquisition",
+      "title": "Open Uderzo’s portable ZIP download page",
+      "reviewedAt": "2026-12-07",
+      "dueAt": "2027-01-06",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://www.uderzo.it/main_products/space_sniffer/"
+    },
+    {
+      "kind": "tool",
+      "id": "r-studio-recovery",
+      "title": "R-Studio Data Recovery",
+      "reviewedAt": "2026-12-07",
+      "dueAt": "2027-02-05",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://www.r-studio.com/"
+    },
+    {
+      "kind": "acquisition",
+      "id": "r-studio-recovery/official-acquisition",
+      "title": "Choose an official R-Studio installer",
+      "reviewedAt": "2026-12-07",
+      "dueAt": "2027-01-06",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://www.r-studio.com/downloads/Recovery_Manual.pdf"
+    },
+    {
+      "kind": "tool",
+      "id": "ufs-explorer",
+      "title": "UFS Explorer",
+      "reviewedAt": "2026-12-07",
+      "dueAt": "2027-02-05",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://www.ufsexplorer.com/"
+    },
+    {
+      "kind": "acquisition",
+      "id": "ufs-explorer/official-acquisition",
+      "title": "Choose an edition and OS at UFS Explorer",
+      "reviewedAt": "2026-12-07",
+      "dueAt": "2027-01-06",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://www.ufsexplorer.com/support/"
+    },
+    {
+      "kind": "tool",
+      "id": "disk-drill",
+      "title": "Disk Drill",
+      "reviewedAt": "2026-12-07",
+      "dueAt": "2027-02-05",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://www.cleverfiles.com/"
+    },
+    {
+      "kind": "acquisition",
+      "id": "disk-drill/official-acquisition",
+      "title": "Open the official Windows downloader",
+      "reviewedAt": "2026-12-07",
+      "dueAt": "2027-01-06",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://www.cleverfiles.com/help/how-to-install-disk-drill/"
+    },
+    {
+      "kind": "acquisition",
+      "id": "disk-drill/macos-acquisition",
+      "title": "Open the official macOS downloader",
+      "reviewedAt": "2026-12-07",
+      "dueAt": "2027-01-06",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://www.cleverfiles.com/help/how-to-install-disk-drill/"
+    },
+    {
+      "kind": "tool",
+      "id": "recuva",
+      "title": "Recuva",
+      "reviewedAt": "2026-12-07",
+      "dueAt": "2027-02-05",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://www.ccleaner.com/recuva"
+    },
+    {
+      "kind": "acquisition",
+      "id": "recuva/official-acquisition",
+      "title": "Choose the official Recuva download",
+      "reviewedAt": "2026-12-07",
+      "dueAt": "2027-01-06",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://support.ccleaner.com/s/article/how-do-i-download-recuva?language=en_US"
+    },
+    {
+      "kind": "tool",
+      "id": "windows-file-recovery",
+      "title": "Windows File Recovery",
+      "reviewedAt": "2026-12-07",
+      "dueAt": "2027-02-05",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://support.microsoft.com/en-us/windows/experience/backup-recovery/windows-file-recovery"
+    },
+    {
+      "kind": "acquisition",
+      "id": "windows-file-recovery/official-acquisition",
+      "title": "Get Windows File Recovery in Microsoft Store",
+      "reviewedAt": "2026-12-07",
+      "dueAt": "2027-01-06",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://support.microsoft.com/en-us/windows/experience/backup-recovery/windows-file-recovery"
+    },
+    {
       "kind": "guide",
       "id": "intake-triage",
       "title": "Start here: triage any computer problem",
@@ -7832,9 +8022,9 @@
     {
       "kind": "field-note",
       "id": "network-internal-names-fail-on-vpn",
-      "title": "Restore internal name resolution on VPN",
-      "reviewedAt": "2026-11-26",
-      "dueAt": "2027-01-25",
+      "title": "Fix VPN-blocked Active Directory DNS and mapped network drives",
+      "reviewedAt": "2026-12-02",
+      "dueAt": "2027-01-31",
       "status": "current",
       "daysOverdue": 0,
       "url": "https://learn.microsoft.com/en-us/troubleshoot/windows-client/networking/troubleshoot-dns-client-resolution-issues"

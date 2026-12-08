@@ -8394,5 +8394,248 @@
     ],
     "evidenceStatus": "Official documentation and release reviewed; no runtime or performance certification",
     "cautions": "The publisher reports unsigned executables. Do not bypass Windows security warnings or apply presets that disable Windows Update or endpoint protection. Approve one applicable change, verify reversibility and repeat the original workload; built-in Windows controls remain the fallback."
+  },
+  {
+    "id": "diskray",
+    "name": "DiskRay",
+    "category": "storage",
+    "summary": "Inspect healthy Windows drives using an interactive treemap and an NTFS-aware scanner.",
+    "bestFor": "Identify large folders before reviewing any cleanup.",
+    "platforms": [
+      "Windows"
+    ],
+    "mode": "portable",
+    "pricing": "Free and open source (MIT)",
+    "homepage": "https://github.com/Kenshin9977/diskray",
+    "downloadUrl": "https://github.com/Kenshin9977/diskray/releases/tag/v0.2.0",
+    "docsUrl": "https://github.com/Kenshin9977/diskray#readme",
+    "sourceUrl": "https://github.com/Kenshin9977/diskray",
+    "reviewedAt": "2026-12-07",
+    "tier": "specialist",
+    "tags": [
+      "disk space",
+      "storage analysis",
+      "treemap"
+    ],
+    "provenance": [
+      "https://github.com/Kenshin9977/diskray",
+      "https://github.com/Kenshin9977/diskray/releases/tag/v0.2.0",
+      "https://github.com/Kenshin9977/diskray#readme"
+    ],
+    "evidenceStatus": "Publisher acquisition and documentation reviewed; runtime installation unverified",
+    "cautions": "On NTFS use the documented scanning options. Review files and back up important data before removing anything."
+  },
+  {
+    "id": "treesize-free",
+    "name": "TreeSize Free",
+    "category": "storage",
+    "summary": "Inventory disk usage by directory and inspect relative folder sizes.",
+    "bestFor": "Compare the largest folders on healthy Windows drives.",
+    "platforms": [
+      "Windows"
+    ],
+    "mode": "portable",
+    "pricing": "Free edition; paid Personal and Professional editions",
+    "homepage": "https://www.jam-software.com/treesize",
+    "downloadUrl": "https://www.jam-software.com/treesize_free",
+    "docsUrl": "https://knowledgebase.jam-software.com/7052",
+    "sourceUrl": "https://www.jam-software.com/treesize",
+    "reviewedAt": "2026-12-07",
+    "tier": "specialist",
+    "tags": [
+      "disk space",
+      "storage analysis",
+      "treemap"
+    ],
+    "provenance": [
+      "https://www.jam-software.com/treesize",
+      "https://www.jam-software.com/treesize_free",
+      "https://knowledgebase.jam-software.com/7052"
+    ],
+    "evidenceStatus": "Publisher acquisition and documentation reviewed; runtime installation unverified",
+    "cautions": "Use the official EXE for installation or ZIP for portable use. Treat size as a review signal before making any changes."
+  },
+  {
+    "id": "spacesniffer",
+    "name": "SpaceSniffer",
+    "category": "storage",
+    "summary": "Explore a folder or drive through an interactive size-based treemap.",
+    "bestFor": "Find large files and directories visually on a healthy Windows drive.",
+    "platforms": [
+      "Windows"
+    ],
+    "mode": "portable",
+    "pricing": "Freeware",
+    "homepage": "https://www.uderzo.it/main_products/space_sniffer/",
+    "downloadUrl": "https://www.uderzo.it/main_products/space_sniffer/download.html",
+    "docsUrl": "https://www.uderzo.it/main_products/space_sniffer/",
+    "sourceUrl": "https://www.uderzo.it/main_products/space_sniffer/",
+    "reviewedAt": "2026-12-07",
+    "tier": "specialist",
+    "tags": [
+      "disk space",
+      "storage analysis",
+      "treemap"
+    ],
+    "provenance": [
+      "https://www.uderzo.it/main_products/space_sniffer/",
+      "https://www.uderzo.it/main_products/space_sniffer/download.html"
+    ],
+    "evidenceStatus": "Publisher acquisition and documentation reviewed; runtime installation unverified",
+    "cautions": "Extract the publisher ZIP and launch SpaceSniffer.exe. Review ownership and backups before making cleanup decisions."
+  },
+  {
+    "id": "r-studio-recovery",
+    "name": "R-Studio Data Recovery",
+    "category": "storage",
+    "summary": "Examine lost partitions and recover files from disk images or supported filesystems.",
+    "bestFor": "Preview files and evaluate damaged or complex volumes with the appropriate edition.",
+    "platforms": [
+      "Windows",
+      "macOS",
+      "Linux"
+    ],
+    "mode": "installed",
+    "pricing": "Commercial with a demo",
+    "homepage": "https://www.r-studio.com/",
+    "downloadUrl": "https://www.r-studio.com/Data_Recovery_Download.shtml",
+    "docsUrl": "https://www.r-studio.com/downloads/Recovery_Manual.pdf",
+    "sourceUrl": "https://www.r-studio.com/",
+    "reviewedAt": "2026-12-07",
+    "tier": "specialist",
+    "tags": [
+      "data recovery",
+      "deleted files",
+      "separate destination"
+    ],
+    "provenance": [
+      "https://www.r-studio.com/",
+      "https://www.r-studio.com/Data_Recovery_Download.shtml",
+      "https://www.r-studio.com/downloads/Recovery_Manual.pdf"
+    ],
+    "evidenceStatus": "Publisher acquisition and documentation reviewed; runtime installation unverified",
+    "cautions": "Install on a separate healthy drive and recover to a different physical device. Image a failing drive first and work from the image."
+  },
+  {
+    "id": "ufs-explorer",
+    "name": "UFS Explorer",
+    "category": "storage",
+    "summary": "Scan and recover supported volumes and disk images with edition-specific RAID capabilities.",
+    "bestFor": "Choose Standard Recovery for standalone volumes or the appropriate edition for arrays.",
+    "platforms": [
+      "Windows",
+      "macOS",
+      "Linux"
+    ],
+    "mode": "installed",
+    "pricing": "Commercial with edition-specific trials",
+    "homepage": "https://www.ufsexplorer.com/",
+    "downloadUrl": "https://www.ufsexplorer.com/download/",
+    "docsUrl": "https://www.ufsexplorer.com/support/",
+    "sourceUrl": "https://www.ufsexplorer.com/",
+    "reviewedAt": "2026-12-07",
+    "tier": "specialist",
+    "tags": [
+      "data recovery",
+      "deleted files",
+      "separate destination"
+    ],
+    "provenance": [
+      "https://www.ufsexplorer.com/",
+      "https://www.ufsexplorer.com/download/",
+      "https://www.ufsexplorer.com/support/"
+    ],
+    "evidenceStatus": "Publisher acquisition and documentation reviewed; runtime installation unverified",
+    "cautions": "Install on a separate healthy drive and recover to a different physical device. Image a failing drive first and work from the image."
+  },
+  {
+    "id": "disk-drill",
+    "name": "Disk Drill",
+    "category": "storage",
+    "summary": "Scan supported storage and preview candidate files before recovering them.",
+    "bestFor": "Evaluate deleted files and supported volumes in a guided desktop app.",
+    "platforms": [
+      "Windows",
+      "macOS"
+    ],
+    "mode": "installed",
+    "pricing": "Free preview and edition-specific limits; paid recovery tiers",
+    "homepage": "https://www.cleverfiles.com/",
+    "downloadUrl": "https://www.cleverfiles.com/disk-drill-windows.html",
+    "docsUrl": "https://www.cleverfiles.com/help/how-to-install-disk-drill/",
+    "sourceUrl": "https://www.cleverfiles.com/",
+    "reviewedAt": "2026-12-07",
+    "tier": "specialist",
+    "tags": [
+      "data recovery",
+      "deleted files",
+      "separate destination"
+    ],
+    "provenance": [
+      "https://www.cleverfiles.com/",
+      "https://www.cleverfiles.com/disk-drill-windows.html",
+      "https://www.cleverfiles.com/help/how-to-install-disk-drill/"
+    ],
+    "evidenceStatus": "Publisher acquisition and documentation reviewed; runtime installation unverified",
+    "cautions": "Install on a separate healthy drive and recover to a different physical device. Image a failing drive first and work from the image."
+  },
+  {
+    "id": "recuva",
+    "name": "Recuva",
+    "category": "storage",
+    "summary": "Attempt deleted-file recovery on readable Windows storage.",
+    "bestFor": "Try to recover recently deleted files from a healthy drive.",
+    "platforms": [
+      "Windows"
+    ],
+    "mode": "installed",
+    "pricing": "Free and paid Professional editions",
+    "homepage": "https://www.ccleaner.com/recuva",
+    "downloadUrl": "https://www.ccleaner.com/recuva/download",
+    "docsUrl": "https://support.ccleaner.com/s/article/how-do-i-download-recuva?language=en_US",
+    "sourceUrl": "https://www.ccleaner.com/recuva",
+    "reviewedAt": "2026-12-07",
+    "tier": "specialist",
+    "tags": [
+      "data recovery",
+      "deleted files",
+      "separate destination"
+    ],
+    "provenance": [
+      "https://www.ccleaner.com/recuva",
+      "https://www.ccleaner.com/recuva/download",
+      "https://support.ccleaner.com/s/article/how-do-i-download-recuva?language=en_US"
+    ],
+    "evidenceStatus": "Publisher acquisition and documentation reviewed; runtime installation unverified",
+    "cautions": "Install on a separate healthy drive and recover to a different physical device. Image a failing drive first and work from the image."
+  },
+  {
+    "id": "windows-file-recovery",
+    "name": "Windows File Recovery",
+    "category": "storage",
+    "summary": "Recover deleted local files with Microsoft’s winfr command-line app.",
+    "bestFor": "Try Microsoft’s Regular or Extensive scanning modes on supported local drives.",
+    "platforms": [
+      "Windows"
+    ],
+    "mode": "installed",
+    "pricing": "Free from Microsoft Store",
+    "homepage": "https://support.microsoft.com/en-us/windows/experience/backup-recovery/windows-file-recovery",
+    "downloadUrl": "https://apps.microsoft.com/detail/9n26s50ln705",
+    "docsUrl": "https://support.microsoft.com/en-us/windows/experience/backup-recovery/windows-file-recovery",
+    "sourceUrl": "https://support.microsoft.com/en-us/windows/experience/backup-recovery/windows-file-recovery",
+    "reviewedAt": "2026-12-07",
+    "tier": "specialist",
+    "tags": [
+      "data recovery",
+      "deleted files",
+      "separate destination"
+    ],
+    "provenance": [
+      "https://support.microsoft.com/en-us/windows/experience/backup-recovery/windows-file-recovery",
+      "https://apps.microsoft.com/detail/9n26s50ln705"
+    ],
+    "evidenceStatus": "Publisher acquisition and documentation reviewed; runtime installation unverified",
+    "cautions": "Install on a separate healthy drive and recover to a different physical device. Image a failing drive first and work from the image."
   }
 ]

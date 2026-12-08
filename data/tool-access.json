@@ -5454,6 +5454,145 @@
       },
       "alternates": [],
       "note": "Recommended as a specialist for inspection and individually reviewed settings; manual release page only, no unattended install or automatic tuning."
+    },
+    "diskray": {
+      "officialUrl": "https://github.com/Kenshin9977/diskray",
+      "primary": {
+        "id": "windows-portable",
+        "kind": "file",
+        "label": "Download Windows x64 portable · ZIP",
+        "url": "https://github.com/Kenshin9977/diskray/releases/download/v0.2.0/diskray-0.2.0-x64.zip",
+        "evidenceUrl": "https://api.github.com/repos/Kenshin9977/diskray/releases/tags/v0.2.0",
+        "checkedAt": "2026-12-07",
+        "platform": "Windows x64",
+        "format": "ZIP",
+        "version": "v0.2.0",
+        "sha256": "292720e36c19a99b588957832c660184cf8b9da98b1358a6c490219e017058d1"
+      },
+      "alternates": [
+        {
+          "id": "windows-installer",
+          "kind": "file",
+          "label": "Download Windows x64 installer · EXE",
+          "url": "https://github.com/Kenshin9977/diskray/releases/download/v0.2.0/diskray-0.2.0-x64-setup.exe",
+          "evidenceUrl": "https://api.github.com/repos/Kenshin9977/diskray/releases/tags/v0.2.0",
+          "checkedAt": "2026-12-07",
+          "platform": "Windows x64",
+          "format": "EXE",
+          "version": "v0.2.0",
+          "sha256": "010855f3cf171f850bb9b8a4d6b134147b6ca8db51deaf92cb0714be8f21607c"
+        },
+        {
+          "id": "official-acquisition",
+          "kind": "release-page",
+          "label": "Open verified publisher release",
+          "url": "https://github.com/Kenshin9977/diskray/releases/tag/v0.2.0",
+          "evidenceUrl": "https://github.com/Kenshin9977/diskray#readme",
+          "checkedAt": "2026-12-07"
+        }
+      ],
+      "note": "On NTFS use the documented scanning options. Review files and back up important data before removing anything."
+    },
+    "treesize-free": {
+      "officialUrl": "https://www.jam-software.com/treesize",
+      "primary": {
+        "id": "official-acquisition",
+        "kind": "web",
+        "label": "Choose the official installer or portable ZIP",
+        "url": "https://www.jam-software.com/treesize_free",
+        "evidenceUrl": "https://knowledgebase.jam-software.com/7052",
+        "checkedAt": "2026-12-07"
+      },
+      "alternates": [],
+      "note": "Use the official EXE for installation or ZIP for portable use. Treat size as a review signal before making any changes."
+    },
+    "spacesniffer": {
+      "officialUrl": "https://www.uderzo.it/main_products/space_sniffer/",
+      "primary": {
+        "id": "official-acquisition",
+        "kind": "web",
+        "label": "Open Uderzo’s portable ZIP download page",
+        "url": "https://www.uderzo.it/main_products/space_sniffer/download.html",
+        "evidenceUrl": "https://www.uderzo.it/main_products/space_sniffer/",
+        "checkedAt": "2026-12-07"
+      },
+      "alternates": [],
+      "note": "Extract the publisher ZIP and launch SpaceSniffer.exe. Review ownership and backups before making cleanup decisions."
+    },
+    "r-studio-recovery": {
+      "officialUrl": "https://www.r-studio.com/",
+      "primary": {
+        "id": "official-acquisition",
+        "kind": "web",
+        "label": "Choose an official R-Studio installer",
+        "url": "https://www.r-studio.com/Data_Recovery_Download.shtml",
+        "evidenceUrl": "https://www.r-studio.com/downloads/Recovery_Manual.pdf",
+        "checkedAt": "2026-12-07"
+      },
+      "alternates": [],
+      "note": "Install on a separate healthy drive and recover to a different physical device. Image a failing drive first and work from the image."
+    },
+    "ufs-explorer": {
+      "officialUrl": "https://www.ufsexplorer.com/",
+      "primary": {
+        "id": "official-acquisition",
+        "kind": "web",
+        "label": "Choose an edition and OS at UFS Explorer",
+        "url": "https://www.ufsexplorer.com/download/",
+        "evidenceUrl": "https://www.ufsexplorer.com/support/",
+        "checkedAt": "2026-12-07"
+      },
+      "alternates": [],
+      "note": "Install on a separate healthy drive and recover to a different physical device. Image a failing drive first and work from the image."
+    },
+    "disk-drill": {
+      "officialUrl": "https://www.cleverfiles.com/",
+      "primary": {
+        "id": "official-acquisition",
+        "kind": "web",
+        "label": "Open the official Windows downloader",
+        "url": "https://www.cleverfiles.com/disk-drill-windows.html",
+        "evidenceUrl": "https://www.cleverfiles.com/help/how-to-install-disk-drill/",
+        "checkedAt": "2026-12-07"
+      },
+      "alternates": [
+        {
+          "id": "macos-acquisition",
+          "kind": "web",
+          "label": "Open the official macOS downloader",
+          "url": "https://www.cleverfiles.com/disk-drill-mac.html",
+          "evidenceUrl": "https://www.cleverfiles.com/help/how-to-install-disk-drill/",
+          "checkedAt": "2026-12-07",
+          "platform": "macOS"
+        }
+      ],
+      "note": "Install on a separate healthy drive and recover to a different physical device. Image a failing drive first and work from the image."
+    },
+    "recuva": {
+      "officialUrl": "https://www.ccleaner.com/recuva",
+      "primary": {
+        "id": "official-acquisition",
+        "kind": "web",
+        "label": "Choose the official Recuva download",
+        "url": "https://www.ccleaner.com/recuva/download",
+        "evidenceUrl": "https://support.ccleaner.com/s/article/how-do-i-download-recuva?language=en_US",
+        "checkedAt": "2026-12-07"
+      },
+      "alternates": [],
+      "note": "Install on a separate healthy drive and recover to a different physical device. Image a failing drive first and work from the image."
+    },
+    "windows-file-recovery": {
+      "officialUrl": "https://support.microsoft.com/en-us/windows/experience/backup-recovery/windows-file-recovery",
+      "primary": {
+        "id": "official-acquisition",
+        "kind": "store",
+        "label": "Get Windows File Recovery in Microsoft Store",
+        "url": "https://apps.microsoft.com/detail/9n26s50ln705",
+        "evidenceUrl": "https://support.microsoft.com/en-us/windows/experience/backup-recovery/windows-file-recovery",
+        "checkedAt": "2026-12-07"
+      },
+      "alternates": [],
+      "note": "Install on a separate healthy drive and recover to a different physical device. Image a failing drive first and work from the image."
     }
   }
 }
