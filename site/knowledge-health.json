@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "asOf": "2026-12-02",
+  "asOf": "2026-12-08",
   "structuralStatus": "passed",
   "counts": {
     "serviceAreas": 8,
@@ -4263,8 +4263,8 @@
       "kind": "tool",
       "id": "syncthing",
       "title": "Syncthing",
-      "reviewedAt": "2026-11-26",
-      "dueAt": "2027-01-25",
+      "reviewedAt": "2026-12-08",
+      "dueAt": "2027-02-06",
       "status": "current",
       "daysOverdue": 0,
       "url": "https://syncthing.net/"
@@ -4273,41 +4273,41 @@
       "kind": "acquisition",
       "id": "syncthing/0",
       "title": "Download Windows x64 · ZIP",
-      "reviewedAt": "2026-11-27",
-      "dueAt": "2026-12-27",
+      "reviewedAt": "2026-12-08",
+      "dueAt": "2027-01-07",
       "status": "current",
       "daysOverdue": 0,
-      "url": "https://api.github.com/repos/syncthing/syncthing/releases/tags/v2.1.7"
+      "url": "https://github.com/syncthing/syncthing/releases/tag/v2.2.0"
     },
     {
       "kind": "acquisition",
       "id": "syncthing/1",
       "title": "Download Windows ARM64 · ZIP",
-      "reviewedAt": "2026-11-27",
-      "dueAt": "2026-12-27",
+      "reviewedAt": "2026-12-08",
+      "dueAt": "2027-01-07",
       "status": "current",
       "daysOverdue": 0,
-      "url": "https://api.github.com/repos/syncthing/syncthing/releases/tags/v2.1.7"
+      "url": "https://github.com/syncthing/syncthing/releases/tag/v2.2.0"
     },
     {
       "kind": "acquisition",
       "id": "syncthing/2",
       "title": "Download macOS universal · ZIP",
-      "reviewedAt": "2026-11-26",
-      "dueAt": "2026-12-26",
+      "reviewedAt": "2026-12-08",
+      "dueAt": "2027-01-07",
       "status": "current",
       "daysOverdue": 0,
-      "url": "https://github.com/syncthing/syncthing/releases/tag/v2.1.7"
+      "url": "https://github.com/syncthing/syncthing/releases/tag/v2.2.0"
     },
     {
       "kind": "acquisition",
       "id": "syncthing/3",
       "title": "Download Linux x64 · TAR.GZ",
-      "reviewedAt": "2026-11-26",
-      "dueAt": "2026-12-26",
+      "reviewedAt": "2026-12-08",
+      "dueAt": "2027-01-07",
       "status": "current",
       "daysOverdue": 0,
-      "url": "https://github.com/syncthing/syncthing/releases/tag/v2.1.7"
+      "url": "https://github.com/syncthing/syncthing/releases/tag/v2.2.0"
     },
     {
       "kind": "acquisition",
