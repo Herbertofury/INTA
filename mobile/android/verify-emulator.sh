@@ -162,7 +162,7 @@ for stage in upgrade-check-b upgrade-select-a upgrade-check-a upgrade-return; do
   run_stage "$stage"
 done
 printf '%s\n' "Disposable-signing in-place proof: exact preview.3 source $prior_revision -> $revision. Two named jobs, timers, checklists, invoice drafts and independent repair-draft ordering survived." > "$out/disposable-upgrade-proof.txt"
-for stage in optics timeline-record timeline-reopen start resume verify-completed draft draft-verify invoice invoice-verify handoff diagnostic-import jobs-create jobs-switch jobs-return; do
+for stage in optics timeline-record timeline-reopen start resume verify-completed draft draft-verify invoice invoice-verify handoff diagnostic-import jobs-create jobs-switch jobs-return interrupted-billing interrupted-billing-reopen interrupted-billing-normal; do
   run_stage "$stage"
 done
 "$adb" -s "$serial" shell am start -W -n com.inta.mobile/.JobActivity

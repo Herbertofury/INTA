@@ -39,6 +39,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
     @Override public void onStart() {
         Bundle result = new Bundle();
         try {
+            if ("interrupted-billing".equals(stage)) seedInterruptedBilling();
             Activity activity = startActivitySync(new Intent()
                 .setClassName(getTargetContext(), "diagnostic-import".equals(stage)
                     ? "com.inta.mobile.DiagnosticHandoffActivity" : stage.startsWith("draft")
@@ -120,6 +121,8 @@ public final class OfflineJobAcceptance extends Instrumentation {
                         && report.indexOf("1. Apply a repair") < report.indexOf("2. Run a malware scan"),
                         "draft export preserves approval warning and saved order"));
                 find(activity, "1. Apply a repair · Review printer queue", false);
+            } else if (stage.startsWith("interrupted-billing")) {
+                verifyInterruptedBilling(activity);
             } else if ("invoice".equals(stage)) {
                 find(activity, "Completed. Review recorded time before billing.", false);
                 find(activity, "Save invoice draft", true);
@@ -492,6 +495,82 @@ public final class OfflineJobAcceptance extends Instrumentation {
         long deadline = SystemClock.elapsedRealtime() + 5000;
         while (!list.isFinishing() && !list.isDestroyed() && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(50);
         require(list.isFinishing() || list.isDestroyed(), "upgrade job selection did not finish");
+    }
+
+    private static final String BILLING_WARNING = "Unverified time was excluded. Review billable minutes.";
+
+    private void seedInterruptedBilling() throws Exception {
+        // Only the isolated emulator gets this synthetic third job.
+        java.nio.file.Path root = getTargetContext().getNoBackupFilesDir().toPath();
+        Class<?> book = getTargetContext().getClassLoader().loadClass("com.inta.mobile.JobBook");
+        var create = book.getDeclaredMethod("create", java.nio.file.Path.class, String.class);
+        var read = book.getDeclaredMethod("read", java.nio.file.Path.class);
+        var directory = book.getDeclaredMethod("directory");
+        create.setAccessible(true);
+        read.setAccessible(true);
+        directory.setAccessible(true);
+        create.invoke(null, root, "Recovered billing fixture");
+        java.nio.file.Path job = (java.nio.file.Path) directory.invoke(read.invoke(null, root));
+        try (var out = new java.io.DataOutputStream(java.nio.file.Files.newOutputStream(
+                job.resolve("offline-job.v2"), java.nio.file.StandardOpenOption.CREATE_NEW))) {
+            out.writeInt(0x494E5402);
+            out.writeLong(1);
+            out.writeLong(2);
+            out.writeLong(20 * 60 * 1000);
+            out.writeLong(1);
+            out.writeInt(0);
+            out.writeByte(1);
+            out.writeByte(1);
+            out.writeByte(0);
+        }
+        java.nio.file.Files.write(job.resolve("offline-clock-owner.v1"), new byte[]{4, 2},
+            java.nio.file.StandardOpenOption.CREATE_NEW);
+    }
+
+    private void verifyInterruptedBilling(Activity activity) throws Exception {
+        if ("interrupted-billing-normal".equals(stage)) {
+            find(activity, "Saved on this phone · Draft subtotal US$7.92 · 5 billable min", false);
+            runOnMainSync(() -> {
+                TextView warning = search(activity.getWindow().getDecorView(), BILLING_WARNING, false);
+                require(warning == null || !warning.isShown(), "warning leaked into a different normal job");
+            });
+            return;
+        }
+        find(activity, "Recovered billing fixture", false);
+        find(activity, "1 of 6 complete", false);
+        if ("interrupted-billing".equals(stage)) {
+            find(activity, "The clock changed. Unverified time was not counted.", false);
+            require(seconds(activity) == 1200, "verified time changed before billing");
+            press(activity, "Mark job complete");
+            clickDialog("Finish job", "android:id/button1");
+        }
+        find(activity, "Completed. Unverified time was not counted.", false);
+        TextView warning = find(activity, BILLING_WARNING, false);
+        runOnMainSync(() -> require(warning.isShown(), "warning hidden beside invoice fields"));
+        find(activity, "Save invoice draft", true);
+        if ("interrupted-billing".equals(stage)) {
+            runOnMainSync(() -> {
+                View root = activity.getWindow().getDecorView();
+                ((EditText) byDescription(root, "Hourly rate (USD)")).setText("30.00");
+            });
+            find(activity, "Unsaved preview · Draft subtotal US$10.00", false);
+            runOnMainSync(() -> {
+                View root = activity.getWindow().getDecorView();
+                ((EditText) byDescription(root, "Billable minutes (optional)")).setText("15");
+            });
+            find(activity, "Unsaved preview · Draft subtotal US$7.50", false);
+            press(activity, "Save invoice draft");
+        }
+        find(activity, "Saved on this phone · Draft subtotal US$7.50 · 15 billable min", false);
+        require(seconds(activity) == 1200, "billable override changed recorded time");
+        if ("interrupted-billing-reopen".equals(stage)) {
+            verifyTextExport(activity, "Review handoff export", "Reviewed handoff saved.", report ->
+                require(report.contains("Recorded time: 00:20:00")
+                    && report.contains("Unverified time from a previous clock was excluded.")
+                    && report.contains("Billable minutes: 15")
+                    && report.contains("Draft subtotal: 7.50"), "handoff lost timing provenance"));
+            selectUpgradeJob(activity, "Repair job", false);
+        }
     }
 
     private void verifyJobSwitch(Activity activity) {
