@@ -25,6 +25,22 @@ public final class JobStateTest {
         JobTimer copied = new JobStore(transferred).read();
         must(copied.phase == JobTimer.Phase.PAUSED && copied.interrupted
             && copied.elapsed(63000, 11) == 4000, "another phone with the same boot count must not add time");
+        Path missingMarker = otherPhone.resolve("offline-clock-owner.v1");
+        must(!Files.exists(missingMarker), "opening a copied job must not mint a clock owner");
+        byte[] corruptMarker = { 4, 2 };
+        Files.write(missingMarker, corruptMarker);
+        JobStore damagedOwnerStore = new JobStore(transferred);
+        JobTimer withoutOwnedClock = damagedOwnerStore.read();
+        must(withoutOwnedClock.phase == JobTimer.Phase.PAUSED && withoutOwnedClock.interrupted
+             && withoutOwnedClock.recordedMs == 4000 && withoutOwnedClock.steps == 4,
+             "a damaged clock owner preserves recorded time and checklist without counting the active interval");
+        try { damagedOwnerStore.write(withoutOwnedClock.start(9000, 11)); throw new AssertionError("invalid clock resumed"); }
+        catch (IOException expected) { }
+        damagedOwnerStore.write(withoutOwnedClock.complete(9000, 11));
+        must(damagedOwnerStore.read().phase == JobTimer.Phase.COMPLETE
+             && damagedOwnerStore.read().recordedMs == 4000
+             && java.util.Arrays.equals(corruptMarker, Files.readAllBytes(missingMarker)),
+             "completion keeps settled time and does not overwrite the damaged ownership marker");
         JobTimer interrupted = reopened.reconcile(1, 12);
         must(interrupted.phase == JobTimer.Phase.PAUSED && interrupted.interrupted
             && interrupted.elapsed(99999, 12) == 4000, "next boot retains only last durable interval");
