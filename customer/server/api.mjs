@@ -152,7 +152,7 @@ export function validateRequest(input, now = new Date()) {
   };
   const payload = {
     name: text('name', 1, 100),
-    email: text('email', 3, 254),
+    email: text('email', 0, 254),
     phone: text('phone', 0, 40),
     service: choice('service', SERVICES),
     mode: choice('mode', ['remote', 'onsite']),
@@ -164,7 +164,7 @@ export function validateRequest(input, now = new Date()) {
     message: text('message', 10, 4000, true),
     consent: input.consent === true,
   };
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(payload.email)) errors.email = 'Enter a valid email address.';
+  if ((payload.contactMethod === 'email' || payload.email) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(payload.email)) errors.email = 'Enter a valid email address.';
   if (payload.phone && (!/^[+\d() .\-xext]+$/iu.test(payload.phone) || payload.phone.replace(/\D/g, '').length < 7)) errors.phone = 'Enter a phone number with at least seven digits.';
   if (payload.contactMethod === 'phone' && !payload.phone) errors.phone = 'Enter a number so INTA can call you.';
   if (!payload.consent) errors.consent = 'Confirm that INTA may use these details to respond to your request.';

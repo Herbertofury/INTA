@@ -9,9 +9,7 @@ const deviceLimits = ['maxTextureDimension2D', 'maxBufferSize', 'maxStorageBuffe
   'maxSamplersPerShaderStage', 'maxUniformBuffersPerShaderStage', 'maxDynamicUniformBuffersPerPipelineLayout',
   'maxMinUniformBufferOffsetAlignment', 'maxInterStageShaderVariables'];
 
-async function requestGraphics() {
-  const adapter = await navigator.gpu?.requestAdapter({powerPreference: 'high-performance'});
-  if (!adapter) throw new Error('Petz 5 needs a browser with WebGPU available.');
+async function requestGraphics(adapter) {
   const requiredFeatures = optionalFeatures.filter(feature => adapter.features.has(feature));
   const requiredLimits = Object.fromEntries(deviceLimits.filter(name => name in adapter.limits).map(name => [name, adapter.limits[name]]));
   return adapter.requestDevice({requiredFeatures, requiredLimits});
@@ -21,12 +19,15 @@ async function playPetz5({source, canvas, signal, onProgress, onStatus, onReady,
   if (!crossOriginIsolated) throw new Error('The Petz 5 page could not enable the browser isolation it needs.');
   if (!canvas.id || !/^[a-zA-Z][\w-]*$/u.test(canvas.id)) throw new Error('Petz 5 needs a named display canvas.');
   if (globalThis.Module) throw new Error('Petz 5 is already running on this page.');
+  // Check the graphics prerequisite before downloading or writing game data.
+  const adapter = await navigator.gpu?.requestAdapter({powerPreference: 'high-performance'});
+  if (!adapter) throw new Error('Petz 5 needs a browser with WebGPU available.');
   const release = await openPetz5Release(source, {signal, progress: onProgress});
   const [wasm, data] = await Promise.all([
     release.readEngine(), release.readData(), release.install(petz5StorageId),
   ]);
   signal?.throwIfAborted();
-  const device = await requestGraphics();
+  const device = await requestGraphics(adapter);
   const wasmUrl = URL.createObjectURL(new Blob([wasm], {type: 'application/wasm'}));
   const disposeBridge = mountPetz5DesktopBridge(canvas);
   const script = document.createElement('script');

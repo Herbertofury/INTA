@@ -359,3 +359,93 @@ html[data-theme=home] input[type=checkbox],html[data-theme=home] input[type=radi
 /* Retire the last olive-only decorative sticker treatment. */
 .scene-sticker{color:#d5e2f4;border-color:#a9caff33;background:#1a2a40}
 html[data-theme=home] .scene-sticker{color:#765541;border-color:#9c6c4c33;background:#e3c9ad}
+
+/* Equal side tracks keep Petz centered no matter how long the link labels are. */
+.site-footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(380px, 2fr) minmax(0, 1fr);
+  align-items: center;
+}
+.site-footer .site-footer-links {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  column-gap: clamp(8px, 1.5vw, 20px);
+  align-items: center;
+}
+.site-footer-links :is(.footer-links-before, .footer-links-after) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 clamp(7px, 1.4vw, 18px);
+}
+.site-footer-links .footer-links-before { justify-content: flex-end; }
+.site-footer-links .footer-links-after { justify-content: flex-start; }
+.site-footer .site-footer-links :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  white-space: nowrap;
+}
+.site-footer .footer-quick-help:hover { color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 900px) {
+  .site-footer { grid-template-columns: minmax(0, 1fr); }
+  .site-footer .release-label { text-align: left; }
+}
+@media (max-width: 550px) {
+  .site-footer-links :is(.footer-links-before, .footer-links-after) {
+    flex-direction: column;
+    gap: 0;
+  }
+  .site-footer-links .footer-links-before { align-items: flex-end; }
+  .site-footer-links .footer-links-after { align-items: flex-start; }
+  .site-footer .site-footer-links :is(a, button) { min-height: 44px; }
+}
+
+/* One quiet hardware control strip: the virtual display, not the header, is the hero. */
+.computer-lab-bar{position:relative;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin:0 0 .45rem;padding:.44rem .55rem .44rem .82rem;border:1px solid var(--line);border-radius:.75rem;background:var(--panel);box-shadow:0 4px 14px #3927110c}
+.computer-lab-title,.computer-lab-actions,.computer-lab-button{display:flex;align-items:center;gap:.5rem;min-width:0}
+#computer-lab-title{font:600 clamp(1.16rem,2.3vw,1.42rem)/1.12 var(--serif,Georgia,serif)!important;letter-spacing:-.018em;margin:0!important;white-space:nowrap}
+.computer-lab-indicator{width:.48rem;height:.48rem;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 17%,transparent);flex:none}
+.computer-lab-actions{justify-content:flex-end;gap:.3rem}
+.computer-lab-button{justify-content:center;min-height:42px;padding:.44rem .63rem;font-size:.82rem;font-weight:700;line-height:1.15;text-align:center;background:transparent;border:1px solid transparent;border-radius:.48rem;cursor:pointer}
+.computer-lab-button svg{width:17px;height:17px;flex:none}
+.computer-lab-button:hover,.computer-lab-button[aria-expanded=true],.computer-lab-menu[open]>summary{border-color:var(--line);background:var(--panel-2)}
+.computer-lab-button.computer-lab-primary{background:var(--accent);color:var(--accent-text,#fff);border-color:var(--accent)}
+.computer-lab-button.computer-lab-primary:hover{filter:brightness(1.08)}
+.computer-lab-menu{position:relative}
+.computer-lab-menu summary{list-style:none}
+.computer-lab-menu summary::-webkit-details-marker{display:none}
+.computer-lab-menu .computer-lab-chevron{width:12px;height:12px}
+.computer-lab-menu-panel{position:absolute;inset-inline-end:0;top:calc(100% + .45rem);width:min(280px,calc(100vw - 42px));padding:.42rem;background:var(--panel);border:1px solid var(--line);border-radius:.64rem;box-shadow:0 12px 32px #39271138;overflow:auto;max-height:min(66vh,410px);overscroll-behavior:contain}
+.computer-lab-menu-panel>:is(button,a){display:block;width:100%;min-height:40px;padding:.57rem .62rem;text-align:start;border:0;border-radius:.33rem;background:transparent;color:var(--text);font-size:.875rem;line-height:1.38}
+.computer-lab-menu-panel>:is(button,a):hover{background:var(--panel-2)}
+.computer-lab-menu-label{margin:.18rem .6rem .13rem;font-size:.69rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.computer-lab-menu-label>span{font-size:.69rem;text-transform:none;letter-spacing:0;display:block}
+#workstation-root .inta-workstation:not(:fullscreen):not(.ws-expanded):not(:has(.ws-screen-expanded)){padding-top:.2rem}
+#workstation-root .inta-workstation:not(:fullscreen):not(.ws-expanded):not(:has(.ws-screen-expanded)) .ws-header,
+#workstation-root .inta-workstation:not(:fullscreen):not(.ws-expanded) .ws-environment-bar button{display:none}
+#workstation-root .inta-workstation:not(:fullscreen):not(.ws-expanded) .ws-environment-bar{min-height:0;margin:0 0 .62rem;padding:.2rem .07rem .34rem;gap:0;border-bottom:0;font-size:.76rem}
+@media(max-width:550px){
+  .computer-lab-bar{flex-wrap:wrap;padding:.42rem .45rem .45rem;gap:.32rem}
+  .computer-lab-title{padding-inline:.31rem}
+  .computer-lab-actions{width:100%;justify-content:stretch;gap:.19rem}
+  .computer-lab-actions>button{flex:1 1 auto}
+  .computer-lab-button{min-height:44px;padding:.34rem .39rem;font-size:.77rem;gap:.33rem}
+  .computer-lab-button svg{width:15px;height:15px}
+}
+
+#workstation-root .inta-workstation:not(:fullscreen):not(.ws-expanded) .ws-keyboard{display:none}
+@media(max-width:550px){
+  .workstation-view{padding-top:10px}
+  .computer-lab-bar{margin-bottom:.25rem}
+  #workstation-root .inta-workstation:not(:fullscreen):not(.ws-expanded) .ws-environment-bar{margin-bottom:.4rem}
+}
+@media(max-width:550px){
+  html[data-view=workstation] .main-nav{gap:2px 10px;padding-block:0 4px}
+  html[data-view=workstation] .main-nav>a{font-size:.8rem;display:flex;align-items:center;min-height:40px;padding:5px 0}
+}
+@media(max-width:360px){
+  .computer-lab-actions>button{white-space:nowrap}
+  .computer-lab-actions>button svg{display:none}
+}

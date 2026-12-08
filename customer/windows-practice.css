@@ -102,12 +102,35 @@
 .win-mail-reading{min-width:0;overflow-wrap:anywhere;padding:11px}.win-mail-reading h3{margin:0 0 6px;font-size:1rem;line-height:1.2;color:#193b60}
 .win-mail-from{display:flex;align-items:center;gap:5px;margin:0 0 7px}.win-mail-from small{display:block;font-size:.64rem;color:var(--win-muted)}
 .win-mail-reading p{margin:0 0 8px}
+.win-mail-reading > a{display:block;width:fit-content;margin-block-end:8px;font-size:.72rem}
 .win-mail-status{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:5px 8px;border-top:1px solid var(--win-line);font-size:.68rem}
 .win-explorer,.win-network{min-height:225px;padding:0 9px 9px}
 .win-explorer .win-app-banner,.win-network .win-app-banner{margin:0 -9px 6px}
 .win-explorer-address,.win-network-tile{display:flex;align-items:center;gap:6px;margin-bottom:7px;padding:3px;border:1px solid var(--win-line);border-radius:6px}
-.win-network-tile>span:last-child{margin-left:auto;margin-right:6px}
+.win-network-tile{min-width:132px;padding:3px 8px;color:#133862;background:#e4effd;text-align:left}
+.win-network-tile[aria-pressed="false"]{color:var(--win-muted);background:#edf1f6}
+.win-network-tile>span:last-child{margin-left:auto}
+.win-network-scenes{display:flex;flex-wrap:wrap;gap:6px}
+.win-network-scenes button[aria-pressed="true"]{border-color:#2375bf;background:#e4effd}
+.win-network-reading{margin:8px 0;padding:7px 8px;border:1px solid var(--win-line);border-radius:6px;background:#f8fbff}
+.win-network-reading p{margin:4px 0 0;color:var(--win-muted)}
+.win-printer{padding:0 9px 9px;border-bottom:1px solid var(--win-line)}
+.win-printer .win-app-banner{margin:0 -9px 8px}
+.win-printer-device{display:flex;gap:8px;align-items:center;margin:6px 0;padding:6px 8px;background:#e4effd;border:1px solid var(--win-line);border-radius:6px}
+.win-printer-device div{display:grid;gap:2px}
+.win-printer-device div span,.win-printer [data-win-print-job]>span{color:var(--win-muted);font-size:.75rem}
+.win-printer [data-win-print-queue]{padding:6px 8px;border:1px solid var(--win-line);border-radius:6px;margin:6px 0}
+.win-printer [data-win-print-queue] p{margin:2px 0 4px}
+.win-printer [data-win-print-job]:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.win-printer-help{margin-top:6px}
 .win-explorer nav{display:flex;flex-wrap:wrap;gap:5px}
+.win-explorer nav button[aria-pressed="true"]{border-color:#2375bf;background:#e4effd}
+.win-explorer-search{display:flex;align-items:center;gap:6px;margin-top:7px}
+.win-explorer-search input{width:100%;min-width:0;padding:5px 8px;color:#193248;background:#fff;border:1px solid var(--win-line);border-radius:5px}
+.win-explorer-search button{flex:none}
+.win-explorer-status{margin:5px 0;color:var(--win-muted);font-size:.77rem}
+.win-explorer-status:empty{margin:0}
+.win-explorer-files li small{margin-left:auto;color:var(--win-muted)}
 .win-explorer-files ul{list-style:none;margin:6px 0;padding:0;display:grid;gap:4px}
 .win-explorer-files li{display:flex;align-items:center;gap:5px;border-block-end:1px solid var(--win-line)}
 @media(max-width:445px){
@@ -117,7 +140,7 @@
  .inta-workstation:is([data-os=windows],[data-os=windows-11]) .ws-tasks{max-width:22%}
  .win-start-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
  .win-mail-body{grid-template-columns:1fr 1.3fr;min-height:0}
- .win-mail-folders{grid-column:1/-1;display:flex;gap:4px;border-right:0;border-bottom:1px solid var(--win-line)}
+ .win-mail-folders{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px;border-right:0;border-bottom:1px solid var(--win-line)}
  .win-mail-reading{padding:7px}
  .win-app-banner span{max-width:140px}
 }

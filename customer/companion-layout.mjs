@@ -133,3 +133,10 @@ export function companionApproach(previous, point, controls, surfaces) {
   return {target,left:Math.min(start.x,end.x)-pad,right:Math.max(start.x,end.x)+pad,
     top:Math.min(start.y,end.y)-pad,bottom:Math.max(start.y,end.y)+pad,weight:80};
 }
+
+/** A conservative envelope keeps every point of an animated return out of protected space. */
+export function clearCompanionSweep(from,to,size,obstacles,gap=2){
+  const left=Math.min(from.x,to.x)-gap,right=Math.max(from.x,to.x)+size.width+gap;
+  const top=Math.min(from.y,to.y)-gap,bottom=Math.max(from.y,to.y)+size.height+gap;
+  return !obstacles.some(box=>left<box.right&&right>box.left&&top<box.bottom&&bottom>box.top);
+}

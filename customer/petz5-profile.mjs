@@ -2,6 +2,8 @@ export const petz5StorageId = 'catz5';
 export const petz5ProfileLock = 'inta-petz5-active-profile';
 
 const petFileLimit = 32 * 1024 * 1024;
+const batchFileLimit = 16;
+const batchByteLimit = 64 * 1024 * 1024;
 const petMarker = new TextEncoder().encode('PfMaGiCpEtZIII');
 
 function validPetFilename(name) {
@@ -69,6 +71,9 @@ function downloadPet(file) {
 }
 
 export async function managePetz5Files() {
+  if (typeof navigator.locks?.request !== 'function' || typeof navigator.storage?.getDirectory !== 'function') {
+    throw new Error('This browser cannot safely open local Petz 5 files. Try the same site in a browser that supports local file storage and locking.');
+  }
   await navigator.locks.request(petz5ProfileLock, {ifAvailable: true}, async lock => {
     if (!lock) throw new Error('Close Petz 5 in the other tab to manage its files.');
     const directory = await getAdoptedPetz();
@@ -79,14 +84,17 @@ export async function managePetz5Files() {
       <p class="dialog-subtitle">Keep a copy of your original saves or bring compatible .pet files into this browser.</p>
       <ul class="petz-file-list" aria-label="Adopted Petz"></ul>
       <p class="petz-file-empty">Your adopted Petz will appear here.</p>
-      <label class="petz-file-picker">Import a .pet file <input type="file" accept=".pet" /></label>
+      <label class="petz-file-picker">Import .pet files <input type="file" accept=".pet" multiple aria-describedby="petz-import-limit" /></label>
+      <p id="petz-import-limit" class="field-note">Up to 16 files (32 MB each, 64 MB total). Existing Petz are never replaced.</p>
       <p class="petz-file-status" role="status" aria-live="polite"></p>
+      <ul class="petz-import-results" aria-label="Import results" tabindex="0" hidden></ul>
       <form method="dialog"><button class="button secondary" autofocus>Back to INTA</button></form>`;
     const list = dialog.querySelector('.petz-file-list');
     const empty = dialog.querySelector('.petz-file-empty');
     const input = dialog.querySelector('input');
     const close = dialog.querySelector('form button');
     const status = dialog.querySelector('[role="status"]');
+    const results = dialog.querySelector('.petz-import-results');
 
     async function render() {
       const pets = await listPetz(directory);
@@ -110,19 +118,52 @@ export async function managePetz5Files() {
     }
 
     input.addEventListener('change', async () => {
-      const file = input.files[0];
-      if (!file) return;
+      const files = Array.from(input.files);
+      if (!files.length) return;
+      results.hidden = true;
+      results.replaceChildren();
+      if (files.length > batchFileLimit || files.reduce((total, file) => total + file.size, 0) > batchByteLimit) {
+        status.textContent = 'Choose up to 16 files and 64 MB total. No Petz were imported.';
+        input.value = '';
+        return;
+      }
+      const returnFocus = document.activeElement === input;
       input.disabled = close.disabled = true;
-      status.textContent = `Importing ${file.name}…`;
+      status.textContent = files.length === 1 ? `Importing ${files[0].name}…` : `Importing ${files.length} files…`;
+      let imported = 0;
       try {
-        await importPet(directory, file);
-        await render();
-        status.textContent = `${file.name} is ready for Petz 5.`;
-      } catch (error) {
-        status.textContent = error.message;
+        for (const file of files) {
+          let result;
+          try {
+            await importPet(directory, file);
+            imported++;
+            result = 'Imported.';
+          } catch (error) {
+            result = error?.message || 'Could not import this file.';
+          }
+          if (files.length === 1) {
+            status.textContent = imported
+              ? `${file.name} was imported into this browser. Petz 5 will check it when opened.`
+              : result;
+          } else {
+            const item = document.createElement('li');
+            item.textContent = `${file.name}: ${result}`;
+            results.append(item);
+          }
+        }
+        if (files.length > 1) {
+          results.hidden = false;
+          status.textContent = `${imported} imported, ${files.length - imported} not imported.${imported ? ' Petz 5 will check the imported files when opened.' : ''}`;
+        }
+        // A listing failure must not be reported as a failed write.
+        if (imported) {
+          try { await render(); }
+          catch { status.textContent += ' Could not refresh the list. Reopen Pet files to check it.'; }
+        }
       } finally {
         input.value = '';
         input.disabled = close.disabled = false;
+        if (returnFocus && dialog.open) input.focus({preventScroll: true});
       }
     });
     dialog.addEventListener('cancel', event => { if (input.disabled) event.preventDefault(); });

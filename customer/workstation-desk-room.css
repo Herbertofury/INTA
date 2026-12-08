@@ -1,0 +1,223 @@
+/* The computer is an object in the room. Surface colours are separate material
+   tokens so the desk can be refinished without retheming apps or controls. */
+#workstation-root .ws-desk-room {
+  --desk-room-wall: color-mix(in srgb,var(--panel) 80%,#c7c1b2);
+  --desk-room-light: color-mix(in srgb,var(--panel) 79%,#fff8e4);
+  --desk-room-hush: color-mix(in srgb,var(--panel-2) 76%,#9b968e);
+  --desk-room-oak: #cfac83;
+  --desk-room-oak-light: #e6c8a1;
+  --desk-room-edge: #886948;
+  --desk-room-pad: #3e4547;
+  --desk-room-ink: var(--text,#362d25);
+  --ws-surface-back: 440px;
+  --ws-surface-depth: 264px;
+  position: relative;
+  isolation: isolate;
+  display:grid;
+  grid-template-columns:minmax(0,1fr) clamp(128px,18%,220px);
+  gap:clamp(8px,1.8vw,25px);
+  padding:clamp(9px,1.5vw,19px) clamp(12px,2.4vw,32px) 8px;
+  margin:0 0 1.25rem;
+  align-items:start;
+}
+.ws-room-wall,.ws-desk-plane{position:absolute;inset-inline:0;pointer-events:none;z-index:-1}
+.ws-room-wall {
+  top:0;
+  height:calc(var(--ws-surface-back) + 16px);
+  border-radius:14px 14px 0 0;
+  background:
+    linear-gradient(118deg,transparent 16%,#7165540b 16.2% 18%,transparent 19% 25%,#7165540a 25.5% 28%,transparent 29.2%) 0 0 / 72% 100% no-repeat,
+    radial-gradient(ellipse at 25% 6%,var(--desk-room-light),transparent 69%),
+    linear-gradient(155deg,var(--desk-room-wall),var(--desk-room-hush));
+  border:1px solid color-mix(in srgb,var(--line) 61%,transparent);
+  border-bottom:0;
+  box-shadow:inset 0 -15px 24px #58433315;
+}
+.ws-desk-plane {
+  top:var(--ws-surface-back);
+  height:var(--ws-surface-depth);
+  border-radius:5px 5px 11px 11px;
+  border:1px solid color-mix(in srgb,var(--desk-room-edge) 56%,transparent);
+  border-bottom:6px solid var(--desk-room-edge);
+  background:
+    radial-gradient(ellipse at 26% 5%,#fff3d754,transparent 66%),
+    url("assets/workstation/desk-grain.svg") center / 100% 100% no-repeat,
+    linear-gradient(174deg,var(--desk-room-oak-light),var(--desk-room-oak) 57%,#bb936b);
+  box-shadow:inset 0 1px 0 #fff8,inset 0 12px 24px #56371419,0 5px 8px #593b2723,0 18px 29px #51321b13;
+}
+.ws-desk-room .ws-computer{min-width:0;position:relative}
+.ws-desk-room .ws-monitor{position:relative;width:min(100%,880px);margin:0 auto}
+.ws-desk-room .ws-monitor::after{
+  content:"";position:absolute;z-index:-1;left:8%;right:6%;bottom:0;height:14px;
+  background:radial-gradient(ellipse at center,#2e211972,transparent 70%);filter:blur(4px);pointer-events:none;
+}
+.ws-desk-room .ws-monitor[data-style=wide]{padding-bottom:37px}
+.ws-desk-room .ws-monitor[data-style=wide] .ws-monitor-bezel{
+  padding:clamp(5px,.7vw,9px) clamp(5px,.72vw,9px) 3px;
+  background:linear-gradient(142deg,#555b60 1%,#20252a 16%,#24282c 62%,#3d4246);
+  border:1px solid #57595b;border-radius:10px;--ws-chin:#d0d2d0;
+  box-shadow:inset 0 1px #ffffff30,inset 0 -2px 5px #0006,1px 3px 0 #202327,4px 9px 19px #2721203a;
+}
+.ws-desk-room .ws-monitor[data-style=wide] .ws-screen{
+  border:1px solid #080d11;border-radius:5px;box-shadow:0 1px 0 #6b6e72,inset 0 0 15px #16171861;
+}
+.ws-desk-room .ws-monitor[data-style=wide] .ws-monitor-chin{
+  min-height:20px;padding:1px 5px 0;font-size:.58rem;
+}
+.ws-desk-room .ws-monitor[data-style=wide] .ws-monitor-chin b{
+  font-weight:650;letter-spacing:.16em;opacity:.85;
+}
+.ws-desk-room .ws-monitor[data-style=wide] .ws-monitor-chin b span{display:none}
+.ws-desk-room .ws-monitor[data-style=wide] .ws-monitor-chin button{
+  font-size:.57rem;min-height:20px!important;padding:2px 5px!important;color:#e0ddd4;
+}
+.ws-desk-room .ws-monitor[data-style=wide] .ws-monitor-neck{
+  width:clamp(34px,5vw,65px);height:29px;left:50%;transform:translateX(-50%);
+  background:linear-gradient(94deg,#272928 1%,#555953 21%,#70736d 37%,#494e49 74%,#2e3130);
+  border:1px solid #454844;border-top:0;border-radius:0 0 7px 7px;
+  box-shadow:inset 0 4px 5px #1b1d1c55,5px 2px 7px #1a211d30;
+}
+.ws-desk-room .ws-monitor[data-style=wide] .ws-monitor-foot{
+  width:clamp(94px,18vw,223px);height:10px;left:50%;transform:translateX(-50%);border-radius:53% 48% 32% 29% / 64% 63% 17% 19%;
+  background:linear-gradient(#686c66,#50524f 64%,#323533 66%);
+  border:1px solid #555752;box-shadow:inset 0 1px 1px #cad0c157,0 2px 2px #382b2059,2px 4px 8px #392c226d;
+}
+.ws-desk-room .ws-working-desk{margin:clamp(11px,2vw,25px) auto 0;max-width:945px}
+.ws-desk-room .ws-desk-deck{
+  border:0;background:none;border-radius:0;box-shadow:none;
+  padding:2px clamp(0px,.7vw,12px) 2px;min-height:0;
+}
+.ws-desk-room .ws-desk-deck[data-desk-mode=practice]{box-shadow:none}
+.ws-desk-room .ws-desk-deck .desk-input-hardware{
+  grid-template-columns:minmax(0,1fr) minmax(116px,22%);
+  gap:clamp(11px,2vw,27px);align-items:start;
+}
+.ws-desk-room .dk{display:flex;flex-direction:column}
+.ws-desk-room .dk .dk-controls{display:block;order:3;margin:13px 0 0;color:#423226}
+.ws-desk-room .dk .dk-controls>summary,.ws-desk-room .desk-mouse-settings>summary{
+  width:fit-content;color:#493527;font-size:.73rem;font-weight:700;cursor:pointer;line-height:1.5;
+  border-radius:4px;padding:1px 4px;
+}
+.ws-desk-room .dk .dk-controls[open],.ws-desk-room .desk-mouse-settings[open]{
+  padding:5px 7px;background:color-mix(in srgb,var(--panel) 94%,transparent);border:1px solid var(--line);
+  border-radius:7px;
+}
+.ws-desk-room .dk .dk-controls[open] .dk-profile{margin:4px 10px 0 0}
+.ws-desk-room .dk .dk-controls[open] a{display:inline-block;margin-top:5px}
+.ws-desk-room .desk-mouse{--desk-mouse-scale:113px;--desk-mouse-pad:var(--desk-room-pad);gap:7px}
+.ws-desk-room .desk-mouse-stage{
+  block-size:clamp(135px,17vw,192px);min-inline-size:0;border-radius:14px;
+  margin-top:4px;border-color:#53514b;
+  box-shadow:inset 0 0 0 2px #ffffff12,inset 0 0 0 4px #1815122d,
+    1px 2px 0 #39352e,2px 5px 6px #402b234d,5px 12px 20px #402e2628;
+}
+.ws-desk-room .desk-mouse-lift{
+  position:absolute;z-index:2;bottom:5px;left:5px;min-height:27px;
+  color:#faf4e7;background:#373735e8;border:1px solid #a29a83;font-size:.67rem;padding:3px 5px;
+}
+.ws-desk-room .desk-mouse-settings .desk-mouse-toolbar{margin:5px 0 0}
+.ws-desk-room .desk-mouse-settings .desk-mouse-caption{margin:5px 0 2px}
+.ws-desk-room .ws-desk-connection{
+  margin:15px 1px 0;padding:5px 0 0;color:var(--muted);font-size:.75rem;
+}
+.ws-desk-room .ws-computer-caption{
+  margin:3px 0 0;color:var(--muted);font-size:.71rem;text-align:start;line-height:1.55;
+}
+.ws-desk-room .ws-computer-caption>span:first-child{display:none}
+.ws-desk-room .ws-working-desk .desk-input-lab{margin:14px 0 0}
+.ws-desk-room .ws-builder{align-self:start;position:relative;padding:0;border:0;display:block}
+.ws-desk-room .ws-builder .ws-tower{
+  position:absolute;inset-inline:0;top:calc(var(--ws-surface-back) + 28px);
+  margin:0 auto;width:min(100%,185px);transform:translateY(-100%);
+}
+.ws-desk-room .ws-tower[data-case=glass]::after {
+  content:"";position:absolute;inset:0;pointer-events:none;
+  clip-path:polygon(15% 13%,72% 13%,72% 91%,15% 91%);
+  background:linear-gradient(124deg,#dce9ea32 12%,#dce9ea0a 32%,transparent 47%,#23435220 71%,#101c2755);
+}
+.ws-desk-room .ws-tower[data-case=glass] .ws-tower-art{
+  filter:drop-shadow(8px 9px 5px #201d1852) drop-shadow(3px 18px 9px #4d372330);
+}
+.ws-desk-room .ws-builder-heading{padding-top:calc(var(--ws-surface-back) + 47px)}
+.ws-desk-room .ws-builder-heading .ws-eyebrow{font-size:.6rem;color:#494035;margin:0 0 3px}
+.ws-desk-room .ws-builder-heading h3{font-size:1.05rem;line-height:1.12}
+.ws-desk-room .ws-builder-heading p:not(.ws-eyebrow){font-size:.72rem;color:#493c2d;margin:4px 0}
+.ws-desk-room .ws-preset-control{font-size:.72rem;margin:7px 0}
+.ws-desk-room .ws-preset-control label{color:#4b3829}
+.ws-desk-room .ws-preset-control select{min-height:32px}
+.ws-desk-room .ws-part-tabs{gap:4px}
+.ws-desk-room .ws-part-tabs button{font-size:.68rem!important;min-height:28px!important}
+@media (min-width:761px) {
+  #workstation-root .inta-workstation:not(:fullscreen):not(.ws-expanded) .ws-desk-room .ws-monitor[data-style=wide] .ws-screen:not(:fullscreen):not(.ws-screen-expanded){
+    height:clamp(325px,41vh,416px);
+  }
+  .ws-desk-room .ws-monitor{width:min(calc(100% - clamp(0px,2.25vw,31px)),850px);margin-inline:clamp(0px,2.25vw,31px) auto;}
+  .ws-desk-room .dk{--dk-key-h:clamp(24px,4.12cqi,32px)}
+}
+@media(max-width:760px) {
+  #workstation-root .ws-desk-room{display:block;padding:11px clamp(6px,2vw,10px) 3px}
+  .ws-desk-room .ws-working-desk{margin-top:13px}
+  .ws-desk-room .ws-desk-deck .desk-input-hardware{grid-template-columns:minmax(0,1fr);gap:10px}
+  .ws-desk-room .ws-desk-deck .desk-mouse{display:grid;grid-template-columns:minmax(85px,1fr) minmax(125px,52%);--desk-mouse-scale:77px;align-items:center}
+  .ws-desk-room .desk-mouse-stage{grid-column:2;grid-row:1;block-size:130px;margin:0}
+  .ws-desk-room .desk-mouse-settings{grid-column:1;grid-row:1}
+  .ws-desk-room .desk-mouse-lift{bottom:4px;left:5px;min-height:28px}
+  .ws-desk-room .ws-builder{
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(100px,32%);gap:0 9px;
+    border-top:1px solid var(--line);padding:13px 0 0;margin:14px 2px 0;
+  }
+  .ws-desk-room .ws-builder .ws-tower{position:relative;inset:auto;top:auto;transform:none;grid-column:2;grid-row:1/4;max-width:116px;align-self:center;}
+  .ws-desk-room .ws-builder-heading{padding:0;grid-column:1;grid-row:1;}
+  .ws-desk-room .ws-preset-control{grid-column:1;grid-row:2;}
+  .ws-desk-room .ws-part-tabs{grid-column:1;grid-row:3;margin:0}
+}
+@media(max-width:420px){
+  .ws-desk-room .ws-monitor[data-style=wide] .ws-monitor-bezel{padding:4px 4px 2px}
+  .ws-desk-room .ws-monitor[data-style=wide]{padding-bottom:28px}
+  .ws-desk-room .ws-monitor[data-style=wide] .ws-monitor-neck{height:21px}
+  .ws-desk-room .ws-monitor[data-style=wide] .ws-monitor-foot{height:8px}
+  .ws-desk-room .ws-monitor[data-style=wide] .ws-monitor-chin{min-height:20px}
+}
+@media(forced-colors:active){
+  .ws-room-wall,.ws-desk-plane{display:none}
+  .ws-desk-room .dk .dk-controls>summary,.ws-desk-room .desk-mouse-settings>summary{color:ButtonText}
+}
+
+/* Quiet charcoal/indigo around INTA's neutral Linux practice shell. Leave the
+   separate Windows practice and locally booted guest assets untouched. */
+.inta-workstation[data-os=linux] .ws-desk-room .ws-wallpaper {
+  background: radial-gradient(ellipse at 78% 41%,#526477 0,transparent 57%),
+    linear-gradient(132deg,#182735 4%,#27384a 54%,#41576b 100%);
+}
+.inta-workstation[data-os=linux] .ws-desk-room .ws-wallpaper:after {
+  width:clamp(145px,40%,335px);height:clamp(130px,56%,255px);right:11%;top:22%;
+  border:1px solid #a5bbd64c;
+  box-shadow:14px 17px 0 #b2c8db17,28px 34px 0 #b2c8db0e,42px 51px 0 #b2c8db08;
+  filter:drop-shadow(1px 3px 4px #192f3860);
+}
+.inta-workstation[data-os=linux] .ws-desk-room :is(.ws-system-menubar,.ws-taskbar){background:#1b2a36ee}
+.inta-workstation[data-os=linux] .ws-desk-room .ws-start{background:#3e5266}
+
+/* A quiet navigation rail leaves the objects, not their settings, in the room. */
+#view-workstation>.computer-lab-bar{
+  border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;box-shadow:none;padding-inline:4px;
+}
+.ws-desk-room .dk .dk-cable{
+  top:-55px;left:clamp(50%,56vw,65%);width:117px;height:58px;
+  border:0;border-radius:0;box-shadow:none;opacity:.9;
+  background:url("assets/workstation/desk-cable.svg") center / 100% 100% no-repeat;
+}
+.ws-desk-room .dk .dk-cable::after{display:none}
+.ws-desk-room .ws-builder-options{margin:calc(var(--ws-surface-back) + 49px) 2px 0}
+.ws-desk-room .ws-builder-options>summary{
+  width:fit-content;font-size:.79rem;line-height:1.55;color:#483528;cursor:pointer;font-weight:680;
+  padding:1px 4px;border-radius:4px;
+}
+.ws-desk-room .ws-builder-options[open]{
+  background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 7px;
+}
+.ws-desk-room .ws-builder-options .ws-builder-heading{padding:0}
+@media (max-width:760px){
+  .ws-desk-room .dk .dk-cable{top:-28px;width:78px;height:30px;left:49%}
+  .ws-desk-room .ws-builder-options{grid-column:1;grid-row:1/4;margin:0;align-self:center}
+}

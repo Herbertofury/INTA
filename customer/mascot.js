@@ -1,7 +1,8 @@
 import {DEFAULT_FOLLOW_STYLE,FOLLOW_STYLES} from './domain.mjs';
-import {companionViewport,companionPosition,companionBubble,companionDestination,companionCue,safeOverlayOffset,companionApproach} from './companion-layout.mjs';
+import {companionViewport,companionPosition,companionBubble,companionDestination,companionCue,safeOverlayOffset,companionApproach,clearCompanionSweep} from './companion-layout.mjs';
 import {prepareMascotAtlas,mascotAtlasFrame} from './mascot-atlas.mjs';
 import {safeHelpURL} from './help-data.mjs';
+import {makePickLink} from './help-picks.mjs';
 import {characterPerformance,createDeviceSpeech,describeAgentVoice,normalizeVoiceSettings,selectAgentVoice} from './agent-voice.mjs';
 import {createTruVoicePreview,hasTruVoiceMode,isTruVoiceToken} from './agent-truvoice.mjs';
 /* INTA companion — a dependency-free browser adapter for the shared Agent actions.
@@ -46,7 +47,7 @@ const ACTIONS = Object.freeze([
   ['guide', 'Help me solve a problem', 'Describe a problem for step-by-step guidance and official tool links.'],
   ['workstation', 'Explore my computer', 'Use the virtual desktop and look inside a computer.'],
   ['schedule', 'Schedule a visit', 'Choose remote help or an on-site visit.'],
-  ['call', 'Call INTA', 'Open your phone app to call 720-621-9202.'],
+  ['call', 'Call INTA', 'Open your phone app to call +1 720-621-9202.'],
   ['email', 'Email INTA', 'Open a message to herb@intacomputerservices.com.'],
   ['tour', 'Show me around', 'Take a short tour of the website.'],
   ['games', 'Take a play break', 'Open the arcade. Your work stays right here.'],
@@ -233,7 +234,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   let idleTimer = null, idleBudget = 2, tipIndex = 0, imported = null, importWorker = null, importCancel = null, studioOpen = false;
   let moveAnimation = null, hintTarget=null, hintCueVersion=0, bubbleTimer=null, bubbleExpanded=false;
   let intended={x:0,y:0},manualPlacement=false,homeManual=false;
-  let pointerSample=null,travel=null,hitControls=[],hitSurfaces=[];
+  let pointerSample=null,travel=null,travelRelease=null,smartReturnPending=false,smartReturnAnimation=null,hitControls=[],hitSurfaces=[];
   let popup=null,popupDock=null,homeOffset=null,homeFocus=null,popupReturnFocus=null,issueGuidance=null,dismissedIssueKey='',popupFrame=null;
   const actionQueue = createCompanionQueue();
   const removers = [], abort = new AbortController();
@@ -359,23 +360,33 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   voicePreview.type=voiceReset.type='button';
   voiceButtons.append(voicePreview,voiceReset);
   voicePanel.append(pairingLabel,voiceAdjustments,voiceButtons,voiceStatus);
+  let voiceAttempt = 0, previewFallback = false, nativePreviewPlayed = false;
   const deviceSpeaker = createDeviceSpeech({
     synthesis: globalThis.speechSynthesis, Utterance: globalThis.SpeechSynthesisUtterance,
     onState(state) {
-      voiceStatus.textContent=state.label;
+      voiceStatus.textContent = previewFallback
+        ? `Original TruVoice preview did not play. ${state.label.replace(/^Original ACS voice unavailable in this browser\. /u, '')}`
+        : state.label;
       if (!speaker.active()) { tuckBubbleSoon(); planIdle(); }
     },
   });
-  const nativePreview = createTruVoicePreview({onState: label => { voiceStatus.textContent=label; }});
+  const nativePreview = createTruVoicePreview({onState: label => {
+    nativePreviewPlayed = true;
+    voiceStatus.textContent = label;
+  }});
   const speaker = {
     active: () => deviceSpeaker.active() || nativePreview.active(),
     voices: deviceSpeaker.voices,
-    stop() { nativePreview.stop(); deviceSpeaker.stop(); },
+    stop() { voiceAttempt++; nativePreview.stop(); deviceSpeaker.stop(); },
     async speak(text,profile,preview) {
+      const attempt = ++voiceAttempt;
+      previewFallback = nativePreviewPlayed = false;
       if (preview && profile.provider === 'truvoice-preview') {
         deviceSpeaker.stop();
         const original = await nativePreview.speak(text,profile,pairing.value.trim());
+        if (attempt !== voiceAttempt) return false;
         if (original !== null) { tuckBubbleSoon(); planIdle(); return original; }
+        previewFallback = true;
       } else nativePreview.stop();
       return deviceSpeaker.speak(text,profile);
     },
@@ -625,7 +636,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   function characterName() { return imported?.name || CHARACTERS.find(c => c.id === settings.character)?.name || 'Companion'; }
   function currentVoicePreferences() { return imported ? importedVoice : voicePreferences[settings.character]; }
   function currentPerformance() { return characterPerformance(imported ? '' : settings.character,data?.voice,currentVoicePreferences()); }
-  function refreshVoicePanel() {
+  function refreshVoicePanel(preserveResult = false) {
     const saved = normalizeVoiceSettings(currentVoicePreferences());
     const performance = currentPerformance();
     const available = speaker.voices();
@@ -647,8 +658,11 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
       voiceFields[key].value = String(performance[key]);
     }
     const selected = selectAgentVoice(available,performance);
-    voiceStatus.textContent = describeAgentVoice(selected,performance);
     pairingLabel.hidden = saved.provider !== 'truvoice-preview';
+    // A late browser voice-list update must not hide what actually played.
+    if (preserveResult && (previewFallback || nativePreviewPlayed || nativePreview.active())) return;
+    previewFallback = nativePreviewPlayed = false;
+    voiceStatus.textContent = describeAgentVoice(selected,performance);
     if (!pairingLabel.hidden && hasTruVoiceMode(performance)) {
       voiceStatus.textContent = isTruVoiceToken(pairing.value.trim())
         ? 'The original TruVoice preview is ready to request.'
@@ -845,11 +859,11 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   function setSettings(update = {}, emit = false) {
     const before = settings; settings = normalizeCompanionSettings({ ...settings, ...update }); syncSettings();
     if(before.followStyle!==settings.followStyle||before.roam!==settings.roam){
-      clearTimeout(hintTimer);hintTimer=null;pointerSample=null;travel=null;lastHint='';
+      clearTimeout(hintTimer);hintTimer=null;resetSmartTravel();lastHint='';
       moveAnimation?.cancel();moveAnimation=null;scheduleLayout({force:true});
     }
     if (before.sounds && !settings.sounds) playbackEpoch++;
-    if (!settings.enabled) { generation++;clearTimeout(bubbleTimer);bubbleTimer=null;stop(); importCancel?.(); closeMenu(); closeStudio(); }
+    if (!settings.enabled) { if(before.followStyle==='smart')resetSmartTravel();generation++;clearTimeout(bubbleTimer);bubbleTimer=null;stop(); importCancel?.(); closeMenu(); closeStudio(); }
     else if (settings.character !== before.character || (imported && Object.hasOwn(update,'character')) || (!before.enabled && !imported)) loadCharacter();
     else if (!active()) suspendAtVisiblePose();
     else if (!before.enabled && imported) {introPending=true;ensureIntroduction();}
@@ -867,11 +881,11 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     stop('context'); idleBudget=2;
     setBubbleExpanded(false);
     currentContext = String(context || 'home');
-    const selected = CONTEXT[currentContext] || CONTEXT.home;
+    const selected = CONTEXT[currentContext];
     if (currentContext === 'schedule') setRequestState('edit');
     const animation = ANIMATION_IDS[core.inta_companion_context_animation(CONTEXT_IDS[currentContext] ?? 1)];
-    if (message || settings.hints) speak(message || selected[0], animation);
-    else planIdle();
+    if (message || (settings.hints && selected)) speak(message || selected[0], animation);
+    else { dismiss(); planIdle(); }
   }
   function setRequestState(event) {
     const value = typeof event === 'number' ? event : REQUEST_EVENTS[event];
@@ -892,7 +906,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     closeMenu();closeStudio();dismiss();drag=null;
     moveAnimation?.cancel();moveAnimation=null;
     popupDock?.remove();
-    popup=dialog;manualPlacement=false;travel=null;pointerSample=null;issueGuidance=null;dismissedIssueKey='';
+    popup=dialog;manualPlacement=false;resetSmartTravel();issueGuidance=null;dismissedIssueKey='';
     // A fixed, pointer-transparent top-layer child inherits the modal's
     // interactivity without occupying any row or affecting its scroll height.
     popupDock=element('div','companion-popup-portal');
@@ -916,7 +930,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     moveAnimation?.cancel();moveAnimation=null;
     const returnFocus=popupReturnFocus, restoreOffset=homeOffset||{x:0,y:0};
     container.append(root); popupDock?.remove();
-    popup=null;popupDock=null;popupReturnFocus=null;homeOffset=null;manualPlacement=homeManual;travel=null;pointerSample=null;issueGuidance=null;dismissedIssueKey='';
+    popup=null;popupDock=null;popupReturnFocus=null;homeOffset=null;manualPlacement=homeManual;resetSmartTravel();issueGuidance=null;dismissedIssueKey='';
     if(popupFrame!==null){cancelAnimationFrame(popupFrame);popupFrame=null;}
     root.classList.remove('popup-companion');
     delete root.dataset.surface;
@@ -1042,7 +1056,14 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     return cue?.direction;
   }
   function layoutOverlays(){
+    const easeSmartReturn=smartReturnPending;
+    smartReturnPending=false;
+    cancelSmartReturn();
     if(!roaming||!settings.enabled)return;
+    const returning=easeSmartReturn&&settings.followStyle==='smart'&&active()
+      &&!moveAnimation&&!travel&&!popup&&!drag&&!actionMenuOpen&&!studioOpen&&speechBubble.hidden
+      &&!actor.contains(document.activeElement)&&typeof actor.animate==='function';
+    const from=returning?{...offset}:null;
     const viewport=visibleViewport(),size={width:actor.offsetWidth||124,height:actor.offsetHeight||108};
     offset={...intended};
     actor.style.translate=`${offset.x}px ${offset.y}px`;
@@ -1080,6 +1101,12 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     const placement=actorPlacement||{x:0,y:0};
     offset={x:offset.x+placement.x,y:offset.y+placement.y};
     actor.style.translate=`${offset.x}px ${offset.y}px`;
+    if(from&&actorPlacement&&Math.hypot(offset.x-from.x,offset.y-from.y)>2
+      &&clearCompanionSweep(from,offset,size,avoid)){
+      const motion=actor.animate([{translate:`${from.x}px ${from.y}px`},{translate:`${offset.x}px ${offset.y}px`}],{duration:150,easing:'ease-out'});
+      smartReturnAnimation=motion;
+      motion.onfinish=()=>{if(smartReturnAnimation===motion)smartReturnAnimation=null;};
+    }
     header.style.left=`${headerLeft+placement.x}px`;header.style.top=`${headerTop+placement.y}px`;
     if(full&&!speechBubble.hidden){
       speechBubble.style.left=`${baseBubble.left+placement.x}px`;speechBubble.style.top=`${baseBubble.top+placement.y}px`;
@@ -1187,10 +1214,9 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     const heading=element('strong','companion-guidance-title',model.title);
     bubbleText.replaceChildren(heading,document.createTextNode(model.hint));
     guidanceTools.replaceChildren();
-    if(model.tool){
-      const link=element('a','',model.tool.label);link.href=model.tool.url;link.target='_blank';link.rel='noopener noreferrer';guidanceTools.append(link);
-    }
-    guidanceTools.hidden=!model.tool;
+    const pick=makePickLink(document,model.tool,safeHelpURL);
+    if(pick)guidanceTools.append(pick);
+    guidanceTools.hidden=!pick;
     speechBubble.dataset.kind='guidance';speechBubble.hidden=false;
     setBubbleExpanded(expanded||speechBubble.contains(document.activeElement));
     layoutOverlays();
@@ -1198,24 +1224,54 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     // the bubble. An explicit click can still play the character's gesture.
 
   }
+  function cancelTravelRelease(){
+    if(travelRelease!==null){clearTimeout(travelRelease);travelRelease=null;}
+  }
+  function cancelSmartReturn(){
+    smartReturnAnimation?.cancel();smartReturnAnimation=null;
+  }
+  function resetSmartTravel(){
+    cancelTravelRelease();cancelSmartReturn();smartReturnPending=false;pointerSample=null;travel=null;
+  }
+  function returnSmartAfterPause(){
+    if(!travel||travelRelease!==null)return;
+    // One timer per departure. Re-entry keeps the chosen clearance instead
+    // of returning immediately and flipping on small diagonal motions.
+    travelRelease=setTimeout(()=>{
+      travelRelease=null;
+      if(dead||settings.followStyle!=='smart')return;
+      travel=null;pointerSample=null;smartReturnPending=true;scheduleLayout();
+    },160);
+  }
   if(roaming)on(document,'pointermove',event=>{
-    if(event.pointerType!=='mouse'||event.buttons||!settings.enabled||!settings.roam||settings.followStyle!=='smart'||drag||actionMenuOpen||studioOpen)return;
+    if(settings.followStyle!=='smart'||!settings.enabled||!settings.roam)return;
+    if(event.pointerType!=='mouse'||event.buttons){pointerSample=null;return;}
+    if(drag||actionMenuOpen||studioOpen)return;
     const point={x:event.clientX,y:event.clientY,t:event.timeStamp};
     const previous=pointerSample;pointerSample=point;
-    if(root.contains(event.target))return;
+    if(root.contains(event.target)){if(travel)cancelTravelRelease();return;}
     if(travel){
       const inside=r=>point.x>=r.left-12&&point.x<=r.right+12&&point.y>=r.top-12&&point.y<=r.bottom+12;
-      if(inside(travel)||inside(travel.target))return;
-      travel=null;scheduleLayout();
+      if(inside(travel)||inside(travel.target))cancelTravelRelease();
+      else returnSmartAfterPause();
+      return;
     }
     if(!previous)return;
     const likely=companionApproach(previous,point,hitControls,hitSurfaces);
     if(likely){
       moveAnimation?.cancel();moveAnimation=null;
-      travel=likely;layoutOverlays();
+      travel=likely;smartReturnPending=false;layoutOverlays();
     }
   },{capture:true,passive:true});
-  if(roaming)on(document,'pointerleave',()=>{pointerSample=null;if(travel){travel=null;scheduleLayout();}},{passive:true});
+  if(roaming){
+    on(document,'pointerleave',()=>{pointerSample=null;returnSmartAfterPause();},{passive:true});
+    on(document,'pointerdown',event=>{
+      if(settings.followStyle!=='smart')return;
+      cancelSmartReturn();pointerSample=null;
+      if(event.pointerType==='touch'&&travel){resetSmartTravel();scheduleLayout();}
+    },{capture:true,passive:true});
+    on(window,'blur',()=>{pointerSample=null;returnSmartAfterPause();});
+  }
   on(document,'focusin',event=>{if(settings.followStyle==='classic')scheduleLayout({classicPopup:true});else if(!root.contains(event.target))scheduleLayout();});
   on(document,'input',event=>{if(!root.contains(event.target))scheduleLayout();});
   on(document,'scroll',event=>{if(settings.followStyle==='classic'){if(popup?.contains(event.target))scheduleLayout({classicPopup:true});}else if(!root.contains(event.target))scheduleLayout();},{capture:true,passive:true});
@@ -1233,7 +1289,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     const url=detail.tool&&safeHelpURL(detail.tool.url);
     const prior=issueGuidance;
     issueGuidance={key:detail.key.slice(0,300),title:String(detail.title||'A useful next step').slice(0,100),
-      hint:detail.hint.trim().slice(0,380),tool:url?{url,label:String(detail.tool.label||'Official guidance').slice(0,120)}:null};
+      hint:detail.hint.trim().slice(0,380),tool:url?{url,label:String(detail.tool.label||'Official guidance').slice(0,120),mark:detail.tool.mark,kind:String(detail.tool.kind||'Official link').slice(0,32)}:null};
     if(prior?.key!==issueGuidance.key&&issueGuidance.key!==dismissedIssueKey&&
       (issueGuidance.key!=='other'||speechBubble.dataset.kind==='guidance'&&!speechBubble.hidden))showIssueGuidance();
   });
@@ -1250,8 +1306,8 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
       else if(command==='speak')enqueue({type:'speak',text:messageInput.value});
       else if(command==='think')enqueue({type:'think',text:messageInput.value});
       else if(command==='gesture')enqueue({type:'gesture',x:scene.getBoundingClientRect().left,y:scene.getBoundingClientRect().top});
-      else if(command==='reset') {stop();manualPlacement=false;travel=null;const viewport=visibleViewport();positionAt(roaming?viewport.right-155:0,roaming?viewport.bottom-190:0);setSettings({size:'normal'},true);restingFrame();studioStatus.textContent='Original size and position restored.';}
-      else if(['left','right','up','down'].includes(command)) {stop();manualPlacement=true;travel=null;moveTo(offset.x+(command==='left'?-45:command==='right'?45:0),offset.y+(command==='up'?-35:command==='down'?35:0));}
+      else if(command==='reset') {stop();manualPlacement=false;resetSmartTravel();const viewport=visibleViewport();positionAt(roaming?viewport.right-155:0,roaming?viewport.bottom-190:0);setSettings({size:'normal'},true);restingFrame();studioStatus.textContent='Original size and position restored.';}
+      else if(['left','right','up','down'].includes(command)) {stop();manualPlacement=true;resetSmartTravel();moveTo(offset.x+(command==='left'?-45:command==='right'?45:0),offset.y+(command==='up'?-35:command==='down'?35:0));}
       return;
     }
     const control = event.target.closest('[data-action]');
@@ -1269,7 +1325,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   on(root, 'contextmenu', event => { if (event.target.closest('.companion-actor')) { event.preventDefault(); openMenu(); } });
   on(actor, 'keydown', event => {
     if ((event.shiftKey && event.key === 'F10') || event.key === 'ContextMenu') { event.preventDefault(); openMenu(); }
-    if(roaming&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();stop();manualPlacement=true;travel=null;positionAt(offset.x+(event.key==='ArrowLeft'?-35:event.key==='ArrowRight'?35:0),offset.y+(event.key==='ArrowUp'?-35:event.key==='ArrowDown'?35:0));}
+    if(roaming&&['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();stop();manualPlacement=true;resetSmartTravel();positionAt(offset.x+(event.key==='ArrowLeft'?-35:event.key==='ArrowRight'?35:0),offset.y+(event.key==='ArrowUp'?-35:event.key==='ArrowDown'?35:0));}
     if(event.key==='Escape'&&!speechBubble.hidden){event.preventDefault();event.stopPropagation();dismiss(true);}
   });
   on(menu, 'keydown', event => {
@@ -1301,7 +1357,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   });
   on(voiceReset,'click',()=>storeVoiceSettings({}));
   on(pairing,'input',()=>{stopSpeech();refreshVoicePanel();});
-  if (globalThis.speechSynthesis?.addEventListener) on(speechSynthesis,'voiceschanged',()=>{if(studioOpen)refreshVoicePanel();});
+  if (globalThis.speechSynthesis?.addEventListener) on(speechSynthesis,'voiceschanged',()=>{if(studioOpen)refreshVoicePanel(true);});
   on(fileInput,'change',async()=>{const file=fileInput.files?.[0];if(!file)return;try{await importCharacter(file);}catch(error){if(error.name!=='AbortError')studioStatus.textContent=error.message||'This character could not be read.';}finally{fileInput.value='';}});
   on(actor, 'click', () => {
     if (dragged) { dragged = false; return; }
@@ -1356,12 +1412,12 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     ready, element: root, setSettings, setContext, setRequestState, speak, think, play, moveTo, gestureAt, visit, dismiss, stop,
     enqueue, sequence, show:showCompanion, hide:hideCompanion, importCharacter,
     openStudio, enterPopup, leavePopup,
-    pause() { if(paused)return; paused = true; clearTimeout(bubbleTimer);bubbleTimer=null;suspendAtVisiblePose(); },
+    pause() { if(paused)return; paused = true; cancelSmartReturn();clearTimeout(bubbleTimer);bubbleTimer=null;suspendAtVisiblePose(); },
     resume() { if(!paused)return; paused = false; ensureIntroduction(); planIdle();tuckBubbleSoon();if(roaming)layoutOverlays(); },
     animations() { return data ? Object.keys(data.animations) : []; },
     hasAnimation(name) { return Boolean(data&&animationKey(name)); },
     getSettings() { return { ...settings }; },
     getState() { return { context: currentContext, requestState: REQUEST_STATES[requestState], runtime, loaded: Boolean(data), character: settings.character, imported:Boolean(imported), importedName:imported?.name||'', animating: Boolean(current), queued:actionQueue.length, paused, enabled: settings.enabled, reducedMotion: reduced.matches, position:{...offset} }; },
-    destroy() { if (dead) return; dead = true; generation++;clearTimeout(bubbleTimer); stop(); nativePreview.dispose(); if(popupFrame!==null)cancelAnimationFrame(popupFrame); importCancel?.(); importWorker?.terminate(); if(imported)URL.revokeObjectURL(imported.url); abort.abort(); observer?.disconnect(); layoutObserver?.disconnect(); siteResize?.disconnect(); removers.forEach(remove => remove()); root.remove();popupDock?.remove();popup=null;popupDock=null; },
+    destroy() { if (dead) return; dead = true; generation++;clearTimeout(bubbleTimer);resetSmartTravel(); stop(); nativePreview.dispose(); if(popupFrame!==null)cancelAnimationFrame(popupFrame); importCancel?.(); importWorker?.terminate(); if(imported)URL.revokeObjectURL(imported.url); abort.abort(); observer?.disconnect(); layoutObserver?.disconnect(); siteResize?.disconnect(); removers.forEach(remove => remove()); root.remove();popupDock?.remove();popup=null;popupDock=null; },
   });
 }

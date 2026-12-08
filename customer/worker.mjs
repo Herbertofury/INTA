@@ -42,7 +42,7 @@ export function secureResponse(response, isolated = false) {
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
   const connect = isolated ? "'self' blob: http://127.0.0.1:5194" : "'self' http://127.0.0.1:5194";
-  headers.set('Content-Security-Policy', `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src ${connect}; media-src 'self' data: blob:; frame-src https://1j01.github.io https://ibid-11962.github.io https://kevinshannon.com https://surdu.github.io https://vortitron.github.io; object-src 'none'; base-uri 'self'; form-action 'self' mailto:`);
+  headers.set('Content-Security-Policy', `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src ${connect}; media-src 'self' data: blob:; frame-src https://inta-daedalos-runtime.workspace-902914.chatgpt.site https://1j01.github.io https://ibid-11962.github.io https://kevinshannon.com https://surdu.github.io https://vortitron.github.io; object-src 'none'; base-uri 'self'; form-action 'self' mailto:`);
   if (isolated) {
     headers.set('Cross-Origin-Opener-Policy', 'same-origin');
     headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
@@ -61,7 +61,7 @@ export default {
     if (catz && !env.INTA_DEVELOPMENT) return secureResponse(await fetchCatzArtifact(catz, request, env.ASSETS));
     const petz5 = PETZ5_ASSET.exec(url.pathname)?.[1];
     if (petz5 && !env.INTA_DEVELOPMENT) return secureResponse(await fetchPetz5Asset(petz5, request, env.ASSETS), petz5.endsWith('.js'));
-    if (!env.ASSETS?.fetch) return secureResponse(new Response('The INTA website assets are temporarily unavailable. Call 720-621-9202 or email herb@intacomputerservices.com.', {status: 503, headers: {'Content-Type': 'text/plain; charset=utf-8'}}));
+    if (!env.ASSETS?.fetch) return secureResponse(new Response('The INTA website assets are temporarily unavailable. Call +1 720-621-9202 or email herb@intacomputerservices.com.', {status: 503, headers: {'Content-Type': 'text/plain; charset=utf-8'}}));
     const nativePage = (url.pathname === '/' || url.pathname === '/index.html') && url.searchParams.get('petz') === '5';
     return secureResponse(await env.ASSETS.fetch(request), nativePage || Boolean(petz5?.endsWith('.js')));
   },

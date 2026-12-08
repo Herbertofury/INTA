@@ -1,4 +1,5 @@
 /** Source-checked, browser-local help. No device probing or generated download URLs. */
+import {PICK_HOSTS,selectHelpPicks,isPeripheralIssue,peripheralSource,WINDOWS_INPUT_HELP} from './help-picks.mjs';
 export const HELP_REVIEWED = '2026-11-30';
 export const HELP_CATEGORIES = Object.freeze([
   {id:'popup', label:'Pop-ups & fake warnings', service:'malware'},
@@ -51,6 +52,7 @@ export const SOURCES = Object.freeze({
   safariPopups:{label:'Apple pop-up and unwanted software guide',url:'https://support.apple.com/en-am/102524'},
   safariNotifications:{label:'Safari website notification settings',url:'https://support.apple.com/guide/safari/customize-website-notifications-sfri40734/mac'},
   scam:{label:'Microsoft guidance on fake support warnings',url:'https://support.microsoft.com/en-us/support/protect-yourself-from-online-scams-and-attacks'},
+  ftcSupportScam:{label:'U.S. FTC: tech support scam recovery',url:'https://consumer.ftc.gov/articles/how-spot-avoid-and-report-tech-support-scams'},
   defender:{label:'Windows Security scan instructions',url:'https://support.microsoft.com/en-us/windows/security/threat-malware-protection/virus-and-threat-protection-in-the-windows-security-app'},
   adwcleaner:{label:'Malwarebytes AdwCleaner official page',url:'https://www.malwarebytes.com/adwcleaner'},
   adwInstall:{label:'AdwCleaner Windows download instructions',url:'https://help.malwarebytes.com/hc/en-us/articles/31589247387163-Download-and-install-AdwCleaner-on-a-Windows-device'},
@@ -62,6 +64,13 @@ export const SOURCES = Object.freeze({
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
+  inputWindows:{label:'Windows mouse and keyboard checks',url:WINDOWS_INPUT_HELP},
+  inputMacMouse:{label:'Mac Mouse settings',url:'https://support.apple.com/guide/mac-help/mouse-settings-mh29222/27/mac/27'},
+  inputMacTrackpad:{label:'Mac Trackpad settings',url:'https://support.apple.com/en-euro/guide/mac-help/mchlp1226/27/mac/27'},
+  inputMacRepeat:{label:'Mac keyboard repeat settings',url:'https://support.apple.com/en-bw/guide/mac-help/mchl0311bdb4/mac'},
+  inputMacKeyboard:{label:'Mac keyboard not responding',url:'https://support.apple.com/en-ie/guide/mac-help/mchlp1240/27/mac/27'},
+  inputChromebookTouchpad:{label:'Chromebook touchpad help',url:'https://support.google.com/chromebook/answer/1047367'},
+  inputChromebookKeyboard:{label:'Chromebook keyboard help',url:'https://support.google.com/chromebook/answer/1047364'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
@@ -90,7 +99,7 @@ export const PRINTERS = Object.freeze([
 const LIMIT=1200, clean=(s,n=LIMIT)=>typeof s==='string'?s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/gu,'').trim().slice(0,n):'';
 const enumId=(value,options,fallback='unknown')=>options.some(x=>x.id===value)?value:fallback;
 export function safeHelpURL(url){
-  try {const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&['support.google.com','support.microsoft.com','support.mozilla.org','support.apple.com','support.brave.app','help.opera.com','help.vivaldi.com','www.malwarebytes.com','help.malwarebytes.com','www.bitdefender.com','support.hp.com','support.brother.com','epson.com','support.epson.com','www.usa.canon.com','www.seagate.com','www.intel.com'].includes(u.hostname)?u.href:null;}catch{return null;}
+  try {const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&['support.google.com','support.microsoft.com','support.mozilla.org','support.apple.com','support.brave.app','help.opera.com','help.vivaldi.com','www.malwarebytes.com','help.malwarebytes.com','www.bitdefender.com','support.hp.com','support.brother.com','epson.com','support.epson.com','www.usa.canon.com','www.seagate.com','www.intel.com','consumer.ftc.gov',...PICK_HOSTS].includes(u.hostname)&&!u.port?u.href:null;}catch{return null;}
 }
 const modelWords=value=>clean(value,160).toLowerCase().replace(/[^a-z0-9]+/gu,' ').trim().split(/\s+/u).filter(Boolean);
 const printerBrands=value=>PRINTER_MANUFACTURERS.filter(m=>new RegExp(`\\b${m.id}\\b`,'iu').test(clean(value)));
@@ -119,16 +128,31 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function unexpectedRemoteControl(s){
+  const crime=/\b(?:stranger|scam(?:mer)?|unknown (?:person|caller)|unwanted|unexpected|unauthori[sz]ed|fake support|fake (?:virus|warning)|virus warning)\b/u.test(s);
+  const access=/\b(?:remote access|anydesk|teamviewer|quick assist|screenconnect|remote session|remotely (?:connected|controlled))\b/u.test(s);
+  const control=/\b(?:took control|controlling|connected to|got into|accessed)\b.{0,32}\b(?:computer|laptop|desktop|pc|device|mac|screen)\b/u.test(s);
+  const actor=/\b(?:someone|somebody|(?:an? |the )?caller|a stranger|a scammer)\b/u.test(s);
+  const consent=/\b(?:let|allowed|gave)\b.{0,24}\b(?:caller|stranger|scammer|fake support)\b.{0,20}\b(?:connect|control|access)\b/u.test(s);
+  const requestOnly=/\b(?:asked|told|wanted)\b.{0,24}\b(?:install|download|open)\b/u.test(s);
+  const denied=/\b(?:never|did not|didn.t|wouldn.t|refused to)\s+(?:let|allow|connect|give access)\b/u.test(s);
+  if(denied||requestOnly&&!control&&!consent)return false;
+  return consent||(crime&&(access||control))||(actor&&control&&access)||
+    (actor&&/\b(?:took control|is controlling)\b/u.test(s)&&control);
+}
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
-  if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
+  if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk|ssd|hdd).{0,18}(?:click|grind|not detected|keeps disconnecting|i\/o error)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
+  if(unexpectedRemoteControl(s))return 'popup';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
+  if(/which process|background process|high cpu|high memory|high ram|cpu spike/u.test(s))return 'performance';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
+  if(isPeripheralIssue(s))return 'performance';
   if(/monitor|display|screen|graphics|\bgpu\b/u.test(s))return 'display';
   if(/\bpsu\b|power supply|won.t (?:turn|power|start)|no power|battery/u.test(s))return 'power';
   if(/\bssd\b|\bhdd\b|storage|hard.?drive|disk|files/u.test(s))return 'storage';
@@ -145,13 +169,14 @@ export function normalizeHelpContext(input={}){
   const explicit=aliases[x.category]||x.category;
   let category=HELP_CATEGORIES.some(c=>c.id===explicit)?explicit:inferCategory(issue,part||clean(x.app));
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(raw))category='power';
-  else if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(raw))category='storage';
+  else if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk|ssd|hdd).{0,18}(?:click|grind|not detected|keeps disconnecting|i\/o error)|ransom|encrypted.{0,12}files/u.test(raw))category='storage';
+  else if(unexpectedRemoteControl(raw))category='popup';
   if(['hardware','performance'].includes(category)&&part){const partId=part.toLowerCase(),specific={ram:'memory',memory:'memory',storage:'storage',gpu:'display',monitor:'display',power:'power',psu:'power'}[partId]||inferCategory('',part);if(['memory','storage','display','power'].includes(specific))category=specific;}
   const suppliedModel=clean(x.model,160),mention=category==='printer'?printerMention(issue):null;
   const knownPrinter=identifyPrinter(suppliedModel||mention?.model||(mention?.ambiguous?'':issue));
   const os=enumId(x.os,HELP_OS,/windows\s*11|win\s*11/u.test(raw)?'windows11':/windows\s*10|win\s*10/u.test(raw)?'windows10':/iphone|ipad|\bios\b/u.test(raw)?'ios':/android/u.test(raw)?'android':/macbook|macos|\bmac\b/u.test(raw)?'macos':/chromebook|chromeos/u.test(raw)?'chromeos':/linux|ubuntu/u.test(raw)?'linux':'unknown');
   const browser=enumId(x.browser,HELP_BROWSERS,/firefox/u.test(raw)?'firefox':/\bbrave\b/u.test(raw)?'brave':/\bopera\b/u.test(raw)?'opera':/\bvivaldi\b/u.test(raw)?'vivaldi':/\bedge\b/u.test(raw)?'edge':/\bchrome\b/u.test(raw)?'chrome':/safari/u.test(raw)?'safari':'unknown');
-  const popup=enumId(x.popup,POPUP_TYPES,/remote access|let.{0,20}(?:connect|control)|anydesk|teamviewer/u.test(raw)?'remote':/installed|downloaded|ran (?:it|the)/u.test(raw)?'downloaded':/notification|corner of/u.test(raw)?'notification':/pop.?up|browser|web ?page|\btab\b/u.test(raw)?'tab':'unknown');
+  const popup=enumId(x.popup,POPUP_TYPES,unexpectedRemoteControl(raw)?'remote':/installed|downloaded|ran (?:it|the)/u.test(raw)?'downloaded':/notification|corner of/u.test(raw)?'notification':/pop.?up|browser|web ?page|\btab\b/u.test(raw)?'tab':'unknown');
   const buildLabels={preset:'Style',cpu:'Processor',board:'Motherboard',ram:'Memory',gpu:'Graphics',storage:'Storage',power:'Power supply',cooling:'Cooling',monitor:'Monitor',case:'Case'};
   const build=typeof x.build==='string'?x.build:x.build&&typeof x.build==='object'&&!Array.isArray(x.build)?Object.entries(buildLabels).flatMap(([key,label])=>typeof x.build[key]==='string'?[`${label}: ${clean(x.build[key],120)}`]:[]).join('\n'):'';
   return {issue,category,part,model:suppliedModel||knownPrinter?.model||mention?.model||'',os,browser,popup,
@@ -229,7 +254,9 @@ export function buildHelpGuide(input={}){
     base.questions=['os','browser','popup'];
     base.firstActions=['Avoid the warning’s phone number and download buttons.','Tell us where it appears and which browser shows it.','Use the steps below, or ask INTA to help now.'];
     if(c.popup==='remote'){
-      base.steps=[step('disconnect','End the unwanted remote session',['If an unexpected caller still controls the device, disconnect its Wi-Fi or network cable.','Use another trusted device to contact INTA and the affected account providers.','Tell us the remote app’s name and what access you allowed; do not post passwords here.'],'The unwanted session is disconnected and you have a trusted contact route.',['scam']),step('accounts','Protect any information you shared',['From a trusted device, change any passwords you disclosed and review those accounts’ recovery settings.','If you paid or shared payment information, contact your bank or card provider through its official app or the number on your card.','Have INTA review remote-access apps and the computer before trusting it again.'],'Account and payment exposure can be assessed separately from cleaning the PC.',['scam']),...malwareSteps(c)];
+      base.intro='If someone unexpected connected to your computer, stop the session before running any tools.';
+      base.firstActions=['If the unwanted session is active, disconnect Wi-Fi or the network cable.','Use another trusted device to contact your bank or account provider if you shared information.','Keep the app name and what happened, but don’t enter passwords here.'];
+      base.steps=[step('disconnect','End the unwanted remote session',['If an unexpected caller still controls the device, disconnect its Wi-Fi or network cable.','Use another trusted device to contact INTA and the affected account providers.','Tell us the remote app’s name and what access you allowed; do not post passwords here.'],'The unwanted session is disconnected and you have a trusted contact route.',['scam','ftcSupportScam']),step('accounts','Protect any information you shared',['From a trusted device, change any passwords you disclosed and review those accounts’ recovery settings.','If you paid or shared payment information, contact your bank or card provider through its official app or the number on your card.','Have INTA review remote-access apps and the computer before trusting it again.'],'Account and payment exposure can be assessed separately from cleaning the PC.',['scam','ftcSupportScam']),...malwareSteps(c)];
       base.escalation='Remote access needs a proper review even if the warning disappears. Message INTA with the app name and what happened.';
     }else{
       base.steps=[step('close-warning','Close the warning itself',['Use the browser’s real tab or window close control, not a button drawn inside the warning.','On Windows, Alt+F4 can close a stuck browser window. Unsaved browser work may be lost.','Open a fresh browser window without restoring the suspicious page.'],'The threatening page is closed. If notifications continue, their permission can be removed in the next step.',['scam','safariPopups'])];
@@ -262,7 +289,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('email-web','Check webmail first',['Open your email provider’s official website from your own bookmark or typed address.','Check whether you can sign in and see recent mail.','If webmail fails too, record that error; changing the desktop app may not help.'],'You know whether the account works independently of the app.',['outlook']),step('email-quota','Check storage and stuck mail',['Check mailbox and cloud-storage limits in the provider’s account settings.','Look in Outbox for a stuck large attachment. Save its contents before removing or changing it.','Try a small message to an address you own, if you want to test sending.'],'The mailbox has space and a small test can send and arrive.',['outlook','outlookWeb']),step('email-sync','Check the app connection',['In classic Outlook, check whether the status says Working Offline; the Send/Receive tab’s Work Offline control toggles that mode.','In new Outlook, use View → Sync when that option is available for your account. Other providers may use different controls.','If you recently changed the account password, sign in through the app’s official account prompt. Keep the password private.'],'The app reconnects and new messages appear.',['outlook']),step('email-handoff','Keep the account data safe',['If problems remain, record the app name, device and exact error.','Do not remove an account or delete its profile before checking that local mail and drafts are backed up.','Message INTA with the results of the webmail and app checks.'],'INTA can narrow the next step without risking locally stored messages.',['outlook'])];
     base.tools=[{...SOURCES.outlook,detail:'Steps are separated for new and classic Outlook.'}];
   }else if(c.category==='storage'){
-    const loss=/missing|lost|delete|recover|click|grind|encrypt|ransom/u.test(c.issue.toLowerCase());
+    const loss=/missing|lost|delete|recover|click|grind|encrypt|ransom|not detected|keeps disconnecting|i\/o error/u.test(c.issue.toLowerCase());
     base.questions=['os'];base.title=loss?'Protect the files before trying repairs.':'Let’s check your storage.';base.firstActions=['Tell us which drive or files are affected.','Check whether you have a separate working backup.','If files are missing or the drive is noisy, stop adding data to that drive.'];
     base.steps=loss?[step('storage-preserve','Preserve the affected drive',['Do not install recovery software or save recovered files onto the affected drive.','If a drive is grinding, stop using it and power it down. Tell INTA about repeated clicking or other new sounds.','Avoid formatting, initializing or running repair commands before a recovery plan is agreed.'],'The drive stays available for an informed recovery attempt.',['drive']),step('storage-backup','Check independent copies',['Look for a separate backup, cloud recycle bin or version history using another device if available.','Record file names and the approximate time they disappeared.','Keep the original drive unchanged while you check the copies.'],'You may locate a safe copy without writing to the affected drive.',['drive']),step('storage-handoff','Ask INTA for a recovery plan',['Describe the drive model if known, the symptom and any damage.','Tell us whether the missing files have another copy.','Use Message INTA below before further repairs when the files are valuable.'],'The next action can prioritize the files’ value and the drive’s condition.',['drive'])]:[step('storage-space','Check available space',[isWindows(c)?'Open Settings → System → Storage to see which drive is nearly full.':'Open the device’s storage settings and check the affected drive.','Record the available space and the categories using it.','Before deleting anything, check your backup and identify what the files are.'],'You can distinguish low free space from a drive that is not detected.',['performance']),step('storage-review','Choose what to keep',['Move unique files only after confirming a separate backup.','Review cleanup choices individually; Downloads and Recycle Bin can contain files you still need.','If a drive vanishes or reports errors, stop cleanup and ask INTA to check its health.'],'Space is available without sacrificing wanted files.',['performance','drive']),step('storage-upgrade','Plan compatible storage',['Tell INTA the computer or motherboard model and your current drive type.','A SATA drive and an NVMe drive require different connections; the virtual PC’s selection does not prove your real computer supports either.','Include the capacity and what you use the computer for in your request.'],'A real compatibility and migration plan can be prepared.',['drive'])];
   }else if(c.category==='display'){
@@ -270,8 +297,17 @@ export function buildHelpGuide(input={}){
     base.steps=[step('display-input','Check the screen and input',['Use the monitor’s own menu to select the cable you connected: HDMI, DisplayPort or another labeled input.','Check its power light and plug connections.','If the PC has a separate graphics card, note which display port the cable uses.'],'The monitor shows its own menu and listens to the intended connection.',['display']),step('display-cable','Compare one part at a time',['Try a known-working cable or another monitor if you have one.','If using a laptop, disconnect an external display and check its built-in screen.','Note whether the computer makes normal startup sounds or shows keyboard lights.'],'The comparison narrows the issue to the screen, cable, output or computer.',['display']),step('display-wake','Check the display output',[isWindows(c)?'Press Windows + Ctrl + Shift + B once to restart the graphics driver; a beep or flicker may follow.':'Choose your operating system above for device-specific guidance.','If the screen remains blank, send INTA what you observed and any recent driver or hardware change.','Avoid repeatedly forcing shutdowns when work may still be running.'],'The picture returns or INTA has the results of the cable and output checks.',['display'])];
   }else if(c.category==='power'){
     const damage=/smoke|spark|burning|swollen|liquid|spill/u.test(c.issue.toLowerCase());
-    base.questions=['model'];base.title=damage?'Stop using the damaged equipment.':'Check the power path.';base.firstActions=damage?['Stop using the affected equipment.','Disconnect external power only if you can do so safely.','Tell INTA about the smell, spill, swelling or damage.']:['Check the outlet, power strip and cable.','Look for charging or power lights.','Note any beep or flashing-light pattern.'];
+    base.questions=['os','model'];base.title=damage?'Stop using the damaged equipment.':'Check the power path.';base.firstActions=damage?['Stop using the affected equipment.','Disconnect external power only if you can do so safely.','Tell INTA about the smell, spill, swelling or damage.']:['Check the outlet, power strip and cable.','Look for charging or power lights.','Note any beep or flashing-light pattern.'];
     base.steps=damage?[step('power-damage','Leave damaged parts alone',['Do not keep trying to start equipment that is smoking, sparking, swollen or liquid-damaged.','Do not open a power supply or puncture a battery.','Keep clear of an active electrical hazard and seek local emergency assistance if there is fire or immediate danger.'],'The damaged equipment is out of use while the situation is assessed.'),step('power-record','Describe the event',['Tell INTA the device model, what happened and whether it was connected to power.','Keep valuable files in mind; tell us if they have a separate backup.','Use the request controls below to arrange an assessment.'],'INTA can plan an appropriate hardware and data check.')]:[step('power-cable','Check external power',['Check that the cable or correct-rated charger is fully seated and the power strip is switched on.','Try an outlet you know works, if it is safe and accessible.','For a desktop, check the external power-supply switch; do not open the supply.'],'Power reaches the device or a particular outlet, adapter or cable is suspect.'),step('power-signs','Read the startup clues',['Press the normal power button once and observe lights, fans, beeps and the screen.','Record the exact beep or flashing pattern and the computer model.','If it sounds as though it starts but the screen is blank, use the Monitor & graphics guide.'],'You distinguish no power from a computer starting without a picture.',['display']),step('power-request','Match the replacement correctly',['Send INTA the computer model and the label from its charger or power supply, without serial numbers you do not need to share.','Connector shape alone does not establish electrical compatibility.','Ask for a checked replacement or diagnostic visit before purchasing parts.'],'The requested part can be checked against the real computer.')];
+  }else if(c.category==='performance'&&isPeripheralIssue(c.issue)){
+    base.questions=['os','model'];base.title='Let’s check your keyboard or mouse.';
+    base.firstActions=['Try the same action in a second app.','Check the cable, USB receiver or battery.','Tell us which key or button misbehaves and when.'];
+    const source=peripheralSource(c),sources=source?[source]:[];
+    base.steps=[
+      step('input-reproduce','Reproduce it without risking a file',['Test repeated letters in a blank note, or try dragging a disposable item in a practice app.','Check whether the problem happens in one app or everywhere.','Record whether the button releases early, a key repeats, or the device stops responding.'],'You can name the exact input and whether one app is involved.',sources),
+      step('input-connection','Check the device connection',['Reconnect a wired device directly to the computer, without an unpowered hub.','For a wireless device, check charge, the receiver, or its Bluetooth connection.','If you have another mouse or keyboard, compare it using the same app.'],'The comparison separates one peripheral from an app or connection problem.',sources),
+      step('input-settings','Check the matching device settings',['Look at the mouse, touchpad, keyboard or accessibility settings for your device.','Note the original setting before changing one option.','If you need a device-specific driver, match the exact model on the manufacturer’s site.'],'You can confirm whether one specific setting or a device change helps.',sources),
+    ];
   }else if(c.category==='memory'||c.category==='performance'||c.category==='hardware'){
     base.questions=c.category==='performance'?['os','model','app']:['os','model'];base.title=c.category==='memory'?'Find out whether memory is the bottleneck.':c.category==='hardware'?'Choose parts that fit the real computer.':'Let’s find what is slowing things down.';
     base.firstActions=['Save your work and note when the problem happens.','Check which resource is busy during the slowdown.','Tell us the computer model and any recent changes.'];
@@ -281,8 +317,9 @@ export function buildHelpGuide(input={}){
     base.questions=['os','model','app'];base.title='Start with what you wanted to do.';base.firstActions=['Tell us what you were trying to do.','Describe what happened instead.','Keep the exact error, without passwords or private codes.'];
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
+  base.picks=selectHelpPicks(c,base,SOURCES).filter(pick=>safeHelpURL(pick.url));
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,c.app,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}

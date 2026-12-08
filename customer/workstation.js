@@ -1,3 +1,6 @@
+import {mountDaedalosDesktop} from './daedalos-desktop.mjs';
+import {SCREEN_SAVERS,createScreensaverRenderer} from './classic-screensavers.mjs';
+export {SCREEN_SAVERS,createScreensaverRenderer} from './classic-screensavers.mjs';
 import {mountAdaptiveEnvironment} from './environment-workstation.js';
 import {WINDOWS_APPS,PINNED_WINDOWS_APPS,isModernWindows,installWindowsShell,mountWindowsPractice,windowsMark,windowsPracticeContent} from './windows-practice.mjs';
 
@@ -22,8 +25,7 @@ export const BUILD_PLATFORMS = Object.freeze({
   everyday:{name:'Modern everyday',socket:'AM5',memory:'DDR5',cpus:['6-core AM5 processor','8-core AM5 processor'],boards:['AM5 / DDR5 desktop board','AM5 / DDR5 compact board'],rams:['16 GB DDR5','32 GB DDR5','64 GB DDR5'],gpus:['Processor graphics, if supported','Compact graphics card'],storage:['500 GB NVMe SSD','1 TB NVMe SSD','2 TB NVMe SSD'],power:['550 W quality supply','650 W quality supply','750 W quality supply'],cooling:['Compatible air cooler','Compatible tower air cooler']},
   gaming:{name:'Modern gaming',socket:'AM5',memory:'DDR5',cpus:['8-core AM5 processor','12-core AM5 processor'],boards:['AM5 / DDR5 gaming board','AM5 / DDR5 compact board'],rams:['32 GB DDR5','64 GB DDR5'],gpus:['Mainstream gaming graphics card','High-performance graphics card'],storage:['1 TB NVMe SSD','2 TB NVMe SSD','4 TB NVMe SSD'],power:['750 W quality supply','850 W quality supply','1000 W quality supply'],cooling:['Compatible tower air cooler','Compatible liquid cooler']},
 });
-export const SCREEN_SAVERS=Object.freeze([{id:'pipes',name:'Pipes'},{id:'stars',name:'Starfield'},{id:'mystify',name:'Mystify'},{id:'marquee',name:'Flying words'}]);
-const DEFAULT_BUILD=Object.freeze({preset:'classic',cpu:0,board:0,ram:1,gpu:0,storage:0,power:0,cooling:0,monitor:'crt',case:'beige'});
+const DEFAULT_BUILD=Object.freeze({preset:'everyday',monitor:'wide',case:'glass'});
 const BUILD_FIELDS={cpu:'cpus',board:'boards',ram:'rams',gpu:'gpus',storage:'storage',power:'power',cooling:'cooling'};
 const APP_LIST=Object.freeze([
   {id:'browser',name:'Internet',icon:'browser'},
@@ -53,7 +55,7 @@ export function normalizeBuild(value={}){
 }
 export function changeBuildPreset(build,preset){
   if(!Object.hasOwn(BUILD_PLATFORMS,preset))return normalizeBuild(build);
-  return normalizeBuild({preset,case:preset==='gaming'?'glass':'beige',monitor:preset==='classic'?'crt':'wide'});
+  return normalizeBuild({preset,case:preset==='classic'?'beige':'glass',monitor:preset==='classic'?'crt':'wide'});
 }
 export function describeBuild(build){
   const clean=normalizeBuild(build),platform=BUILD_PLATFORMS[clean.preset];
@@ -103,32 +105,6 @@ export function calculate(expression){
   const value=sum();if(pos!==tokens.length||!Number.isFinite(value))throw new Error('Check the calculation.');return Number(value.toPrecision(12));
 }
 
-/** Shared, timer-free painter used by both the illustrated home PC and desktop. */
-export function createScreensaverRenderer(canvas,kind='pipes'){
-  const ctx=canvas?.getContext?.('2d');if(!ctx)throw new TypeError('A 2D canvas is required.');
-  const mode=SCREEN_SAVERS.some(item=>item.id===kind)?kind:'pipes';let data=null,ticks=0,stopped=false;
-  const w=canvas.width,h=canvas.height,scale=Math.max(.35,Math.min(1.3,w/650));
-  if(mode==='stars')data=Array.from({length:Math.max(30,Math.min(90,Math.round(w/7)))},()=>({x:(Math.random()-.5)*w,y:(Math.random()-.5)*h,z:Math.random()*w+1}));
-  else if(mode==='mystify')data=Array.from({length:5},()=>({x:Math.random()*w,y:Math.random()*h,vx:(Math.random()-.5)*6*scale,vy:(Math.random()-.5)*6*scale}));
-  else if(mode==='pipes')data={x:w/2,y:h/2,angle:0,hue:32,steps:0};
-  else data={x:w*.15,y:h*.35,vx:2*scale,vy:1.3*scale};
-  ctx.fillStyle='#081219';ctx.fillRect(0,0,w,h);
-  function draw(){
-    if(stopped)return;ticks++;
-    if(mode==='stars'){
-      ctx.fillStyle='#061019';ctx.fillRect(0,0,w,h);
-      for(const star of data){star.z-=6*scale;if(star.z<=1){star.z=w;star.x=(Math.random()-.5)*w;star.y=(Math.random()-.5)*h;}const x=w/2+star.x*w/star.z,y=h/2+star.y*w/star.z,r=Math.min(4,Math.max(.5,(1-star.z/w)*3*scale));ctx.fillStyle=`rgba(219,237,249,${Math.max(.2,1-star.z/w)})`;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
-    }else if(mode==='mystify'){
-      ctx.fillStyle='rgba(5,12,20,.12)';ctx.fillRect(0,0,w,h);ctx.strokeStyle=`hsl(${(ticks*.9)%360} 78% 68%)`;ctx.lineWidth=Math.max(1,1.4*scale);ctx.beginPath();data.forEach((p,i)=>{p.x+=p.vx;p.y+=p.vy;if(p.x<4||p.x>w-4)p.vx*=-1;if(p.y<4||p.y>h-4)p.vy*=-1;i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y);});ctx.closePath();ctx.stroke();
-    }else if(mode==='pipes'){
-      const p=data;if(p.steps>165){ctx.fillStyle='rgba(6,14,19,.08)';ctx.fillRect(0,0,w,h);}
-      if(ticks%3===1){const old={x:p.x,y:p.y};if(Math.random()<.3)p.angle+=(Math.random()<.5?-1:1)*Math.PI/2;const step=24*scale;p.x+=Math.cos(p.angle)*step;p.y+=Math.sin(p.angle)*step;if(p.x<20*scale||p.x>w-20*scale||p.y<20*scale||p.y>h-20*scale){p.x=clamp(p.x,25*scale,w-25*scale);p.y=clamp(p.y,25*scale,h-25*scale);p.angle+=Math.PI/2;p.hue=(p.hue+65)%360;}ctx.lineCap='round';ctx.lineWidth=11*scale;ctx.strokeStyle=`hsl(${p.hue} 55% 36%)`;ctx.beginPath();ctx.moveTo(old.x,old.y);ctx.lineTo(p.x,p.y);ctx.stroke();ctx.lineWidth=4*scale;ctx.strokeStyle=`hsl(${p.hue} 80% 74%)`;ctx.beginPath();ctx.moveTo(old.x-2*scale,old.y-2*scale);ctx.lineTo(p.x-2*scale,p.y-2*scale);ctx.stroke();ctx.fillStyle=`hsl(${p.hue} 70% 60%)`;ctx.beginPath();ctx.arc(p.x,p.y,6*scale,0,Math.PI*2);ctx.fill();p.steps++;}
-    }else{
-      ctx.fillStyle='#081219';ctx.fillRect(0,0,w,h);const p=data,text='Stay curious.',size=Math.max(16,Math.min(58,w/10));ctx.font=`italic ${size}px Georgia,serif`;const width=ctx.measureText(text).width;p.x+=p.vx;p.y+=p.vy;if(p.x<10||p.x+width>w-10)p.vx*=-1;if(p.y<size+10||p.y>h-25)p.vy*=-1;ctx.fillStyle=`hsl(${30+ticks*.3} 70% 74%)`;ctx.fillText(text,p.x,p.y);if(w>300){ctx.font='14px sans-serif';ctx.fillStyle='#adbdc4';ctx.fillText('INTA Computer Services',p.x,p.y+24);}
-    }
-  }
-  return {draw,destroy(){stopped=true;data=null;},getState:()=>({mode,frames:ticks,stopped})};
-}
 
 /** Idle screensaver for the original illustrated home monitor. No emulator. */
 export function mountScreenSaverPreview(container,{settings={},delay=45000,saver='pipes'}={}){
@@ -144,7 +120,7 @@ export function mountScreenSaverPreview(container,{settings={},delay=45000,saver
   function clear(){if(timer!==null)win.clearTimeout(timer);timer=null;}
   function stop(){if(frame!==null)win.cancelAnimationFrame(frame);frame=null;active=false;canvas.style.display='none';renderer?.destroy();renderer=null;}
   function schedule(){clear();if(canRun())timer=win.setTimeout(()=>{timer=null;start();},Math.max(1000,Number(delay)||45000));}
-  function tick(t=0){if(!active||!canRun()){stop();return;}if(t-lastFrame>=33||!t){renderer?.draw();lastFrame=t;}frame=win.requestAnimationFrame(tick);}
+  function tick(t=0){if(!active||!canRun()){stop();return;}if(t-lastFrame>=33||!t){renderer?.draw(lastFrame?Math.min(100,t-lastFrame):0);lastFrame=t;}frame=win.requestAnimationFrame(tick);}
   function start(){if(!canRun())return;clear();stop();const rect=container.getBoundingClientRect();canvas.width=Math.max(120,Math.round(rect.width));canvas.height=Math.max(80,Math.round(rect.height));try{renderer=createScreensaverRenderer(canvas,saver);}catch{return;}canvas.style.display='block';active=true;lastFrame=0;tick();}
   function activity(){if(disposed)return;const now=Date.now();if(active)stop();if(now-lastActivity>1000){lastActivity=now;schedule();}}
   function pause(){paused=true;clear();stop();}
@@ -167,11 +143,23 @@ function towerDrawing(){return `<svg viewBox="0 0 320 430" class="ws-tower-art" 
 export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAction=()=>{},onSpeak=()=>{},settings={}}={}){
   if(!container||typeof container.querySelector!=='function')throw new TypeError('Workstation needs a container element.');
   const doc=container.ownerDocument,win=doc.defaultView,id=`inta-workstation-${++nextId}`;
-  let disposed=false,paused=false,visible=true,prefs={...settings},build=normalizeBuild(),selectedPart='cpu',activeWindow=null,z=10,windows=new Map(),drag=null,paintDrag=null,expanded=false,activeSaver=false,saver='pipes',idleDelay=90000,idleTimer=null,saverFrame=null,lastIdleReset=0,saverLast=0,saverRenderer=null,paintHistory=[],emulator=null;
+  let disposed=false,paused=false,visible=true,prefs={...settings},build=normalizeBuild(DEFAULT_BUILD),selectedPart='cpu',activeWindow=null,z=10,windows=new Map(),drag=null,paintDrag=null,expanded=false,activeSaver=false,saver='pipes',idleDelay=90000,idleTimer=null,saverFrame=null,lastIdleReset=0,saverLast=0,saverRenderer=null,paintHistory=[],emulator=null;
   const media=win.matchMedia?.('(prefers-reduced-motion: reduce)');
-  try{const saved=JSON.parse(win.localStorage.getItem(STORE));build=normalizeBuild(saved?.build);if(SCREEN_SAVERS.some(s=>s.id===saved?.saver))saver=saved.saver;if([0,30000,60000,90000,120000].includes(saved?.idleDelay))idleDelay=saved.idleDelay;}catch{}
-  container.innerHTML=`<section class="inta-workstation" id="${id}" aria-label="Interactive computer and PC builder"><header class="ws-header"><div class="ws-toolbar-label"><h2>Computer corner</h2><span>Open an app or explore a part.</span></div><div class="ws-header-actions"><button type="button" data-ws-action="exit-expanded" hidden>Return to the website</button><button type="button" data-ws-action="fullscreen-room" title="Expand the computer and its tower together">Expand workstation</button><button type="button" data-ws-action="help" title="Get step-by-step computer help">Ask for help</button></div></header><div class="ws-layout"><div class="ws-computer"><div class="ws-monitor" data-style="crt"><div class="ws-monitor-bezel"><div class="ws-screen" tabindex="0" aria-label="Interactive virtual desktop"><div class="ws-wallpaper" aria-hidden="true"><span class="ws-cloud one"></span><span class="ws-cloud two"></span><span class="ws-hill back"></span><span class="ws-hill front"></span></div><div class="ws-desktop-icons">${APP_LIST.map(app=>`<button type="button" class="ws-desktop-icon" data-ws-app="${app.id}" title="Open ${esc(app.name)}">${icon(app.icon)}<span>${esc(app.name)}</span></button>`).join('')}</div><div class="ws-welcome" aria-hidden="true"><span>Welcome to</span><strong>your little<br>computer.</strong><small>Curiosity looks good on you.</small></div><div class="ws-windows"></div><div class="ws-start-menu" id="${id}-start-menu" hidden><div class="ws-start-name">${icon('computer')}<span>Welcome, explorer.</span></div>${APP_LIST.map(app=>`<button type="button" data-ws-app="${app.id}">${icon(app.icon)}<span>${esc(app.name)}</span></button>`).join('')}<button type="button" data-ws-action="show-desktop">Show desktop</button></div><div class="ws-taskbar"><button type="button" class="ws-start" data-ws-action="start" aria-controls="${id}-start-menu" aria-expanded="false" title="Open the Start menu">${icon('computer')}<b>start</b></button><div class="ws-tasks" aria-label="Open apps"></div><button type="button" class="ws-screen-expand" data-ws-action="fullscreen-screen" title="Expand the virtual desktop">⛶<span class="ws-sr-only"> Expand desktop</span></button></div><div class="ws-screensaver" hidden role="button" tabindex="0" aria-label="Screensaver. Click or press a key to return to your desktop."><canvas width="800" height="550" aria-hidden="true"></canvas><span class="ws-saver-label">Pipes · click or press a key to return</span></div></div><div class="ws-monitor-chin"><b>INTA<span>computer club</span></b><button type="button" data-ws-action="preview-saver" title="Preview your screensaver"><span aria-hidden="true"></span>Rest the screen</button></div></div><div class="ws-monitor-neck" aria-hidden="true"></div><div class="ws-monitor-foot" aria-hidden="true"></div></div><div class="ws-keyboard" aria-hidden="true">${Array.from({length:38},(_,i)=>`<i class="${i===34?'ws-space':''}"></i>`).join('')}</div><div class="ws-computer-caption"><span>Click once to open an app. Drag its title bar to move it.</span><span>INTA desktop · a playful browser recreation. Vintage computer opens real emulation.</span></div></div><aside class="ws-builder" aria-label="Build your computer"><div class="ws-builder-heading"><span class="ws-eyebrow">LIFT THE LID</span><h3>Your PC, inside out.</h3><p>Click a part to understand it, swap it, or get a hand.</p></div><div class="ws-tower" data-case="beige">${towerDrawing()}<div class="ws-part-hotspots">${WORKSTATION_PARTS.filter(p=>p.position).map(p=>`<button type="button" data-ws-part="${p.id}" style="left:${p.position[0]}%;top:${p.position[1]}%;width:${p.position[2]}%;height:${p.position[3]}%" title="${esc(p.name)}: ${esc(p.role)}" aria-label="Explore ${esc(p.name)}" aria-pressed="${p.id==='cpu'}"><span>${esc(p.short)}</span></button>`).join('')}</div></div><div class="ws-preset-control"><label for="${id}-preset">Choose a setup</label><select id="${id}-preset" data-ws-setting="preset">${Object.entries(BUILD_PLATFORMS).map(([key,p])=>`<option value="${key}">${esc(p.name)}</option>`).join('')}</select></div><div class="ws-part-tabs" aria-label="Computer parts">${WORKSTATION_PARTS.map(p=>`<button type="button" data-ws-part="${p.id}" aria-pressed="${p.id==='cpu'}">${esc(p.short)}</button>`).join('')}</div></aside></div><div class="ws-detail-layout"><section class="ws-part-details" role="region" aria-label="Selected computer part"></section><section class="ws-build-summary"><div class="ws-summary-heading"><h3>Your build sketch</h3><button type="button" data-ws-action="copy-build">Copy build</button></div><dl></dl><p class="ws-build-note">Explore component classes here. INTA can check exact models, firmware, dimensions and power before you buy.</p><div class="ws-build-actions"><button type="button" data-ws-action="request-build">Ask INTA about this build</button><button type="button" data-ws-action="reset-build">Reset build</button></div></section></div><footer class="ws-footer"><span>Made for a little exploring, learning and play.</span><button type="button" data-ws-action="clear-saved">Clear saved computer</button></footer><div class="ws-announcement ws-feedback" role="status" aria-live="polite"></div></section>`;
+  try{const saved=JSON.parse(win.localStorage.getItem(STORE));if(saved?.build)build=normalizeBuild(saved.build);if(SCREEN_SAVERS.some(s=>s.id===saved?.saver))saver=saved.saver;if([0,30000,60000,90000,120000].includes(saved?.idleDelay))idleDelay=saved.idleDelay;}catch{}
+  container.innerHTML=`<section class="inta-workstation" id="${id}" aria-label="Interactive computer and PC builder"><header class="ws-header"><div class="ws-toolbar-label"><h2>Computer corner</h2><span>Open an app or explore a part.</span></div><div class="ws-header-actions"><button type="button" data-ws-action="exit-expanded" hidden>Return to the website</button><button type="button" data-ws-action="fullscreen-room" title="Expand the computer and its tower together">Expand workstation</button><button type="button" data-ws-action="help" title="Get step-by-step computer help">Ask for help</button></div></header><div class="ws-layout ws-desk-room"><div class="ws-room-wall" aria-hidden="true"></div><div class="ws-desk-plane" aria-hidden="true"></div><div class="ws-computer"><div class="ws-monitor" data-style="crt"><div class="ws-monitor-bezel"><div class="ws-screen" tabindex="0" aria-label="Interactive virtual desktop"><div class="ws-wallpaper" aria-hidden="true"><span class="ws-cloud one"></span><span class="ws-cloud two"></span><span class="ws-hill back"></span><span class="ws-hill front"></span></div><div class="ws-desktop-icons">${APP_LIST.map(app=>`<button type="button" class="ws-desktop-icon" data-ws-app="${app.id}" title="Open ${esc(app.name)}">${icon(app.icon)}<span>${esc(app.name)}</span></button>`).join('')}</div><div class="ws-welcome" aria-hidden="true"><span>Welcome to</span><strong>your little<br>computer.</strong><small>Curiosity looks good on you.</small></div><div class="ws-windows"></div><div class="ws-start-menu" id="${id}-start-menu" hidden><div class="ws-start-name">${icon('computer')}<span>Welcome, explorer.</span></div>${APP_LIST.map(app=>`<button type="button" data-ws-app="${app.id}">${icon(app.icon)}<span>${esc(app.name)}</span></button>`).join('')}<button type="button" data-ws-action="show-desktop">Show desktop</button></div><div class="ws-taskbar"><button type="button" class="ws-start" data-ws-action="start" aria-controls="${id}-start-menu" aria-expanded="false" title="Open the Start menu">${icon('computer')}<b>start</b></button><div class="ws-tasks" aria-label="Open apps"></div><button type="button" class="ws-screen-expand" data-ws-action="fullscreen-screen" title="Expand the virtual desktop">⛶<span class="ws-sr-only"> Expand desktop</span></button></div><div class="ws-screensaver" hidden role="button" tabindex="0" aria-label="Screensaver. Click or press a key to return to your desktop."><canvas width="800" height="550" aria-hidden="true"></canvas><span class="ws-saver-label">Pipes · click or press a key to return</span></div></div><div class="ws-monitor-chin"><b>INTA<span>computer club</span></b><button type="button" data-ws-action="preview-saver" title="Preview your screensaver"><span aria-hidden="true"></span>Rest the screen</button></div></div><div class="ws-monitor-neck" aria-hidden="true"></div><div class="ws-monitor-foot" aria-hidden="true"></div></div><section class="ws-working-desk" aria-label="Keyboard and mouse beneath the monitor" data-desk-mode="computer"><div class="ws-desk-deck" data-ws-desk-hardware><p class="ws-desk-loading" role="status">Connecting keyboard and mouse…</p></div><p class="ws-desk-connection" data-ws-desk-state>Desk input is connected to the computer. Open an app to type.</p></section><div class="ws-computer-caption"><span>Click once to open an app. Drag its title bar to move it.</span><span>INTA desktop · a playful browser recreation. Vintage computer opens real emulation.</span></div></div><aside class="ws-builder" aria-label="Build your computer"><div class="ws-tower" data-case="glass">${towerDrawing()}<div class="ws-part-hotspots">${WORKSTATION_PARTS.filter(p=>p.position).map(p=>`<button type="button" data-ws-part="${p.id}" style="left:${p.position[0]}%;top:${p.position[1]}%;width:${p.position[2]}%;height:${p.position[3]}%" title="${esc(p.name)}: ${esc(p.role)}" aria-label="Explore ${esc(p.name)}" aria-pressed="${p.id==='cpu'}"><span>${esc(p.short)}</span></button>`).join('')}</div></div><details class="ws-builder-options"><summary>PC build options</summary><div class="ws-builder-heading"><p>Select a part to see what it does.</p></div><div class="ws-preset-control"><label for="${id}-preset">Choose a setup</label><select id="${id}-preset" data-ws-setting="preset">${Object.entries(BUILD_PLATFORMS).map(([key,p])=>`<option value="${key}">${esc(p.name)}</option>`).join('')}</select></div><div class="ws-part-tabs" aria-label="Computer parts">${WORKSTATION_PARTS.map(p=>`<button type="button" data-ws-part="${p.id}" aria-pressed="${p.id==='cpu'}">${esc(p.short)}</button>`).join('')}</div></details></aside></div><div class="ws-detail-layout"><section class="ws-part-details" role="region" aria-label="Selected computer part"></section><section class="ws-build-summary"><div class="ws-summary-heading"><h3>Your build sketch</h3><button type="button" data-ws-action="copy-build">Copy build</button></div><dl></dl><p class="ws-build-note">Explore component classes here. INTA can check exact models, firmware, dimensions and power before you buy.</p><div class="ws-build-actions"><button type="button" data-ws-action="request-build">Ask INTA about this build</button><button type="button" data-ws-action="reset-build">Reset build</button></div></section></div><footer class="ws-footer"><span>Made for a little exploring, learning and play.</span><button type="button" data-ws-action="clear-saved">Clear saved computer</button></footer><div class="ws-announcement ws-feedback" role="status" aria-live="polite"></div></section>`;
   const root=container.querySelector('.inta-workstation'),screen=root.querySelector('.ws-screen'),windowHost=root.querySelector('.ws-windows'),live=root.querySelector('.ws-announcement'),saverElement=root.querySelector('.ws-screensaver'),saverCanvas=saverElement.querySelector('canvas'),downloadReleases=new Map();
+  const room=root.querySelector('.ws-desk-room'),deskFoot=root.querySelector('.ws-monitor-foot');
+  const stage=root.querySelector('[data-ws-desk-hardware]');
+  const placeDeskPlane=()=>{
+    const bounds=room.getBoundingClientRect(),foot=deskFoot.getBoundingClientRect(),deck=stage.getBoundingClientRect();
+    if(!bounds.width||!deck.height)return;
+    // Anchor the table to the real footprint; different monitor/device styles
+    // and phone breakpoints can resize without separating the objects.
+    const top=Math.max(42,foot.bottom-bounds.top-Math.min(39,foot.height+15));
+    const depth=Math.max(120,deck.bottom-bounds.top-top+13);
+    room.style.setProperty('--ws-surface-back',Math.round(top)+'px');
+    room.style.setProperty('--ws-surface-depth',Math.round(depth)+'px');
+  };
   const noMotion=()=>prefs.motion===false||prefs.motion==='off'||media?.matches;
   const canRun=()=>!disposed&&!paused&&visible&&!doc.hidden&&!noMotion()&&prefs.screensavers!==false;
   const announce=(text,speak=false)=>{if(disposed)return;live.textContent=text;if(speak&&prefs.hints!==false)onSpeak(text);};
@@ -182,12 +170,14 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
     const winApp=isModernWindows(root.dataset.os)?WINDOWS_APPS[name]:null;
     return {...app,name:winApp?.label||app.name,art:winApp?windowsMark(name):icon(app.icon)};
   };
+  let desktop;
   const adaptive=mountAdaptiveEnvironment(root,{openApp,onHelp:context=>handoff('help',context),onRequest:context=>handoff('request',context),onAction:navigate,announce,download,onResize:clampWindows});
   function saveBuild(){try{win.localStorage.setItem(STORE,JSON.stringify({build,saver,idleDelay}));return true;}catch{announce('This computer works for this visit. Your browser could not save its settings.');return false;}}
   function renderBuild(){
     const spec=describeBuild(build),platform=BUILD_PLATFORMS[build.preset];
     root.querySelector('.ws-monitor').dataset.style=build.monitor;
     root.querySelector('.ws-tower').dataset.case=build.case;
+    placeDeskPlane();
     root.querySelector('[data-ws-setting=preset]').value=build.preset;
     root.querySelector('.ws-build-summary dl').innerHTML=[['Processor',spec.cpu],['Board',spec.board],['Memory',spec.ram],['Storage',spec.storage],['Graphics',spec.gpu],['Power',spec.power],['Cooling',spec.cooling]].map(([label,value])=>`<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join('');
     root.querySelector('.ws-build-summary').dataset.platform=platform.socket;
@@ -211,7 +201,8 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
   }
   async function navigate(name){pause();if(doc.fullscreenElement&&(root.contains(doc.fullscreenElement)||doc.fullscreenElement===root))try{await doc.exitFullscreen();}catch{}if(disposed)return;if(expanded)toggleExpanded(false);onAction(name);}
   function appContent(app){
-    if(isModernWindows(root.dataset.os)){const demo=windowsPracticeContent(app);if(demo)return demo;}
+    const demo=isModernWindows(root.dataset.os)?windowsPracticeContent(app):null;
+    if(demo&&app!=='printer')return demo;
     if(app==='browser'||app==='environment')return '<div class="ws-adaptive-app"></div>';
     if(app==='emulator')return '<div class="workstation-emulator-mount"><p class="ws-app-status" role="status">Opening the vintage computer…</p></div>';
     if(app==='notes'){
@@ -223,13 +214,13 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
     if(app==='display')return `<div class="ws-app-copy"><h3>A familiar idle moment.</h3><p>Let your little monitor dream while you explore the website. These are original browser recreations of classic screensaver ideas.</p><label for="${id}-saver">Screensaver</label><select id="${id}-saver" data-ws-setting="saver">${SCREEN_SAVERS.map(item=>`<option value="${item.id}" ${saver===item.id?'selected':''}>${item.name}</option>`).join('')}</select><label for="${id}-idle">Start after no interaction</label><select id="${id}-idle" data-ws-setting="idle"><option value="0" ${idleDelay===0?'selected':''}>Never automatically</option>${[30000,60000,90000,120000].map(ms=>`<option value="${ms}" ${idleDelay===ms?'selected':''}>${ms/1000} seconds</option>`).join('')}</select><div class="ws-inline-actions"><button type="button" data-ws-action="preview-saver">Preview screensaver</button><button type="button" data-ws-action="fullscreen-screen">Expand desktop</button></div><p class="ws-app-status">Movement follows your website settings and device preference. Nothing runs while this computer is hidden.</p></div>`;
     if(app==='arcade')return `<div class="ws-app-copy"><p class="ws-eyebrow">INSERT A LITTLE FUN</p><h3>After work, we play.</h3><p>Visit the arcade for Cyber Survivors, Packet Pinball and Packet Duel. Your companion can come along.</p><button type="button" data-ws-action="games">Open the arcade</button><button type="button" data-ws-action="discover">Explore the Discovery room</button></div>`;
     const printer=app==='printer',email=app==='email'||app==='email-support';
-    return `<form class="ws-support-app" data-ws-form="support" data-topic="${printer?'printer':email?'email':'general'}"><div class="ws-app-copy"><p class="ws-eyebrow">${printer?'LET’S GET IT PRINTING':email?'KEEPING YOU CONNECTED':'A FRIENDLY START'}</p><h3>${printer?'What is your printer doing?':email?'What is happening with email?':'What can we help you with?'}</h3><p>${printer?'Tell us the brand and model on its label. The guide can match known models to their official support pages.':email?'Choose your email app or service, then describe what you see. Please keep passwords and sign-in codes private.':'Tell us what you see. You can get useful first steps or carry your details into a message to INTA.'}</p><label for="${id}-${app}-model">${printer?'Printer brand and exact model':email?'Email app or service':'Device or app (optional)'}</label><input id="${id}-${app}-model" name="model" maxlength="120" ${printer?'required':''} placeholder="${printer?'e.g. Brother HL-L2350DW':email?'e.g. Outlook, Gmail, Apple Mail':'e.g. Windows laptop'}"><label for="${id}-${app}-message">What is going wrong?</label><textarea id="${id}-${app}-message" name="message" required minlength="5" maxlength="3000" rows="3" placeholder="${printer?'It says offline, but it is switched on…':email?'I can receive messages but cannot send…':'Tell us in your own words…'}"></textarea><div class="ws-inline-actions"><button type="submit" name="intent" value="help">Show me what to try</button><button type="submit" name="intent" value="request">Message / schedule with INTA</button></div></div></form>`;
+    return (demo||'') + `<form class="ws-support-app" data-ws-form="support" data-topic="${printer?'printer':email?'email':'general'}"><div class="ws-app-copy"><p class="ws-eyebrow">${printer?'LET’S GET IT PRINTING':email?'KEEPING YOU CONNECTED':'A FRIENDLY START'}</p><h3>${printer?'What is your printer doing?':email?'What is happening with email?':'What can we help you with?'}</h3><p>${printer?'Tell us the brand and model on its label. The guide can match known models to their official support pages.':email?'Choose your email app or service, then describe what you see. Please keep passwords and sign-in codes private.':'Tell us what you see. You can get useful first steps or carry your details into a message to INTA.'}</p><label for="${id}-${app}-model">${printer?'Printer brand and exact model':email?'Email app or service':'Device or app (optional)'}</label><input id="${id}-${app}-model" name="model" maxlength="120" ${printer?'required':''} placeholder="${printer?'e.g. Brother HL-L2350DW':email?'e.g. Outlook, Gmail, Apple Mail':'e.g. Windows laptop'}"><label for="${id}-${app}-message">What is going wrong?</label><textarea id="${id}-${app}-message" name="message" required minlength="5" maxlength="3000" rows="3" placeholder="${printer?'It says offline, but it is switched on…':email?'I can receive messages but cannot send…':'Tell us in your own words…'}"></textarea><div class="ws-inline-actions"><button type="submit" name="intent" value="help">Show me what to try</button><button type="submit" name="intent" value="request">Message / schedule with INTA</button></div></div></form>`;
   }
   function focusWindow(name){const item=windows.get(name);if(!item)return;const changed=activeWindow!==name||item.minimized;item.minimized=false;item.element.hidden=false;if(changed)item.element.style.zIndex=String(++z);activeWindow=name;for(const [key,value]of windows)value.element.classList.toggle('ws-active',key===name);if(changed){if(name==='emulator'&&!paused&&!doc.hidden&&visible)emulator?.resume?.();else emulator?.pause?.();}renderTasks();}
   function openApp(name){
     if(disposed)return;const app=appDetails(name);if(!app)return;
     if(name==='arcade'&&prefs.games===false){announce('The arcade is turned off in website settings.');return;}
-    stopSaver();root.querySelector('.ws-start-menu').hidden=true;root.querySelectorAll('[data-ws-action=start]').forEach(control=>control.setAttribute('aria-expanded','false'));
+    desktop?.select(false);stopSaver();root.querySelector('.ws-start-menu').hidden=true;root.querySelectorAll('[data-ws-action=start]').forEach(control=>control.setAttribute('aria-expanded','false'));
     if(windows.has(name)){focusWindow(name);windows.get(name).element.querySelector('.ws-window-title').focus();return;}
     const el=doc.createElement('section'),offset=(windows.size%4)*24;
     el.className='ws-window';el.dataset.app=name;el.setAttribute('aria-label',app.name);el.style.left=`${24+offset}px`;el.style.top=`${20+offset}px`;
@@ -243,7 +234,7 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
     if(name==='emulator'){
       import('./emulator.js').then(({mountEmulator})=>{
         if(disposed||windows.get(name)?.element!==el)return;
-        const slot=el.querySelector('.workstation-emulator-mount');slot.replaceChildren();emulator=mountEmulator(slot,{settings:prefs});
+        const slot=el.querySelector('.workstation-emulator-mount');slot.replaceChildren();emulator=mountEmulator(slot,{settings:prefs,onPrepareHelp:context=>handoff('help',context)});
         if(paused||doc.hidden||!visible||activeWindow!=='emulator')emulator?.pause?.();
       }).catch(()=>{if(!disposed&&windows.get(name)?.element===el)el.querySelector('.workstation-emulator-mount').innerHTML='<p class="ws-app-status">The vintage computer could not load. Close this window and open it again to retry.</p>';});
     }
@@ -284,7 +275,7 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
     }
     renderTasks();root.querySelector(`[data-ws-task="${name}"]`)?.focus();
   }
-  function clampWindows(){const width=windowHost.clientWidth||screen.clientWidth,height=Math.max(100,windowHost.clientHeight||screen.clientHeight-42);for(const {element,maximized}of windows.values()){if(maximized)continue;const w=Math.min(element.offsetWidth,width-12),h=Math.min(element.offsetHeight,height-12);element.style.left=`${clamp(parseFloat(element.style.left),6,width-w-6)}px`;element.style.top=`${clamp(parseFloat(element.style.top),6,height-Math.min(60,h))}px`;}}
+  function clampWindows(){const width=windowHost.clientWidth||screen.clientWidth,height=Math.max(100,windowHost.clientHeight||screen.clientHeight-42);for(const {element,maximized}of windows.values()){if(maximized)continue;const w=Math.min(element.offsetWidth,width-12),h=Math.min(element.offsetHeight,height-12);element.style.left=`${clamp(parseFloat(element.style.left),6,width-w-6)}px`;element.style.top=`${clamp(parseFloat(element.style.top),6,Math.max(6,height-h-6))}px`;}}
   function toggleExpanded(value,target= root){expanded=value;root.classList.toggle('ws-expanded',value&&target===root);screen.classList.toggle('ws-screen-expanded',value&&target===screen);root.querySelector('[data-ws-action=exit-expanded]').hidden=!value;root.querySelector('[data-ws-action=fullscreen-room]').hidden=value;doc.body.classList.toggle('inta-workstation-expanded',value);clampWindows();}
   async function fullscreen(target){
     if(doc.fullscreenElement===target){try{await doc.exitFullscreen();}catch{}return;}
@@ -301,6 +292,7 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
   function paintAt(from,to){const el=windows.get('paint')?.element;if(!el)return;const ctx=el.querySelector('canvas').getContext('2d');ctx.strokeStyle=el.querySelector('.ws-paint-color').value;ctx.lineWidth=Number(el.querySelector('.ws-paint-size').value);ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(from.x,from.y);ctx.lineTo(to.x+.01,to.y+.01);ctx.stroke();}
   function paintPoint(event,canvas){const rect=canvas.getBoundingClientRect();return {x:clamp((event.clientX-rect.left)/rect.width*canvas.width,0,canvas.width),y:clamp((event.clientY-rect.top)/rect.height*canvas.height,0,canvas.height)};}
   function onClick(event){
+    if(event.target.closest('.ws-working-desk'))return;
     if(!event.target.closest('.ws-start-menu,.ws-start,.ws-system-menubar [data-ws-action=start],[data-ws-action=win-search]')){root.querySelector('.ws-start-menu').hidden=true;root.querySelectorAll('[data-ws-action=start]').forEach(control=>control.setAttribute('aria-expanded','false'));}
     const b=event.target.closest('button');if(!b||!root.contains(b))return;
     if(b.dataset.wsApp){
@@ -335,7 +327,7 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
     else if(action==='request-build')handoff('request',{topic:'hardware',message:`I would like advice about this build.\n\n${buildSummary(build)}`});
     else if(action==='copy-build')copyBuild();
     else if(action==='close-build-copy'){root.querySelector('.ws-build-copy')?.remove();root.querySelector('[data-ws-action=copy-build]').focus();}
-    else if(action==='reset-build'){build=normalizeBuild(DEFAULT_BUILD);saveBuild();renderBuild();announce('Classic build restored.');}
+    else if(action==='reset-build'){build=normalizeBuild(DEFAULT_BUILD);saveBuild();renderBuild();announce('Default setup restored.');}
     else if(action==='preview-saver')startSaver(true);
     else if(action==='games'||action==='discover')navigate(action);
     else if(action==='save-note')saveNote();
@@ -389,40 +381,210 @@ export function mountWorkstation(container,{onHelp=()=>{},onRequest=()=>{},onAct
       if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();const previous={...paintCursor};paintCursor.x=clamp(paintCursor.x+(event.key==='ArrowLeft'?-12:event.key==='ArrowRight'?12:0),0,720);paintCursor.y=clamp(paintCursor.y+(event.key==='ArrowUp'?-12:event.key==='ArrowDown'?12:0),0,460);if(paintCursor.ink)paintAt(previous,paintCursor);}
     }
   }
-  function onFocusIn(event){if(!event.target.closest('.ws-start-menu,.ws-start,.ws-system-menubar [data-ws-action=start],[data-ws-action=win-search]')){root.querySelector('.ws-start-menu').hidden=true;root.querySelectorAll('[data-ws-action=start]').forEach(control=>control.setAttribute('aria-expanded','false'));}}
+  let deskTextField=null;
+  function onFocusIn(event){if(event.target.closest('.ws-working-desk'))return;if(screen.contains(event.target)&&isDeskText(event.target))deskTextField=event.target;if(!event.target.closest('.ws-start-menu,.ws-start,.ws-system-menubar [data-ws-action=start],[data-ws-action=win-search]')){root.querySelector('.ws-start-menu').hidden=true;root.querySelectorAll('[data-ws-action=start]').forEach(control=>control.setAttribute('aria-expanded','false'));}}
 
+  function isDeskText(element){
+    return element?.matches?.('textarea:not([readonly]):not([disabled]),input:is(:not([type]),[type=text],[type=search]):not([readonly]):not([disabled])');
+  }
+  const deskPointer=doc.createElement('span');
+  deskPointer.className='ws-desk-pointer';
+  deskPointer.hidden=true;
+  deskPointer.setAttribute('aria-hidden','true');
+  screen.append(deskPointer);
+  const deskMenu=doc.createElement('div');
+  deskMenu.className='ws-desk-menu';
+  deskMenu.hidden=true;
+  deskMenu.setAttribute('role','group');
+  deskMenu.setAttribute('aria-label','Computer desktop menu');
+  deskMenu.innerHTML='<button type="button" data-ws-app="notes">Open Notepad</button><button type="button" data-ws-action="show-desktop">Show desktop</button>';
+  screen.append(deskMenu);
+  const deskState=root.querySelector('[data-ws-desk-state]');
+  let deskX=.51,deskY=.58,deskDrag=null,deskAutoScroll=null;
+  const setDeskState=text=>{if(deskState.textContent!==text)deskState.textContent=text;};
+  function deskAwake(){
+    if(disposed||paused||doc.hidden||root.closest('[hidden]')||doc.querySelector('dialog[open]'))return false;
+    if(activeSaver){stopSaver();scheduleIdle();return false;}
+    activity();return true;
+  }
+  const deskPoint=()=>{
+    const r=screen.getBoundingClientRect();
+    const width=screen.clientWidth||1,height=screen.clientHeight||1;
+    return {x:r.left+screen.clientLeft+deskX*width,y:r.top+screen.clientTop+deskY*height,width,height};
+  };
+  function drawDeskPointer(){
+    deskPointer.hidden=false;
+    deskPointer.style.left=deskX*100+'%';
+    deskPointer.style.top=deskY*100+'%';
+  }
+  const atDeskPoint=(element,{x,y})=>{
+    const r=element.getBoundingClientRect();return r.width>0&&r.height>0&&x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;
+  };
+  function deskHit(){
+    const point=deskPoint(),{x,y}=point;
+    if(!atDeskPoint(screen,point))return null;
+    if(x>=0&&y>=0&&x<win.innerWidth&&y<win.innerHeight){
+      const top=doc.elementFromPoint(x,y);
+      return top&&screen.contains(top)?top:null;
+    }
+    // On a narrow phone the mouse can be below the fold. The virtual screen
+    // still has its own coordinates. Limit this path to visible local controls.
+    const layers=[deskMenu,screen.querySelector('.ws-start-menu'),
+      ...[...windows.values()].filter(item=>!item.minimized).sort((a,b)=>Number(b.element.style.zIndex)-Number(a.element.style.zIndex)).map(item=>item.element),
+      screen.querySelector('.ws-taskbar'),screen.querySelector('.ws-desktop-icons')];
+    for(const layer of layers){
+      if(!layer||layer.hidden||!atDeskPoint(layer,point))continue;
+      for(const control of [...layer.querySelectorAll('button,input,textarea,select,canvas')].reverse()){
+        if(control.disabled||control.closest('[hidden]')||!atDeskPoint(control,point))continue;
+        const clip=control.closest('.ws-window-body');if(!clip||atDeskPoint(clip,point))return control;
+      }
+      return layer;
+    }
+    return screen;
+  }
+  function scrollDesk(target,delta){
+    for(let node=target;node&&node!==screen;node=node.parentElement){
+      if(/^(auto|scroll)$/.test(win.getComputedStyle(node).overflowY)&&node.scrollHeight>node.clientHeight+1){node.scrollTop+=delta;return true;}
+    }
+    return false;
+  }
+  function deskPaintPoint(canvas,point){
+    const r=canvas.getBoundingClientRect();
+    return {x:clamp((point.x-r.left)/Math.max(r.width,1)*canvas.width,0,canvas.width),y:clamp((point.y-r.top)/Math.max(r.height,1)*canvas.height,0,canvas.height)};
+  }
+  const activeGuestDesk=()=>desktop?.isActive()?desktop.deskInput():activeWindow==='emulator'&&emulator?.deskInput?.isConnected()?emulator.deskInput:null;
+  const deskInput={
+    key(event,edit){
+      if(!deskAwake())return;
+      const guest=activeGuestDesk();
+      if(guest){guest.key(event);return;}
+      if(event.key==='Escape'){deskMenu.hidden=true;deskAutoScroll=null;return;}
+      const active=windows.get(activeWindow);
+      const direct=doc.activeElement;
+      const desktopSearch=screen.querySelector('.ws-start-menu:not([hidden]) [data-win-query]');
+      const field=desktopSearch||[direct,deskTextField,...(active?.element.querySelectorAll('textarea,input')||[])]
+        .find(node=>active&&!active.minimized&&active.element.contains(node)&&isDeskText(node)&&node.getClientRects().length);
+      if(!field){if(event.key?.length===1)setDeskState('Open Notepad or another app to type with the desk keyboard.');return;}
+      if(event.key==='Enter'&&(activeWindow==='calculator'||(activeWindow==='browser'&&field.closest('.ws-browser-toolbar')))){
+        field.form?.requestSubmit();return;
+      }
+      if(edit(field,event))setDeskState('Desk keyboard is typing into '+(desktopSearch?'Start search':appDetails(activeWindow)?.name||'the computer')+'.');
+    },
+    move({dx,dy}){
+      if(!Number.isFinite(dx)||!Number.isFinite(dy)||!deskAwake())return;
+      const guest=activeGuestDesk();
+      if(guest){deskPointer.hidden=true;guest.move({dx,dy});return;}
+      if(deskAutoScroll){scrollDesk(deskAutoScroll,clamp(dy*2,-160,160));return;}
+      const old=deskPoint();
+      // Acceleration remains bounded; several short strokes can cross the display.
+      deskX=clamp(deskX+dx*2.25/old.width,.008,.985);
+      deskY=clamp(deskY+dy*2.25/old.height,.008,.975);
+      drawDeskPointer();
+      const point=deskPoint();
+      if(deskDrag?.window){
+        const {window:item,start,left,top}=deskDrag;
+        item.style.left=(left+point.x-start.x)+'px';
+        item.style.top=(top+point.y-start.y)+'px';
+        clampWindows();
+      }else if(deskDrag?.canvas){
+        const next=deskPaintPoint(deskDrag.canvas,point);
+        paintAt(deskDrag.point,next);deskDrag.point=next;
+      }
+    },
+    button({button,phase}){
+      const guest=activeGuestDesk();
+      if(guest){if(phase==='up'||phase==='cancel'||deskAwake())guest.button({button,phase});return;}
+      if(phase==='cancel'){deskDrag=null;return;}
+      if(phase==='up'){if(button==='left')deskDrag=null;return;}
+      if(!deskAwake())return;
+      drawDeskPointer();
+      const hit=deskHit();
+      if(phase==='down'&&button==='left'){
+        const window=hit?.closest('.ws-window'), title=hit?.closest('.ws-window-title');
+        const canvas=hit?.closest('.ws-paint-canvas');
+        if(window&&!hit.closest('.ws-window-controls'))focusWindow(window.dataset.app);
+        if(title&&window&&!windows.get(window.dataset.app)?.maximized){
+          deskDrag={window,start:deskPoint(),left:parseFloat(window.style.left)||0,top:parseFloat(window.style.top)||0};
+        }else if(canvas){const point=deskPaintPoint(canvas,deskPoint());paintSnapshot();paintAt(point,point);deskDrag={canvas,point};}
+        return;
+      }
+      if(phase!=='click')return;
+      if(button==='right'){
+        const closed=deskMenu.hidden;
+        deskMenu.hidden=!closed;
+        deskMenu.style.left=Math.min(deskX*100,Math.max(0,100-16000/deskPoint().width))+'%';
+        deskMenu.style.top=Math.min(deskY*100,Math.max(0,100-9000/deskPoint().height))+'%';
+        return;
+      }
+      if(button==='middle'){
+        if(deskAutoScroll){deskAutoScroll=null;return;}
+        for(let node=hit;node&&node!==screen;node=node.parentElement){
+          if(/^(auto|scroll)$/.test(win.getComputedStyle(node).overflowY)&&node.scrollHeight>node.clientHeight+1){deskAutoScroll=node;break;}
+        }
+        return;
+      }
+      if(!hit?.closest('.ws-desk-menu'))deskMenu.hidden=true;
+      const control=hit?.closest('button,input,textarea,select,summary');
+      if(!control||!screen.contains(control)||control.disabled)return;
+      if(isDeskText(control)){deskTextField=control;control.focus({preventScroll:true});}
+      else if(!control.matches('textarea,select'))control.click();
+    },
+    wheel({dy}){
+      if(!Number.isFinite(dy)||!deskAwake())return;
+      const guest=activeGuestDesk();
+      if(guest){guest.wheel({dy});return;}
+      drawDeskPointer();scrollDesk(deskHit(),clamp(dy,-180,180));
+    },
+    release(){deskPointer.hidden=true;deskMenu.hidden=true;deskDrag=null;deskAutoScroll=null;emulator?.deskInput?.disconnect();}
+  };
   function clearIdle(){if(idleTimer!==null){win.clearTimeout(idleTimer);idleTimer=null;}}
-  function scheduleIdle(){clearIdle();if(!activeSaver&&idleDelay&&canRun())idleTimer=win.setTimeout(()=>{idleTimer=null;startSaver(false);},idleDelay);}
-  function stopSaver(){if(saverFrame!==null)win.cancelAnimationFrame(saverFrame);saverFrame=null;activeSaver=false;saverElement.hidden=true;saverRenderer?.destroy();saverRenderer=null;}
+  function scheduleIdle(){clearIdle();if(!activeSaver&&idleDelay&&canRun()&&!desktop?.isBusy())idleTimer=win.setTimeout(()=>{idleTimer=null;startSaver(false);},idleDelay);}
+  function stopSaver(){if(saverFrame!==null)win.cancelAnimationFrame(saverFrame);saverFrame=null;activeSaver=false;saverElement.hidden=true;saverRenderer?.destroy();saverRenderer=null;desktop?.sync();}
   function sizeSaver(){const rect=screen.getBoundingClientRect();saverCanvas.width=Math.max(320,Math.min(1200,Math.round(rect.width)));saverCanvas.height=Math.max(220,Math.min(900,Math.round(rect.height)));}
-  function initSaver(){sizeSaver();saverRenderer?.destroy();saverRenderer=createScreensaverRenderer(saverCanvas,saver);saverLast=0;}
+  function initSaver(){sizeSaver();saverRenderer?.destroy();saverRenderer=createScreensaverRenderer(saverCanvas,playingSaver);saverLast=0;}
   function drawSaver(time=0){
     if(!activeSaver||disposed)return;
     if(time&&time-saverLast<33){if(canRun())saverFrame=win.requestAnimationFrame(drawSaver);return;}
-    saverLast=time;saverRenderer?.draw();
+    saverRenderer?.draw(saverLast?Math.min(100,time-saverLast):0);saverLast=time;
     if(canRun())saverFrame=win.requestAnimationFrame(drawSaver);else saverFrame=null;
   }
-  function startSaver(explicit=false){
-    if(disposed||paused||!visible||doc.hidden||(!explicit&&!canRun()))return;clearIdle();stopSaver();emulator?.pause?.();activeSaver=true;saverElement.hidden=false;
-    saverElement.querySelector('.ws-saver-label').textContent=`${SCREEN_SAVERS.find(s=>s.id===saver).name}${noMotion()?' · still preview':''} · click or press a key to return`;
+  let playingSaver=saver;
+  function startSaver(explicit=false, selection=saver){
+    if(disposed||paused||!visible||doc.hidden||(!explicit&&(!canRun()||desktop?.isBusy())))return;clearIdle();stopSaver();emulator?.pause?.();activeSaver=true;playingSaver=selection;saverElement.hidden=false;desktop?.sync();
+    saverElement.querySelector('.ws-saver-label').textContent=`${SCREEN_SAVERS.find(s=>s.id===playingSaver).name}${noMotion()?' · still preview':''} · click or press a key to return`;
     try{initSaver();}catch{stopSaver();announce('Your browser could not draw the screensaver. The desktop is still ready to use.');return;}
     if(noMotion()){for(let i=0;i<40;i++)drawSaver();}else drawSaver();
     if(explicit)saverElement.focus();
   }
-  function wake(event){if(!activeSaver)return;if(event.type==='keydown'&&['Shift','Control','Alt','Meta'].includes(event.key))return;event.preventDefault();event.stopPropagation();stopSaver();if(!paused&&visible&&!doc.hidden&&activeWindow==='emulator')emulator?.resume?.();scheduleIdle();screen.focus({preventScroll:true});}
+  function wake(event){if(!activeSaver)return;if(event.type==='keydown'&&['Shift','Control','Alt','Meta'].includes(event.key))return;event.preventDefault();event.stopPropagation();stopSaver();if(!paused&&visible&&!doc.hidden&&activeWindow==='emulator')emulator?.resume?.();scheduleIdle();if(desktop?.isActive())desktop.focus();else screen.focus({preventScroll:true});}
   function activity(){if(disposed||activeSaver)return;const now=Date.now();if(now-lastIdleReset>1000){lastIdleReset=now;scheduleIdle();}}
-  function pause(){paused=true;clearIdle();stopSaver();emulator?.pause?.();adaptive.pause();drag=null;paintDrag=null;}
-  function resume(){if(disposed)return;paused=false;if(visible&&!doc.hidden)adaptive.resume();else adaptive.pause();if(visible&&!doc.hidden&&activeWindow==='emulator')emulator?.resume?.();scheduleIdle();}
-  function setSettings(value={}){prefs={...prefs,...value};emulator?.setSettings?.(prefs);root.dataset.motion=noMotion()?'off':'on';root.querySelectorAll('[data-ws-app=arcade]').forEach(b=>b.hidden=prefs.games===false);if(prefs.games===false&&windows.has('arcade'))closeWindow('arcade');if(noMotion()||prefs.screensavers===false){clearIdle();stopSaver();}else scheduleIdle();}
-  const visibility=()=>{if(doc.hidden){clearIdle();stopSaver();emulator?.pause?.();adaptive.pause();}else{if(!paused&&visible)adaptive.resume();if(!paused&&visible&&activeWindow==='emulator')emulator?.resume?.();scheduleIdle();}};
+  function pause(){paused=true;desktop?.sync();clearIdle();stopSaver();emulator?.pause?.();adaptive.pause();drag=null;paintDrag=null;deskInput.release();}
+  function resume(){if(disposed)return;paused=false;desktop?.sync();if(visible&&!doc.hidden)adaptive.resume();else adaptive.pause();if(visible&&!doc.hidden&&activeWindow==='emulator')emulator?.resume?.();scheduleIdle();}
+  function setSettings(value={}){prefs={...prefs,...value};emulator?.setSettings?.(prefs);root.dataset.motion=noMotion()?'off':'on';desktop?.sync();root.querySelectorAll('[data-ws-app=arcade]').forEach(b=>b.hidden=prefs.games===false);if(prefs.games===false&&windows.has('arcade'))closeWindow('arcade');if(noMotion()||prefs.screensavers===false){clearIdle();stopSaver();}else scheduleIdle();}
+  const visibility=()=>{desktop?.sync();if(doc.hidden){clearIdle();stopSaver();emulator?.pause?.();adaptive.pause();}else{if(!paused&&visible)adaptive.resume();if(!paused&&visible&&activeWindow==='emulator')emulator?.resume?.();scheduleIdle();}};
   const fullscreenChanged=()=>{const roomFullscreen=doc.fullscreenElement===root;root.classList.toggle('ws-native-fullscreen',roomFullscreen);root.querySelector('[data-ws-action=exit-expanded]').hidden=!(expanded||roomFullscreen);root.querySelector('[data-ws-action=fullscreen-room]').hidden=expanded||roomFullscreen;clampWindows();};
   const motionChanged=()=>setSettings({});
-  const resize=()=>{clampWindows();if(activeSaver)initSaver();};
+  const resize=()=>{clampWindows();placeDeskPlane();if(activeSaver)initSaver();};
   root.addEventListener('click',onClick);root.addEventListener('dblclick',onDoubleClick);root.addEventListener('change',onChange);root.addEventListener('submit',onSubmit);root.addEventListener('pointerdown',onPointerDown);root.addEventListener('pointermove',onPointerMove);root.addEventListener('pointerup',onPointerEnd);root.addEventListener('pointercancel',onPointerEnd);root.addEventListener('keydown',onKey);root.addEventListener('focusin',onFocusIn);
   saverElement.addEventListener('pointerdown',wake);saverElement.addEventListener('click',wake);saverElement.addEventListener('keydown',wake);
   doc.addEventListener('pointerdown',activity,{passive:true});doc.addEventListener('pointermove',activity,{passive:true});doc.addEventListener('keydown',activity);doc.addEventListener('visibilitychange',visibility);doc.addEventListener('fullscreenchange',fullscreenChanged);win.addEventListener('resize',resize);media?.addEventListener('change',motionChanged);
-  const observer=typeof win.IntersectionObserver==='function'?new win.IntersectionObserver(entries=>{visible=entries[0].isIntersecting;if(!visible){clearIdle();stopSaver();emulator?.pause?.();adaptive.pause();}else{if(!paused&&!doc.hidden)adaptive.resume();if(!paused&&!doc.hidden&&activeWindow==='emulator')emulator?.resume?.();scheduleIdle();}},{threshold:0}):null;observer?.observe(screen);
-  const resizeObserver=typeof win.ResizeObserver==='function'?new win.ResizeObserver(resize):null;resizeObserver?.observe(screen);
-  renderBuild();setSettings(prefs);scheduleIdle();
-  return {openApp,selectPart,pause,resume,setSettings,getEnvironment:adaptive.getEnvironment,setEnvironment:adaptive.setEnvironment,previewScreensaver:()=>startSaver(true),getState:()=>({environment:adaptive.getEnvironment(),build:{...build},selectedPart,apps:[...windows.keys()],activeApp:activeWindow,screensaver:{selected:saver,active:activeSaver,idleDelay,animating:saverFrame!==null},paused,visible,expanded}),destroy(){if(disposed)return;pause();disposed=true;adaptive.destroy();emulator?.destroy?.();emulator=null;observer?.disconnect();resizeObserver?.disconnect();doc.removeEventListener('pointerdown',activity);doc.removeEventListener('pointermove',activity);doc.removeEventListener('keydown',activity);doc.removeEventListener('visibilitychange',visibility);doc.removeEventListener('fullscreenchange',fullscreenChanged);win.removeEventListener('resize',resize);media?.removeEventListener('change',motionChanged);if(expanded)toggleExpanded(false);for(const [url,timer]of downloadReleases){win.clearTimeout(timer);win.URL.revokeObjectURL(url);}downloadReleases.clear();root.remove();windows.clear();paintHistory=[];}};
+  const observer=typeof win.IntersectionObserver==='function'?new win.IntersectionObserver(entries=>{visible=entries[0].isIntersecting;desktop?.sync();if(!visible){clearIdle();stopSaver();emulator?.pause?.();adaptive.pause();}else{if(!paused&&!doc.hidden)adaptive.resume();if(!paused&&!doc.hidden&&activeWindow==='emulator')emulator?.resume?.();scheduleIdle();}},{threshold:0}):null;observer?.observe(screen);
+  const resizeObserver=typeof win.ResizeObserver==='function'?new win.ResizeObserver(resize):null;resizeObserver?.observe(screen);resizeObserver?.observe(stage);resizeObserver?.observe(deskFoot);
+  desktop=mountDaedalosDesktop(screen,{
+    isAwake:()=>!disposed&&!paused&&visible&&!doc.hidden&&!activeSaver,
+    motion:()=>!noMotion(),onActivity:activity,
+    onCapsule:id=>{if(SCREEN_SAVERS.some(item=>item.id===id))startSaver(true,id);},
+    onEscape:()=>{if(expanded)toggleExpanded(false);},
+    onSelect:active=>{
+      const caption=root.querySelector('.ws-computer-caption');
+      caption.toggleAttribute('data-native-desktop',active);
+      root.toggleAttribute('data-native-desktop',active);
+      if(active){deskInput.release();emulator?.pause?.();}
+    },
+  });
+  desktop?.select(true);
+  renderBuild();placeDeskPlane();setSettings(prefs);scheduleIdle();
+  const getPracticeNotepad=()=>windows.get('notes')?.element.querySelector('.ws-notepad')??null;
+  const openPracticeNotepad=()=>{if(disposed)return null;openApp('notes');return getPracticeNotepad();};
+  return {deskInput,openDesktop:()=>{stopSaver();desktop?.select(true);desktop?.focus();},getDeskSlot:()=>root.querySelector('[data-ws-desk-hardware]'),openApp,getPracticeNotepad,openPracticeNotepad,selectPart,pause,resume,setSettings,getEnvironment:adaptive.getEnvironment,setEnvironment:adaptive.setEnvironment,previewScreensaver:()=>startSaver(true),getState:()=>({environment:adaptive.getEnvironment(),build:{...build},selectedPart,apps:[...windows.keys()],activeApp:activeWindow,screensaver:{selected:saver,active:activeSaver,idleDelay,animating:saverFrame!==null},paused,visible,expanded}),destroy(){if(disposed)return;pause();disposed=true;desktop?.destroy();adaptive.destroy();emulator?.destroy?.();emulator=null;observer?.disconnect();resizeObserver?.disconnect();doc.removeEventListener('pointerdown',activity);doc.removeEventListener('pointermove',activity);doc.removeEventListener('keydown',activity);doc.removeEventListener('visibilitychange',visibility);doc.removeEventListener('fullscreenchange',fullscreenChanged);win.removeEventListener('resize',resize);media?.removeEventListener('change',motionChanged);if(expanded)toggleExpanded(false);for(const [url,timer]of downloadReleases){win.clearTimeout(timer);win.URL.revokeObjectURL(url);}downloadReleases.clear();root.remove();windows.clear();paintHistory=[];}};
 }

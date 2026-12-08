@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 210" width="1000" height="210" preserveAspectRatio="none">
+  <defs>
+    <filter id="grain" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency=".003 .41" numOctaves="2" seed="47"/>
+      <feColorMatrix type="saturate" values="0"/>
+      <feComponentTransfer><feFuncA type="linear" slope=".22"/></feComponentTransfer>
+    </filter>
+    <linearGradient id="fade"><stop stop-color="#806148" stop-opacity="0"/><stop offset=".18" stop-color="#806148" stop-opacity=".19"/><stop offset=".61" stop-color="#806148" stop-opacity=".12"/><stop offset="1" stop-color="#806148" stop-opacity="0"/></linearGradient>
+  </defs>
+  <rect width="1000" height="210" filter="url(#grain)" opacity=".65"/>
+  <g fill="none" stroke="url(#fade)">
+    <path d="M0 17C166 23 210 9 369 16S645 25 1000 14M0 22C194 27 256 14 369 21S654 28 1000 19M0 32C194 37 292 35 400 31S677 18 1000 31M0 47C168 41 279 51 430 48S743 57 1000 45"/>
+    <path d="M0 78C147 71 200 90 372 76S641 69 1000 77M0 83C150 76 191 96 378 81S653 76 1000 81M0 98C151 100 220 114 333 98S601 92 1000 106M0 116C204 103 289 127 391 117S772 126 1000 112"/>
+    <path d="M0 143C165 135 243 151 420 144S693 145 1000 142M0 149C200 137 278 158 451 148S691 151 1000 149M0 165C166 167 245 156 430 168S763 155 1000 167M0 183C159 187 255 174 430 180S726 196 1000 182M0 194C175 196 247 182 420 189S739 204 1000 195"/>
+  </g>
+</svg>

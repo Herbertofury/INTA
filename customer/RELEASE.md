@@ -173,3 +173,12 @@ Fill from the actual final release. Pending entries do not imply successful publ
 | Actual Windows XP device/browser | **Not tested** |
 | Native Desktop/Mobile/Rescue parity | **Not established by this release** |
 | Remaining external integrations | Direct provider OAuth, staff notifications/calendar, staff inbox and company-domain transition remain unconfigured unless separately verified. |
+
+Guest request drafts include a local text download. Longer encoded drafts keep their complete text available for copying and use a short email link with the recipient and subject only. Nothing is sent or booked by preparing, copying, saving, or editing the draft. Signed-in receipts and hosts are unchanged.
+
+Saved requests keep their full copy or download available on long notes and
+use a recipient/subject-only email link in that case. A receipt is still not
+sent to staff. An observed account change clears the previous request view
+and blocks a late receipt from the prior account. Temporary save failures
+under the same account retain the existing draft and retry path. Account
+switch checks here use synthetic browser sessions, not customer accounts.

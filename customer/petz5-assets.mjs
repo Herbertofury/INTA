@@ -105,6 +105,15 @@ async function writeFile(directory, path, bytes) {
   }
 }
 
+export function validatePetz5Manifest(manifest) {
+  if (manifest?.product !== 'petz-5' || manifest.formatVersion !== 1 ||
+      !asset(manifest.loader, 'js', 4 * MIB) || !asset(manifest.data, 'data', 4 * MIB)) throw new Error('The Petz 5 download index is unsupported.');
+  const engineSize = chunks(manifest.engine, 160 * MIB);
+  const mediaSize = chunks(manifest.media, 512 * MIB);
+  const groups = fileGroups(manifest.files, mediaSize);
+  return {engineSize,mediaSize,groups};
+}
+
 export async function openPetz5Release(index, {signal, progress} = {}) {
   const manifestUrl = new URL(index, location.href);
   if (manifestUrl.origin !== location.origin) throw new Error('Petz 5 downloads must use this website.');
@@ -112,11 +121,7 @@ export async function openPetz5Release(index, {signal, progress} = {}) {
   const response = await fetch(manifestUrl, {signal, redirect: 'error', cache: 'no-cache'});
   if (!response.ok) throw new Error('The original Petz 5 download is temporarily unavailable.');
   const manifest = await response.json();
-  if (manifest?.product !== 'petz-5' || manifest.formatVersion !== 1 ||
-      !asset(manifest.loader, 'js', 4 * MIB) || !asset(manifest.data, 'data', 4 * MIB)) throw new Error('The Petz 5 download index is unsupported.');
-  const engineSize = chunks(manifest.engine, 160 * MIB);
-  const mediaSize = chunks(manifest.media, 512 * MIB);
-  const groups = fileGroups(manifest.files, mediaSize);
+  const {engineSize,mediaSize,groups} = validatePetz5Manifest(manifest);
 
   async function install(id) {
     if (!/^[a-z0-9-]+$/u.test(id)) throw new Error('Invalid Petz 5 installation name.');

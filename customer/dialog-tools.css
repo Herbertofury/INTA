@@ -17,3 +17,17 @@
 .issue-tip-links{display:flex;flex-wrap:wrap;gap:.18rem .7rem;margin-top:.25rem;align-items:center;}
 .issue-tip-links :is(a,button){font:inherit;text-decoration:underline;text-underline-offset:.18em;min-height:32px;display:inline-flex;align-items:center;color:var(--text);padding:0;cursor:pointer;background:none;}
 @media(max-width:480px){.inta-picker-list{position:static;max-height:min(14rem,38vh);box-shadow:none;margin-top:.24rem;}.issue-tip-links :is(a,button){min-height:40px;}}
+
+/* Same visual link in Quick Help, live hints, and companion speech. */
+.inta-pick-link,.issue-tip-links .inta-pick-link,.companion-guidance-tools .inta-pick-link{
+  display:inline-grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:.14rem .52rem;
+  max-width:100%;min-height:44px;padding:.32rem .55rem;border:1px solid var(--line,#b8aa97);
+  border-radius:.55rem;background:var(--panel,#fff7e9);color:var(--text,#282118);text-decoration:none;
+  font-size:.9rem;line-height:1.25;font-weight:700;text-align:start;overflow-wrap:anywhere;
+}
+.inta-pick-link>span:nth-child(2){text-decoration:underline;text-underline-offset:.17em;}
+.inta-pick-link:hover,.issue-tip-links .inta-pick-link:hover,.companion-guidance-tools .inta-pick-link:hover{border-color:var(--accent,#6f4328);background:var(--paper,#f6e7d3);}
+.inta-pick-link:focus-visible{outline:2px solid var(--accent,#6f4328);outline-offset:2px;}
+.inta-pick-mark{grid-row:1/span 2;display:grid;place-items:center;min-width:1.65rem;min-height:1.65rem;border:1px solid var(--line,#b8aa97);border-radius:.38rem;font-size:1rem;}
+.inta-pick-kind{grid-column:2;display:block;color:var(--muted,#5c4e40);font-size:.75rem;font-weight:600;}
+.issue-tip-links{gap:.35rem .7rem;}

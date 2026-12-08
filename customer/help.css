@@ -99,3 +99,10 @@
 @media print{.help-contact,.help-topics,.help-outcomes,.help-issue-form,.help-close,.help-text-button,.help-footer{display:none!important}.help-body{padding:0}.help-step-layout{display:block}.help-steps{display:none}.help-current{padding:0;border:0}.inta-help{color:#000;background:#fff}.help-step-sources a:after,.help-tool a:after{content:" (" attr(href) ")"}}
 
 .help-share-result{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:.6rem;margin-block:.65rem}.help-share-result small{max-width:50ch}.help-share-result p{flex-basis:100%;margin:.2rem 0}.help-share-result p:empty{display:none}
+
+.help-tools{margin:14px 0 18px;}
+.help-tools>h4{margin:0 0 .48rem;}
+.help-tools>ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13.5rem),1fr));gap:.5rem;list-style:none;padding:0;margin:0;}
+.help-tool{min-width:0;padding:.55rem;border:1px solid var(--line,#cfc4b7);border-radius:.75rem;background:var(--panel,#fff7e9);}
+.help-tool .inta-pick-link{width:100%;box-sizing:border-box;}
+.help-tool p{margin:.4rem .1rem .08rem;font-size:.875rem;}

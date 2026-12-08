@@ -43,6 +43,26 @@ clearance, case dimension or power budget. Its copyable summary and request
 explicitly preserve the need for those checks before a purchase. It does not
 inspect, configure, disassemble or change the visitor's real computer.
 
+## Connected desk hardware
+
+The Computer Lab uses one original desk scene: a lit wall, an oak surface,
+a flat-panel monitor, the touchable tower, and the 104-key keyboard and
+optical mouse. Their geometry shares the monitor footing and desk surface
+instead of approximating room placement with separate cards. Hardware styles
+and PC build controls are available in small disclosures. A fresh desk uses
+the modern setup; explicit saved setups, the classic CRT and both input
+profiles remain available. On the INTA desktop the keyboard types into
+the active app; the virtual mouse moves the monitor cursor, left/right-clicks
+local controls, scrolls app content and drags virtual window title bars. The
+hardware never routes events to the visitor's real OS, desktop or other sites.
+Lift the mouse to reposition it without sending movement.
+
+The toolbar’s **Input practice** opens optional exercises below the hardware.
+It reroutes the same hardware to the sample controls and clearly labels the
+exercise mode; **Back to computer** reconnects it to the monitor. Existing
+Notepad text is preserved. Practice settings and text never leave the browser
+on their own.
+
 ## Adaptive computer and browser
 
 `environment.mjs` preserves the device-hint engine authored on the INTA release
@@ -188,3 +208,64 @@ movement, every app, canvas downloads, help/request handoff, component changes,
 fullscreen/fallback, idle/wake, all motion/visibility states, and guest lifecycle.
 Unit tests do not establish pixel fidelity, real browser downloads, OS behavior
 or emulator boot results. Root release evidence records those separate checks.
+
+### Keyboard and mouse practice
+
+The home desk peripherals open the local keyboard and mouse practice bench. The
+104-key layouts use original browser controls inspired by the Unicomp-style
+full-size classic keyboard and HyperX-style gaming keyboards. The default
+optical mouse uses an original illustration based on Microsoft's wired
+IntelliMouse Explorer shape, gray wheel and red underside; the second profile
+uses a lightweight gaming silhouette. No vendor logo, supplied photograph or
+third-party hardware artwork is packaged. [Microsoft's IntelliMouse history](https://ukstories.microsoft.com/features/iconic-mouse-that-changed-how-we-use-the-internet-is-relaunched-by-microsoft/).
+
+The simulated keyboard can type into a sandbox or, by choice, the existing
+virtual Notepad, with a live local preview. The mouse controls the practice
+screen, including holding and dragging a sample file, right-click menu,
+middle-click auto-scroll and wheel scrolling. Lifting it repositions the mouse
+without affecting the pointer. Styles save locally; typed practice text and
+pointer actions do not enter a service request. A visitor must choose an
+example and explicitly open Help or prepare a request. It does not read,
+diagnose or change actual hardware, send input to the operating system or an
+emulated guest, or trigger payments, downloads or external links.
+
+In mouse practice, focus the mouse palm, aim with the arrow keys, and press Space
+or Enter to hold or release the left button. Escape or leaving the control
+cancels an unfinished drag. These keys do not change the real device.
+
+The input lab passes only the selected example to Quick Help or a request draft. Quick Help opens its specific keyboard/mouse guide; selecting the affected Windows device adds the official Microsoft input troubleshooting link without guessing the visitor’s device. Typed practice content remains out of both paths.
+
+A brief tap sends one normal character. Holding a text, editing, or
+navigation key repeats locally until release or interruption; lock and
+function keys do not repeat. The intentional repeat-key problem is different:
+a brief tap can produce three characters even when the key was not held.
+
+### The screen-first Computer lab
+
+The toolbar leaves the practice display and tower in view. Boot an OS opens the existing emulator interface; the native **Tools** disclosure holds expansion, computer personalization, Screensaver Studio, help, and the external OS links. Keyboard & mouse opens the local input bench below the computer. **Back to computer** closes the bench without erasing the current practice text and returns focus to the toolbar.
+
+The stock input bench recreates the white [Unicomp Classic 104](https://www.pckeyboard.com/page/product/UNI044A) layout and [Microsoft IntelliMouse Optical](https://download.microsoft.com/download/B/9/C/B9C8C2A2-7580-4EE7-B62F-021589DEC09F/TDS_IntelliMouseOptical_0906A.pdf) from original CSS and SVG. It also has gaming variants referenced against [HyperX Alloy Origins](https://hyperx.com/products/hyperx-alloy-origins-mechanical-gaming-keyboard) and [Logitech G502 HERO](https://www.logitechg.com/en-us/shop/p/g502-hero-gaming-mouse). These are interactive browser recreations, not photos, drivers, or tests of a visitor’s real hardware. The mouse works with left, right and middle presses, movement and wheel scrolling; lifting it exposes the underside and pauses the practice pointer. The extra side buttons are shown for appearance only.
+
+## Genuine guest acceptance and private issue screenshots
+
+The computer lab distinguishes a practice layout from a running guest. **Boot
+an OS** starts a real v86 instance in the workstation monitor only after the
+visitor selects Start. Bundled FreeDOS and KolibriOS are verified guests; the
+Windows and other appearance presets are not running copies of those products.
+Elsewhere links clearly identify separate external labs.
+
+After a guest starts, **Connect desk controls** routes the same on-page keyboard
+and mouse into that guest only. Disconnect or Escape returns control to the
+workstation. Switching apps or leaving the route releases pressed controls.
+There is no host-desktop input capture from these on-page devices.
+
+In the guest, **Show an issue** can capture the emulated display, not the visitor's
+desktop. The visitor reviews the image before separately choosing **Download
+PNG**. No image is attached or sent automatically. **Open help with this
+description** uses only the text the visitor entered and the guest name.
+
+The release acceptance uses both original guest images, exercise switching,
+keyboard and mouse interactions, and actual guest screenshots. Arbitrary
+visitor disk images and proprietary operating systems require separate
+build-specific validation and suitable rights; the ISO picker is not a
+compatibility or licensing guarantee.

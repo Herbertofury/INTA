@@ -1,4 +1,5 @@
-import {buildHelpGuide, normalizeHelpContext, safeHelpURL, SOURCES} from './help-data.mjs';
+import {buildHelpGuide, normalizeHelpContext, safeHelpURL} from './help-data.mjs';
+import {makePickLink} from './help-picks.mjs';
 
 export const DEVICE_MARKS=Object.freeze({
   windows11:['⊞','Windows'],windows10:['⊞','Windows'],macos:['⌘','Mac'],chromeos:['◉','ChromeOS'],
@@ -26,27 +27,17 @@ const wordMatch=(needle,hay)=>needle.toLocaleLowerCase().trim().split(/\s+/u).fi
 export function filterChoices(items, query) {
   return items.filter(item=>wordMatch(query,[item.label,item.detail,item.aliases].filter(Boolean).join(' ')));
 }
-function guideTool(g, category, c) {
-  const exact = g.tools[0];
-  if (category==='popup' && !['downloaded','remote'].includes(c.popup)) {
-    const refs={chrome:c.os==='android'?'chromeAndroid':'chromeNotifications',edge:'edgeNotifications',firefox:c.os==='android'?'firefoxAndroid':'firefoxNotifications',safari:c.os==='ios'?'iphoneNotifications':'safariNotifications',brave:'braveNotifications',opera:c.os==='android'?'operaAndroid':'operaNotifications',vivaldi:'vivaldiNotifications'};
-    return refs[c.browser] ? SOURCES[refs[c.browser]] : null;
-  }
-  if(category==='power'||category==='storage')return null;
-  const link=exact || g.sources[0];
-  return link?.url ? link : null;
-}
-export function prepareInlineGuidance({issue='',os,app='',browser}={}) {
+export function prepareInlineGuidance({issue='',os,app='',browser,category,model,popup}={}) {
   const typed=String(issue).trim();
   if(typed.length<5)return null;
-  const c=normalizeHelpContext({issue:typed,os:os==='unknown'?undefined:os,app,browser:browser==='unknown'?undefined:browser}),g=buildHelpGuide(c);
+  const c=normalizeHelpContext({issue:typed,category,model,popup:popup==='unknown'?undefined:popup,os:os==='unknown'?undefined:os,app,browser:browser==='unknown'?undefined:browser}),g=buildHelpGuide(c);
   if (g.category==='other') return {key:'other',title:'Start with one example.',hint:'Tell us what you tried, what happened instead, and which device or app was involved.',service:g.service,tool:null};
   const stopPower=g.steps[0].id==='power-damage';
   const preservation=g.category==='storage';
   const fix=stopPower||preservation||(['popup','malware'].includes(g.category)&&c.popup==='remote') ? g.steps[0].instructions[0] : g.firstActions[0];
-  const tool=guideTool(g,g.category,c);
+  const tool=g.picks[0];
   const verified=tool&&safeHelpURL(tool.url);
-  const response={key:[g.category,c.os,c.browser,g.steps[0].id,verified||''].join(':'),title:g.title,hint:fix,service:g.service,tool:verified?{label:tool.label,url:verified}:null};
+  const response={key:[g.category,c.os,c.browser,g.steps[0].id,verified||'',tool?.label||''].join(':'),title:g.title,hint:fix,service:g.service,tool:verified?{...tool,url:verified}:null};
   return response;
 }
 export function mountInlineGuidance(node,{read,onOpen,relay=true}={}) {
@@ -64,7 +55,7 @@ export function mountInlineGuidance(node,{read,onOpen,relay=true}={}) {
       const text=host.createElement('p');text.textContent=model.hint;
       node.append(title,text);
       const linkset=host.createElement('div');linkset.className='issue-tip-links';
-      if(model.tool){const a=host.createElement('a');a.href=model.tool.url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=model.tool.label;linkset.append(a);}
+      const pick=makePickLink(host,model.tool,safeHelpURL);if(pick)linkset.append(pick);
       if(onOpen){const btn=host.createElement('button');btn.type='button';btn.className='inline-link';btn.textContent='See all steps';btn.onclick=()=>onOpen(read());linkset.append(btn);}
       if(linkset.childNodes.length)node.append(linkset);
     }

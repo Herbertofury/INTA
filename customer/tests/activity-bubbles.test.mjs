@@ -30,3 +30,15 @@ test('scatter spans distinct paths, sizes down on phones and gives each bubble a
     assert.notDeepEqual(chooseScatterPath(w,h,1,()=>.1),chooseScatterPath(w,h,1,()=>.9));
   }
 });
+
+test('shared bubbles retain a randomized lane while avoiding interactive controls', async()=>{
+  const {chooseClearScatterPath,scatterFrames}=await import('../shared-activity.mjs');
+  const control={left:32,right:194,top:260,bottom:490};
+  const path=chooseClearScatterPath(420,680,0,[control],()=>.5);
+  assert.ok(path);
+  for(const {x,y} of scatterFrames(path,420)){
+    const center=path.center+x, top=680+y-30, bottom=680+y+30;
+    assert.ok(center-30>=control.right||center+30<=control.left||top>=control.bottom||bottom<=control.top);
+  }
+  assert.equal(chooseClearScatterPath(420,680,0,[{left:0,right:420,top:0,bottom:680}],()=>.5),null);
+});

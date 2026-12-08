@@ -21,13 +21,27 @@ test('the workstation bundles genuine pinned Microsoft Fluent icons and their MI
   }
 });
 test('Outlook practice opens sample folders and hands an Outbox symptom to the INTA guide',()=>{
-  const buttons=['inbox','drafts','outbox'].map(key=>({dataset:{winFolder:key},setAttribute(name,value){this[name]=value;}}));
-  const list={innerHTML:'',querySelectorAll(){return[];}},reader={innerHTML:''};
-  let click,detail;
-  const root={querySelector(selector){return selector==='.win-mail-items'?list:reader;},querySelectorAll(){return buttons;},addEventListener(name,handler){assert.equal(name,'click');click=handler;}};
+  const buttons=['inbox','drafts','outbox','sent','junk'].map(key=>({dataset:{winFolder:key},setAttribute(name,value){this[name]=value;}}));
+  let rendered=[],renders=0,focused=null;
+  const list={
+    set innerHTML(html){this.html=html;renders++;rendered=[...html.matchAll(/data-win-message="([^"]+)"/g)].map(match=>({dataset:{winMessage:match[1]},setAttribute(name,value){this[name]=value;},focus(){focused=this;}}));},
+    get innerHTML(){return this.html;},querySelectorAll(){return rendered;}
+  },reader={innerHTML:''};
+  const events={};let detail;
+  const root={querySelector(selector){return selector==='.win-mail-items'?list:reader;},querySelectorAll(){return buttons;},addEventListener(name,handler){events[name]=handler;}};
   mountWindowsPractice('email',root,{onHelp:value=>detail=value});
   assert.match(reader.innerHTML,/Welcome to your practice inbox/);
-  const choose=dataset=>click({target:{closest:()=>({dataset})}});
+  const choose=dataset=>events.click({target:{closest:()=>({dataset})}});
+  const inboxRows=rendered;
+  let prevented=false;
+  events.keydown({target:rendered[0],key:'ArrowDown',preventDefault(){prevented=true;}});
+  assert.ok(prevented);
+  assert.equal(focused,inboxRows[1]);
+  assert.equal(focused['aria-pressed'],'true');
+  assert.match(reader.innerHTML,/A message arrived on another device/);
+  choose({winFolder:'inbox'});
+  assert.equal(rendered,inboxRows);
+  assert.equal(renders,1);
   choose({winFolder:'outbox'});
   assert.match(list.innerHTML,/Message stuck in Outbox/);
   assert.match(reader.innerHTML,/This looks like my problem/);
@@ -36,6 +50,16 @@ test('Outlook practice opens sample folders and hands an Outbox symptom to the I
   assert.deepEqual(detail,{topic:'email',model:'Microsoft Outlook',message:'A message is stuck in the Outlook Outbox. I would like help checking whether Outlook is offline or unable to send.'});
   choose({winFolder:'drafts'});
   detail=null;choose({winHelp:'email'});assert.equal(detail,null);
+  choose({winFolder:'inbox'});
+  assert.match(reader.innerHTML,/A message arrived on another device/);
+  choose({winFolder:'sent'});
+  assert.match(reader.innerHTML,/view-sent-email/);
+  detail=null;choose({winHelp:'email'});
+  assert.match(detail.message,/Outlook Sent Items/);
+  choose({winFolder:'junk'});
+  assert.match(reader.innerHTML,/attachments unopened/);
+  choose({winHelp:'email'});
+  assert.match(detail.message,/Outlook Junk Email instead of the Inbox/);
   const html=windowsPracticeContent('email');
   assert.match(html,/no account connected/);
   assert.match(html,/what-version-of-outlook-do-i-have/);

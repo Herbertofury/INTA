@@ -1,5 +1,6 @@
 """Actual Help and request forms: private inference, icons, search, custom details."""
 import argparse
+import re
 import functools
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -55,7 +56,13 @@ def check(page,url,width,touch):
     io.clear()
     requestText.fill(issue);expect(requestTip).to_contain_text('Brother HL-L2350DW')
     href=requestTip.get_by_role('link').get_attribute('href')
-    assert href.startswith('https://support.brother.com/') and 'hll2350dw' in href,href
+    assert href=='https://support.microsoft.com/en-us/windows/hardware/printer/troubleshooting-offline-printer-problems-in-windows',href
+    requestTip.get_by_role('button',name='See all steps').click()
+    expect(guide).to_be_visible()
+    expect(guide.locator('.help-tools a').first).to_have_attribute('href',href)
+    expect(guide.locator('.help-tools a').nth(1)).to_have_attribute('href',__import__('re').compile(r'https://support\.brother\.com/.+hll2350dw'))
+    guide.locator('#help-root').get_by_role('button',name='Message INTA',exact=True).click()
+    expect(request).to_be_visible()
     requestText.fill('');expect(requestTip).to_be_hidden()
     requestText.fill('Qzxvo lunch sometime PROOF_PRIVATE');expect(requestTip).to_contain_text('Start with one example.')
     assert requestTip.get_by_role('link').count()==0
@@ -67,6 +74,23 @@ def check(page,url,width,touch):
     requestTip.get_by_role('button',name='See all steps').click()
     expect(guide).to_be_visible();expect(request).to_be_hidden()
     expect(guide.locator('[name=helpIssue]')).to_have_value(__import__('re').compile('PROOF_PRIVATE'))
+    for description,expected in [
+        ('My trackpad skips across the screen on my Mac','https://support.apple.com/en-euro/guide/mac-help/mchlp1226/27/mac/27'),
+        ('My keyboard misses letters on my Chromebook','https://support.google.com/chromebook/answer/1047364'),
+    ]:
+        desc.fill(description)
+        expect(guide.locator('.help-issue-tip .inta-pick-link')).to_have_attribute('href',expected)
+        guide.get_by_role('button',name='Find my next step').click()
+        expect(guide.get_by_role('heading',name='Let’s check your keyboard or mouse.')).to_be_visible()
+        expect(guide.locator('.help-tools .inta-pick-link').first).to_have_attribute('href',expected)
+        expect(guide.locator('.companion-guidance-tools .inta-pick-link').first).to_have_attribute('href',expected)
+    desc.fill('Someone connected to my Windows 11 computer using AnyDesk')
+    expect(guide.locator('.help-issue-tip')).to_contain_text('disconnect its Wi-Fi')
+    assert guide.locator('.help-issue-tip .inta-pick-link').count()==0
+    guide.get_by_role('button',name='Find my next step').click()
+    expect(guide.get_by_role('heading',name='End the unwanted remote session')).to_be_visible()
+    expect(guide.get_by_role('link',name=re.compile('U.S. FTC: tech support scam recovery'))).to_be_visible()
+    assert guide.locator('.help-tools .inta-pick-link').count()==0
     assert not errors,errors
     print(f'PASS {width}px: exact device icons, keyboard and searchable choices, known+custom app handoff, reviewed printer+browser source, unmatched/reset, no requests or raw-text events during edits',flush=True)
 

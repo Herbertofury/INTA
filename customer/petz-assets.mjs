@@ -62,7 +62,7 @@ async function verifyDigest(bytes, expected, name) {
   if (hex !== expected) throw new Error(`Catz integrity check failed for ${name}.`);
 }
 
-function verifyManifest(manifest) {
+export function verifyCatzManifest(manifest) {
   const roles = Object.keys(REQUIRED_ARTIFACTS);
   const artifacts = manifest?.artifacts;
   if (manifest?.product !== 'catz-1996' || manifest.formatVersion !== 1 || !artifacts || Object.keys(artifacts).length !== roles.length) {
@@ -158,7 +158,7 @@ export async function loadCatzAssets(source, {signal} = {}) {
     manifest = source?.manifest;
   }
 
-  const artifacts = verifyManifest(manifest);
+  const artifacts = verifyCatzManifest(manifest);
   const loaderUrl = new URL(artifacts.loader.file, base).href;
   await readArtifact(artifacts.loader, base, signal);
   const wasm = await readArtifact(artifacts.wasm, base, signal);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {companionViewport,companionPosition,companionBubble,companionDestination,companionCue,safeOverlayOffset,companionApproach} from '../companion-layout.mjs';
+import {companionViewport,companionPosition,companionBubble,companionDestination,companionCue,safeOverlayOffset,companionApproach,clearCompanionSweep} from '../companion-layout.mjs';
 test('page companion reaches both sides while remaining within the viewport',()=>{
   const viewport={width:1280,height:800},actor={width:124,height:108};
   assert.deepEqual(companionPosition(-500,-500,viewport,actor),{x:8,y:8});
@@ -104,4 +104,13 @@ test('Stay put never repositions an overlapping actor',()=>{
   const control={left:230,top:200,right:260,bottom:228};
   assert.equal(safeOverlayOffset([actor],[control],viewport,{fixed:true}),null);
   assert.ok(safeOverlayOffset([actor],[control],viewport));
+});
+
+
+test('a Smart return refuses a control or text anywhere along the swept path',()=>{
+  const from={x:20,y:150},to={x:130,y:150},size={width:45,height:40};
+  const blocked={left:82,right:94,top:170,bottom:176};
+  assert.equal(clearCompanionSweep(from,to,size,[blocked]),false);
+  assert.equal(clearCompanionSweep(from,to,size,[{...blocked,top:220,bottom:232}]),true);
+  assert.equal(clearCompanionSweep(from,to,size,[{...blocked,top:191,bottom:199}]),false);
 });

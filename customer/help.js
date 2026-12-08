@@ -1,4 +1,5 @@
 import {APP_CHOICES,BROWSER_MARKS,DEVICE_MARKS,enhanceChoice,markedOptions,mountInlineGuidance} from './dialog-tools.mjs';
+import {PICK_MARKS} from './help-picks.mjs';
 import {escapeHTML as esc} from './domain.mjs';
 import {HELP_REVIEWED,HELP_CATEGORIES,HELP_OS,HELP_BROWSERS,POPUP_TYPES,SOURCES,PRINTERS,safeHelpURL,createHelpState,updateHelpState,recordHelpOutcome,helpDraftRequest,normalizeHelpContext} from './help-data.mjs';
 
@@ -51,8 +52,8 @@ export function mountHelp(container,{onRequest=()=>{},onSpeak=()=>{},onResolved=
       ${c.part?`<p class="help-context-note">From your virtual workstation: <strong>${esc(c.part)}</strong>. Tell us how the real part is behaving.</p>`:''}
       ${fields()}
       ${g.printer?`<div class="help-printer-match" role="status"><strong>${g.printer.match?'Exact model found':'Find the exact model'}</strong><p>${esc(g.printer.note)}</p>${g.printer.needsOS?'<p>Choose the device you print from to get the right queue instructions.</p>':''}</div>`:''}
+      ${g.picks.length?`<section class="help-tools" aria-labelledby="help-picks-title"><h4 id="help-picks-title">Tools that fit this issue</h4><ul>${g.picks.map(pick=>`<li class="help-tool"><a class="inta-pick-link" href="${esc(safeHelpURL(pick.url))}" target="_blank" rel="noopener noreferrer"><span class="inta-pick-mark" aria-hidden="true">${esc(PICK_MARKS[pick.mark])}</span><span>${esc(pick.label)}</span><span class="inta-pick-kind">${esc(pick.kind)} · New tab</span></a><p>${esc(pick.detail)}</p></li>`).join('')}</ul></section>`:''}
       <div class="help-first"><h4>Start here</h4><ol>${g.firstActions.map(item=>`<li>${esc(item)}</li>`).join('')}</ol></div>
-      ${g.tools.length?`<div class="help-tools"><h4>${c.category==='printer'?'Your official driver links':'Useful official tools'}</h4>${g.tools.map(tool=>`<div class="help-tool">${link(tool)}<p>${esc(tool.detail)}</p></div>`).join('')}</div>`:''}
       <div class="help-step-layout"><nav class="help-steps" aria-label="Troubleshooting steps"><p>${complete} of ${g.steps.length} checks recorded</p><ol>${g.steps.map((s,i)=>`<li><button type="button" data-help-step="${i}"${i===state.index?' aria-current="step"':''} title="Read ${esc(s.title)}"><span aria-hidden="true">${state.outcomes[s.id]?state.outcomes[s.id].outcome==='skip'?'–':'✓':i+1}</span><span>${esc(s.title)}${state.outcomes[s.id]?`<small>${{done:'Completed',still:'Tried; still a problem',skip:'Not tried',solved:'You reported it resolved'}[state.outcomes[s.id].outcome]}</small>`:''}</span></button></li>`).join('')}</ol></nav>
       <div class="help-current" tabindex="-1" aria-labelledby="help-step-title"><p class="help-kicker">STEP ${state.index+1} OF ${g.steps.length}</p><h4 id="help-step-title">${esc(current.title)}</h4><ol>${current.instructions.map(item=>`<li>${esc(item)}</li>`).join('')}</ol>${current.settingsAddress?`<div class="help-setting-address"><label for="help-settings-address">Go straight to these browser settings</label><div><input id="help-settings-address" type="text" readonly value="${esc(current.settingsAddress)}" spellcheck="false"><button type="button" data-help-action="copy-setting" title="Copy this settings address, then paste it into the address bar of the affected browser">Copy address</button></div><p>Paste this in ${esc(HELP_BROWSERS.find(b=>b.id===c.browser)?.label||'your browser')}’s address bar and press Enter. Copying changes nothing on your device.</p><p class="help-copy-status" role="status" hidden></p></div>`:''}<div class="help-expected"><strong>What you should see</strong><p>${esc(current.expected)}</p></div>${current.sources.length?`<div class="help-step-sources">${current.sources.map(id=>SOURCES[id]?link(SOURCES[id]):'').join('')}</div>`:''}
       ${state.resolved?`<div class="help-success" role="status"><h4>Glad that helped.</h4><p>You reported this issue resolved. You can still send INTA the notes or ask about preventing it next time.</p><button type="button" class="help-text-button" data-help-action="not-resolved">The issue has returned</button></div>`:`<p class="help-result-label">How did that go?</p><div class="help-outcomes"><button type="button" data-help-outcome="done" title="Record this check as completed and go to the next step">Done, next step</button><button type="button" data-help-outcome="still" title="Record that you tried this and the issue remains">Still a problem</button><button type="button" data-help-outcome="solved" title="Record that the issue appears resolved; this is your report, not a device scan">That fixed it</button><button type="button" data-help-outcome="skip" title="Skip this check without marking it completed">I can’t do this</button></div>`}
@@ -73,13 +74,19 @@ export function mountHelp(container,{onRequest=()=>{},onSpeak=()=>{},onResolved=
       <div class="help-topics" aria-label="Choose a help topic">${HELP_CATEGORIES.map(category=>`<button type="button" data-help-category="${category.id}"${started&&category.id===state.context.category?' aria-pressed="true"':' aria-pressed="false"'}>${esc(category.label)}</button>`).join('')}</div>
       <p class="help-notice" role="status"${notice?'':' hidden'}>${esc(notice)}</p>
       ${started?guideHTML():`<div class="help-welcome"><div class="help-welcome-glyph" aria-hidden="true">?</div><div><h3>No technical vocabulary needed.</h3><p>Tell me what you see, or choose a topic. I’ll give you a manageable next step, the official links and a way to bring INTA in whenever you need.</p><p class="help-boundary">Your description stays in this tab until you choose to include it in a service request.</p></div></div>`}
-      </div><footer class="help-footer"><a href="tel:+17206219202" title="Open your calling app for INTA Computer Services">Call 720-621-9202</a><span>Request a time; INTA confirms it personally.</span></footer></section>`;
+      </div><footer class="help-footer"><a href="tel:+17206219202" title="Open your calling app for INTA Computer Services">Call +1 720-621-9202</a><span>Request a time; INTA confirms it personally.</span></footer></section>`;
     enhanceChoice(q(container,'[name=helpOS]'),markedOptions(HELP_OS,DEVICE_MARKS),{label:'Device with the problem'});
     enhanceChoice(q(container,'[name=helpBrowser]'),markedOptions(HELP_BROWSERS,BROWSER_MARKS),{label:'Browser'});
     enhanceChoice(q(container,'[name=helpApp]'),APP_CHOICES,{label:'App name',placeholder:'Search apps or enter another name',allowCustom:true});
-    const showTip=mountInlineGuidance(q(container,'.help-issue-tip'),{read:()=>({
-      issue:q(container,'[name=helpIssue]')?.value??draftIssue,os:q(container,'[name=helpOS]')?.value,app:q(container,'[name=helpApp]')?.value,browser:q(container,'[name=helpBrowser]')?.value
-    })});
+    const showTip=mountInlineGuidance(q(container,'.help-issue-tip'),{read:()=>{
+      const issue=q(container,'[name=helpIssue]')?.value??draftIssue;
+      // Existing details belong to the committed issue, not the next draft.
+      if(issue.trim()!==state.context.issue)return {issue};
+      return {issue,category:started?state.context.category:undefined,
+        model:q(container,'[name=helpModel]')?.value,popup:q(container,'[name=helpPopup]')?.value,
+        os:q(container,'[name=helpOS]')?.value,app:q(container,'[name=helpApp]')?.value,
+        browser:q(container,'[name=helpBrowser]')?.value};
+    }});
     refreshTip=(active=!!container.closest('dialog')?.open)=>showTip(active);
     refreshTip();
     renderCompanion();

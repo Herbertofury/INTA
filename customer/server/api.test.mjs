@@ -136,6 +136,8 @@ test('request validation rejects forged owner, absent consent and invalid date o
     {owner_id: 'bob'}, {consent: false}, {preferredDate: '2027-02-31'},
     {preferredDate: '1999-01-01'}, {contactMethod: 'phone', phone: ''},
     {timezone: 'Wrong/Zone'}, {preferredTime: 'confirmed-at-9'}, {service: 'unknown'},
+    {contactMethod: 'email', email: '', phone: '555-0102'},
+    {contactMethod: 'phone', phone: '555-0102', email: 'not-an-address'},
     {message: 'a'.repeat(4001)}, {name: 'Test\nPerson'},
   ]) {
     const response = await f.submit({payload: {...example(), ...data}});
@@ -143,6 +145,24 @@ test('request validation rejects forged owner, absent consent and invalid date o
   }
   const accepted = await f.submit({payload: {...example(), contactMethod: 'phone', phone: '+1 (720) 555-0123'}});
   assert.equal(accepted.status, 201);
+  const callback = await f.submit({payload: {...example(), contactMethod: 'phone', phone: '+1 (720) 555-0199', email: ''}});
+  assert.equal(callback.status, 201);
+  const {request} = await callback.json();
+  assert.equal(request.email, '');
+  assert.equal(request.phone, '+1 (720) 555-0199');
+});
+
+test('international callback keeps the explicit country code in the saved request', async t => {
+  const f = fixture(t);
+  const phone = '+44 20 7946 0958';
+  const response = await f.submit({payload: {...example(), contactMethod: 'phone', phone, email: ''}});
+  assert.equal(response.status, 201);
+  const {request} = await response.json();
+  assert.equal(request.phone, phone);
+  assert.equal(request.contactMethod, 'phone');
+  assert.equal(request.email, '');
+  const stored = f.DB.sqlite.prepare('SELECT payload_json FROM inta_service_requests').get();
+  assert.equal(JSON.parse(stored.payload_json).phone, phone);
 });
 
 test('Mountain calendar date is used at midnight UTC', () => {

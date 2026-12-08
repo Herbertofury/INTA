@@ -1,5 +1,6 @@
 const DATABASE = 'inta-catz-profile';
 const STORE = 'entries';
+const PROFILE_LOCK = 'inta-catz-profile-active';
 const MAX_ENTRIES = 2048;
 const PROFILE_FILE = /^(?:(?:catz|kittenz|lastcat)\.ini|[a-z0-9 _'-]{1,123}\.cat)$/i;
 const CONTROL = /[\x00-\x1f\x7f-\x9f]/u;
@@ -55,17 +56,31 @@ function commitEntries(db, entries) {
   });
 }
 
+function lockProfile() {
+  const locks = globalThis.navigator?.locks;
+  if (typeof locks?.request !== 'function') throw new Error('This browser cannot safely lock the Catz profile. Try Catz in an up-to-date browser.');
+  return new Promise((resolve, reject) => {
+    void locks.request(PROFILE_LOCK, {ifAvailable: true}, lock => {
+      if (!lock) throw new Error('Catz is already open in another tab. Put it away there, then try again here.');
+      return new Promise(release => resolve(release));
+    }).catch(reject);
+  });
+}
+
 export async function openCatzProfile() {
   if (!globalThis.indexedDB) throw new Error('This browser does not provide local Catz storage.');
-  const db = await connectDatabase();
+  const release = await lockProfile();
   const entries = new Map();
+  let db;
   try {
+    db = await connectDatabase();
     for (const saved of await readEntries(db)) {
       const entry = profileEntry(saved?.file, saved?.section, saved?.key, saved?.value);
       if (entry && entry.id === saved.id) entries.set(entry.id, entry);
     }
   } catch (error) {
-    db.close();
+    db?.close();
+    release();
     throw error;
   }
 
@@ -77,6 +92,9 @@ export async function openCatzProfile() {
     if (closed) return;
     closed = true;
     db.close();
+    // Do not hand off ownership before an already-started write settles.
+    if (saving) void saving.then(release, release);
+    else release();
   }
   db.onversionchange = close;
 

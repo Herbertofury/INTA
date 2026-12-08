@@ -1,0 +1,386 @@
+/* Original Classic 104 shell: molded ABS, separate key wells and sculpted PBT.
+   Gaming profile switches to the slim, exposed-switch Alloy Origins silhouette. */
+.dk {
+  --dk-case: #e5e0cc;
+  --dk-case-lit: #f7f1dd;
+  --dk-case-side: #a69d87;
+  --dk-case-bottom: #bdb59e;
+  --dk-cap: #f3ecda;
+  --dk-cap-low: #e2d8bf;
+  --dk-control: #cbc8ba;
+  --dk-control-low: #bab6a5;
+  --dk-cap-edge: #847e6f;
+  --dk-cap-skirt: #b7ab91;
+  --dk-cap-glint: #fff6d9;
+  --dk-cap-drop: #33291e69;
+  --dk-ink: #36382e;
+  --dk-label: #514f41;
+  --dk-lamp-on: #86d34e;
+  --dk-lamp-off: #425636;
+  --dk-focus: #a45330;
+  --dk-toolbar-ink: #514938;
+  --dk-key-h: clamp(24px, 4.33cqi, 35px);
+  --dk-gap-size: clamp(1px, .25cqi, 2.25px);
+  --dk-cluster-gap: clamp(5px, 1.05cqi, 10px);
+  color: var(--dk-ink);
+  container: desk-keys / inline-size;
+  width: 100%;
+  min-width: 0;
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+.dk[data-profile="gaming"] {
+  --dk-case: #383b3f;
+  --dk-case-lit: #626569;
+  --dk-case-side: #171b1c;
+  --dk-case-bottom: #292c30;
+  --dk-cap: #43464c;
+  --dk-cap-low: #2a2e33;
+  --dk-control: #43464c;
+  --dk-control-low: #2a2e33;
+  --dk-cap-edge: #0d1012;
+  --dk-cap-skirt: #1b1f24;
+  --dk-cap-glint: #bdcfde4a;
+  --dk-cap-drop: #010208d9;
+  --dk-ink: #f5f8ff;
+  --dk-label: #dee7f1;
+  --dk-lamp-on: #a5edff;
+  --dk-lamp-off: #505463;
+  --dk-focus: #63d4fc;
+}
+.dk .dk-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0 1px 12px;
+  color: var(--dk-toolbar-ink);
+  font-size: .69rem;
+  line-height: 1.25;
+}
+.dk .dk-profile {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.dk .dk-chooser {
+  appearance: auto;
+  inline-size: auto;
+  background: #f6eedb;
+  color: #2b221c;
+  border: 1px solid #9a8164;
+  border-radius: 5px;
+  font-size: inherit;
+  padding: 3px 5px 3px 7px;
+  line-height: 1.2;
+  min-height: 27px;
+}
+.dk .dk-help {
+  border-radius: 4px;
+  color: inherit;
+  padding: 2px 1px;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+.dk .dk-frame {
+  position: relative;
+  isolation: isolate;
+  border: 1px solid var(--dk-case-side);
+  border-radius: 11px 11px 15px 15px / 11px 11px 22px 22px;
+  padding: clamp(8px, 1.1cqi, 13px) clamp(8px, 1.35cqi, 15px) 4px;
+  background:
+    radial-gradient(circle at center, #33220f0b .5px, transparent .6px) 0 0 / 2.7px 2.7px,
+    linear-gradient(116deg, #fff4, transparent 40%),
+    linear-gradient(0deg, var(--dk-case-bottom), var(--dk-case) 12% 90%, var(--dk-case-lit));
+  box-shadow: 0 4px 0 var(--dk-case-side), 0 6px 0 -1px #413527,
+    0 13px 17px -7px #291a12a0, inset 0 1px 1px var(--dk-case-lit), inset 0 -2px 1px #40382130;
+}
+.dk .dk-cable {
+  position: absolute;
+  z-index: -1;
+  top: -10px;
+  left: 30%;
+  width: 23px;
+  height: 11px;
+  border-radius: 0 100% 0 0;
+  border-top: 3px solid #554d40;
+  border-right: 3px solid #554d40;
+  box-shadow: 1px -1px 0 #1e1e1d52;
+  pointer-events: none;
+}
+.dk .dk-cable::after {
+  content: "";
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+  width: 6px;
+  height: 7px;
+  border-radius: 2px;
+  background: repeating-linear-gradient(#302b25 0 1px, #736b5b 1px 2px);
+}
+.dk[data-profile="gaming"] .dk-frame {
+  padding: 6px clamp(5px, .8cqi, 9px) 3px;
+  border-radius: 5px;
+  background:
+    repeating-linear-gradient(0deg, transparent 0 1px, #02040722 1px 2px, #ffffff0a 2px 3px),
+    linear-gradient(115deg, var(--dk-case-lit), transparent 50%),
+    linear-gradient(var(--dk-case), var(--dk-case-side));
+}
+.dk[data-profile="gaming"] .dk-cable {
+  left: 70%;
+  border-color: #212628;
+}
+.dk .dk-face {
+  pointer-events: none;
+  position: absolute;
+  inset: clamp(7px, 1.0cqi, 12px) clamp(8px, 1.55cqi, 15px) auto 0;
+}
+.dk .dk-plaque {
+  position: absolute;
+  top: 0;
+  left: clamp(6px, 1.35cqi, 13px);
+  padding: 2px 5px 3px;
+  background: linear-gradient(#cfcbba, #ede7d4);
+  border: 1px solid #7b7563;
+  border-radius: 2px;
+  color: #4b493e;
+  font: 800 clamp(6px, .95cqi, 8px)/1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: .015em;
+  box-shadow: inset 0 1px 0 #f7f2de, 0 1px 1px #6a5d3d40;
+}
+.dk[data-profile="gaming"] .dk-plaque { display: none; }
+.dk .dk-lamps {
+  display: grid;
+  width: 16.7%;
+  margin-left: auto;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  padding: 4px 4px 3px;
+  border: 1px solid var(--dk-case-side);
+  border-radius: 3px;
+  background: linear-gradient(0deg, var(--dk-case-bottom), var(--dk-case));
+  box-shadow: inset 0 1px 2px #120a0838, 0 1px 0 var(--dk-case-lit);
+}
+.dk[data-profile="gaming"] .dk-lamps {
+  margin-top: 0;
+  border-radius: 2px;
+  background: linear-gradient(#24262b, #151619);
+  box-shadow: inset 0 1px 2px #000c, 0 1px 0 #989ca140;
+}
+.dk .dk-lamp {
+  display: grid;
+  text-align: center;
+  gap: clamp(2px, .35cqi, 3px);
+  justify-items: center;
+  color: var(--dk-label);
+  font: 650 clamp(5px, .97cqi, 8px)/1 "Segoe UI", system-ui, sans-serif;
+}
+.dk .dk-lamp::before {
+  content: "";
+  width: clamp(5px, 1.08cqi, 9px);
+  height: clamp(2px, .45cqi, 4px);
+  border-radius: 1px;
+  background: linear-gradient(155deg, #fffd2e38, transparent), var(--dk-lamp-off);
+  box-shadow: inset 0 0 0 1px #1224176b;
+}
+.dk .dk-lamp[data-on="true"]::before {
+  background: var(--dk-lamp-on);
+  box-shadow: 0 0 6px var(--dk-lamp-on), inset 0 0 0 1px #fff6;
+}
+.dk .dk-layout {
+  display: grid;
+  grid-template-columns: minmax(0,15fr) minmax(0,3fr) minmax(0,4fr);
+  align-items: start;
+  gap: var(--dk-cluster-gap);
+}
+.dk .dk-typing { display: grid; gap: var(--dk-gap-size); min-width: 0; }
+.dk .dk-row { display: flex; gap: var(--dk-gap-size); min-width: 0; }
+.dk .dk-row:first-child { margin: 18px 0 clamp(3px, .95cqi, 8px); }
+.dk[data-profile="gaming"] .dk-row:first-child { margin-top: 2px; }
+.dk .dk-row > * { flex: var(--dk-key-width, 1) 1 0px; min-width: 0; }
+.dk .dk-nav, .dk .dk-pad {
+  display: grid;
+  gap: var(--dk-gap-size);
+  grid-auto-rows: var(--dk-key-h);
+  min-width: 0;
+}
+.dk .dk-nav {
+  grid-template-columns: repeat(3, minmax(0,1fr));
+  margin-top: 18px;
+}
+.dk .dk-nav > :nth-child(n+4) {
+  transform: translateY(clamp(3px, .95cqi, 8px));
+}
+.dk .dk-pad {
+  grid-template-columns: repeat(4, minmax(0,1fr));
+  margin-top: calc(18px + var(--dk-key-h) + 2 * var(--dk-gap-size) + clamp(3px, .95cqi, 8px));
+}
+.dk[data-profile="gaming"] :is(.dk-nav,.dk-pad) { translate: 0 -16px; }
+.dk .dk-key.dk-key,
+.inta-workstation .dk .dk-key.dk-key {
+  --dk-top-cap: var(--dk-cap);
+  --dk-top-low: var(--dk-cap-low);
+  position: relative;
+  isolation: isolate;
+  appearance: none;
+  display: grid;
+  align-content: start;
+  justify-items: stretch;
+  min-width: 0;
+  min-height: 0;
+  height: var(--dk-key-h);
+  box-sizing: border-box;
+  padding: clamp(3px, .55cqi, 5px) clamp(2px, .4cqi, 5px) 2px;
+  border: 1px solid var(--dk-cap-edge);
+  border-radius: 3px 3px 4px 4px;
+  background: linear-gradient(103deg, var(--dk-top-low), var(--dk-cap-skirt) 18%, var(--dk-cap-skirt) 87%, var(--dk-top-low));
+  box-shadow: 0 1px 1px var(--dk-cap-drop);
+  color: var(--dk-ink);
+  font: 690 clamp(7px, 1.36cqi, 12px)/1 "Segoe UI", system-ui, sans-serif;
+  text-align: start;
+  text-shadow: none;
+  touch-action: manipulation;
+  user-select: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.dk .dk-key.dk-key::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 1px clamp(2px, .55cqi, 5px);
+  border-radius: 2px 2px 3px 3px;
+  background: linear-gradient(163deg, var(--dk-cap-glint), transparent 30%),
+    linear-gradient(var(--dk-top-cap), var(--dk-top-low));
+  box-shadow: inset 0 1px 0 var(--dk-cap-glint), 0 1px 1px var(--dk-cap-drop);
+}
+.dk .dk-pad .dk-key.dk-key { height: 100%; }
+.dk .dk-key.dk-key.dk-key-control {
+  --dk-top-cap: var(--dk-control);
+  --dk-top-low: var(--dk-control-low);
+  font-size: clamp(6px, 1.16cqi, 10px);
+}
+.dk .dk-key.dk-key.dk-key-long { letter-spacing: -.035em; }
+.dk .dk-key.dk-key:focus-visible,
+.dk :is(.dk-help,.dk-chooser):focus-visible {
+  z-index: 3;
+  outline: 2px solid var(--dk-focus);
+  outline-offset: 1px;
+}
+.dk .dk-key.dk-key:active,
+.dk .dk-key.dk-key.dk-key-struck,
+.dk .dk-key.dk-key[aria-pressed="true"] {
+  translate: 0 1px;
+  box-shadow: inset 0 2px 2px #201b1475;
+}
+.dk .dk-key.dk-key:is(:active,.dk-key-struck,[aria-pressed="true"])::before {
+  filter: brightness(.87);
+  inset-block-end: 2px;
+}
+.dk .dk-key.dk-key[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 2px 2px auto auto;
+  width: clamp(2px, .5cqi, 4px);
+  height: clamp(2px, .5cqi, 4px);
+  border: 1px solid #164535;
+  border-radius: 50%;
+  background: var(--dk-lamp-on);
+}
+.dk .dk-legend {
+  display: grid;
+  justify-items: start;
+  gap: 1px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.dk :is(.dk-key-system,.dk-pad .dk-key,.dk-nav .dk-key) .dk-legend { justify-items: center; }
+.dk .dk-legend-short { display: none; }
+.dk .dk-legend-alt { opacity: .9; font-size: .81em; line-height: .9; }
+.dk .dk-legend-mark {
+  display: block;
+  font-size: .94em;
+  line-height: .89;
+}
+.dk .dk-key-home .dk-legend::after {
+  content: "";
+  position: absolute;
+  inset: auto 38% clamp(4px, .8cqi, 7px);
+  height: 1px;
+  border-radius: 2px;
+  background: var(--dk-cap-edge);
+  box-shadow: 0 1px 0 var(--dk-cap-glint);
+}
+.dk[data-profile="gaming"] .dk-key.dk-key {
+  font-weight: 690;
+  border-radius: 2px;
+  border-bottom: 1px solid hsl(var(--dk-light, 210) 87% 58%);
+  box-shadow: 0 1px 2px hsl(var(--dk-light, 210) 86% 58% / .67);
+}
+.dk[data-profile="gaming"] .dk-key.dk-key.dk-key-wasd {
+  --dk-top-cap: #344552;
+  --dk-top-low: #233540;
+  color: #d9fcff;
+  border-bottom-color: #67e5ff;
+}
+.dk[data-profile="gaming"] .dk-key.dk-key:active,
+.dk[data-profile="gaming"] .dk-key.dk-key.dk-key-struck,
+.dk[data-profile="gaming"] .dk-key.dk-key[aria-pressed="true"] {
+  box-shadow: 0 0 5px hsl(var(--dk-light, 210) 90% 70%);
+}
+.dk .dk-front {
+  height: clamp(13px, 3.6cqi, 31px);
+  margin: 4px 1px -1px;
+  border-top: 1px solid #52463425;
+  background: linear-gradient(#fffae940, transparent 48%, #51433417);
+  border-radius: 5% 5% 8% 8% / 17% 17% 45% 45%;
+  box-shadow: inset 0 1px 0 #fff2;
+}
+.dk[data-profile="gaming"] .dk-front {
+  height: 3px;
+  background: linear-gradient(90deg, #e5e8ff38, transparent 65%);
+  border: 0;
+  border-radius: 1px;
+  margin-top: 2px;
+  box-shadow: none;
+}
+
+/* Keep independent number and navigation decks usable at phone widths. */
+@container desk-keys (width < 535px) {
+  .dk .dk-layout { grid-template-columns: minmax(0,3fr) minmax(0,4fr); }
+  .dk .dk-typing { grid-column: 1 / -1; }
+  .dk .dk-nav, .dk .dk-pad {
+    --dk-key-h: clamp(24px, 7.8cqi, 33px);
+    margin-top: 0;
+  }
+  .dk[data-profile="gaming"] :is(.dk-nav,.dk-pad) { translate: none; }
+  .dk .dk-nav > :nth-child(n) { transform: none; }
+  .dk .dk-nav .dk-key.dk-key, .dk .dk-pad .dk-key.dk-key { font-size: .65rem; }
+  .dk .dk-row:first-child { margin: 17px 0 2px; }
+  .dk .dk-function {
+    display: grid;
+    grid-template-columns: repeat(13,minmax(0,1fr));
+  }
+  .dk .dk-function .dk-gap { display: none; }
+  .dk .dk-lamps { width: 25%; }
+  .dk[data-profile="gaming"] .dk-lamps { display: none; }
+}
+@container desk-keys (width < 360px) {
+  .dk .dk-key.dk-key {
+    font-size: 8px;
+    padding-inline: 2px;
+  }
+  .dk .dk-key.dk-key.dk-key-control { font-size: 6px; }
+  .dk .dk-key.dk-key.dk-key-long { letter-spacing: -.075em; }
+  .dk .dk-key.dk-key.dk-key-long .dk-legend-mark { display: none; }
+  .dk :is([data-dk-code=Backspace],[data-dk-code=CapsLock]) .dk-legend-main { display: none; }
+  .dk .dk-legend-short { display: block; }
+  .dk .dk-nav .dk-key.dk-key, .dk .dk-pad .dk-key.dk-key { font-size: .59rem; }
+  .dk .dk-frame { border-radius: 7px; }
+}
+@media (forced-colors: active) {
+  .dk .dk-key.dk-key[aria-pressed="true"] { outline: 1px solid Highlight; }
+  .dk .dk-lamp[data-on="true"]::before { background: Highlight; }
+}

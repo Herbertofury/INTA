@@ -1,5 +1,7 @@
 /* Real, optional x86 emulation. The guest has no connection to the visitor's PC. */
 import {MAX_CHECKPOINT_BYTES, CHECKPOINT_PROFILE_FILES, CHECKPOINT_GUEST_CONFIG, CHECKPOINT_DISK_SLOT, supportsPortableCheckpoint, readPortableCheckpoint, writePortableCheckpoint} from './emulator-checkpoint.mjs';
+import {guestFrameWithinLimit,mountGuestEvidence} from './emulator-evidence.mjs';
+import {createGuestDeskInput} from './emulator-desk-input.mjs';
 const BASE=new URL('./assets/emulator/',import.meta.url);
 let runtimePromise;
 const STARTUP_TIMEOUT=45000;
@@ -29,9 +31,9 @@ export function validateDisk(file,type='boot'){
   if(file.size%(file.name.toLowerCase().endsWith('.iso')?2048:512))return 'The image is missing a complete disk sector. Choose a raw disk or ISO image.';
   return '';
 }
-export function mountEmulator(container,{settings={}}={}){
+export function mountEmulator(container,{settings={},onPrepareHelp}={}){
   const root=document.createElement('section');root.className='inta-emulator';
-  root.innerHTML=`<div class="emulator-intro"><strong>A real computer, inside your browser.</strong><p>Boot a tiny graphical desktop or visit the DOS prompt. This vintage machine runs locally, with its own memory and disk.</p></div><div class="emulator-toolbar"><label>System <select aria-label="Vintage computer operating system"><option value="kolibri">KolibriOS · graphical desktop</option><option value="freedos">FreeDOS · command line</option><option value="local">My own disk image</option></select></label><label class="emulator-disk" hidden>Disk image <input type="file" accept=".img,.iso,.bin" aria-label="Choose a local boot disk image"></label><button type="button" data-emulator="start">Start computer</button><button type="button" data-emulator="pause" disabled>Pause</button><button type="button" data-emulator="fullscreen">Full screen</button><button type="button" data-emulator="exit-expanded" hidden>Return to workstation</button><button type="button" data-emulator="release" disabled>Release keyboard</button></div><p class="emulator-status" role="status" aria-live="polite">Powered off. Nothing runs until you press Start.</p><div class="emulator-display" tabindex="0" role="group" aria-label="Vintage computer screen. Click to control it. Escape releases the keyboard."><div class="emulator-text"></div><canvas style="display:none"></canvas></div><div class="emulator-controls" hidden><form><label>Type into the guest <input type="text" maxlength="240" autocomplete="off" spellcheck="false" placeholder="Try VER or DIR in FreeDOS" aria-label="Text to type into the vintage computer"></label><button>Type & Enter</button></form><div><button type="button" data-key="enter">Enter</button><button type="button" data-key="escape">Escape</button><button type="button" data-key="up">Up</button><button type="button" data-key="down">Down</button><button type="button" data-key="left">Left</button><button type="button" data-key="right">Right</button><button type="button" data-key="tab">Tab</button></div></div><details class="emulator-diagnostics emulator-checkpoint"><summary>Session checkpoint</summary><p>Keep one restore point for this running computer. Restarting, closing the window or reloading clears it. It stays in this tab and is not a disk backup.</p><button type="button" data-emulator="save-checkpoint" disabled>Save checkpoint</button> <button type="button" data-emulator="restore-checkpoint" disabled>Restore checkpoint</button><p data-emulator="checkpoint-status" role="status">Start the computer first.</p><div class="emulator-portable"><strong>Take a checkpoint with you</strong><p>FreeDOS and KolibriOS only. Save a session checkpoint, then download it. To reopen it later, first start the same guest and choose the file. A checkpoint can contain guest memory and private data. It is not a backup of your computer or its files. Open only files you created. Nothing is uploaded or saved here automatically.</p><button type="button" data-emulator="download-checkpoint" disabled>Download checkpoint</button> <label>Restore from checkpoint file <input type="file" accept=".inta-vm,application/octet-stream" data-emulator="import-checkpoint" disabled></label><p data-emulator="portable-status" role="status"></p></div></details><details class="emulator-diagnostics"><summary>Computer status</summary><p data-emulator="diagnostics" role="status">Powered off.</p><button type="button" data-emulator="check">Check computer</button></details><p class="emulator-footnote">Click the screen to use its keyboard and mouse; press Escape to return to INTA. Leaving this activity pauses the computer. Guest changes last for this session. <a href="https://github.com/copy/v86" target="_blank" rel="noopener">Powered by v86</a> · <a href="emulator-sources.html" target="_blank" rel="noopener">Software & sources</a></p>`;
+  root.innerHTML=`<div class="emulator-intro"><strong>A real computer, inside your browser.</strong><p>Boot a tiny graphical desktop or visit the DOS prompt. This vintage machine runs locally, with its own memory and disk.</p></div><div class="emulator-toolbar"><label>System <select aria-label="Vintage computer operating system"><option value="kolibri">KolibriOS · graphical desktop</option><option value="freedos">FreeDOS · command line</option><option value="local">My own disk image</option></select></label><label class="emulator-disk" hidden>Disk image <input type="file" accept=".img,.iso,.bin" aria-label="Choose a local boot disk image"></label><button type="button" data-emulator="start">Start computer</button><button type="button" data-emulator="pause" disabled>Pause</button><button type="button" data-emulator="fullscreen">Full screen</button><button type="button" data-emulator="exit-expanded" hidden>Return to workstation</button><button type="button" data-emulator="release" disabled>Release keyboard</button><button type="button" data-emulator="desk-connect" aria-pressed="false" disabled>Connect desk controls</button></div><p class="emulator-status" role="status" aria-live="polite">Powered off. Nothing runs until you press Start.</p><div class="emulator-display" tabindex="0" role="group" aria-label="Vintage computer screen. Click to control it. Escape releases the keyboard."><div class="emulator-text"></div><canvas style="display:none"></canvas></div><div class="emulator-controls" hidden><form><label>Type into the guest <input type="text" maxlength="240" autocomplete="off" spellcheck="false" placeholder="Try VER or DIR in FreeDOS" aria-label="Text to type into the vintage computer"></label><button>Type & Enter</button></form><div><button type="button" data-key="enter">Enter</button><button type="button" data-key="escape">Escape</button><button type="button" data-key="up">Up</button><button type="button" data-key="down">Down</button><button type="button" data-key="left">Left</button><button type="button" data-key="right">Right</button><button type="button" data-key="tab">Tab</button></div></div><details class="emulator-diagnostics" data-emulator-evidence></details><details class="emulator-diagnostics emulator-checkpoint"><summary>Session checkpoint</summary><p>Keep one restore point for this running computer. Restarting, closing the window or reloading clears it. It stays in this tab and is not a disk backup.</p><button type="button" data-emulator="save-checkpoint" disabled>Save checkpoint</button> <button type="button" data-emulator="restore-checkpoint" disabled>Restore checkpoint</button><p data-emulator="checkpoint-status" role="status">Start the computer first.</p><div class="emulator-portable"><strong>Take a checkpoint with you</strong><p>FreeDOS and KolibriOS only. Save a session checkpoint, then download it. To reopen it later, first start the same guest and choose the file. A checkpoint can contain guest memory and private data. It is not a backup of your computer or its files. Open only files you created. Nothing is uploaded or saved here automatically.</p><button type="button" data-emulator="download-checkpoint" disabled>Download checkpoint</button> <label>Restore from checkpoint file <input type="file" accept=".inta-vm,application/octet-stream" data-emulator="import-checkpoint" disabled></label><p data-emulator="portable-status" role="status"></p></div></details><details class="emulator-diagnostics"><summary>Computer status</summary><p data-emulator="diagnostics" role="status">Powered off.</p><button type="button" data-emulator="check">Check computer</button></details><p class="emulator-footnote">Click the screen to use its keyboard and mouse; press Escape to return to INTA. Leaving this activity pauses the computer. Guest changes last for this session. <a href="https://github.com/copy/v86" target="_blank" rel="noopener">Powered by v86</a> · <a href="emulator-sources.html" target="_blank" rel="noopener">Software & sources</a></p>`;
   const media=document.createElement('div');media.className='emulator-media';
   media.innerHTML=`<p class="emulator-local-note">Use a raw boot disk (IMG or BIN) or a bootable CD (ISO). To attach a separate disc, choose a boot disk first. Your files stay on this device.</p><label>Optional CD image <input type="file" accept=".iso" aria-label="Choose an optional local CD image"></label><label><input type="checkbox" name="sound"> Enable guest audio on start</label>`;
   const diskLabel=root.querySelector('.emulator-disk');
@@ -55,6 +57,32 @@ export function mountEmulator(container,{settings={}}={}){
   const controller=new AbortController(),on=(el,event,fn,options={})=>el.addEventListener(event,fn,{...options,signal:controller.signal});
   const message=text=>{if(!dead)status.textContent=text;};
   const current=(instance,token)=>!dead&&token===epoch&&instance===emulator;
+  const deskButton=$('[data-emulator=desk-connect]');
+  const deskInput=createGuestDeskInput({
+    getAllowedGuest:()=>!dead&&ready&&running&&!loading&&!paused&&!document.hidden&&!checkpointBusy&&!portableBusy?emulator:null,
+    onConnection:syncDeskButton,
+  });
+  function syncDeskButton(){
+    if(!deskButton)return;
+    const connected=deskInput.isConnected();
+    deskButton.disabled=!deskInput.canConnect();
+    deskButton.setAttribute('aria-pressed',String(connected));
+    deskButton.textContent=connected?'Disconnect desk controls':'Connect desk controls';
+  }
+  if(deskButton)on(deskButton,'click',()=>{
+    if(deskInput.disconnect()){message('Desk controls disconnected.');return;}
+    release();
+    if(deskInput.connect())message('Desk controls connected to this guest. Press Escape outside the guest or disconnect to release them.');
+  });
+  const evidencePanel=$('[data-emulator-evidence]');
+  const evidence=evidencePanel?mountGuestEvidence(evidencePanel,{
+    getProfile:()=>guestProfile,
+    onPrepareHelp,
+    makeScreenshot:()=>{
+      if(dead||!ready||loading||checkpointBusy||portableBusy||!guestFrameWithinLimit(screen))return null;
+      return emulator?.screen_make_screenshot?.();
+    },
+  }):null;
   function release(){
     controlled=false;emulator?.keyboard_set_status?.(false);emulator?.mouse_set_status?.(false);releaseButton.disabled=true;screen.classList.remove('controlling');
     if(document.pointerLockElement&&screen.contains(document.pointerLockElement))document.exitPointerLock?.();
@@ -93,6 +121,8 @@ export function mountEmulator(container,{settings={}}={}){
     downloadCheckpoint.disabled=portable||!checkpoint;
     importCheckpoint.disabled=portable;
     updateDiskExport();
+    syncDeskButton();
+    evidence?.setReady(ready&&!loading&&!checkpointBusy&&!portableBusy);
   }
   async function changeCheckpoint(restore, fromFile=null){
     if(!ready||!supported()||checkpointBusy||restore&&!checkpoint&&!fromFile)return false;
@@ -193,7 +223,7 @@ export function mountEmulator(container,{settings={}}={}){
     try{instance.keyboard_set_status?.(false);instance.mouse_set_status?.(false);await instance.destroy?.();}catch{/* A partially initialized v86 instance may have no CPU yet. Its late-ready callback also disposes it. */}
   }
   function stop(){
-    operation++;running=false;release();clearDiagnostics();pauseButton.textContent='Resume';
+    operation++;running=false;deskInput.disconnect();syncDeskButton();release();clearDiagnostics();pauseButton.textContent='Resume';
     const instance=emulator,token=epoch;
     if(!instance||!ready)return stopTask;
     stopTask=Promise.resolve().then(()=>instance.stop?.()).catch(()=>{if(current(instance,token))message('The computer could not pause cleanly. Restart it to continue.');});
@@ -203,12 +233,13 @@ export function mountEmulator(container,{settings={}}={}){
     const request=++operation;await stopTask;
     if(!current(instance,token)||request!==operation||paused||document.hidden||!ready)return;
     if(typeof instance.run!=='function'){message('The computer runtime is unavailable. Restart it to try again.');return;}
-    try{await instance.run();if(current(instance,token)&&request===operation&&!paused&&!document.hidden){running=true;pauseButton.textContent='Pause';message('Running. Click the screen to control it.');clearDiagnostics();diagnosticsTimer=setTimeout(()=>{diagnosticsTimer=null;reportDiagnostics();},2000);}}
+    try{await instance.run();if(current(instance,token)&&request===operation&&!paused&&!document.hidden){running=true;syncDeskButton();pauseButton.textContent='Pause';message('Running. Click the screen to control it.');clearDiagnostics();diagnosticsTimer=setTimeout(()=>{diagnosticsTimer=null;reportDiagnostics();},2000);}}
     catch{if(current(instance,token)){running=false;message('The computer could not run. Restart it to try again.');}}
   }
   function fail(token,error){
     if(dead||token!==epoch)return;
     epoch++;operation++;clearStartup();clearDiagnostics();loading=false;running=false;ready=false;guestProfile=null;portableBusy=false;portableStatus.textContent='';release();
+    evidence?.clear();deskInput.disconnect();
     const failed=emulator;emulator=null;void dispose(failed);
     start.disabled=false;start.textContent='Start computer';system.disabled=false;disk.disabled=false;syncLocalMedia();pauseButton.disabled=true;pauseButton.textContent='Pause';$('.emulator-controls').hidden=true;
     checkpointStatus.textContent='Start the computer first.';updateCheckpoint();message(error?.message||'The computer could not start. Try Start again.');
@@ -218,6 +249,7 @@ export function mountEmulator(container,{settings={}}={}){
     const chosenSystem=system.value,file=disk.files?.[0];
     const local=chosenSystem==='local',disc=local&&!cd?.disabled?cd?.files?.[0]:null;
     if(local){const error=validateDisk(file)||(disc?validateDisk(disc,'disc'):'');if(error){message(error);return;}}
+    evidence?.clear();deskInput.disconnect();
     // Claim this boot before awaiting teardown so two restart clicks cannot create two CPUs.
     const token=++epoch;operation++;checkpoint=null;checkpointBusy=false;guestProfile=null;portableBusy=false;portableStatus.textContent='';importCheckpoint.value='';checkpointStatus.textContent='Checking checkpoint support…';loading=true;running=false;ready=false;videoWrites=0;graphical=false;clearDiagnostics();release();clearStartup();updateCheckpoint();
     start.disabled=true;system.disabled=true;disk.disabled=true;if(cd)cd.disabled=true;diskStatus.textContent='';pauseButton.disabled=true;$('.emulator-controls').hidden=true;
@@ -284,12 +316,12 @@ export function mountEmulator(container,{settings={}}={}){
     if(!emulator||!ready){message(loading?'The computer is still loading.':'Start the computer before controlling it.');return;}
     if(paused||document.hidden||!running){message('The computer is paused. Choose Resume before controlling it.');return;}
     if(typeof emulator.keyboard_set_status!=='function'||typeof emulator.mouse_set_status!=='function'){message('Keyboard and mouse controls are unavailable. Restart this computer to try again.');return;}
-    screen.focus();controlled=true;emulator.keyboard_set_status(true);emulator.mouse_set_status(true);releaseButton.disabled=false;screen.classList.add('controlling');message('Controlling the guest. Press Escape to release your keyboard.');
+    deskInput.disconnect();screen.focus();controlled=true;emulator.keyboard_set_status(true);emulator.mouse_set_status(true);releaseButton.disabled=false;screen.classList.add('controlling');message('Controlling the guest. Press Escape to release your keyboard.');
   }
   on(screen,'pointerdown',activateControls);on(screen,'click',activateControls);
   on(screen,'keydown',event=>{if(!controlled&&(event.key==='Enter'||event.key===' ')){event.preventDefault();event.stopPropagation();activateControls();}});
   on(screen,'focusout',release);on(window,'blur',release);
-  on(document,'keydown',event=>{if(controlled&&event.key==='Escape'){release();event.stopPropagation();message('Keyboard released. Click the screen to enter again.');}else if(event.key==='Escape'&&expanded){setExpanded(false);event.stopPropagation();}},{capture:true});
+  on(document,'keydown',event=>{if(controlled&&event.key==='Escape'){release();event.stopPropagation();message('Keyboard released. Click the screen to enter again.');}else if(event.key==='Escape'&&deskInput.disconnect()){event.stopPropagation();message('Desk controls disconnected.');}else if(event.key==='Escape'&&expanded){setExpanded(false);event.stopPropagation();}},{capture:true});
   on($('.emulator-controls form'),'submit',async event=>{
     event.preventDefault();if(!emulator||!running||!ready||typing)return;
     const input=$('.emulator-controls input'),instance=emulator,token=epoch,action=operation;
@@ -315,5 +347,5 @@ export function mountEmulator(container,{settings={}}={}){
   });
   on(root,'click',async event=>{const name=event.target.closest('[data-key]')?.dataset.key;if(!name||!emulator||!running||!ready)return;const codes={enter:[0x1c,0x9c],escape:[1,0x81],tab:[0x0f,0x8f],up:[0xe0,0x48,0xe0,0xc8],down:[0xe0,0x50,0xe0,0xd0],left:[0xe0,0x4b,0xe0,0xcb],right:[0xe0,0x4d,0xe0,0xcd]};if(!codes[name])return;try{if(typeof emulator.keyboard_send_scancodes!=='function')throw Error();await emulator.keyboard_send_scancodes(codes[name]);}catch{message('The guest keyboard is unavailable. Click its screen to type directly.');}});
   on(document,'visibilitychange',()=>{if(document.hidden)void stop();});
-  return {pause(){paused=true;void stop();},resume(){paused=false;/* Guests resume only by explicit choice. */},setSettings(value){settings={...settings,...value};},getState(){return {loaded:!!emulator,running,loading,paused,controlled,expanded,system:system.value};},destroy(){if(dead)return;dead=true;epoch++;operation++;clearStartup();clearDiagnostics();if(expanded)setExpanded(false);controller.abort();release();for(const url of fileDownloads.keys())discardDownload(url);checkpoint=null;const previous=emulator;emulator=null;void dispose(previous);root.remove();}};
+  return {deskInput,pause(){paused=true;evidence?.clear();void stop();},resume(){paused=false;/* Guests resume only by explicit choice. */},setSettings(value){settings={...settings,...value};},getState(){return {loaded:!!emulator,running,loading,paused,controlled,expanded,system:system.value};},destroy(){if(dead)return;dead=true;epoch++;operation++;clearStartup();clearDiagnostics();if(expanded)setExpanded(false);controller.abort();deskInput.disconnect();evidence?.destroy();release();for(const url of fileDownloads.keys())discardDownload(url);checkpoint=null;const previous=emulator;emulator=null;void dispose(previous);root.remove();}};
 }

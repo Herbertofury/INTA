@@ -1,8 +1,9 @@
+import {petzWebsiteControls} from './petz-input-priority.mjs';
+
 const desktopCanvasId = 'petz-native-desktop-alpha';
-const websiteControls = '.site-header, #petz-launch, .petz-dock, [aria-label="INTA website companion"], dialog';
 
 // Boot SDL with SDL_EMSCRIPTEN_KEYBOARD_ELEMENT set to the canvas selector.
-export function mountPetz5DesktopBridge(canvas, {protectedControls = websiteControls} = {}) {
+export function mountPetz5DesktopBridge(canvas, {protectedControls = petzWebsiteControls} = {}) {
   const doc = canvas.ownerDocument;
   const view = doc.defaultView;
   const listeners = new AbortController();

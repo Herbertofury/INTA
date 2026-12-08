@@ -1,4 +1,4 @@
-const foregroundControls = '.site-header, #petz-launch, .petz-dock, [aria-label="INTA website companion"], dialog';
+import {petzWebsiteControls} from './petz-input-priority.mjs';
 
 export function mountPetzOverlay({sendInput, shelfPointer, onLayout, root = document.body}) {
   const canvas = document.createElement('canvas');
@@ -74,6 +74,7 @@ export function mountPetzOverlay({sendInput, shelfPointer, onLayout, root = docu
   function move(event) {
     if (!enabled || !currentFrame || !event.isPrimary) return;
     const held = event.pointerId === heldPointer?.id;
+    if (!held && event.target instanceof Element && event.target.closest(petzWebsiteControls)) return;
     const position = point(event, held);
     if (!position) return;
     const target = held ? dragPoint(position) : opaque(position) ? position : shelfPointer?.(event) ?? position;
@@ -84,7 +85,7 @@ export function mountPetzOverlay({sendInput, shelfPointer, onLayout, root = docu
   function down(event) {
     if (!enabled || !currentFrame || !event.isPrimary || heldPointer || ![0, 2].includes(event.button)) return;
     handledClick = undefined;
-    if (event.target instanceof Element && event.target.closest(foregroundControls)) return;
+    if (event.target instanceof Element && event.target.closest(petzWebsiteControls)) return;
     const start = point(event);
     if (!start) return;
     const onScene = opaque(start);

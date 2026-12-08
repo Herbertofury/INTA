@@ -32,3 +32,19 @@ body.inta-emulator-expanded{overflow:hidden;}
 .runtime-stage:fullscreen .runtime-player{flex:1;min-height:0;}
 @media(max-width:600px){.inta-emulator.emulator-expanded{inset:4px;padding:10px;}.emulator-controls form{flex-wrap:wrap;}.emulator-controls form label{flex-basis:100%;}}
 .inta-emulator p{margin:7px 0 12px;}.emulator-intro strong{font-size:1.2rem;}.emulator-toolbar{display:flex;align-items:end;flex-wrap:wrap;gap:8px;}.emulator-toolbar label{display:flex;flex-direction:column;font-size:.875rem;gap:4px;}.inta-emulator select,.inta-emulator input{font:inherit;font-size:.875rem;max-width:100%;padding:8px;border:1px solid var(--line,#ada18a);background:var(--panel,#fffaf0);color:inherit;border-radius:4px;}.inta-emulator button{font:inherit;font-size:.875rem;min-height:38px;padding:8px 12px;border:1px solid var(--line,#ada18a);background:var(--panel-2,#ede4d2);color:inherit;border-radius:4px;cursor:pointer;}.inta-emulator button:disabled{opacity:.5;cursor:default;}.emulator-status{font-size:.875rem;border-left:3px solid var(--accent,#b54d2d);padding-left:9px;}.emulator-display{position:relative;background:#000;color:#ccc;min-height:230px;max-width:100%;overflow:auto;outline-offset:3px;}.emulator-text{white-space:pre;font:14px/14px monospace!important;min-height:230px;text-align:left;}.emulator-display canvas{max-width:100%;height:auto!important;object-fit:contain;}.emulator-display canvas[hidden]{display:none;}.emulator-display.controlling{outline:3px solid #2e8e6d;}.emulator-controls form{display:flex;align-items:end;gap:8px;margin:12px 0 8px;}.emulator-controls label{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px;font-size:.875rem;}.emulator-controls>div{display:flex;gap:5px;flex-wrap:wrap;}.emulator-footnote{font-size:.8rem;color:var(--muted,#655b4c);}.emulator-footnote a{color:var(--accent,#b54d2d);text-decoration:underline;}.inta-emulator:fullscreen{overflow:auto;background:var(--panel,#101419);color:var(--text,#eee);padding:20px;}.inta-emulator:fullscreen .emulator-display{max-height:75vh;display:grid;justify-content:center;}.inta-emulator [hidden]{display:none!important;}
+
+/* Fit the genuine VGA framebuffer in the monitor instead of cropping its lower
+   rows behind the emulator toolbar. Canvas pixels and checkpoint data are not
+   resized; this only changes how the native framebuffer is displayed. */
+.ws-window.ws-maximized[data-app=emulator] .ws-window-body{container-type:size}
+.ws-window.ws-maximized[data-app=emulator] .inta-emulator:not(:fullscreen):not(.emulator-expanded) .emulator-display{
+  block-size:clamp(128px,calc(100cqh - 126px),620px);min-height:0;
+}
+.ws-window.ws-maximized[data-app=emulator] .inta-emulator:not(:fullscreen):not(.emulator-expanded) .emulator-display canvas{
+  inline-size:100%;block-size:100%!important;max-inline-size:100%;max-block-size:100%;object-fit:contain;
+}
+@media(max-width:620px){
+  .ws-window.ws-maximized[data-app=emulator] .inta-emulator:not(:fullscreen):not(.emulator-expanded) .emulator-display{
+    block-size:clamp(112px,calc(100cqh - 144px),380px);
+  }
+}

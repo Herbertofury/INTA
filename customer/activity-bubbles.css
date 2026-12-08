@@ -124,3 +124,30 @@ body:has(dialog[open]) .shared-activity-layer { visibility: hidden; }
   box-shadow: 0 0 4px currentColor;
 }
 @media(prefers-reduced-motion:reduce) { .shared-activity-layer { display: none; } }
+
+/* The spectral edge is independent of the portrait's shading and can be themed. */
+@supports (mask-composite: exclude) {
+  .shared-orb-face {
+    overflow: visible;
+    box-shadow: 0 0 4px color-mix(in srgb, currentColor 70%, transparent),
+      0 7px 13px var(--activity-shadow, #13203338);
+  }
+  .shared-orb-face::after {
+    inset: -2px;
+    padding: 2px;
+    transform: none;
+    background: var(--activity-prism, conic-gradient(from 216deg,
+      #77e6ef, #d0a6ff, #fff5de 26%, currentColor 44%, #9cefe0 58%,
+      #ffbacc 72%, #fffdf3 84%, #77e6ef));
+    mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+  }
+}
+.shared-orb-caption {
+  border: 1px solid var(--activity-caption-edge, #fff7e9b3);
+  border-radius: 13px;
+  color: var(--activity-label, #231b1b);
+  text-shadow: none;
+  background: var(--activity-caption, #fffcf4ed);
+  box-shadow: 0 3px 8px var(--activity-shadow, #25133136);
+}

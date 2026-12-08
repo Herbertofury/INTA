@@ -6,7 +6,7 @@ import {createCatzPhotos} from './petz-photo.mjs';
 import {openCatzProfile} from './petz-profile.mjs';
 import {mountPetzShelf} from './petz-shelf.mjs';
 
-export async function startCatz({source, playpenStage, onReady, onScene, onAdoption, onSaveError, onFailure, onStopped, signal}) {
+export async function startCatz({source, playpenStage, onReady, onAssetsReady, onScene, onAdoption, onSaveError, onFailure, onStopped, signal}) {
   const audio = typeof AudioContext === 'function' ? new AudioContext() : null;
   if (audio) void audio.resume().catch(() => {});
   const sound = audio ? createCatzSound(audio) : null;
@@ -37,7 +37,9 @@ export async function startCatz({source, playpenStage, onReady, onScene, onAdopt
 
   async function flush() {
     clearTimeout(saveTimer);
-    if (profile && !await profile.save()) onSaveError?.();
+    const saved = !profile || await profile.save();
+    if (!saved) onSaveError?.();
+    return saved;
   }
 
   async function dispose() {
@@ -49,14 +51,16 @@ export async function startCatz({source, playpenStage, onReady, onScene, onAdopt
     shelf?.destroy();
     overlay?.destroy();
     sound?.stop();
-    await flush();
+    const saved = await flush();
     profile?.close();
     if (audio && audio.state !== 'closed') await audio.close().catch(() => {});
+    return saved;
   }
 
   try {
     const assets = await loadCatzAssets(source, {signal});
     signal?.throwIfAborted();
+    onAssetsReady?.();
     profile = await openCatzProfile();
     const {default: boot} = await import(assets.loaderUrl);
     let rejectInstantiation;
@@ -169,9 +173,12 @@ export async function startCatz({source, playpenStage, onReady, onScene, onAdopt
     }
     document.addEventListener('visibilitychange', syncActivation, {signal: activation.signal});
     const run = Promise.resolve(engine._inta_catz_start_game());
-    void run.then(() => dispose().then(() => onStopped?.()), async error => {
-      await dispose();
-      if (error?.catzExitCode === 0) onStopped?.();
+    void run.then(async () => {
+      const saved = await dispose();
+      onStopped?.({saved});
+    }, async error => {
+      const saved = await dispose();
+      if (error?.catzExitCode === 0) onStopped?.({saved});
       else onFailure?.(error);
     });
     return {

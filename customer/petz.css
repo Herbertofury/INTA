@@ -17,8 +17,6 @@
   color: #f6f0ff;
 }
 
-.site-footer .site-footer-links { justify-content: center; column-gap: clamp(.6rem, 1.65vw, 1.35rem); row-gap: 0; }
-.site-footer-links > * { white-space: nowrap; }
 .site-footer .petz-footer-launch { min-height: 32px; color: inherit; }
 .site-footer .petz-footer-launch:hover { text-decoration: underline; text-underline-offset: 4px; }
 .site-footer .petz-footer-launch[aria-pressed="true"] { color: var(--accent); }
@@ -160,6 +158,10 @@
   font-size: .95rem;
 }
 
+.petz-status a, .petz-status button { color: inherit; text-decoration: underline; text-underline-offset: .18em; }
+.petz-status button { border:0; background:none; padding:.22em .4em; font:inherit; cursor:pointer; }
+.petz-status :is(a,button):focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
 .petz-native-dialog {
   max-width: calc(100vw - 2rem);
   max-height: calc(100dvh - 2rem);
@@ -229,3 +231,5 @@
 .petz-file-picker { display: grid; gap: .35rem; font-weight: 650; }
 .petz-file-picker > input { max-width: 100%; font: inherit; }
 .petz-file-status { min-height: 1.5em; overflow-wrap: anywhere; }
+
+.petz-import-results { max-height: 9rem; overflow: auto; overflow-wrap: anywhere; padding-inline-start: 1.4rem; }
