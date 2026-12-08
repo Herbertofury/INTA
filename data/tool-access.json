@@ -1553,13 +1553,13 @@
       "primary": {
         "kind": "file",
         "label": "Download Windows package · ZIP",
-        "url": "https://github.com/ventoy/Ventoy/releases/download/v1.1.18/ventoy-1.1.18-windows.zip",
+        "url": "https://github.com/ventoy/Ventoy/releases/download/v1.1.19/ventoy-1.1.19-windows.zip",
         "evidenceUrl": "https://api.github.com/repos/ventoy/Ventoy/releases/latest",
-        "checkedAt": "2026-11-26",
+        "checkedAt": "2026-12-08",
         "platform": "Windows",
         "format": "ZIP",
-        "version": "v1.1.18",
-        "sha256": "082c478e8c432e1ac653899fcf50e3a4077a2851bc6112b5ddd30545962164a9"
+        "version": "v1.1.19",
+        "sha256": "08c5b2ffabcb81da89eb24fc3607842cb58ada3ee67579f16682208aef685b00"
       },
       "alternates": [
         {
@@ -1567,31 +1567,31 @@
           "label": "All download options",
           "url": "https://www.ventoy.net/en/download.html",
           "evidenceUrl": "https://www.ventoy.net/en/download.html",
-          "checkedAt": "2026-11-26"
+          "checkedAt": "2026-12-08"
         },
         {
           "id": "linux-tar",
           "kind": "file",
           "label": "Download Linux package · TAR.GZ",
-          "url": "https://github.com/ventoy/Ventoy/releases/download/v1.1.18/ventoy-1.1.18-linux.tar.gz",
-          "evidenceUrl": "https://github.com/ventoy/Ventoy/releases/tag/v1.1.18",
-          "checkedAt": "2026-11-27",
+          "url": "https://github.com/ventoy/Ventoy/releases/download/v1.1.19/ventoy-1.1.19-linux.tar.gz",
+          "evidenceUrl": "https://github.com/ventoy/Ventoy/releases/tag/v1.1.19",
+          "checkedAt": "2026-12-08",
           "platform": "Linux",
           "format": "TAR.GZ",
-          "version": "v1.1.18",
-          "sha256": "d86ff9de63d94c8b8f1f6b14d23c55af4b88e8207bf2893890892a6a97b1ad54"
+          "version": "v1.1.19",
+          "sha256": "7eaa775fc5ecaef75ee81b5f0e98c976560db8e1d4032190ea8d70144da1e4a9"
         },
         {
           "id": "livecd-iso",
           "kind": "file",
           "label": "Download standalone LiveCD · ISO",
-          "url": "https://github.com/ventoy/Ventoy/releases/download/v1.1.18/ventoy-1.1.18-livecd.iso",
-          "evidenceUrl": "https://github.com/ventoy/Ventoy/releases/tag/v1.1.18",
-          "checkedAt": "2026-11-27",
+          "url": "https://github.com/ventoy/Ventoy/releases/download/v1.1.19/ventoy-1.1.19-livecd.iso",
+          "evidenceUrl": "https://github.com/ventoy/Ventoy/releases/tag/v1.1.19",
+          "checkedAt": "2026-12-08",
           "platform": "Boot media",
           "format": "ISO",
-          "version": "v1.1.18",
-          "sha256": "ee3917bd5a9973c0b2f8f3ef85048bf68ae089ec88f5561ad78b6ad308b51ab5"
+          "version": "v1.1.19",
+          "sha256": "3ef9d79c62c266f1eaadcd992b7c60fd77f2ec317e47a1fe1ad5359eb8685cc3"
         }
       ]
     },
@@ -2578,18 +2578,18 @@
       "officialUrl": "https://winscp.net/",
       "primary": {
         "kind": "release-page",
-        "label": "Windows installer download page",
+        "label": "WinSCP 6.7.1 installer and checksum page",
         "url": "https://winscp.net/download/WinSCP-6.7.1-Setup.exe/download",
-        "evidenceUrl": "https://winscp.net/eng/downloads.php",
-        "checkedAt": "2026-11-26"
+        "evidenceUrl": "https://winscp.net/download/WinSCP-6.7.1-Setup.exe/download",
+        "checkedAt": "2026-12-08"
       },
       "alternates": [
         {
           "kind": "release-page",
-          "label": "Portable and other packages",
-          "url": "https://winscp.net/eng/downloads.php",
-          "evidenceUrl": "https://winscp.net/eng/downloads.php",
-          "checkedAt": "2026-11-26"
+          "label": "WinSCP 6.7.1 portable ZIP and checksum page",
+          "url": "https://winscp.net/download/WinSCP-6.7.1-Portable.zip/download",
+          "evidenceUrl": "https://winscp.net/download/WinSCP-6.7.1-Portable.zip/download",
+          "checkedAt": "2026-12-08"
         },
         {
           "kind": "release-page",
@@ -2599,7 +2599,7 @@
           "checkedAt": "2026-11-26"
         }
       ],
-      "note": "The publisher generates expiring CDN URLs. The stable official download page obtains a fresh file link; no expiring URL is embedded."
+      "note": "Use the publisher pages for fresh CDN links. For stable 6.7.1, SHA-256: installer 95ea85587c30ac6dd0c4b8148e16971f7854a6eee9e68298bf007566ebbe7603; portable ZIP e6d2f8e1249e41f3bf8638319bb9bd15a541a64720df0805cb0bebdedb5eda83."
     },
     "bitdefender-gravityzone": {
       "officialUrl": "https://www.bitdefender.com/en-us/business/smb-products/business-security",

@@ -2302,22 +2302,22 @@
     {
       "kind": "acquisition",
       "id": "winscp/0",
-      "title": "Windows installer download page",
-      "reviewedAt": "2026-11-26",
-      "dueAt": "2026-12-26",
+      "title": "WinSCP 6.7.1 installer and checksum page",
+      "reviewedAt": "2026-12-08",
+      "dueAt": "2027-01-07",
       "status": "current",
       "daysOverdue": 0,
-      "url": "https://winscp.net/eng/downloads.php"
+      "url": "https://winscp.net/download/WinSCP-6.7.1-Setup.exe/download"
     },
     {
       "kind": "acquisition",
       "id": "winscp/1",
-      "title": "Portable and other packages",
-      "reviewedAt": "2026-11-26",
-      "dueAt": "2026-12-26",
+      "title": "WinSCP 6.7.1 portable ZIP and checksum page",
+      "reviewedAt": "2026-12-08",
+      "dueAt": "2027-01-07",
       "status": "current",
       "daysOverdue": 0,
-      "url": "https://winscp.net/eng/downloads.php"
+      "url": "https://winscp.net/download/WinSCP-6.7.1-Portable.zip/download"
     },
     {
       "kind": "acquisition",
@@ -2433,8 +2433,8 @@
       "kind": "acquisition",
       "id": "ventoy/0",
       "title": "Download Windows package · ZIP",
-      "reviewedAt": "2026-11-26",
-      "dueAt": "2026-12-26",
+      "reviewedAt": "2026-12-08",
+      "dueAt": "2027-01-07",
       "status": "current",
       "daysOverdue": 0,
       "url": "https://api.github.com/repos/ventoy/Ventoy/releases/latest"
@@ -2443,8 +2443,8 @@
       "kind": "acquisition",
       "id": "ventoy/1",
       "title": "All download options",
-      "reviewedAt": "2026-11-26",
-      "dueAt": "2026-12-26",
+      "reviewedAt": "2026-12-08",
+      "dueAt": "2027-01-07",
       "status": "current",
       "daysOverdue": 0,
       "url": "https://www.ventoy.net/en/download.html"
@@ -2453,21 +2453,21 @@
       "kind": "acquisition",
       "id": "ventoy/linux-tar",
       "title": "Download Linux package · TAR.GZ",
-      "reviewedAt": "2026-11-27",
-      "dueAt": "2026-12-27",
+      "reviewedAt": "2026-12-08",
+      "dueAt": "2027-01-07",
       "status": "current",
       "daysOverdue": 0,
-      "url": "https://github.com/ventoy/Ventoy/releases/tag/v1.1.18"
+      "url": "https://github.com/ventoy/Ventoy/releases/tag/v1.1.19"
     },
     {
       "kind": "acquisition",
       "id": "ventoy/livecd-iso",
       "title": "Download standalone LiveCD · ISO",
-      "reviewedAt": "2026-11-27",
-      "dueAt": "2026-12-27",
+      "reviewedAt": "2026-12-08",
+      "dueAt": "2027-01-07",
       "status": "current",
       "daysOverdue": 0,
-      "url": "https://github.com/ventoy/Ventoy/releases/tag/v1.1.18"
+      "url": "https://github.com/ventoy/Ventoy/releases/tag/v1.1.19"
     },
     {
       "kind": "tool",
