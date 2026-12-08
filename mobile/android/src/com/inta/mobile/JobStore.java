@@ -3,6 +3,7 @@ package com.inta.mobile;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.FileOutputStream;
+import java.io.EOFException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -12,19 +13,38 @@ import java.util.UUID;
 
 final class JobStore {
     private static final int MAGIC = 0x494E5402;
+    private static final UUID NO_ACTIVE_CLOCK = new UUID(0, 0);
     private final Path file;
 
     JobStore(Path file) { this.file = file; }
 
-    private UUID clockOwner() throws IOException {
-        Path idFile = file.resolveSibling("offline-clock-owner.v1");
-        try (DataInputStream record = new DataInputStream(Files.newInputStream(idFile))) {
+    private static final class InvalidClockOwner extends IOException {
+        private static final long serialVersionUID = 1L;
+        InvalidClockOwner() { super("Invalid clock owner"); }
+    }
+
+    private Path clockOwnerPath() { return file.resolveSibling("offline-clock-owner.v1"); }
+
+    private UUID readClockOwner() throws IOException {
+        try (DataInputStream record = new DataInputStream(Files.newInputStream(clockOwnerPath()))) {
             UUID id = new UUID(record.readLong(), record.readLong());
-            if (record.read() != -1) throw new IOException("Invalid clock owner");
+            if (record.read() != -1 || id.equals(NO_ACTIVE_CLOCK)) throw new InvalidClockOwner();
             return id;
-        } catch (NoSuchFileException missing) {
+        } catch (EOFException truncated) {
+            throw new InvalidClockOwner();
+        }
+    }
+
+    private boolean ownsRunningClock(UUID owner) throws IOException {
+        try { return owner.equals(readClockOwner()); }
+        catch (NoSuchFileException | InvalidClockOwner unverified) { return false; }
+    }
+
+    private UUID clockOwnerForRun() throws IOException {
+        try { return readClockOwner(); }
+        catch (NoSuchFileException missing) {
             UUID id = UUID.randomUUID();
-            publish(idFile, output -> {
+            publish(clockOwnerPath(), output -> {
                 output.writeLong(id.getMostSignificantBits());
                 output.writeLong(id.getLeastSignificantBits());
             });
@@ -57,13 +77,14 @@ final class JobStore {
                 default: throw new IOException("Invalid job phase");
             }
             JobTimer state = new JobTimer(recorded, started, boot, steps, phase, flag == 1);
-            return state.phase == JobTimer.Phase.RUNNING && !anchor.equals(clockOwner())
+            return state.phase == JobTimer.Phase.RUNNING && !ownsRunningClock(anchor)
                 ? state.detachClock() : state;
         }
     }
 
     void write(JobTimer value) throws IOException {
-        UUID owner = clockOwner();
+        // Settled time never needs to claim another active clock.
+        UUID owner = value.phase == JobTimer.Phase.RUNNING ? clockOwnerForRun() : NO_ACTIVE_CLOCK;
         publish(file, output -> {
             output.writeInt(MAGIC);
             output.writeLong(owner.getMostSignificantBits());
