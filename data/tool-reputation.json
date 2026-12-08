@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-11-27",
+  "reviewedAt": "2026-12-07",
   "tools": {
     "defender-offline": {
       "github": {
@@ -3238,6 +3238,122 @@
       },
       "usage": {
         "status": "unverified"
+      }
+    },
+    "diskray": {
+      "github": {
+        "status": "observed",
+        "url": "https://github.com/Kenshin9977/diskray",
+        "identitySource": "https://github.com/Kenshin9977/diskray",
+        "checkedAt": "2026-12-07",
+        "stars": 26,
+        "forks": 1
+      },
+      "sourceforge": {
+        "status": "unverified",
+        "checkedAt": "2026-12-07"
+      },
+      "usage": {
+        "status": "unverified",
+        "checkedAt": "2026-12-07"
+      }
+    },
+    "treesize-free": {
+      "github": {
+        "status": "unverified",
+        "checkedAt": "2026-12-07"
+      },
+      "sourceforge": {
+        "status": "unverified",
+        "checkedAt": "2026-12-07"
+      },
+      "usage": {
+        "status": "unverified",
+        "checkedAt": "2026-12-07"
+      }
+    },
+    "spacesniffer": {
+      "github": {
+        "status": "unverified",
+        "checkedAt": "2026-12-07"
+      },
+      "sourceforge": {
+        "status": "unverified",
+        "checkedAt": "2026-12-07"
+      },
+      "usage": {
+        "status": "unverified",
+        "checkedAt": "2026-12-07"
+      }
+    },
+    "r-studio-recovery": {
+      "github": {
+        "status": "unverified",
+        "checkedAt": "2026-12-07"
+      },
+      "sourceforge": {
+        "status": "unverified",
+        "checkedAt": "2026-12-07"
+      },
+      "usage": {
+        "status": "unverified",
+        "checkedAt": "2026-12-07"
+      }
+    },
+    "ufs-explorer": {
+      "github": {
+        "status": "unverified",
+        "checkedAt": "2026-12-07"
+      },
+      "sourceforge": {
+        "status": "unverified",
+        "checkedAt": "2026-12-07"
+      },
+      "usage": {
+        "status": "unverified",
+        "checkedAt": "2026-12-07"
+      }
+    },
+    "disk-drill": {
+      "github": {
+        "status": "unverified",
+        "checkedAt": "2026-12-07"
+      },
+      "sourceforge": {
+        "status": "unverified",
+        "checkedAt": "2026-12-07"
+      },
+      "usage": {
+        "status": "unverified",
+        "checkedAt": "2026-12-07"
+      }
+    },
+    "recuva": {
+      "github": {
+        "status": "unverified",
+        "checkedAt": "2026-12-07"
+      },
+      "sourceforge": {
+        "status": "unverified",
+        "checkedAt": "2026-12-07"
+      },
+      "usage": {
+        "status": "unverified",
+        "checkedAt": "2026-12-07"
+      }
+    },
+    "windows-file-recovery": {
+      "github": {
+        "status": "unverified",
+        "checkedAt": "2026-12-07"
+      },
+      "sourceforge": {
+        "status": "unverified",
+        "checkedAt": "2026-12-07"
+      },
+      "usage": {
+        "status": "unverified",
+        "checkedAt": "2026-12-07"
       }
     }
   }
