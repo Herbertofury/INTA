@@ -19,6 +19,7 @@ final class JobStore {
     JobStore(Path file) { this.file = file; }
 
     private static final class InvalidClockOwner extends IOException {
+        private static final long serialVersionUID = 1L;
         InvalidClockOwner() { super("Invalid clock owner"); }
     }
 
