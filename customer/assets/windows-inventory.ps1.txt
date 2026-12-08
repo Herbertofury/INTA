@@ -1,0 +1,20 @@
+# Run locally in Windows PowerShell. Writes JSON to standard output.
+function Read-ModelFields($class, $properties) {
+    try {
+        Get-CimInstance -ClassName $class -Property $properties -ErrorAction Stop |
+            Select-Object -Property $properties
+    } catch {
+        # A missing class or denied query stays unknown.
+    }
+}
+[ordered]@{
+    format = 'inta-cim-inventory-v1'
+    scannedAt = [DateTime]::UtcNow.ToString('o')
+    cpu = @(Read-ModelFields Win32_Processor @('Name'))
+    motherboard = @(Read-ModelFields Win32_BaseBoard @('Manufacturer','Product'))
+    system = @(Read-ModelFields Win32_ComputerSystem @('Manufacturer','Model'))
+    firmware = @(Read-ModelFields Win32_BIOS @('Manufacturer','SMBIOSBIOSVersion'))
+    memory = @(Read-ModelFields Win32_PhysicalMemory @('PartNumber','DeviceLocator','Capacity','ConfiguredClockSpeed','SMBIOSMemoryType'))
+    gpu = @(Read-ModelFields Win32_VideoController @('Name'))
+    storage = @(Read-ModelFields Win32_DiskDrive @('Model','InterfaceType','Size'))
+} | ConvertTo-Json -Depth 4

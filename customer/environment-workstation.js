@@ -1,4 +1,5 @@
 import {fluent,isModernWindows} from './windows-practice.mjs';
+import {mountDesktopWallpaper, WALLPAPER_CHOICES} from './desktop-wallpaper.mjs';
 import { OS, BROWSERS, DEVICES, DEFAULTS, normalizeEnvironment, resolveEnvironment, localEnvironment } from './environment.mjs';
 import { LOCAL_PAGES, createBrowserSession, activeBrowserTab, navigateBrowser, browserHistoryStep, addBrowserTab, closeBrowserTab, normalizeBookmarks, resolveLocalAddress } from './environment-browser.mjs';
 
@@ -22,7 +23,9 @@ const symbol = name => {
 /** Adds presentation and local browser apps to the existing window manager. */
 export function mountAdaptiveEnvironment(root, { openApp, onHelp, onRequest, onAction, announce, download, onResize } = {}) {
   const doc = root.ownerDocument, win = doc.defaultView;
-  let detected = localEnvironment(win.navigator), preferences = { ...DEFAULTS, os: 'windows-xp' }, resolved;
+  const wallpaper = mountDesktopWallpaper(root);
+  let wallpaperStatus = '';
+  let detected = localEnvironment(win.navigator), preferences = { ...DEFAULTS }, resolved;
   let session = createBrowserSession(), bookmarks, browserElement = null, settingsElement = null;
   let paused = false, disposed = false, clockTimer = null, allowDemoNotifications = true, downloads = [];
   try { const saved = win.localStorage.getItem(STORAGE); if (saved !== null) preferences = normalizeEnvironment(JSON.parse(saved)); } catch {}
@@ -30,11 +33,11 @@ export function mountAdaptiveEnvironment(root, { openApp, onHelp, onRequest, onA
   const bar = doc.createElement('div');
   bar.className = 'ws-environment-bar';
   bar.innerHTML = '<span class="ws-environment-summary"></span><button type="button" data-ws-app="environment" title="Change the operating system, browser, computer shape and local clock">Personalize this computer</button>';
-  root.querySelector('.ws-header').after(bar);
+  root.querySelector('[data-ws-systems],.ws-header').after(bar);
   const clock = doc.createElement('button');
   clock.type = 'button'; clock.className = 'ws-clock'; clock.dataset.wsApp = 'environment';
   clock.title = 'Personalize the time zone and computer';
-  root.querySelector('.ws-taskbar').insertBefore(clock, root.querySelector('.ws-screen-expand'));
+  root.querySelector('.ws-taskbar').append(clock);
   const menu = doc.createElement('div');
   menu.className = 'ws-system-menubar';
   menu.innerHTML = '<button type="button" data-ws-action="start" aria-expanded="false" aria-haspopup="true" title="Open the app menu"><span class="ws-system-mark" aria-hidden="true"></span><b>INTA</b></button><span>Computer</span><button type="button" data-ws-app="environment">View</button><button type="button" data-ws-app="help">Help</button><span class="ws-system-region"></span>';
@@ -87,14 +90,21 @@ export function mountAdaptiveEnvironment(root, { openApp, onHelp, onRequest, onA
   }
   function setEnvironment(value) { preferences = normalizeEnvironment({ ...preferences, ...value }); save(); apply(); return { ...resolved }; }
 
+  function wallpaperMarkup() {
+    const id = root.id + '-env-wallpaper';
+    const options = Object.entries(WALLPAPER_CHOICES).map(([value, label]) =>
+      `<option value="${value}" ${wallpaper.mode === value ? 'selected' : ''}>${esc(label)}</option>`).join('');
+    return `<fieldset class="ws-wallpaper-settings"><legend>Desktop wallpaper</legend><label for="${id}">Wallpaper source</label><select id="${id}" data-env-wallpaper="mode">${options}</select><label for="${id}-file">Import a wallpaper from this device</label><input id="${id}-file" type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/bmp" data-env-wallpaper="file"><button type="button" data-env-wallpaper="clear">Remove imported wallpaper</button><p>Automatic uses your locally imported image when available, then the original animated daedalOS Galaxy. Imported images stay in this browser.</p><p class="ws-wallpaper-status" role="status">${esc(wallpaperStatus)}</p></fieldset>`;
+  }
+
   function settingsMarkup() {
     const select = (name, title, values) => `<label for="${root.id}-env-${name}">${title}</label><select id="${root.id}-env-${name}" data-env-setting="${name}"><option value="auto" ${preferences[name] === 'auto' ? 'selected' : ''}>Match my device</option>${Object.entries(values).map(([key, value]) => `<option value="${key}" ${preferences[name] === key ? 'selected' : ''}>${esc(value)}</option>`).join('')}</select>`;
-    return `<div class="ws-env-settings"><p class="ws-env-eyebrow">MAKE YOURSELF AT HOME</p><h3>Your computer. Any era.</h3><p>Try a familiar desktop, or take a little trip back in time. Your open apps, notes and companion stay with you.</p><div class="ws-era-presets" aria-label="Quick appearance choices"><button type="button" data-env-preset="auto">Match my device</button><button type="button" data-env-preset="xp">Back to XP</button><button type="button" data-env-preset="modern">Modern Windows</button><button type="button" data-env-preset="mac">A little Mac</button></div><div class="ws-env-fields"><div>${select('os', 'Operating system appearance', OS)}</div><div>${select('browser', 'Browser appearance', BROWSERS)}</div><div>${select('device', 'Computer shape', DEVICES)}</div><div><label for="${root.id}-env-region-mode">Regional atmosphere</label><select id="${root.id}-env-region-mode" data-env-setting="regionMode"><option value="auto" ${preferences.regionMode === 'auto' ? 'selected' : ''}>Use my browser’s time zone</option><option value="manual" ${preferences.regionMode === 'manual' ? 'selected' : ''}>Choose a place</option><option value="off" ${preferences.regionMode === 'off' ? 'selected' : ''}>Off</option></select></div></div>${preferences.regionMode === 'manual' ? `<form class="ws-region-form" data-env-form="region"><label for="${root.id}-region">Place label</label><input id="${root.id}-region" name="region" value="${esc(preferences.region)}" placeholder="e.g. Colorado" maxlength="80"><label for="${root.id}-time-zone">Time zone</label><input id="${root.id}-time-zone" name="timeZone" value="${esc(preferences.timeZone || resolved.timeZone)}" list="${root.id}-time-zones" placeholder="America/Denver" maxlength="80" required><datalist id="${root.id}-time-zones">${['America/Denver', 'America/New_York', 'America/Chicago', 'America/Los_Angeles', 'Europe/London', 'Europe/Paris', 'Asia/Tokyo', 'Australia/Sydney', 'UTC'].map(zone => `<option value="${zone}">`).join('')}</datalist><button type="submit" data-env-action="save-region">Set place & clock</button><p class="ws-region-feedback" role="status"></p></form>` : ''}<div class="ws-env-detected"><b>What this browser shares</b><p>${esc(OS[detected.os])} · ${esc(BROWSERS[detected.browser])}</p><p>${detected.os === 'windows' ? 'Windows 10 and 11 often identify themselves the same way. Choose your version above for the look you want. ' : ''}A browser cannot reliably tell a desktop from a laptop. You can change any choice.</p><p>Time zone comes from your browser. No GPS, IP lookup or computer scan.</p></div><div class="ws-inline-actions"><button type="button" data-ws-app="browser">Try your browser</button><button type="button" data-ws-app="display">Screensavers</button></div></div>`;
+    return `<div class="ws-env-settings"><p class="ws-env-eyebrow">MAKE YOURSELF AT HOME</p><h3>Your computer. Any era.</h3><p>Try a familiar desktop, or take a little trip back in time. Your open apps, notes and companion stay with you.</p><div class="ws-era-presets" aria-label="Quick appearance choices"><button type="button" data-env-preset="auto">Match my device</button><button type="button" data-env-preset="xp">Back to XP</button><button type="button" data-env-preset="modern">Modern Windows</button><button type="button" data-env-preset="mac">A little Mac</button></div><div class="ws-env-fields"><div>${select('os', 'Operating system appearance', OS)}</div><div>${select('browser', 'Browser appearance', BROWSERS)}</div><div>${select('device', 'Computer shape', DEVICES)}</div><div><label for="${root.id}-env-region-mode">Regional atmosphere</label><select id="${root.id}-env-region-mode" data-env-setting="regionMode"><option value="auto" ${preferences.regionMode === 'auto' ? 'selected' : ''}>Use my browser’s time zone</option><option value="manual" ${preferences.regionMode === 'manual' ? 'selected' : ''}>Choose a place</option><option value="off" ${preferences.regionMode === 'off' ? 'selected' : ''}>Off</option></select></div></div>${wallpaperMarkup()}${preferences.regionMode === 'manual' ? `<form class="ws-region-form" data-env-form="region"><label for="${root.id}-region">Place label</label><input id="${root.id}-region" name="region" value="${esc(preferences.region)}" placeholder="e.g. Colorado" maxlength="80"><label for="${root.id}-time-zone">Time zone</label><input id="${root.id}-time-zone" name="timeZone" value="${esc(preferences.timeZone || resolved.timeZone)}" list="${root.id}-time-zones" placeholder="America/Denver" maxlength="80" required><datalist id="${root.id}-time-zones">${['America/Denver', 'America/New_York', 'America/Chicago', 'America/Los_Angeles', 'Europe/London', 'Europe/Paris', 'Asia/Tokyo', 'Australia/Sydney', 'UTC'].map(zone => `<option value="${zone}">`).join('')}</datalist><button type="submit" data-env-action="save-region">Set place & clock</button><p class="ws-region-feedback" role="status"></p></form>` : ''}<div class="ws-env-detected"><b>What this browser shares</b><p>${esc(OS[detected.os])} · ${esc(BROWSERS[detected.browser])}</p><p>${detected.os === 'windows' ? 'Windows 10 and 11 often identify themselves the same way. Choose your version above for the look you want. ' : ''}A browser cannot reliably tell a desktop from a laptop. You can change any choice.</p><p>Time zone comes from your browser. No GPS, IP lookup or computer scan.</p></div><div class="ws-inline-actions"><button type="button" data-ws-app="browser">Try your browser</button><button type="button" data-ws-app="display">Screensavers</button></div></div>`;
   }
   function renderSettings() {
     if (!settingsElement?.isConnected) return;
     const focused = settingsElement.contains(doc.activeElement) ? doc.activeElement : null;
-    const attribute = focused && ['data-env-setting', 'data-env-preset', 'data-env-action'].find(name => focused.hasAttribute(name));
+    const attribute = focused && ['data-env-setting', 'data-env-preset', 'data-env-action', 'data-env-wallpaper'].find(name => focused.hasAttribute(name));
     const value = attribute ? focused.getAttribute(attribute) : null;
     settingsElement.innerHTML = settingsMarkup();
     if (attribute) [...settingsElement.querySelectorAll(`[${attribute}]`)].find(element => element.getAttribute(attribute) === value)?.focus({ preventScroll: true });
@@ -153,6 +163,14 @@ export function mountAdaptiveEnvironment(root, { openApp, onHelp, onRequest, onA
   }
   function handleClick(event) {
     const target = event.target.closest('button'); if (!target || !root.contains(target)) return;
+    if (target.dataset.envWallpaper === 'clear') {
+      void wallpaper.clearImage().then(saved => {
+        if (disposed) return;
+        wallpaperStatus = saved ? 'Imported wallpaper removed.' : 'Wallpaper cleared for this visit. This browser could not clear its saved copy.';
+        renderSettings();
+      });
+      return;
+    }
     if (target.dataset.envPreset) {
       const presets = { auto: { os: 'auto', browser: 'auto', device: 'auto' }, xp: { os: 'windows-xp', browser: 'ie', device: 'desktop' }, modern: { os: 'windows-11', browser: 'edge', device: 'laptop' }, mac: { os: 'macos', browser: 'safari', device: 'laptop' } };
       setEnvironment(presets[target.dataset.envPreset] || {}); announce?.('Your computer appearance changed. Open apps and saved work are still here.');
@@ -184,6 +202,22 @@ export function mountAdaptiveEnvironment(root, { openApp, onHelp, onRequest, onA
   }
   function handleChange(event) {
     const target = event.target;
+    if (target.dataset.envWallpaper === 'mode') { wallpaper.setMode(target.value); return; }
+    if (target.dataset.envWallpaper === 'file') {
+      const file = target.files?.[0];
+      if (!file) return;
+      wallpaperStatus = 'Checking the selected wallpaper…';
+      const status = settingsElement?.querySelector('.ws-wallpaper-status');
+      if (status) status.textContent = wallpaperStatus;
+      void wallpaper.importImage(file).then(saved => {
+        wallpaperStatus = saved ? 'Wallpaper imported and saved in this browser.' : 'Wallpaper imported for this visit.';
+        if (!disposed) renderSettings();
+      }).catch(error => {
+        wallpaperStatus = error.message;
+        if (!disposed) renderSettings();
+      });
+      return;
+    }
     if (target.dataset.envSetting) { setEnvironment({ [target.dataset.envSetting]: target.value }); return; }
     if (target.dataset.vbSetting === 'notifications') { allowDemoNotifications = target.value === 'allow'; renderBrowser(); announce?.(allowDemoNotifications ? 'The example notification is allowed.' : 'Example notification blocked. For your real browser, choose Show me the real steps.'); }
   }
@@ -218,9 +252,9 @@ export function mountAdaptiveEnvironment(root, { openApp, onHelp, onRequest, onA
   return {
     mountApp(name, element) { if (name === 'browser') { browserElement = element; renderBrowser(); const title = element.closest('.ws-window')?.querySelector('.ws-window-title span'); if (title) title.textContent = resolved.browserLabel; } if (name === 'environment') { settingsElement = element; renderSettings(); } },
     setEnvironment, getEnvironment: () => ({ settings: { ...preferences }, detected: { ...detected }, environment: { ...resolved } }),
-    pause() { paused = true; if (clockTimer !== null) win.clearTimeout(clockTimer); clockTimer = null; },
-    resume() { if (disposed) return; paused = false; updateClock(); },
+    pause() { paused = true; wallpaper.pause(); if (clockTimer !== null) win.clearTimeout(clockTimer); clockTimer = null; },
+    resume() { if (disposed) return; paused = false; wallpaper.resume(); updateClock(); },
     clearSaved() { try { win.localStorage.removeItem(STORAGE); win.localStorage.removeItem(BOOKMARK_STORAGE); } catch {} },
-    destroy() { disposed = true; if (clockTimer !== null) win.clearTimeout(clockTimer); root.removeEventListener('click', handleClick); root.removeEventListener('change', handleChange); root.removeEventListener('submit', handleSubmit); root.removeEventListener('keydown', handleKey); doc.removeEventListener('visibilitychange', visibility); bar.remove(); clock.remove(); menu.remove(); startMark.remove(); },
+    destroy() { disposed = true; wallpaper.destroy(); if (clockTimer !== null) win.clearTimeout(clockTimer); root.removeEventListener('click', handleClick); root.removeEventListener('change', handleChange); root.removeEventListener('submit', handleSubmit); root.removeEventListener('keydown', handleKey); doc.removeEventListener('visibilitychange', visibility); bar.remove(); clock.remove(); menu.remove(); startMark.remove(); },
   };
 }

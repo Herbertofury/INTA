@@ -83,7 +83,7 @@ export function createCatzPhotos() {
     });
   }
 
-  function present(filename, bytes) {
+  function present(filename, bytes, type = 'image/bmp') {
     queueMicrotask(() => {
       if (closed) return;
       closeDownload?.();
@@ -96,9 +96,10 @@ export function createCatzPhotos() {
       actions.className = 'success-actions';
       let url;
       if (bytes) {
-        savedNames.add(filename.toLowerCase());
-        url = URL.createObjectURL(new Blob([bytes], {type: 'image/bmp'}));
+        if (type === 'image/bmp') savedNames.add(filename.toLowerCase());
+        url = URL.createObjectURL(bytes instanceof Blob ? bytes : new Blob([bytes], {type}));
         const preview = document.createElement('img');
+        preview.className = 'petz-photo-preview';
         preview.alt = 'Photo captured by Catz';
         preview.src = url;
         preview.addEventListener('error', () => { preview.hidden = true; });
@@ -107,7 +108,7 @@ export function createCatzPhotos() {
         link.className = 'button primary';
         link.href = url;
         link.download = filename;
-        link.textContent = 'Download BMP';
+        link.textContent = type === 'image/png' ? 'Download PNG' : 'Download BMP';
         actions.append(link);
       }
       actions.append(done);

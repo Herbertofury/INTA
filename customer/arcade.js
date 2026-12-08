@@ -1,4 +1,6 @@
 import {prepareMascotAtlas,mascotAtlasFrame} from './mascot-atlas.mjs';
+import {chooseSiegeUpgrade,createDailySiege,createEndlessSiege,createSiege,siegeUpgrades,stepSiege} from './pinball-siege.mjs';
+import {PINBALL,bumpers,cabinetRail,circuit,drain,flipperAngle,flipperLength,flipperRubber,flippers,laneGuides,laneHeads,launchGate,launchGateSegment,rollovers,shooter,shooterRail,slingFaces,slingSegments,solidRails} from './pinball-table.mjs';
 /* INTA customer arcade. Original pinball, with thin adapters over the shared
  * Cyber Survivors and Packet Duel engines. No game starts before Play.
  * Local scores are entertainment data; games never touch service requests. */
@@ -7,7 +9,17 @@ const TAU = Math.PI * 2;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const recordKey = 'inta.customer.arcade.v1';
-const readRecord = () => { try { const v = JSON.parse(localStorage.getItem(recordKey) || '{}'); return {pinball:Number.isSafeInteger(v.pinball) && v.pinball >= 0 ? v.pinball : 0, survivors:Number.isSafeInteger(v.survivors) && v.survivors >= 0 ? v.survivors : 0}; } catch { return {pinball:0,survivors:0}; } };
+const validScore = value => Number.isSafeInteger(value)&&value>=0;
+const dailyScores = value => Object.fromEntries(Object.entries(value||{})
+  .filter(([day,score])=>/^\d{4}-\d{2}-\d{2}$/.test(day)&&validScore(score))
+  .sort(([a],[b])=>b.localeCompare(a)).slice(0,14));
+const readRecord = () => {
+  let saved;
+  try { saved=JSON.parse(localStorage.getItem(recordKey) || '{}'); } catch { saved={}; }
+  const record=Object.fromEntries(['pinball','siege','endless','endlessWave','survivors'].map(key=>[key,validScore(saved?.[key])?saved[key]:0]));
+  record.daily=dailyScores(saved?.daily);
+  return record;
+};
 const writeRecord = value => { try { localStorage.setItem(recordKey, JSON.stringify(value)); return true; } catch { return false; } };
 
 const CHARACTER_ACTIONS = Object.freeze({
@@ -82,12 +94,14 @@ export function createArcadeCharacter({assetBase,fetcher=(...args)=>fetch(...arg
 }
 
 const CHARACTER_CUES = Object.freeze({
-  pinball:{start:['Three balls, one familiar friend. Let’s keep the signal alive.','Wave'],circuit:['Circuit complete! Your multiplier is growing.','Congratulate'],'ball-lost':['Another ball, another chance. Try timing the flipper a little later.','Explain'],defeat:['Good game. Your best score stays here whenever you return.','Acknowledge']},
+  pinball:{overdrive:['Double points for ten seconds. Use those flippers!','Congratulate'],start:['Three balls, one familiar friend. Let’s keep the signal alive.','Wave'],circuit:['Circuit complete! Your multiplier is growing.','Congratulate'],'ball-lost':['Another ball, another chance. Try timing the flipper a little later.','Explain'],defeat:['Good game. Your best score stays here whenever you return.','Acknowledge'],wave:['The relay held. Pick an upgrade for the next wave.','Congratulate'],victory:['Signal secured! The whole station can hear us again.','Congratulate']},
   survivors:{start:['I’m in the arena with you. Keep moving; your defenses fire automatically.','Wave'],level:['Choose the defense that covers the threats you are seeing.','Thinking'],victory:['Environment secured. Open the field notes to see the real defensive lessons.','Congratulate'],defeat:['We can try a different security stack. Every run teaches something.','Explain']},
   cards:{start:['I’ll watch your side of the table. Keep a balance of affordable cards and defenses.','Wave'],turn:['Check your energy and your opponent’s Guard before choosing a target.','Thinking'],victory:['Signal secured! Careful trades made the difference.','Congratulate'],defeat:['A fresh opening hand can change the match. Let’s try again.','Explain'],draw:['A close match. Try another opening to break the tie.','Acknowledge']},
 });
 export function arcadeCompanionEvent(game,type,character,details={}) {
-  const cue=CHARACTER_CUES[game]?.[type];if(!cue)return null;
+  const cue=game==='pinball'&&type==='start'&&details.mode&&details.mode!=='classic'
+    ? ['Drones incoming. Let’s keep the relay online.','Wave'] : CHARACTER_CUES[game]?.[type];
+  if(!cue)return null;
   return {...details,game,type,character,text:cue[0],animation:cue[1]};
 }
 
@@ -113,37 +127,44 @@ export function createFrameLoop(onFrame,{request=callback=>requestAnimationFrame
   };
 }
 
-export const PINBALL = Object.freeze({width:480,height:680,radius:9,gravity:740});
-const walls = [
-  [30,645,30,124], [30,124,61,60], [61,60,152,31], [152,31,330,31],
-  [330,31,401,60], [401,60,452,121], [452,121,452,655],
-  [421,640,421,192], [421,192,398,157],
-  [32,499,125,551], [408,499,355,551],
-  [61,394,118,505], [118,505,72,505], [72,505,61,394],
-  [389,394,343,505], [343,505,397,505], [397,505,389,394]
-];
-const bumpers = [{x:164,y:225,r:28},{x:300,y:225,r:28},{x:232,y:312,r:29}];
-const rollovers = [{x:132,y:113},{x:231,y:102},{x:330,y:113}];
-
+export {PINBALL};
+// W3C Standard Gamepad button indices, stored as a mask for press and release edges.
+const PINBALL_PAD = Object.freeze({action:1,nudge:1<<1,fire:1<<2,left:(1<<4)|(1<<6),right:(1<<5)|(1<<7),start:1<<9,up:1<<12,down:1<<13});
+const PINBALL_MODES = {
+  classic:{title:'Packet Pinball',tab:'Classic table',start:'Play Pinball',guide:'Light the rollover lanes for a multiplier. Keep three balls alive with your flippers.'},
+  siege:{title:'Signal Siege',tab:'Signal Siege',start:'Start Siege',guide:'Defend the relay through five waves. Use recoil to steer and draft upgrades between waves.'},
+  daily:{title:'Daily Relay',tab:'Daily Relay',start:'Start Daily Relay',guide:'The same seed all day for every player. A new relay challenge starts at midnight UTC.'},
+  endless:{title:'Endless Relay',tab:'Endless Relay',start:'Start Endless Relay',guide:'Survive as long as you can. A stronger carrier arrives every fifth wave.'},
+};
 export function createPinballState() {
-  return {ball:{x:437,y:612,vx:0,vy:0},phase:'ready',score:0,ballNumber:1,balls:3,
+  return {ball:{x:shooter.x,y:shooter.y,vx:0,vy:0},phase:'ready',score:0,ballNumber:1,balls:3,
     multiplier:1,lights:[false,false,false],bumperFlash:[0,0,0],targetFlash:[0,0,0],
-    left:0,right:0,charge:0,t:0,lastScore:0,combo:0,events:[],trail:[],saveUntil:0,
-    nudgeTimes:[],tiltUntil:0,gateCooldown:0,ballSaveUsed:false};
+    left:0,right:0,charge:0,t:0,lastScore:0,combo:0,events:[],trail:[],saveUntil:0,returning:null,inShooter:false,
+    nudgeTimes:[],tiltUntil:0,gateCooldown:0,slingCooldown:[0,0],ballSaveUsed:false,
+    chargeHits:0,overdriveUntil:0,skillUntil:0,flashes:[]};
 }
 
 export function launchPinball(state) {
   if (state.phase !== 'ready') return false;
-  state.ball.vy = -(1000 + state.charge * 230);
+  state.ball.vy = -(1070 + state.charge * 230);
   state.ball.vx = -4;
-  state.phase = 'playing'; if(!state.ballSaveUsed)state.saveUntil = state.t + 8;
+  state.phase = 'playing';state.inShooter=true;
+  if(!state.ballSaveUsed)state.saveUntil = state.t + 8;
+  state.skillUntil = state.charge >= .62 && state.charge <= .84 ? state.t + 3.2 : 0;
   state.charge = 0; state.events.push({type:'launch'}); return true;
 }
 
 function scoreHit(s, amount, x, y, type = 'bumper') {
   s.combo = s.t - s.lastScore < 2 ? Math.min(5, s.combo + 1) : 1;
   s.lastScore = s.t;
-  const points = amount * s.multiplier;
+  const points = amount * s.multiplier * (s.t < s.overdriveUntil ? 2 : 1);
+  if (type === 'bumper' && s.t >= s.overdriveUntil && ++s.chargeHits === 8) {
+    s.chargeHits = 0;
+    s.overdriveUntil = s.t + 10;
+    s.events.push({type:'overdrive'});
+  }
+  s.flashes.push({x,y,points,t:s.t});
+  if (s.flashes.length > 18) s.flashes.shift();
   s.score += points;
   s.events.push({type,x,y,points});
 }
@@ -160,11 +181,41 @@ function segmentBounce(b, ax, ay, bx, by, thickness = 0, restitution = .79, surf
   b.x += nx*(radius-distance+.08); b.y += ny*(radius-distance+.08);
   const toward = (b.vx-surfaceX)*nx+(b.vy-surfaceY)*ny;
   if (toward < 0) { b.vx -= (1+restitution)*toward*nx; b.vy -= (1+restitution)*toward*ny; }
-  return true;
+  return toward < 0;
+}
+
+function returnBall(s,reason) {
+  s.phase='returning';
+  s.returning={started:s.t,fromX:reason==='short-launch'?shooter.x:clamp(s.ball.x,48,390)};
+  Object.assign(s.ball,{x:s.returning.fromX,y:drain.y,vx:0,vy:0});
+  s.inShooter=false;s.trail=[];s.charge=0;s.skillUntil=0;
+  s.events.push({type:reason});
+}
+
+function advanceReturn(s) {
+  const progress=clamp((s.t-s.returning.started)/.72,0,1);
+  if(progress<.82){
+    s.ball.x=s.returning.fromX+(shooter.x-s.returning.fromX)*progress/.82;
+    s.ball.y=drain.y;
+  }else{
+    s.ball.y=drain.y+(shooter.y-drain.y)*(progress-.82)/.18;
+    s.ball.x=shooter.x;
+  }
+  if(progress<1)return;
+  s.returning=null;s.phase='ready';s.events.push({type:'returned'});
 }
 
 export function stepPinball(s, dt, input = {}) {
-  if (!Number.isFinite(dt) || dt <= 0 || dt > .05 || s.phase === 'over') return;
+  if (!Number.isFinite(dt) || dt <= 0 || dt > .05 || s.phase === 'over' || s.siege?.stage==='draft') return;
+  const steps=Math.max(1,Math.ceil(dt*240));
+  for (let index=0;index<steps&&s.phase!=='over';index++) {
+    simulatePinball(s,dt/steps,input);
+    if (s.siege) stepSiege(s,dt/steps,input);
+    if (s.siege?.stage==='draft') break;
+  }
+}
+
+function simulatePinball(s, dt, input) {
   s.t += dt;
   s.gateCooldown = Math.max(0,s.gateCooldown-dt);
   s.bumperFlash = s.bumperFlash.map(v=>Math.max(0,v-dt));
@@ -173,12 +224,22 @@ export function stepPinball(s, dt, input = {}) {
   const leftOld = s.left, rightOld = s.right;
   s.left += clamp((input.left && !tilt ? 1 : 0)-s.left,-dt*12,dt*18);
   s.right += clamp((input.right && !tilt ? 1 : 0)-s.right,-dt*12,dt*18);
+  if (leftOld===0&&s.left>0 || rightOld===0&&s.right>0) s.events.push({type:'flipper-up'});
+  if(s.phase==='returning'){advanceReturn(s);return;}
   if (s.phase === 'ready') { if (input.charge) s.charge = Math.min(1,s.charge+dt*.72); return; }
   const b=s.ball, oldY=b.y;
   b.vy+=PINBALL.gravity*dt;
   const drag=Math.pow(.9992,dt*120); b.vx*=drag; b.vy*=drag;
   b.x+=b.vx*dt; b.y+=b.vy*dt;
-  for (const wall of walls) segmentBounce(b,...wall,2,.8);
+  if(s.inShooter && b.x<shooter.railX-PINBALL.radius)s.inShooter=false;
+  for (const rail of solidRails) segmentBounce(b,...rail,2,.74);
+  if(!s.inShooter)segmentBounce(b,...launchGateSegment,2,.72);
+  // Beveled lane entries shed a near-stationary ball toward the corresponding inlane.
+  if(Math.abs(b.vx)<8&&Math.abs(b.vy)<13){
+    for(const [x,y] of laneHeads){
+      if(Math.abs(b.x-x)<3&&b.y<y&&y-b.y<12)b.vx=x<drain.x?28:-28;
+    }
+  }
   for (let i=0;i<bumpers.length;i++) {
     const bumper=bumpers[i],dx=b.x-bumper.x,dy=b.y-bumper.y,d=Math.hypot(dx,dy)||1;
     if (d < bumper.r+PINBALL.radius) {
@@ -194,41 +255,47 @@ export function stepPinball(s, dt, input = {}) {
     const target=rollovers[i];
     if(Math.hypot(b.x-target.x,b.y-target.y)<27 && s.targetFlash[i]===0){
       s.targetFlash[i]=.8;
+      if (s.t < s.skillUntil) {
+        s.skillUntil = 0;
+        scoreHit(s,700,target.x,target.y,'skill');
+      }
       if(!s.lights[i]){s.lights[i]=true;scoreHit(s,250,target.x,target.y,'target');}
       if(s.lights.every(Boolean)){s.multiplier=Math.min(5,s.multiplier+1);s.lights.fill(false);scoreHit(s,500,232,145,'circuit');}
     }
   }
-  for(const [x,side,old] of [[140,'left',leftOld],[340,'right',rightOld]]) {
-    const left=side==='left',p=s[side],a=left?.33-p*.91:Math.PI-.33+p*.91;
-    const endX=x+Math.cos(a)*91,endY=570+Math.sin(a)*91;
-    const omega=(p-old)/dt*(left?-.91:.91);
-    const dx=b.x-x,dy=b.y-570;
-    const contact=segmentBounce(b,x,570,endX,endY,8,.86,-omega*dy,omega*dx);
-    if(contact && p>.35 && p>old && b.y<599) {
-      b.vy=Math.min(b.vy,-550-(1-Math.abs(dx)/110)*180);
-      b.vx+=(left?1:-1)*125;
+  for(const flipper of flippers) {
+    const {x,y,side,direction}=flipper,old=direction===1?leftOld:rightOld;
+    const amount=s[side],angle=flipperAngle(flipper,amount);
+    const endX=x+Math.cos(angle)*flipperLength,endY=y+Math.sin(angle)*flipperLength;
+    const omega=(flipperAngle(flipper,amount)-flipperAngle(flipper,old))/dt;
+    const contact=segmentBounce(b,x,y,endX,endY,flipperRubber,.63,-omega*(b.y-y),omega*(b.x-x));
+    if(contact && amount>old && b.y<y) {
+      b.vy=Math.min(b.vy,-475);
       s.events.push({type:'flip'});
     }
   }
-  // Sling rubbers provide a deliberate kick without tunnelling or random impulses.
-  if(s.gateCooldown===0 && b.y>414 && b.y<521 && ((b.x>68 && b.x<126)||(b.x>338 && b.x<397))) {
-    b.vx+=(b.x<240?1:-1)*125;b.vy=Math.min(b.vy,-240);s.gateCooldown=.18;
-    scoreHit(s,25,b.x,b.y,'sling');
+  for (const [index,face] of slingSegments.entries()) {
+    s.slingCooldown[index]=Math.max(0,s.slingCooldown[index]-dt);
+    if(segmentBounce(b,...face,3,.68)&&s.slingCooldown[index]===0){
+      b.vx+=(index===0?1:-1)*145;b.vy=Math.min(b.vy,-245);
+      s.slingCooldown[index]=.28;
+      scoreHit(s,25,b.x,b.y,'sling');
+    }
   }
   const speed=Math.hypot(b.vx,b.vy);
   if(speed>1450){b.vx*=1450/speed;b.vy*=1450/speed;}
-  // The shooter lane is isolated from the drain; a weak shot may be relaunched.
-  if(b.x>426 && b.y>612 && b.vy>0){b.x=437;b.y=612;b.vx=b.vy=0;s.phase='ready';}
-  else if(b.y>699){
-    if(s.t<s.saveUntil){s.ball={x:437,y:612,vx:0,vy:0};s.phase='ready';s.events.push({type:'save'});s.saveUntil=0;s.ballSaveUsed=true;}
-    else if(s.ballNumber<s.balls){s.ballNumber++;s.ball={x:437,y:612,vx:0,vy:0};s.phase='ready';s.ballSaveUsed=false;s.events.push({type:'drain'});}
-    else{s.phase='over';s.events.push({type:'over'});}
-    s.trail=[];s.charge=0;
-  }
   if (b.y < -30 || ![b.x,b.y,b.vx,b.vy].every(Number.isFinite)) {
-    s.ball={x:437,y:612,vx:0,vy:0};s.phase='ready';s.events.push({type:'save'});
+    if(!Number.isFinite(b.x))b.x=drain.x;
+    returnBall(s,'save');return;
   }
-  if(oldY<358 && b.y>=358 && b.x>130 && b.x<335 && s.gateCooldown===0){scoreHit(s,50,b.x,b.y,'gate');s.gateCooldown=.4;}
+  if(s.inShooter && b.y>shooter.y && b.vy>0){returnBall(s,'short-launch');return;}
+  if(b.y>drain.y){
+    if(s.t<s.saveUntil){s.saveUntil=0;s.ballSaveUsed=true;returnBall(s,'save');}
+    else if(s.ballNumber<s.balls){s.ballNumber++;s.ballSaveUsed=false;returnBall(s,'drain');}
+    else{s.phase='over';if(s.siege)s.siege.stage='lost';s.events.push({type:'over'});s.trail=[];}
+    return;
+  }
+  if(oldY<circuit.y && b.y>=circuit.y && Math.abs(b.x-circuit.x)<87 && s.gateCooldown===0){scoreHit(s,50,b.x,b.y,'gate');s.gateCooldown=.4;}
 }
 
 export function nudgePinball(s, direction=1) {
@@ -241,10 +308,27 @@ export function nudgePinball(s, direction=1) {
 
 function audioSystem() {
   let context=null,enabled=false;
+  const samples = {'siege-fire':'pulse.ogg','siege-kill':'drone-down.ogg','siege-alarm':'shield.ogg',
+    'flipper-up':'flipper.ogg',bumper:'bumper.ogg'};
+  const clips = new Map();
+  function playSample(name,type) {
+    const owner=context;
+    if (!clips.has(name)) clips.set(name,fetch(new URL('./assets/pinball/'+name,import.meta.url))
+      .then(response=>{if(!response.ok)throw Error('Sound unavailable');return response.arrayBuffer();})
+      .then(buffer=>owner.decodeAudioData(buffer)).catch(()=>null));
+    clips.get(name).then(clip=>{
+      if(!clip||!enabled||owner!==context||context.state!=='running')return;
+      const source=context.createBufferSource(),gain=context.createGain();
+      source.buffer=clip;
+      gain.gain.value=type==='siege-fire'?.22:type==='flipper-up'?.32:.33;
+      source.connect(gain).connect(context.destination);
+      source.start();
+    });
+  }
   return {
     set(value){enabled=!!value;if(!enabled&&context?.state==='running')context.suspend().catch(()=>{});},
     unlock(){if(!enabled)return;try{context??=new (window.AudioContext||window.webkitAudioContext)();if(context.state==='suspended')context.resume().catch(()=>{});}catch{}},
-    play(type){if(!enabled||context?.state!=='running')return;const oscillator=context.createOscillator(),gain=context.createGain(),now=context.currentTime;const frequencies={bumper:640,target:940,circuit:1260,launch:180,flip:120,drain:120,over:100,save:880,sling:420,gate:680,hit:520,upgrade:1000};const frequency=frequencies[type];if(!frequency)return;oscillator.type=type==='bumper'?'sine':'triangle';oscillator.frequency.setValueAtTime(frequency,now);oscillator.frequency.exponentialRampToValueAtTime(Math.max(60,frequency*.65),now+.12);gain.gain.setValueAtTime(.055,now);gain.gain.exponentialRampToValueAtTime(.001,now+.15);oscillator.connect(gain);gain.connect(context.destination);oscillator.start(now);oscillator.stop(now+.17);},
+    play(type){if(!enabled||context?.state!=='running')return;if(samples[type]){playSample(samples[type],type);return;}const oscillator=context.createOscillator(),gain=context.createGain(),now=context.currentTime;const frequencies={target:940,circuit:1260,launch:180,flip:120,drain:120,over:100,save:880,sling:420,gate:680,hit:520,upgrade:1000,'siege-victory':1250,'siege-wave':980};const frequency=frequencies[type];if(!frequency)return;oscillator.type='triangle';oscillator.frequency.setValueAtTime(frequency,now);oscillator.frequency.exponentialRampToValueAtTime(Math.max(60,frequency*.65),now+.12);gain.gain.setValueAtTime(.055,now);gain.gain.exponentialRampToValueAtTime(.001,now+.15);oscillator.connect(gain);gain.connect(context.destination);oscillator.start(now);oscillator.stop(now+.17);},
     stop(){if(context?.state==='running')context.suspend().catch(()=>{});},
     destroy(){context?.close().catch(()=>{});context=null;}
   };
@@ -254,94 +338,517 @@ function path(ctx,points,color,width=1) {ctx.strokeStyle=color;ctx.lineWidth=wid
 function circle(ctx,x,y,r,fill,stroke,width=1){ctx.beginPath();ctx.arc(x,y,r,0,TAU);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.stroke();}}
 function text(ctx,value,x,y,size,color='#eae7df',align='center',weight=600){ctx.font=`${weight} ${size}px ui-sans-serif,system-ui,sans-serif`;ctx.fillStyle=color;ctx.textAlign=align;ctx.fillText(value,x,y);}
 
-function paintPinball(ctx,s,{motion=true}={}) {
-  const W=480,H=680;
-  ctx.clearRect(0,0,W,H);ctx.fillStyle='#0b1019';ctx.fillRect(0,0,W,H);
-  const field=ctx.createLinearGradient(0,0,480,680);field.addColorStop(0,'#142039');field.addColorStop(1,'#0d1420');
-  ctx.fillStyle=field;ctx.beginPath();ctx.moveTo(30,650);ctx.lineTo(30,124);ctx.quadraticCurveTo(45,35,152,31);ctx.lineTo(330,31);ctx.quadraticCurveTo(447,42,452,121);ctx.lineTo(452,650);ctx.closePath();ctx.fill();
-  ctx.save();ctx.globalAlpha=.42;ctx.strokeStyle='#26384f';ctx.lineWidth=1;
-  for(let y=160;y<650;y+=35){path(ctx,[[36,y],[416,y]],'#24344a');}
-  for(let x=55;x<420;x+=35){path(ctx,[[x,150],[x,650]],'#24344a');}ctx.restore();
-  // Printed circuit traces, part of the table artwork rather than extra effects.
-  for(const side of [-1,1]) {
-    path(ctx,[[240+side*32,390],[240+side*85,430],[240+side*85,482]],'#455b7c',2);
-    path(ctx,[[240+side*51,381],[240+side*104,421],[240+side*104,470]],'#233b5c',2);
-    circle(ctx,240+side*85,482,4,'#0c1421','#7c99bf',2);
+function paintPinballDeck(ctx,mode) {
+  const W=PINBALL.width,H=PINBALL.height;
+  const accent=mode==='endless'?'#b884dc':mode==='classic'?'#f3b777':'#58d8c0';
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle='#0b1019';ctx.fillRect(0,0,W,H);
+  const finish=ctx.createLinearGradient(0,32,0,655);
+  finish.addColorStop(0,mode==='classic'?'#1d5269':'#38284c');finish.addColorStop(.55,'#172743');finish.addColorStop(1,'#111827');
+  ctx.save();ctx.beginPath();
+  cabinetRail.forEach(([x,y],index)=>index?ctx.lineTo(x,y):ctx.moveTo(x,y));
+  ctx.closePath();ctx.clip();ctx.fillStyle=finish;ctx.fillRect(0,0,W,H);
+  const tableGlow=ctx.createRadialGradient(223,259,25,223,259,307);
+  tableGlow.addColorStop(0,'#a6d8f13b');tableGlow.addColorStop(1,'#6eb9ed00');
+  ctx.fillStyle=tableGlow;ctx.fillRect(0,0,W,H);
+  for(const direction of [-1,1]){
+    const x=anchor=>223+direction*anchor;
+    for(let step=0;step<4;step++){
+      path(ctx,[[x(74+step*17),61],[x(113+step*15),142],[x(113+step*15),320],[x(80+step*13),373]],'#a4bdd123',1);
+      circle(ctx,x(80+step*13),373,3,'#38465e','#9bb6d55c');
+    }
+    for(let i=0;i<4;i++){
+      const y=129+i*52;
+      path(ctx,[[x(193),y],[x(162),y+15],[x(162),y+29]],'#a1bfcc31',2);
+    }
+    path(ctx,[[x(178),471],[x(172),539],[x(146),614]],'#324d68',31);
+    path(ctx,[[x(178),471],[x(172),539],[x(146),614]],'#6195ad70',1);
+    path(ctx,[[x(125),456],[x(81),529],[x(47),551]],'#538dad24',32);
+    path(ctx,[[x(125),456],[x(81),529],[x(47),551]],'#8edbca4c',2);
   }
-  text(ctx,'INTA  /  AFTER HOURS',232,69,11,'#92a8c6','center',700);
-  text(ctx,'PACKET',232,177,36,'#eae7df','center',800);
-  text(ctx,'P I N B A L L',232,198,13,'#a8b9d2');
-  text(ctx,'KEEP THE SIGNAL ALIVE',232,395,10,'#7189aa');
+  ctx.fillStyle='#101b2d';ctx.fillRect(shooter.railX,shooter.gateY,42,479);
+  path(ctx,[[shooter.x,189],[shooter.x,595]],'#536d8760',2);
+  for(let y=242;y<575;y+=63)path(ctx,[[shooter.x-5,y+4],[shooter.x,y],[shooter.x+5,y+4]],'#a8c0d375',1.5);
+  ctx.restore();
+
+  ctx.lineJoin='round';ctx.lineCap='round';
+  for(const rail of [cabinetRail,shooterRail,...laneGuides]){
+    path(ctx,rail,'#0a111e',13);path(ctx,rail,'#a1b5c8',5);path(ctx,rail,'#e1e9f2ba',1.5);
+  }
+  for(const [x,y] of laneHeads)circle(ctx,x,y,4,'#e7c593','#253b50',1.25);
+  for(const face of slingFaces){
+    const [top,base]=face;
+    const side=top[0]<223?-1:1;
+    const foot=[base[0]+side*24,base[1]+7];
+    ctx.beginPath();ctx.moveTo(...top);ctx.lineTo(...base);ctx.lineTo(...foot);ctx.closePath();
+    ctx.fillStyle='#293c57';ctx.fill();
+    path(ctx,face,'#0c1524',14);path(ctx,face,accent,6);path(ctx,face,'#f0e3d78e',1.5);
+    circle(ctx,...top,4,'#172a3e','#d4dfec',1.5);circle(ctx,...base,4,'#172a3e','#d4dfec',1.5);
+  }
+  ctx.lineJoin='miter';ctx.lineCap='butt';
+
+  const apron=ctx.createLinearGradient(0,631,0,678);
+  apron.addColorStop(0,'#27384e');apron.addColorStop(1,'#0a101b');
+  ctx.fillStyle=apron;ctx.fillRect(28,633,386,39);
+  ctx.fillStyle='#070c15';ctx.fillRect(drain.x-43,638,86,27);
+  path(ctx,[[29,633],[drain.x-47,633],[drain.x-43,638]],'#8b9aaf',2);
+  path(ctx,[[drain.x+43,638],[drain.x+47,633],[413,633]],'#8b9aaf',2);
+  text(ctx,'OUTLANE',61,624,8,'#acb9ca');text(ctx,'OUTLANE',382,624,8,'#acb9ca');
+}
+
+function paintSiege(ctx,s,art,aim,motion) {
+  const {siege}=s;
+  const pulse=motion?(1+Math.sin(s.t*3))*.5:0;
+  const draw=(image,x,y,size,angle=0)=>{
+    if(!image?.naturalWidth)return;
+    ctx.save();ctx.translate(x,y);ctx.rotate(angle);
+    const height=size*image.naturalHeight/image.naturalWidth;
+    ctx.drawImage(image,-size/2,-height/2,size,height);ctx.restore();
+  };
+  circle(ctx,232,387,25,'#0c192c','#66dbd5',2);
+  circle(ctx,232,387,33+pulse*2,null,'#2de2d348',2);
+  draw(art.relay,232,387,56);
+  ctx.fillStyle='#26344b';ctx.fillRect(174,420,116,4);
+  ctx.fillStyle=siege.hull>32?'#7fe4b5':'#ff886a';ctx.fillRect(174,420,116*siege.hull/siege.maxHull,4);
+  for(const enemy of siege.enemies){
+    const size=enemy.radius*2;
+    if(enemy.stagger)circle(ctx,enemy.x,enemy.y,enemy.radius+5,'#ffcf7873');
+    circle(ctx,enemy.x,enemy.y,enemy.radius+2,'#12152c','#ab75c657',1);
+    draw(art[enemy.type],enemy.x,enemy.y,size*1.25,Math.sin(enemy.age*2)*.17+Math.PI);
+    if(enemy.hp<enemy.maxHp||enemy.type==='carrier'){
+      ctx.fillStyle='#342743';ctx.fillRect(enemy.x-size/2,enemy.y-enemy.radius-8,size,3);
+      ctx.fillStyle=enemy.type==='carrier'?'#fc8da0':'#f8b670';
+      ctx.fillRect(enemy.x-size/2,enemy.y-enemy.radius-8,size*enemy.hp/enemy.maxHp,3);
+    }
+  }
+  for(const warning of siege.warnings){
+    ctx.setLineDash([3,6]);
+    path(ctx,[[warning.x,warning.y],[warning.x+Math.cos(warning.angle)*175,warning.y+Math.sin(warning.angle)*175]],'#ff876da0',1.5);
+    ctx.setLineDash([]);
+  }
+  for(const bolt of siege.bolts){
+    path(ctx,[[bolt.x-bolt.vx*.022,bolt.y-bolt.vy*.022],[bolt.x,bolt.y]],bolt.hostile?'#ff497b55':'#51f6df65',6);
+    circle(ctx,bolt.x,bolt.y,bolt.hostile?4:3,bolt.hostile?'#ff936e':'#baffef');
+  }
+  if(aim&&s.phase==='playing'){
+    circle(ctx,aim.x,aim.y,8,null,'#b9f8eb',1.1);
+    for(const [x,y] of [[1,0],[-1,0],[0,1],[0,-1]])path(ctx,[[aim.x+x*11,aim.y+y*11],[aim.x+x*16,aim.y+y*16]],'#b9f8eb',1.1);
+  }
+}
+
+function paintPinball(ctx,s,{motion,art,aim,deck}) {
+  ctx.drawImage(deck,0,0);
+  path(ctx,launchGate,s.inShooter?'#7d989a85':'#d4e3f3',3);
+  if(s.phase==='returning'){
+    path(ctx,[[s.returning.fromX,drain.y],[shooter.x,drain.y],[shooter.x,shooter.y]],'#f4cf9c87',3);
+    text(ctx,'BALL RETURN',drain.x,677,9,'#edceaa','center',750);
+  }else text(ctx,'DRAIN',drain.x,657,10,'#90a1b6','center',750);
+  for(const [index,face] of slingFaces.entries()){
+    const flash=s.slingCooldown[index];
+    if(flash>.16)path(ctx,face,`rgba(255,242,208,${(flash-.16)/.12})`,4);
+  }
+  if(s.siege){
+    const combatMode=s.siege.endless?'endless':s.siege.day?'daily':'siege';
+    text(ctx,PINBALL_MODES[combatMode].title.toUpperCase(),232,167,26,'#e5e2f9','center',800);
+    text(ctx,'RELAY DEFENSE',232,189,9,'#92ded9');
+  }else{
+    text(ctx,'PACKET',232,177,36,'#eae7df','center',800);
+    text(ctx,'P I N B A L L',232,198,13,'#a8b9d2');
+  }
   for(const [i,r] of rollovers.entries()) {
     circle(ctx,r.x,r.y,17,s.lights[i]?'#e9b77a':'#152239',s.lights[i]?'#ffe3b8':'#6382ae',2);
     text(ctx,['I','T','A'][i],r.x,r.y+5,13,s.lights[i]?'#162033':'#a3b8d8');
   }
   for(const [i,b] of bumpers.entries()) {
     const flash=s.bumperFlash[i]>0;
+    if (flash) {
+      const glow=ctx.createRadialGradient(b.x,b.y,b.r*.6,b.x,b.y,b.r+37);
+      glow.addColorStop(0,'#ffd29585');glow.addColorStop(1,'#ffc37400');
+      circle(ctx,b.x,b.y,b.r+37,glow);
+    }
     circle(ctx,b.x,b.y,b.r+9,'#0b1322','#29466a',3);
-    circle(ctx,b.x,b.y,b.r+3,flash?'#e9be89':'#2b4264',flash?'#ffe4bf':'#5173a5',3);
-    circle(ctx,b.x,b.y,b.r-4,flash?'#f7d7af':'#18283f','#94b6e1',1.5);
-    circle(ctx,b.x-6,b.y-7,b.r-12,flash?'#ffe8c6':'#37537a');
-    text(ctx,'100',b.x,b.y+7,13,flash?'#302b28':'#e5eaf1');
+    const component=art?.['vpe-pop-bumper'];
+    if(component?.naturalWidth){
+      const diameter=(b.r+6)*2;
+      ctx.drawImage(component,b.x-diameter/2,b.y-diameter/2,diameter,diameter);
+      if(flash)circle(ctx,b.x,b.y,b.r-4,'#ffcc7b85');
+      text(ctx,'100',b.x,b.y+5,13,'#10263c');
+    }else{
+      circle(ctx,b.x,b.y,b.r+3,flash?'#e9be89':'#2b4264',flash?'#ffe4bf':'#5173a5',3);
+      circle(ctx,b.x,b.y,b.r-4,flash?'#f7d7af':'#18283f','#94b6e1',1.5);
+      circle(ctx,b.x-6,b.y-7,b.r-12,flash?'#ffe8c6':'#37537a');
+      text(ctx,'100',b.x,b.y+7,13,flash?'#302b28':'#e5eaf1');
+    }
   }
   text(ctx,`${s.multiplier}×`,232,463,34,'#efc48c','center',800);
-  text(ctx,'CIRCUIT MULTIPLIER',232,483,10,'#91a3bd');
-  for(const points of [[[61,394],[118,505],[72,505]],[[389,394],[343,505],[397,505]]]) {
-    ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fillStyle='#1f3451';ctx.fill();ctx.lineWidth=4;ctx.strokeStyle='#84a4ce';ctx.stroke();
+  if (s.t < s.overdriveUntil) {
+    text(ctx,'OVERDRIVE · DOUBLE POINTS',232,485,11,'#ffdc9d');
+    ctx.fillStyle='#ffad67';ctx.fillRect(153,496,158*(s.overdriveUntil-s.t)/10,4);
+  } else {
+    text(ctx,'OVERDRIVE CHARGE',232,485,10,'#a4bfd4');
+    for (let i=0;i<8;i++) {
+      ctx.fillStyle=i<s.chargeHits?'#efbf81':'#304656';
+      ctx.fillRect(153+i*20,496,17,4);
+    }
   }
-  walls.slice(0,11).forEach(w=>{path(ctx,[[w[0],w[1]],[w[2],w[3]]],'#111b2b',11);path(ctx,[[w[0],w[1]],[w[2],w[3]]],'#8eabc8',3);});
-  path(ctx,[[137,358],[325,358]],'#b18b58',2);text(ctx,'S I G N A L   G A T E',232,375,9,'#d6b27d');
-  for(const [x,side] of [[140,'left'],[340,'right']]) {
-    const left=side==='left',a=left?.33-s[side]*.91:Math.PI-.33+s[side]*.91;
-    const end=[x+Math.cos(a)*91,570+Math.sin(a)*91];
-    ctx.lineCap='round';path(ctx,[[x,570],end],'#0b1019',23);path(ctx,[[x,570],end],s.t<s.tiltUntil?'#707b89':'#e9bd85',16);path(ctx,[[x,568],[end[0],end[1]-2]],'#fff0d0',3);ctx.lineCap='butt';
-    circle(ctx,x,570,8,'#8e6b43','#f4d4a7',2);
+  if (motion) for (const hit of s.flashes) {
+    const age=s.t-hit.t;
+    if(age>.68)continue;
+    ctx.save();ctx.globalAlpha=1-age/.68;
+    for(let i=0;i<7;i++){
+      const phase=i*Math.PI*2/7;
+      circle(ctx,hit.x+Math.cos(phase)*(12+age*56),hit.y+Math.sin(phase)*(12+age*56),2,'#f8c681');
+    }
+    text(ctx,`+${hit.points}`,hit.x,hit.y-20-age*34,13,'#ffe6b7');ctx.restore();
+  }
+  ctx.setLineDash([4,5]);path(ctx,[[circuit.x-87,circuit.y],[circuit.x+87,circuit.y]],'#d4ad73',2);ctx.setLineDash([]);
+  if(!s.siege)text(ctx,'SIGNAL GATE',circuit.x,circuit.y+17,10,'#e7bf8a');
+  if(s.siege&&art)paintSiege(ctx,s,art,aim,motion);
+  for(const flipper of flippers) {
+    const {x,y,side,direction}=flipper,angle=flipperAngle(flipper,s[side]);
+    const end=[x+Math.cos(angle)*flipperLength,y+Math.sin(angle)*flipperLength];
+    const component=art?.['vpe-flipper'];
+    if(component?.naturalWidth){
+      ctx.save();ctx.translate(x,y);ctx.rotate(angle);if(direction===-1)ctx.scale(1,-1);
+      ctx.globalAlpha=s.t<s.tiltUntil?.55:1;
+      ctx.drawImage(component,-19.4,-19,104,38);ctx.restore();
+    }else{
+      ctx.lineCap='round';path(ctx,[[x,y],end],'#0b1019',flipperRubber*2+4);path(ctx,[[x,y],end],s.t<s.tiltUntil?'#707b89':'#e9bd85',flipperRubber*2);path(ctx,[[x,y-2],[end[0],end[1]-2]],'#fff0d0',3);ctx.lineCap='butt';
+      circle(ctx,x,y,7,'#8e6b43','#f4d4a7',2);
+    }
   }
   ctx.fillStyle='#0a111d';ctx.fillRect(429,626,16,32);ctx.fillStyle='#b2c8de';ctx.fillRect(432,632+s.charge*15,10,7);
-  if(s.phase==='ready'){path(ctx,[[437,601],[437,549]],'#638db9',2);path(ctx,[[432,557],[437,549],[442,557]],'#638db9',2);}
+  if(s.phase==='ready'){
+    ctx.fillStyle='#263447';ctx.fillRect(398,548,7,78);
+    ctx.fillStyle='#e1bd7f';ctx.fillRect(398,561,7,17);
+    ctx.fillStyle='#87c3b4';ctx.fillRect(398,626-s.charge*78,7,s.charge*78);
+    path(ctx,[[437,601],[437,549]],'#638db9',2);path(ctx,[[432,557],[437,549],[442,557]],'#638db9',2);}
   if(motion&&s.phase==='playing') {
     for(let i=0;i<s.trail.length;i++){const p=s.trail[i];circle(ctx,p.x,p.y,2+i*.35,`rgba(170,207,255,${i/s.trail.length*.2})`);}
   }
-  if(s.phase!=='over') {
+  if(s.phase!=='over'&&(motion||s.phase!=='returning')) {
     const b=s.ball;circle(ctx,b.x+2,b.y+4,10,'#0008');
     const steel=ctx.createRadialGradient(b.x-3,b.y-4,1,b.x,b.y,9);steel.addColorStop(0,'#fff');steel.addColorStop(.35,'#d9e7f6');steel.addColorStop(1,'#4b6683');circle(ctx,b.x,b.y,9,steel);circle(ctx,b.x-3,b.y-4,2,'#fff');
   }
-  text(ctx,'LEFT',103,625,10,'#6d84a3');text(ctx,'RIGHT',364,625,10,'#6d84a3');
   if(s.t<s.tiltUntil)text(ctx,'T I L T',232,522,21,'#eeac99');
   else if(s.phase==='playing'&&s.t<s.saveUntil)text(ctx,'BALL SAVE ACTIVE',232,522,10,'#c5dafa');
 }
 
 function mountPinball(host,options) {
-  let s=createPinballState(),running=false,last=0,acc=0,scoreStamp=0,destroyed=false,begun=false;
-  let settings=options.settings, keys=new Set(),pointerHolds=new Set(),notice='Three balls. An old-school little escape.';
+  let s=createPinballState(),mode='classic',running=false,last=0,acc=0,scoreStamp=0,destroyed=false,begun=false;
+  let gamepadIndex=null,gamepadButtons=0,gamepadCharge=false,expanded=false;
+  const keys=new Set(),pointerHolds=new Map(),sessions=new Map();
+  let settings=options.settings,notice='Ready to play.';
+  const art={};
+  // The board and rail artwork is static. Only game pieces and feedback animate.
+  const deck=document.createElement('canvas');
+  deck.width=PINBALL.width;deck.height=PINBALL.height;
   const record=options.record;
+  const modeName=()=>PINBALL_MODES[mode].title;
   host.innerHTML=`<section class="inta-pinball" aria-labelledby="inta-pinball-title">
-    <div class="inta-arcade-intro"><div><span class="inta-arcade-kicker">THE CLASSIC, RECONNECTED</span><h3 id="inta-pinball-title">Packet Pinball<span>.</span></h3><p>A little nostalgia. One more ball.</p></div><div class="inta-arcade-record"><span>PERSONAL BEST</span><strong data-high>${record.pinball.toLocaleString()}</strong><small>Saved on this browser</small></div></div>
-    <div class="inta-pinball-layout"><div class="inta-pinball-cabinet"><div class="inta-pinball-scoreboard"><div><span>SCORE</span><strong data-score>000000</strong></div><div><span>BALL</span><strong data-ball>1 <small>/ 3</small></strong></div><div><span>BOOST</span><strong data-boost>1×</strong></div></div><div class="inta-pinball-screen"><canvas width="480" height="680" tabindex="0" aria-label="Packet Pinball. Left and right arrows control flippers. Hold Space and release to launch. P pauses. Shift nudges.">Use the flipper buttons and Launch to play Packet Pinball. Score and ball counts are also displayed as text.</canvas><div class="inta-game-overlay" data-overlay><span class="inta-arcade-kicker">NO COINS REQUIRED</span><h4>A good time<br>on the line.</h4><p>Light all three lanes for a multiplier.<br>Keep the ball in play with your flippers.</p><button type="button" class="inta-arcade-primary" data-start>Play Pinball</button><small>Arrow keys + Space · touch controls below</small></div></div><div class="inta-pinball-controls"><button type="button" data-hold="left" title="Hold the left flipper. Keyboard: Left arrow or A.">Left flipper</button><button type="button" data-launch title="Hold to charge the plunger, then release. Keyboard: Space.">Launch</button><button type="button" data-hold="right" title="Hold the right flipper. Keyboard: Right arrow or D.">Right flipper</button></div></div>
-    <aside class="inta-pinball-aside"><p class="inta-arcade-kicker">HOW TO PLAY</p><h4>Follow the glow.<br>Find your rhythm.</h4><ol><li><strong>Launch the ball</strong><span>Hold Space or Launch to charge. Release to send it up the table.</span></li><li><strong>Keep it moving</strong><span>Use ← / → or A / D for the flippers. On a phone, hold the buttons below.</span></li><li><strong>Build a multiplier</strong><span>Light I, T, A at the top. Hit bumpers for 100 points, multiplied by your circuit bonus.</span></li></ol><div class="inta-arcade-tip"><span>AN EXTRA CHANCE</span><p>Your first eight seconds are protected by ball save. A gentle nudge can help later—three quick nudges cause a tilt.</p></div><div class="inta-arcade-inline-controls"><button type="button" data-pause disabled>Pause</button><button type="button" data-nudge disabled title="Nudge the ball; too many quick nudges disable the flippers briefly.">Nudge</button><button type="button" data-restart>New game</button></div><p class="inta-game-status" role="status" data-notice>${notice}</p><p class="inta-arcade-fine">Scores are just for fun. Contact and service requests are always available outside the arcade.</p></aside></div></section>`;
+    <div class="inta-arcade-intro"><div><span class="inta-arcade-kicker">THE CLASSIC, RECONNECTED</span><h3 id="inta-pinball-title">Packet Pinball<span>.</span></h3><p>A little nostalgia. One more ball.</p></div><div class="inta-arcade-record"><span>PERSONAL BEST</span><strong data-high>${record.pinball.toLocaleString()}</strong><small data-record-scope>Saved on this browser</small></div></div>
+    <div class="inta-pinball-modes" role="group" aria-label="Pinball mode">${Object.entries(PINBALL_MODES).map(([id,choice])=>`<button type="button" data-mode="${id}" aria-pressed="${id===mode}">${choice.tab}</button>`).join('')}</div>
+    <div class="inta-pinball-layout"><div class="inta-pinball-cabinet"><div class="inta-pinball-scoreboard"><div><span>SCORE</span><strong data-score>000000</strong></div><div><span data-ball-label>BALL</span><strong data-ball>1 / 3</strong></div><div><span data-boost-label>BOOST</span><strong data-boost>1×</strong></div></div><div class="inta-pinball-screen"><canvas width="480" height="680" tabindex="0" aria-label="Packet Pinball playfield">Use the flipper buttons and Launch to play Packet Pinball.</canvas><div class="inta-game-overlay" data-overlay></div></div><div class="inta-pinball-controls"><button type="button" data-hold="left" title="Left arrow or A">Left flipper</button><button type="button" data-launch title="Hold Space and release to launch">Launch</button><button type="button" data-hold="fire" hidden title="Hold X to use automatic aim">Fire</button><button type="button" data-hold="right" title="Right arrow or D">Right flipper</button></div></div>
+    <aside class="inta-pinball-aside"><h4 data-guide-title>Classic table</h4><ol data-guide></ol><p data-gamepad-guide hidden>Use the shoulder buttons to flip. Hold and release the bottom face button to launch. The left face button fires, the right stick aims, and Start pauses. Use the D-pad and bottom face button to choose upgrades.</p><div class="inta-arcade-inline-controls"><button type="button" data-pause disabled>Pause</button><button type="button" data-nudge disabled title="Three quick nudges cause a tilt">Nudge</button><button type="button" data-restart>New game</button><button type="button" data-fullscreen>Fullscreen</button></div><p class="inta-game-status" role="status" data-notice>${notice}</p></aside></div></section>`;
   const q=selector=>host.querySelector(selector),canvas=q('canvas'),ctx=canvas.getContext('2d'),overlay=q('[data-overlay]');
   const clock=createFrameLoop(loop);
-  const controls={left:false,right:false,charge:false};
-  function updateScore(){q('[data-score]').textContent=String(s.score).padStart(6,'0');q('[data-ball]').innerHTML=`${s.ballNumber} <small>/ 3</small>`;q('[data-boost]').textContent=s.multiplier+'×';q('[data-high]').textContent=record.pinball.toLocaleString();q('[data-launch]').disabled=s.phase!=='ready'||!running;q('[data-launch]').textContent=s.phase==='ready'?'Launch':'Ball in play';q('[data-pause]').disabled=s.phase==='over';q('[data-pause]').textContent=running?'Pause':'Resume';q('[data-nudge]').disabled=s.phase!=='playing'||!running;}
-  function paint(){if(ctx){paintPinball(ctx,s,settings);options.character?.draw(ctx,350,470,64,s.t*1000,s.phase==='over'?'recover':s.phase==='ready'?'think':'idle',settings.motion!==false);}}
-  function clearControls(){keys.clear();pointerHolds.clear();Object.keys(controls).forEach(k=>controls[k]=false);q('[data-hold="left"]').removeAttribute('data-held');q('[data-hold="right"]').removeAttribute('data-held');}
-  function stop(){running=false;clock.stop();last=0;acc=0;clearControls();updateScore();paint();}
-  function pause(reason='Your game is paused.'){if(!running)return;stop();notice=reason;q('[data-notice]').textContent=notice;overlay.hidden=false;overlay.innerHTML=`<span class="inta-arcade-kicker">TAKE YOUR TIME</span><h4>Game paused.</h4><p>${esc(reason)}</p><button type="button" data-start class="inta-arcade-primary">Resume Pinball</button>`;options.audio.stop();}
-  function resume(){if(destroyed)return;if(s.phase==='over'){s=createPinballState();begun=false;}if(!begun){begun=true;options.react?.('start');}running=true;overlay.hidden=true;updateScore();options.audio.unlock();clock.start();canvas.focus({preventScroll:true});}
-  function saveHigh(){if(s.score>record.pinball){record.pinball=s.score;const saved=writeRecord(record);if(!saved)notice='Personal best is saved for this visit; browser storage is unavailable.';}}
-  function events(){for(const e of s.events){options.audio.play(e.type);if(e.type==='circuit')options.react?.('circuit',{multiplier:s.multiplier,score:s.score});else if(e.type==='drain')options.react?.('ball-lost',{ball:s.ballNumber,score:s.score});else if(e.type==='over')options.react?.('defeat',{score:s.score});if(e.type==='circuit')notice=`Circuit complete. ${s.multiplier}× multiplier!`;else if(e.type==='save')notice='Ball saved. Launch again—this one is on us.';else if(e.type==='drain')notice=`Ball ${s.ballNumber} of 3. Ready for another?`;else if(e.type==='tilt')notice='Tilt! Give the table a moment; flippers return in three seconds.';else if(e.type==='launch')notice='Keep the signal alive. Your eight-second ball save is active.';else if(e.type==='over'){saveHigh();stop();overlay.hidden=false;overlay.innerHTML=`<span class="inta-arcade-kicker">THANKS FOR PLAYING</span><h4>${s.score.toLocaleString()}<small>POINTS</small></h4><p>${s.score>=record.pinball?'A new personal best. Nicely played.':'One more game? There is always another circuit.'}</p><button class="inta-arcade-primary" type="button" data-restart>Play again</button>`;notice='Game finished. Your score is saved on this browser.';} }if(s.events.length){q('[data-notice]').textContent=notice;updateScore();s.events.length=0;}}
-  function loop(now){if(destroyed||!running)return;if(!host.isConnected){destroy();return;}acc+=Math.min(.08,last?(now-last)/1000:0);last=now;while(acc>=1/120&&running){stepPinball(s,1/120,controls);acc-=1/120;events();}if(settings.motion!==false&&s.phase==='playing'){s.trail.push({x:s.ball.x,y:s.ball.y});if(s.trail.length>10)s.trail.shift();}paint();if(now-scoreStamp>180){updateScore();scoreStamp=now;}}
+  const controls={left:false,right:false,charge:false,fire:false,aim:null};
+  const gamepadAim={x:0,y:0};
+  const cabinet=q('.inta-pinball-cabinet');
+  cabinet.querySelector('.inta-pinball-controls').append(q('[data-fullscreen]'));
+  function loadArt(names){
+    for(const name of names){
+      if(art[name])continue;
+      const image=new Image();image.onload=()=>{if(!destroyed&&!running)paint();};
+      image.src=new URL(`./assets/pinball/${name}.png`,import.meta.url).href;
+      art[name]=image;
+    }
+  }
+  const scoreKey=()=>mode==='classic'?'pinball':mode;
+  const bestScore=()=>s.siege?.day ? record.daily[s.siege.day]||0 : record[scoreKey()]||0;
+
+  function updateScore(){
+    const siege=s.siege;
+    q('[data-score]').textContent=String(s.score).padStart(6,'0');
+    q('[data-ball-label]').textContent=siege?'WAVE':'BALL';
+    q('[data-ball]').textContent=siege?.endless?String(siege.wave):siege?`${siege.wave} / 5`:`${s.ballNumber} / 3`;
+    q('[data-boost-label]').textContent=siege?'RELAY':'BOOST';
+    q('[data-boost]').textContent=siege?`${Math.ceil(100*siege.hull/siege.maxHull)}%`:s.multiplier+'×';
+    q('[data-high]').textContent=bestScore().toLocaleString();
+    q('[data-record-scope]').textContent=siege?.day?`${siege.day} UTC · This browser`:
+      siege?.endless&&record.endlessWave?`Furthest wave ${record.endlessWave}`:'Saved on this browser';
+    q('[data-launch]').disabled=s.phase!=='ready'||!running;
+    q('[data-launch]').textContent=s.phase==='ready'?'Launch':s.phase==='returning'?'Returning':'Ball in play';
+    q('[data-hold=fire]').disabled=!running||s.phase!=='playing';
+    q('[data-pause]').disabled=s.phase==='over'||siege?.stage==='draft'||!begun;
+    q('[data-pause]').textContent=running?'Pause':'Resume';
+    q('[data-nudge]').disabled=s.phase!=='playing'||!running;
+  }
+  function paint(){
+    if(!ctx)return;
+    paintPinball(ctx,s,{motion:settings.motion!==false,art,aim:controls.aim,deck});
+    options.character?.draw(ctx,350,470,64,s.t*1000,s.phase==='over'?(s.siege?.stage==='victory'?'celebrate':'recover'):s.phase==='ready'?'think':'idle',settings.motion!==false);
+  }
+  function clearControls(){
+    keys.clear();pointerHolds.clear();
+    gamepadCharge=false;
+    Object.assign(controls,{left:false,right:false,charge:false,fire:false,aim:null});
+    host.querySelectorAll('[data-held]').forEach(button=>button.removeAttribute('data-held'));
+  }
+  function stop(){running=false;clock.stop();last=0;acc=0;clearControls();saveHigh();updateScore();paint();}
+  function pause(reason='Your game is paused.'){
+    if(!running)return;
+    stop();notice=reason;q('[data-notice]').textContent=notice;overlay.hidden=false;
+    overlay.innerHTML=`<h4>Game paused.</h4><p>${esc(reason)}</p><button type="button" data-start class="inta-arcade-primary">Resume ${modeName()}</button>`;
+    options.audio.stop();
+    if(host.contains(document.activeElement))overlay.querySelector('button').focus({preventScroll:true});
+  }
+  function fresh(){
+    s=createPinballState();
+    if(mode!=='classic') {
+      s.siege=mode==='daily'?createDailySiege():mode==='endless'?createEndlessSiege(Date.now()):createSiege(Date.now());
+      s.balls=5;
+    }
+    begun=false;
+  }
+  function resume(){
+    if(destroyed||s.siege?.stage==='draft')return;
+    if(s.phase==='over'||(!begun&&s.siege?.day&&s.siege.day!==new Date().toISOString().slice(0,10)))fresh();
+    if(!begun){begun=true;options.react?.('start',{mode});}
+    running=true;overlay.hidden=true;updateScore();options.audio.unlock();clock.start();canvas.focus({preventScroll:true});
+  }
+  function saveHigh(){
+    const scoreImproved=s.score>bestScore();
+    const waveImproved=s.siege?.endless&&begun&&s.siege.wave>record.endlessWave;
+    if(!scoreImproved&&!waveImproved)return;
+    if(scoreImproved){
+      const day=s.siege?.day;
+      if(day)record.daily=dailyScores({...record.daily,[day]:s.score});
+      else record[scoreKey()]=s.score;
+    }
+    if(waveImproved)record.endlessWave=s.siege.wave;
+    writeRecord(record);
+  }
+  function draft(){
+    overlay.hidden=false;
+    overlay.innerHTML=`<h4>Wave ${s.siege.wave} cleared</h4><p>Choose an upgrade for the next wave.</p><div class="inta-siege-draft">${s.siege.choices.map(key=>`<button type="button" data-upgrade="${key}"><strong>${siegeUpgrades[key].name}</strong><span>${siegeUpgrades[key].description}</span></button>`).join('')}</div>`;
+    overlay.querySelector('button')?.focus({preventScroll:true});
+  }
+  function menu(){
+    overlay.hidden=false;
+    if(s.siege?.stage==='draft'){draft();return;}
+    const {title,guide,start}=PINBALL_MODES[mode];
+    overlay.innerHTML=`<h4>${title}</h4><p>${guide}</p><button type="button" data-start class="inta-arcade-primary">${begun&&s.phase!=='over'?'Resume':start}</button>`;
+  }
+  function showMode(){
+    const siege=!!s.siege;
+    paintPinballDeck(deck.getContext('2d'),mode);
+    const section=host.querySelector('.inta-pinball');
+    section.classList.toggle('inta-siege',siege);
+    section.dataset.pinballMode=mode;
+    host.querySelectorAll('[data-mode]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.mode===mode)));
+    q('[data-hold=fire]').hidden=!siege;
+    q('[data-guide-title]').textContent=siege?'Defend the relay':'Classic table';
+    q('[data-guide]').innerHTML=siege?'<li><strong>Launch and aim</strong><span>Hold Space to charge. Aim and hold click, or hold X or Fire for automatic aim.</span></li><li><strong>Use the recoil</strong><span>Shots push the ball back. Ram drones at speed to conserve your next shot.</span></li><li><strong>Survive five waves</strong><span>Draft an upgrade when each wave clears. The carrier changes its attack when damaged.</span></li>':'<li><strong>Launch the ball</strong><span>Hold Space or Launch. Release in the amber band and hit a lane for the skill shot.</span></li><li><strong>Keep it moving</strong><span>Use ← and →, A and D, or the touch flippers. Each ball has one eight-second save.</span></li><li><strong>Build a multiplier</strong><span>Light three lanes for a multiplier. Eight bumper hits activate double scoring.</span></li>';
+    if(s.siege?.endless)q('[data-guide] li:last-child').innerHTML='<strong>Watch for carriers</strong><span>Draft an upgrade after each wave. A stronger carrier appears every fifth wave.</span>';
+    canvas.setAttribute('aria-label',`${modeName()} playfield. Arrows control flippers, Space launches${siege?', X fires':''}.`);
+    if(siege)loadArt(['scout','gunner','rammer','carrier','relay']);
+    menu();updateScore();paint();
+  }
+  function events(){
+    if(!s.events.length)return;
+    for(const e of s.events.splice(0)){
+      options.audio.play(e.type);
+      switch(e.type){
+        case 'overdrive': options.react?.('overdrive',{score:s.score});notice='Overdrive grants double points for ten seconds.';break;
+        case 'skill': notice='Skill shot!';break;
+        case 'circuit': options.react?.('circuit',{multiplier:s.multiplier,score:s.score});notice=`Circuit complete. ${s.multiplier}× multiplier.`;break;
+        case 'save': notice='Ball saved. Returning to the shooter.';break;
+        case 'drain': options.react?.('ball-lost',{ball:s.ballNumber,score:s.score});notice='Returning the next ball.';break;
+        case 'short-launch': notice='Short launch. Returning to the shooter.';break;
+        case 'returned': notice=`Ball ${s.ballNumber} of ${s.balls} is ready. Launch when ready.`;break;
+        case 'tilt': notice='Tilt. Your flippers return in three seconds.';break;
+        case 'launch': notice='Ball in play.';break;
+        case 'siege-alarm': notice=`Relay at ${Math.ceil(100*s.siege.hull/s.siege.maxHull)}% integrity.`;break;
+        case 'siege-wave': options.react?.('wave',{score:s.score});stop();draft();notice='Wave clear. Choose an upgrade.';break;
+        case 'siege-victory':
+        case 'over': {
+          const won=e.type==='siege-victory';
+          options.react?.(won?'victory':'defeat',{score:s.score});stop();overlay.hidden=false;
+          overlay.innerHTML=`<h4>${won?'Relay secured':s.siege?'Mission ended':'Game over'}</h4><p>${s.score.toLocaleString()} points${s.siege?` · ${s.siege.kills} drones down · Wave ${s.siege.wave}`:''}</p><button class="inta-arcade-primary" type="button" data-restart>Play again</button>`;
+          overlay.querySelector('button').focus({preventScroll:true});
+          notice=won?'All five waves cleared.':'Game finished.';break;
+        }
+      }
+    }
+    q('[data-notice]').textContent=notice;updateScore();
+  }
+  function loop(now){
+    if(!host.isConnected){destroy();return;}
+    readGamepad();
+    if(!running){syncControllerClock();return;}
+    acc+=Math.min(.08,last?(now-last)/1000:0);last=now;
+    while(acc>=1/120&&running){acc-=1/120;stepPinball(s,1/120,controls);events();}
+    if(settings.motion!==false&&s.phase==='playing'){s.trail.push({x:s.ball.x,y:s.ball.y});if(s.trail.length>10)s.trail.shift();}
+    paint();if(now-scoreStamp>180){updateScore();scoreStamp=now;}
+  }
   function launch(){if(!running)return;options.audio.unlock();if(launchPinball(s)){events();updateScore();}}
-  function click(e){const button=e.target.closest('button');if(!button||!host.contains(button))return;if(button.hasAttribute('data-start'))resume();else if(button.hasAttribute('data-pause'))running?pause():resume();else if(button.hasAttribute('data-restart')){saveHigh();s=createPinballState();begun=false;notice='Fresh table. Three balls. Have fun.';q('[data-notice]').textContent=notice;resume();}else if(button.hasAttribute('data-nudge')){nudgePinball(s,s.ball.x<240?1:-1);events();}else if(button.hasAttribute('data-launch')&&e.detail===0)launch();}
-  function key(e){if(!host.contains(document.activeElement))return;const k=e.key.toLowerCase();if(e.target.matches('input,select,textarea')||(e.target.matches('button')&&!e.target.matches('[data-hold],[data-launch]')))return;if(k===' '&&e.target.dataset.hold){e.preventDefault();if(e.type==='keydown'&&running)pointerHolds.add(e.target.dataset.hold);else pointerHolds.delete(e.target.dataset.hold);controls.left=keys.has('arrowleft')||keys.has('a')||pointerHolds.has('left');controls.right=keys.has('arrowright')||keys.has('d')||pointerHolds.has('right');return;}if(['arrowleft','arrowright','a','d',' ','p','shift'].includes(k)){e.preventDefault();if(e.type==='keydown'){if(k==='p'&&!e.repeat){running?pause():resume();return;}if(!running)return;keys.add(k);if(k==='shift'&&!e.repeat){nudgePinball(s,s.ball.x<240?1:-1);events();}if(k===' ')controls.charge=true;}else{keys.delete(k);if(k===' '){controls.charge=false;launch();}}controls.left=keys.has('arrowleft')||keys.has('a')||pointerHolds.has('left');controls.right=keys.has('arrowright')||keys.has('d')||pointerHolds.has('right');}}
-  function pointer(e){const button=e.target.closest('[data-hold],[data-launch]');if(!button||button.disabled)return;const active=e.type==='pointerdown';if(active){options.audio.unlock();button.setPointerCapture?.(e.pointerId);button.dataset.held='true';}else button.removeAttribute('data-held');if(button.dataset.hold){active?pointerHolds.add(button.dataset.hold):pointerHolds.delete(button.dataset.hold);controls.left=pointerHolds.has('left')||keys.has('arrowleft')||keys.has('a');controls.right=pointerHolds.has('right')||keys.has('arrowright')||keys.has('d');}else {controls.charge=active||keys.has(' ');if(!active&&e.type==='pointerup')launch();}}
-  function visibility(){if(document.hidden)pause('Paused while you are away.');}
-  function blur(){pause('Paused when the window lost focus.');}
-  function focusOutside(e){if(running&&!host.contains(e.target)&&e.target.closest('dialog,[role="dialog"]'))pause('Your service request comes first. Resume when you are ready.');}
-  host.addEventListener('click',click);host.addEventListener('pointerdown',pointer);host.addEventListener('pointerup',pointer);host.addEventListener('pointercancel',pointer);host.addEventListener('lostpointercapture',pointer);document.addEventListener('keydown',key);document.addEventListener('keyup',key);document.addEventListener('visibilitychange',visibility);document.addEventListener('focusin',focusOutside);window.addEventListener('blur',blur);
-  function destroy(){if(destroyed)return;saveHigh();stop();clock.destroy();destroyed=true;host.removeEventListener('click',click);host.removeEventListener('pointerdown',pointer);host.removeEventListener('pointerup',pointer);host.removeEventListener('pointercancel',pointer);host.removeEventListener('lostpointercapture',pointer);document.removeEventListener('keydown',key);document.removeEventListener('keyup',key);document.removeEventListener('visibilitychange',visibility);document.removeEventListener('focusin',focusOutside);window.removeEventListener('blur',blur);}
-  updateScore();q('[data-pause]').disabled=true;paint();
-  return{destroy,pause,refreshCharacter:paint,setSettings(value){settings=value;if(!settings.motion)s.trail=[];if(settings.games===false)pause();paint();}};
+  function click(e){
+    const button=e.target.closest('button');if(!button||!host.contains(button))return;
+    if(button.dataset.mode&&button.dataset.mode!==mode){
+      stop();sessions.set(mode,{state:s,begun});mode=button.dataset.mode;
+      const saved=sessions.get(mode);if(saved){s=saved.state;begun=saved.begun;}else fresh();
+      if(!begun&&s.siege?.day&&s.siege.day!==new Date().toISOString().slice(0,10))fresh();
+      notice='Ready to play.';q('[data-notice]').textContent=notice;showMode();syncControllerClock();return;
+    }
+    if(button.dataset.upgrade&&chooseSiegeUpgrade(s,button.dataset.upgrade)){options.audio.play('upgrade');resume();return;}
+    if(button.hasAttribute('data-start'))resume();
+    else if(button.hasAttribute('data-pause'))running?pause():resume();
+    else if(button.hasAttribute('data-restart')){saveHigh();fresh();resume();}
+    else if(button.hasAttribute('data-nudge')){nudgePinball(s,s.ball.x<240?1:-1);events();}
+    else if(button.hasAttribute('data-launch')&&e.detail===0)launch();
+    else if(button.hasAttribute('data-fullscreen'))toggleFullscreen();
+  }
+  function refreshInput(pad=gamepadButtons,stick=controls.aim===gamepadAim?gamepadAim:null){
+    const pointerActions=[...pointerHolds.values()];
+    const held=name=>pointerActions.includes(name);
+    controls.left=keys.has('left')||held('left')||!!(pad&PINBALL_PAD.left);
+    controls.right=keys.has('right')||held('right')||!!(pad&PINBALL_PAD.right);
+    controls.charge=keys.has('charge')||held('charge')||gamepadCharge;
+    controls.fire=keys.has('fire')||held('fire')||held('aim')||!!(pad&PINBALL_PAD.fire);
+    if(!held('aim'))controls.aim=stick;
+  }
+  function syncControllerClock(){
+    if(destroyed||running)return;
+    if(gamepadIndex!==null&&settings.games!==false&&!document.hidden&&document.hasFocus()&&host.contains(document.activeElement))clock.start();
+    else clock.stop();
+  }
+  function controllerConnection(e){
+    if(e.type==='gamepadconnected'&&e.gamepad.mapping==='standard'&&gamepadIndex===null)gamepadIndex=e.gamepad.index;
+    if(e.type==='gamepaddisconnected'&&e.gamepad.index===gamepadIndex){gamepadIndex=null;gamepadButtons=0;gamepadCharge=false;refreshInput(0,null);}
+    q('[data-gamepad-guide]').hidden=gamepadIndex===null;
+    syncControllerClock();
+  }
+  function readGamepad(){
+    if(gamepadIndex===null||!host.contains(document.activeElement))return;
+    let pad;
+    try{pad=navigator.getGamepads()?.[gamepadIndex];}catch{return;}
+    if(!pad?.connected)return;
+    const buttons=pad.buttons.reduce((mask,button,index)=>mask|(button.pressed?1<<index:0),0);
+    const pressed=buttons&~gamepadButtons;
+    gamepadButtons=buttons;
+    if(!running){
+      const choices=[...overlay.querySelectorAll('button')];
+      if(overlay.hidden||!choices.length)return;
+      const focus=choices.indexOf(document.activeElement);
+      if(pressed&(PINBALL_PAD.up|PINBALL_PAD.down)){
+        const direction=pressed&PINBALL_PAD.up?-1:1;
+        choices[(focus+direction+choices.length)%choices.length].focus({preventScroll:true});
+      }
+      if(pressed&(PINBALL_PAD.action|PINBALL_PAD.start)) (choices.find(button=>button===document.activeElement)||choices[0]).click();
+      return;
+    }
+    if(pressed&PINBALL_PAD.start){pause();return;}
+    if(pressed&PINBALL_PAD.nudge){nudgePinball(s,s.ball.x<240?1:-1);events();}
+    if((pressed&PINBALL_PAD.action)&&s.phase==='ready')gamepadCharge=true;
+    if(gamepadCharge&&!(buttons&PINBALL_PAD.action)){gamepadCharge=false;launch();}
+    const x=pad.axes[2]||0,y=pad.axes[3]||0;
+    gamepadAim.x=s.ball.x+x*180;gamepadAim.y=s.ball.y+y*180;
+    refreshInput(buttons,x*x+y*y>.09?gamepadAim:null);
+  }
+  function syncFullscreen(){
+    cabinet.classList.toggle('inta-pinball-expanded',expanded);
+    q('[data-fullscreen]').textContent=expanded||document.fullscreenElement===cabinet?'Exit fullscreen':'Fullscreen';
+  }
+  async function toggleFullscreen(){
+    if(expanded){expanded=false;syncFullscreen();return;}
+    if(document.fullscreenElement===cabinet){await document.exitFullscreen().catch(()=>{});return;}
+    try{if(cabinet.requestFullscreen){await cabinet.requestFullscreen();return;}}catch{/* Try the viewport layout. */}
+    if(!destroyed){expanded=true;syncFullscreen();}
+  }
+  const keyActions={arrowleft:'left',a:'left',arrowright:'right',d:'right',' ':'charge',x:'fire',p:'pause',shift:'nudge'};
+  function key(e){
+    if(e.type==='keydown'&&e.key==='Escape'&&expanded){expanded=false;syncFullscreen();return;}
+    if(!host.contains(document.activeElement))return;
+    const focused=e.target.dataset||{};
+    const symbol=e.key.toLowerCase();
+    if(symbol==='f'&&e.type==='keydown'&&!e.repeat&&e.target===canvas){e.preventDefault();toggleFullscreen();return;}
+    const action=e.key===' '&&focused.hold?focused.hold:keyActions[symbol];
+    if(!action||e.target.matches('input,select,textarea')||(e.target.matches('button')&&!focused.hold&&!e.target.hasAttribute('data-launch')&&action!=='pause'))return;
+    if(action==='fire'&&!s.siege)return;
+    e.preventDefault();
+    if(e.type==='keydown'){
+      if(action==='pause'&&!e.repeat){running?pause():resume();return;}
+      if(!running)return;
+      if(action==='nudge'&&!e.repeat){nudgePinball(s,s.ball.x<240?1:-1);events();}
+      keys.add(action);
+    }else{
+      const wasHeld=keys.delete(action);
+      if(wasHeld&&action==='charge')launch();
+    }
+    refreshInput();
+  }
+  function point(e){
+    const bounds=canvas.getBoundingClientRect();
+    const scale=Math.min(bounds.width/canvas.width,bounds.height/canvas.height);
+    const left=bounds.left+(bounds.width-canvas.width*scale)/2;
+    const top=bounds.top+(bounds.height-canvas.height*scale)/2;
+    return{x:clamp((e.clientX-left)/scale,27,453),y:clamp((e.clientY-top)/scale,27,660)};
+  }
+  function pointer(e){
+    if(e.type==='pointermove'){
+      if(pointerHolds.get(e.pointerId)==='aim')controls.aim=point(e);
+      return;
+    }
+    if(e.type==='pointerdown'){
+      if(!running||e.button!==0)return;
+      const button=e.target.closest('[data-hold],[data-launch]');
+      const aim=e.target===canvas?point(e):null;
+      const plunger=aim&&s.phase==='ready'&&aim.x>shooter.railX&&aim.y>shooter.y-35;
+      const action=plunger?'charge':aim&&s.siege&&s.phase==='playing'?'aim':button?.disabled?null:button?.dataset.hold||(button?'charge':null);
+      if(!action)return;
+      pointerHolds.set(e.pointerId,action);
+      e.target.setPointerCapture?.(e.pointerId);
+      if(button)button.dataset.held='true';
+      if(action==='aim')controls.aim=aim;
+      options.audio.unlock();
+    }else{
+      const action=pointerHolds.get(e.pointerId);
+      if(!action)return;
+      pointerHolds.delete(e.pointerId);
+      e.target.closest('[data-hold],[data-launch]')?.removeAttribute('data-held');
+      if(action==='charge'&&e.type==='pointerup')launch();
+    }
+    refreshInput();
+  }
+  function visibility(){if(document.hidden)pause('Paused while you are away.');syncControllerClock();}
+  function blur(){pause('Paused when the window lost focus.');syncControllerClock();}
+  function focusOutside(e){
+    if(!host.contains(e.target)){
+      clearControls();gamepadButtons=0;
+      if(running&&e.target.closest('dialog,[role="dialog"]'))pause('Your service request comes first. Resume when you are ready.');
+    }
+    syncControllerClock();
+  }
+  const subscriptions=new AbortController();
+  const opts={signal:subscriptions.signal};
+  host.addEventListener('click',click,opts);
+  for(const type of ['pointerdown','pointerup','pointermove','pointercancel','lostpointercapture'])host.addEventListener(type,pointer,opts);
+  for(const type of ['keydown','keyup'])document.addEventListener(type,key,opts);
+  document.addEventListener('visibilitychange',visibility,opts);document.addEventListener('focusin',focusOutside,opts);window.addEventListener('blur',blur,opts);
+  document.addEventListener('fullscreenchange',syncFullscreen,opts);
+  window.addEventListener('gamepadconnected',controllerConnection,opts);
+  window.addEventListener('gamepaddisconnected',controllerConnection,opts);
+  window.addEventListener('focus',syncControllerClock,opts);
+  try{for(const pad of navigator.getGamepads?.()||[])if(pad?.connected&&pad.mapping==='standard')controllerConnection({type:'gamepadconnected',gamepad:pad});}catch{/* Gamepad permission can be unavailable. */}
+  function destroy(){if(destroyed)return;stop();clock.destroy();destroyed=true;subscriptions.abort();}
+  loadArt(['vpe-flipper','vpe-pop-bumper']);
+  showMode();
+  return{destroy,pause(){if(expanded){expanded=false;syncFullscreen();}pause();},refreshCharacter:paint,inspect:()=>({phase:s.phase,running,ball:{...s.ball},ballNumber:s.ballNumber,inShooter:s.inShooter,score:s.score,
+    mode,multiplier:s.multiplier,charge:s.charge,chargeHits:s.chargeHits,overdrive:s.t<s.overdriveUntil,
+    siege:s.siege&&{stage:s.siege.stage,wave:s.siege.wave,day:s.siege.day,endless:s.siege.endless,hull:s.siege.hull,kills:s.siege.kills,shots:s.siege.shots,
+      enemies:s.siege.enemies.length,bolts:s.siege.bolts.length,choices:[...s.siege.choices],upgrades:{...s.siege.upgrades}}}),
+    setSettings(value){settings=value;if(!settings.motion)s.trail=[];if(settings.games===false)pause();paint();}};
 }
 
 let enginePromise;
@@ -351,23 +858,253 @@ async function sharedEngines(base) {
 }
 
 function mountSurvivors(host,{engine,threats,settings:initialSettings,audio,record,character,react=()=>{}}) {
-  let settings=initialSettings,state=null,last=0,acc=0,running=false,destroyed=false,keys=new Set(),target=null,hudStamp=0,beams=[],avatarAction='idle';
-  host.innerHTML=`<section class="inta-survivors" aria-labelledby="inta-survivors-title"><div class="inta-arcade-intro"><div><span class="inta-arcade-kicker">REAL-TIME CYBER SURVIVAL</span><h3 id="inta-survivors-title">Cyber Survivors<span>.</span></h3><p>Move to survive. Your defenses fire automatically.</p></div><div class="inta-arcade-record"><span>BEST CONTAINMENT</span><strong data-best>${record.survivors}</strong><small>Real threats · game mechanics</small></div></div><div class="inta-survivors-setup"><label>Specialist<select data-role>${Object.entries(engine.roles).map(([key,r])=>`<option value="${key}">${esc(r.name)}</option>`).join('')}</select></label><label>Environment<select data-stage>${Object.entries(engine.stages).map(([key,s])=>`<option value="${key}">${esc(s.name)}</option>`).join('')}</select></label><label>Session<select data-duration><option value="120">2 minutes</option><option value="300">5 minutes</option><option value="900">15 minutes</option><option value="0">Endless</option></select></label><button type="button" class="inta-arcade-primary" data-start>Start run</button><button type="button" data-pause disabled>Pause</button></div><div class="inta-survivors-hud"><div><span>INTEGRITY</span><strong data-health>—</strong></div><div><span>ELAPSED</span><strong data-time>0:00</strong></div><div><span>LEVEL</span><strong data-level>1</strong></div><div><span>CONTAINED</span><strong data-kills>0</strong></div></div><div class="inta-survivors-screen"><canvas width="960" height="540" tabindex="0" aria-label="Cyber Survivors arena. WASD or arrow keys move. Drag on the arena on touch screens. P or Space pauses."></canvas><div class="inta-game-overlay" data-overlay><span class="inta-arcade-kicker">A SMALL GAME. A REAL LESSON.</span><h4>Stay curious.<br>Stay secure.</h4><p>Move with WASD or arrow keys. On touch screens, drag.<br>Collect telemetry to unlock stronger defenses.</p><button type="button" data-start class="inta-arcade-primary">Start run</button></div></div><div class="inta-survivors-build" data-build>Choose your specialist and environment to begin.</div><p class="inta-game-status" role="status" data-status>All damage and timing are game balance. No changes are made to your computer.</p><details class="inta-arcade-casebook"><summary>Field notes &amp; documented threats</summary><div data-archive><p>Contain threats to unlock their real defensive responses.</p></div></details></section>`;
-  const q=selector=>host.querySelector(selector),canvas=q('canvas'),ctx=canvas.getContext('2d'),overlay=q('[data-overlay]');
+  let settings=initialSettings,state=null,last=0,acc=0,running=false,destroyed=false,keys=new Set(),target=null,hudStamp=0,avatarAction='idle';
+  let waypoint=null,atlasResume=false,pulseEffect,world,preview,layout,fallbackFullscreen=false,physics,makePhysics;
+  import('./survivors-physics.mjs').then(module=>{
+    if(destroyed)return;
+    makePhysics=module.createCargoPhysics;
+    if(state)physics=makePhysics(state,engine.arena(state));
+  }).catch(()=>{});
+  const views={endpoint:'Quarantine Deck',network:'Relay Station',ai:'Model Vault'};
+  const toolIcons={suricata:'suricata.png',yara:'yara-x.png',backup:'restic.png'};
+  host.innerHTML=`<section class="inta-survivors" aria-labelledby="inta-survivors-title">
+    <div class="inta-arcade-intro"><div><span class="inta-arcade-kicker">INTA / CONTAINMENT DIVISION</span><h3 id="inta-survivors-title">Cyber Survivors<span>.</span></h3><p>Explore 35 districts. Bring relays online to recover integrity and earn telemetry. Launch cargo into incoming threats with your pulse.</p></div><div class="inta-arcade-record"><span>BEST CONTAINMENT</span><strong data-best>${record.survivors}</strong><small>Threats contained</small></div></div>
+    <div class="inta-survivors-setup"><label>Specialist<select data-role>${Object.entries(engine.roles).map(([key,r])=>`<option value="${key}">${esc(r.name)}</option>`).join('')}</select></label><label>Environment<select data-stage>${Object.entries(engine.stages).map(([key,s])=>`<option value="${key}">${esc(s.name)}</option>`).join('')}</select></label><label>Session<select data-duration><option value="120">2 minutes</option><option value="300">5 minutes</option><option value="900">15 minutes</option><option value="0">Endless</option></select></label><button type="button" class="inta-arcade-primary" data-start>Start run</button></div>
+    <div class="inta-survivors-hud"><div><span>INTEGRITY</span><strong data-health>—</strong></div><div><span>ELAPSED</span><strong data-time>0:00</strong></div><div><span>LEVEL</span><strong data-level>1</strong></div><div><span>CONTAINED</span><strong data-kills>0</strong></div></div>
+    <div class="inta-survivors-screen">
+      <canvas class="inta-survivors-input" width="960" height="540" tabindex="0" aria-label="Cyber Survivors arena. WASD or arrow keys move. Drag on the arena on touch screens. E releases a defensive pulse. P or Space pauses."></canvas>
+      <div class="inta-game-overlay" data-overlay><span class="inta-arcade-kicker">CONTAINMENT PROTOCOL</span><h4 data-zone-title>Quarantine Deck</h4><p>Move with WASD, arrow keys, or drag. Press E for a defensive pulse.<br>Collect telemetry to unlock stronger defenses.</p><button type="button" data-start class="inta-arcade-primary">Launch mission</button></div>
+      <div class="inta-relay-atlas" role="dialog" aria-label="Station atlas" hidden></div><div class="inta-survivors-dock"><button type="button" data-atlas disabled>Map · M</button><button type="button" data-pause disabled>Pause</button><button type="button" data-pulse disabled>Pulse · E</button><button type="button" data-survivors-full aria-label="Enter fullscreen" aria-pressed="false">Fullscreen</button></div>
+    </div>
+    <div class="inta-survivors-build" data-build>Choose your specialist and environment to begin.</div><p class="inta-game-status" role="status" data-status>All damage and timing are game balance. No changes are made to your computer.</p>
+    <details class="inta-arcade-casebook"><summary>Field notes &amp; documented threats</summary><div data-archive><p>Contain threats to unlock their real defensive responses.</p></div></details>
+    <p class="inta-arcade-fine"><a href="https://kenney.nl/assets/space-kit" target="_blank" rel="noopener noreferrer">Space Kit</a> and <a href="https://opengameart.org/content/modular-space-kit" target="_blank" rel="noopener noreferrer">Modular Space Kit</a> models by Kenney · Original threat drone designs</p>
+  </section>`;
+  const q=selector=>host.querySelector(selector),screen=q('.inta-survivors-screen'),canvas=q('canvas'),ctx=canvas.getContext('2d'),overlay=q('[data-overlay]');
   const clock=createFrameLoop(loop);
-  function hud(){if(!state)return;q('[data-health]').textContent=`${Math.ceil(state.hp)} / ${state.max}`;q('[data-time]').textContent=`${Math.floor(state.t/60)}:${String(Math.floor(state.t%60)).padStart(2,'0')}`;q('[data-level]').textContent=state.level;q('[data-kills]').textContent=state.kills;q('[data-build]').innerHTML=Object.entries(state.build).map(([id,level])=>`<span>${esc(engine.weapons[id].name)} <b>${level}</b></span>`).join('');q('[data-pause]').textContent=running?'Pause':'Resume';q('[data-pause]').disabled=state.phase!=='running';}
-  function paint(){if(!ctx)return;ctx.fillStyle='#0b121e';ctx.fillRect(0,0,960,540);ctx.lineWidth=1;for(let x=0;x<960;x+=40)path(ctx,[[x,0],[x,540]],'#192638');for(let y=0;y<540;y+=40)path(ctx,[[0,y],[960,y]],'#192638');circle(ctx,480,270,180,null,'#1d2d43');circle(ctx,480,270,260,null,'#17263b');text(ctx,'INTA / SECURITY LAB',26,34,12,'#627b9b','left');if(!state){if(!character?.draw(ctx,480,270,64,0,'idle',false))circle(ctx,480,270,18,'#719ff5','#d2e3ff',3);return;}const shades={rush:'#dfad7c',swarm:'#d8c384',shield:'#aca0de',burst:'#d78f8c',drain:'#7cbbd2'};for(const drop of state.drops){ctx.fillStyle='#8dbce2';ctx.save();ctx.translate(drop.x,drop.y);ctx.rotate(Math.PI/4);ctx.fillRect(-3,-3,6,6);ctx.restore();}for(const beam of beams)if(settings.motion!==false)path(ctx,[[state.x,state.y],[beam.x,beam.y]],`rgba(156,192,255,${beam.life*3})`,2);for(const e of state.enemies){const threat=threats[e.id],color=shades[threat.style]||'#e1b8a1',r=e.boss?23:10;circle(ctx,e.x,e.y,r,color);if(e.shield)circle(ctx,e.x,e.y,r+4,null,'#ded9f6',2);if(e.boss){text(ctx,threat.name,e.x,e.y-34,13,'#eee8dd');ctx.fillStyle='#233047';ctx.fillRect(e.x-35,e.y+30,70,4);ctx.fillStyle=color;ctx.fillRect(e.x-35,e.y+30,70*Math.max(0,e.hp/e.max),4);if(e.attack>0)circle(ctx,e.x,e.y,105,null,'#da8a79',2);}}circle(ctx,state.x,state.y,19,null,state.hitCd?'#ffd9b2':'#365a88',2);if(!character?.draw(ctx,state.x,state.y,58,state.t*1000,avatarAction,settings.motion!==false)){circle(ctx,state.x,state.y,13,state.hitCd?'#ffe9d9':'#83b0f2','#dceaff',2);path(ctx,[[state.x-5,state.y],[state.x,state.y+5],[state.x+7,state.y-6]],'#1c3150',2);}text(ctx,character?.name||'Defender',state.x,state.y-52,11,'#dceaff');if(target)circle(ctx,target.x,target.y,10,null,'#86aee099',1);const progress=state.xp/engine.need(state);ctx.fillStyle='#263449';ctx.fillRect(24,510,912,6);ctx.fillStyle='#d8b582';ctx.fillRect(24,510,912*clamp(progress,0,1),6);text(ctx,`TELEMETRY ${state.xp} / ${engine.need(state)}`,24,500,11,'#94aac5','left');}
+  const colors={rush:'#ffad78',swarm:'#f0d461',shield:'#c6b0ff',burst:'#ff6f90',drain:'#51e3f0'};
+  function updatePreview(){
+    const stage=q('[data-stage]').value;
+    preview=engine.newRun(0,'analyst',stage,120,{world:'campus'});
+    const label=q('[data-zone-title]');
+    if(label)label.textContent=views[stage];
+    if(!state)paint();
+  }
+  function toolIcon(id, withName=false) {
+    if(!Object.hasOwn(toolIcons,id))return '';
+    const url=new URL(`./assets/cyber-survivors/${toolIcons[id]}`,import.meta.url);
+    return `<img class="inta-survivors-tool-icon" src="${esc(url.href)}" alt="${id==='backup'?'Restic':''}" decoding="async">${withName&&id==='backup'?'<span>Related tool: Restic</span>':''}`;
+  }
+  function useFallback(){
+    if(world)world.destroy();
+    world=null;
+    delete screen.dataset.world;
+    if(!destroyed)paint();
+  }
+  import('./survivors-world.mjs').then(({createSurvivorsWorld})=>{
+    if(destroyed)return;
+    world=createSurvivorsWorld(screen,{threats,onDraw:paint,onUnavailable:useFallback});
+    screen.dataset.world='3d';
+    paint();
+  }).catch(useFallback);
+  q('[data-stage]').addEventListener('change',updatePreview);
+  let buildSignature='';
+  const health=q('[data-health]'),time=q('[data-time]'),level=q('[data-level]'),kills=q('[data-kills]'),activeBuild=q('[data-build]'),pauseButton=q('[data-pause]'),pulseButton=q('[data-pulse]');
+  function hud(){
+    if(!state)return;
+    health.textContent=`${Math.ceil(state.hp)} / ${state.max}`;
+    time.textContent=`${Math.floor(state.t/60)}:${String(Math.floor(state.t%60)).padStart(2,'0')}`;
+    level.textContent=state.level;
+    kills.textContent=state.kills;
+    const signature=JSON.stringify(state.build);
+    if(signature!==buildSignature){
+      activeBuild.innerHTML=Object.entries(state.build).map(([id,r])=>`<span>${toolIcon(id)}${esc(engine.weapons[id].name)} <b>${r}</b></span>`).join('');
+      buildSignature=signature;
+    }
+    pauseButton.textContent=running?'Pause':'Resume';
+    pauseButton.disabled=state.phase!=='running';
+    q('[data-atlas]').disabled=state.phase!=='running';
+    pulseButton.disabled=!running||state.pulseCooldown>0;
+    pulseButton.textContent=state.pulseCooldown>0?`Pulse · ${Math.ceil(state.pulseCooldown)}s`:'Pulse · E';
+  }
+  function map(view,width,height){
+    const w=width<460?86:129,h=w*layout.height/layout.width,left=width-w-13,top=13;
+    const mx=x=>left+x/layout.width*w,my=y=>top+y/layout.height*h;
+    ctx.fillStyle='#081525e6';
+    ctx.fillRect(left-4,top-4,w+8,h+8);
+    ctx.strokeStyle='#7897aa';
+    ctx.lineWidth=1;
+    ctx.strokeRect(left,top,w,h);
+    ctx.fillStyle='#8098af';
+    layout.districts.forEach((r,i)=>{ctx.fillStyle=view.visited.includes(i)?'#66ffbb':'#687c96';ctx.fillRect(mx(r.x)-1,my(r.y)-1,3,3);});
+    ctx.fillStyle='#efb77e';
+    for(const crate of view.crates)ctx.fillRect(mx(crate.x)-1,my(crate.y)-1,2,2);
+    ctx.fillStyle='#ee778a';
+    for(const e of view.enemies)ctx.fillRect(mx(e.x)-1,my(e.y)-1,2,2);
+    circle(ctx,mx(view.x),my(view.y),3,'#b0fffc');
+  }
+  function paint(){
+    if(!ctx||!preview)return;
+    const view=state||preview;
+    layout=engine.arena(view);
+    const is3d=Boolean(world);
+    const width=canvas.clientWidth,height=canvas.clientHeight;
+    if(!width||!height)return;
+    const pixelRatio=Math.min(devicePixelRatio||1,2);
+    const rasterWidth=Math.round(width*pixelRatio),rasterHeight=Math.round(height*pixelRatio);
+    if(canvas.width!==rasterWidth||canvas.height!==rasterHeight){
+      canvas.width=rasterWidth;
+      canvas.height=rasterHeight;
+    }
+    ctx.setTransform(pixelRatio,0,0,pixelRatio,0,0);
+    ctx.clearRect(0,0,width,height);
+    const fit=Math.min(width/1050,height/675);
+    const left=width/2-view.x*fit,top=height/2-view.y*fit;
+    const project=(x,y,h=0)=>is3d?world.project(x,y,layout,h):{x:left+x*fit,y:top+y*fit-h*10};
+    if(is3d)world.render(view,layout,{running,preview:!state,motion:settings.motion!==false,pulse:pulseEffect,pulseRange:engine.PULSE_RANGE});
+    else {
+      const ground=ctx.createRadialGradient(width*.53,height*.42,0,width*.53,height*.42,width*.72);
+      ground.addColorStop(0,'#254a5c');
+      ground.addColorStop(1,'#0c152b');
+      ctx.fillStyle=ground;
+      ctx.fillRect(0,0,width,height);
+      ctx.lineWidth=1;
+      for(let i=0;i<=23;i++){const x=left+i*layout.width*fit/23;path(ctx,[[x,top],[x,height-top]],'#45788a55');}
+      for(let i=0;i<=15;i++){const y=top+i*layout.height*fit/15;path(ctx,[[left,y],[width-left,y]],'#45788a55');}
+      ctx.strokeStyle='#72acc3';
+      ctx.strokeRect(left+.5,top+.5,width-2*left-1,height-2*top-1);
+      for(const [kind,x,y,radius] of layout.props){const p=project(x,y);circle(ctx,p.x,p.y,radius*fit,'#426177','#94bac9',1.5);text(ctx,kind.toUpperCase(),p.x,p.y+4,9,'#f0f5ff');}
+      for(const crate of view.crates){const p=project(crate.x,crate.y);ctx.save();ctx.translate(p.x,p.y);ctx.rotate(settings.motion===false?0:crate.spin);ctx.fillStyle='#c98753';ctx.fillRect(-18*fit,-18*fit,36*fit,36*fit);ctx.restore();}
+      for(const drop of view.drops){const d=project(drop.x,drop.y);circle(ctx,d.x,d.y,2.8,'#9cfafa');}
+      if(pulseEffect&&view.t-pulseEffect.t<.55){
+        const p=project(pulseEffect.x,pulseEffect.y),fade=1-(view.t-pulseEffect.t)/.55;
+        ctx.save();ctx.globalAlpha=fade;
+        circle(ctx,p.x,p.y,engine.PULSE_RANGE*fit*(settings.motion===false?1:1-fade*.85),null,'#a0fbec',3);
+        ctx.restore();
+      }
+    }
+    if(!state)return;
+    const ship=project(view.x,view.y,.78);
+    const packetColors={yara:'#75e9ff',suricata:'#ffaf72',backup:'#89ffc6',filter:'#ffcc74',input:'#d8a7ff',access:'#92c1ff',rate:'#ff90aa',patch:'#a9fa8a'};
+    if(!is3d)for(const shot of view.packets){
+      const p=project(shot.x,shot.y,.72),tint=packetColors[shot.weapon];
+      circle(ctx,p.x,p.y,8,tint+'44');
+      circle(ctx,p.x,p.y,4,tint);
+      circle(ctx,p.x,p.y,1.8,'#fff');
+    }
+    for(const flash of view.impacts){
+      const p=project(flash.x,flash.y,.65);
+      ctx.save();ctx.globalAlpha=Math.min(1,flash.life*5);
+      circle(ctx,p.x,p.y,settings.motion===false?6:5+(1-flash.life/.23)*13,null,packetColors[flash.weapon],2);
+      ctx.restore();
+    }
+    text(ctx,layout.districts[view.district].name.toUpperCase(),14,23,12,'#f5fbff','left');
+    text(ctx,view.visited.length+' / 35 RELAYS',14,40,10,'#9ae9e6','left');
+    if(waypoint!==null){
+      const mark=layout.districts[waypoint],dx=mark.x-view.x,dy=mark.y-view.y;
+      if(Math.hypot(dx,dy)<100)waypoint=null;
+      else text(ctx,mark.name+' '+['E','SE','S','SW','W','NW','N','NE'][(Math.round(Math.atan2(dy,dx)/(Math.PI/4))+8)%8],14,57,11,'#f7d38b','left');
+    }
+    for(const e of view.enemies){
+      const threat=threats[e.id],color=colors[threat.style],p=project(e.x,e.y,e.boss ? .87 : .62);
+      if(!is3d) {
+        circle(ctx,p.x,p.y,(e.boss?23:14)*fit,'#182335',color,2);
+        if(e.shield)circle(ctx,p.x,p.y,17*fit,null,'#ded9f6',1.5);
+      }
+      if(e.boss&&p.x>0&&p.x<width&&p.y>20&&p.y<height) {
+        text(ctx,threat.name,p.x,p.y-22,12,'#f6f4fd');
+        ctx.fillStyle='#263041';ctx.fillRect(p.x-35,p.y+17,70,4);
+        ctx.fillStyle=color;ctx.fillRect(p.x-35,p.y+17,70*Math.max(0,e.hp/e.max),4);
+      }
+      if(e.boss&&e.attack>0){
+        const middle=project(e.x,e.y),edge=project(e.x+105,e.y),north=project(e.x,e.y+105);
+        ctx.beginPath();ctx.ellipse(middle.x,middle.y,Math.max(1,Math.abs(edge.x-middle.x)),Math.max(1,Math.abs(north.y-middle.y)),0,0,TAU);
+        ctx.strokeStyle='#ff745c';ctx.lineWidth=2;ctx.stroke();
+      }
+    }
+    if(view.hitCd||!is3d)circle(ctx,ship.x,ship.y,18, is3d?null:'#43678d',view.hitCd?'#ffb28b':'#8be0e6',2);
+    character?.draw(ctx,ship.x,ship.y-6,is3d?39:36,view.t*1000,avatarAction,settings.motion!==false);
+    if(target){const p=project(target.x,target.y);circle(ctx,p.x,p.y,9,null,'#a0d3ea',1.5);}
+    if(is3d)map(view,width,height);
+    const barWidth=Math.min(300,width*.45),barTop=height-26;
+    text(ctx,`TELEMETRY ${view.xp} / ${engine.need(view)}`,14,barTop-5,10,'#c1dce9','left');
+    ctx.fillStyle='#263449';ctx.fillRect(14,barTop,barWidth,4);
+    ctx.fillStyle='#8ae8e3';ctx.fillRect(14,barTop,barWidth*clamp(view.xp/engine.need(view),0,1),4);
+  }
   function archive(){if(!state)return;q('[data-archive]').innerHTML=state.archive.length?state.archive.map(id=>{const t=threats[id];return `<article><span>${esc(t.type)}</span><h4>${esc(t.name)}</h4><p>${esc(t.impact)}</p><p><strong>Response:</strong> ${esc(t.defense)}</p><a href="${esc(t.url)}" target="_blank" rel="noopener noreferrer">Read the ${esc(t.source)} reference</a></article>`;}).join(''):'<p>Contain threats to unlock their real defensive responses.</p>';}
   function save(){if(state&&state.kills>record.survivors){record.survivors=state.kills;writeRecord(record);q('[data-best]').textContent=record.survivors;}}
   function stop(){running=false;clock.stop();last=0;acc=0;keys.clear();target=null;save();hud();paint();audio.stop();}
   function pause(reason='You can return to your game whenever you are ready.'){if(!running)return;stop();overlay.hidden=false;overlay.innerHTML=`<span class="inta-arcade-kicker">YOUR PROGRESS IS HERE</span><h4>Paused.</h4><p>${esc(reason)}</p><button type="button" data-resume class="inta-arcade-primary">Resume run</button>`;}
   function resume(){if(!state||state.phase!=='running')return;running=true;overlay.hidden=true;audio.unlock();hud();canvas.focus({preventScroll:true});clock.start();}
-  function start(){stop();state=engine.newRun(Date.now()>>>0,q('[data-role]').value,q('[data-stage]').value,Number(q('[data-duration]').value));beams=[];avatarAction='idle';react('start');archive();q('[data-status]').textContent='Move to avoid threats. Your security stack attacks automatically.';resume();}
-  function changedPhase(){if(state.phase==='upgrade'){react('level',{level:state.level});stop();audio.unlock();audio.play('upgrade');overlay.hidden=false;overlay.innerHTML=`<span class="inta-arcade-kicker">LEVEL ${state.level}</span><h4>Build your defense.</h4><p>Choose one upgrade to continue.</p><div class="inta-upgrade-options">${state.choices.map(id=>`<button type="button" data-upgrade="${id}"><strong>${esc(id==='repair'?'Restore backup':engine.weapons[id].name)}</strong><span>${esc(id==='repair'?'Restore 30 integrity.':engine.weapons[id].info)}</span></button>`).join('')}</div>`;q('[data-upgrade]')?.focus({preventScroll:true});}else if(['victory','defeat'].includes(state.phase)){react(state.phase,{level:state.level,score:state.kills,bosses:state.bossKills});stop();archive();overlay.hidden=false;overlay.innerHTML=`<span class="inta-arcade-kicker">${state.phase==='victory'?'ENVIRONMENT SECURED':'RUN COMPLETE'}</span><h4>${state.kills} threats<br>contained.</h4><p>${state.bossKills} bosses · Level ${state.level}<br>Your field notes are available below.</p><button type="button" data-start class="inta-arcade-primary">Play again</button>`;q('[data-status]').textContent=state.phase==='victory'?'Run won. Read your field notes to connect the game with real defensive actions.':'Run complete. A different specialist or upgrade can change your approach.';}}
-  function loop(now){if(!running||destroyed)return;if(!host.isConnected){destroy();return;}acc+=Math.min(.08,last?(now-last)/1000:0);last=now;let dx=Number(keys.has('arrowright')||keys.has('d'))-Number(keys.has('arrowleft')||keys.has('a')),dy=Number(keys.has('arrowdown')||keys.has('s'))-Number(keys.has('arrowup')||keys.has('w'));if(target&&!dx&&!dy){dx=target.x-state.x;dy=target.y-state.y;if(Math.hypot(dx,dy)<10)dx=dy=0;}avatarAction=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):dy?(dy<0?'up':'down'):'idle';const before=new Map(state.enemies.map(e=>[e.uid,e.hp]));while(acc>=1/60&&running){engine.step(state,1/60,dx,dy);acc-=1/60;if(state.phase!=='running')changedPhase();}if(settings.motion!==false)for(const e of state.enemies)if(e.hp<(before.get(e.uid)??e.hp))beams.push({x:e.x,y:e.y,life:.15});beams=beams.map(b=>({...b,life:b.life-.016})).filter(b=>b.life>0);if(now-hudStamp>200){hud();hudStamp=now;if(state.notice&&q('[data-status]').textContent!==state.notice)q('[data-status]').textContent=state.notice;}paint();}
-  function click(e){const b=e.target.closest('button');if(!b||!host.contains(b))return;if(b.hasAttribute('data-start'))start();else if(b.hasAttribute('data-resume'))resume();else if(b.hasAttribute('data-pause'))running?pause():resume();else if(b.dataset.upgrade&&engine.upgrade(state,b.dataset.upgrade))resume();}
-  function key(e){if(!host.contains(document.activeElement)||e.target.matches('select,input,textarea,button'))return;const k=e.key.toLowerCase();if(['arrowleft','arrowright','arrowup','arrowdown','w','a','s','d',' ','p'].includes(k)){e.preventDefault();if(e.type==='keydown'){if((k===' '||k==='p')&&!e.repeat){running?pause():resume();return;}keys.add(k);}else keys.delete(k);}}
-  function point(e){const rect=canvas.getBoundingClientRect(),scale=Math.min(rect.width/960,rect.height/540),left=rect.left+(rect.width-960*scale)/2,top=rect.top+(rect.height-540*scale)/2;target={x:clamp((e.clientX-left)/scale,12,948),y:clamp((e.clientY-top)/scale,12,528)};}
+  function start(){stop();waypoint=null;q('.inta-relay-atlas').hidden=true;state=engine.newRun(Date.now()>>>0,q('[data-role]').value,q('[data-stage]').value,Number(q('[data-duration]').value),{world:'campus'});physics?.destroy();physics=makePhysics?.(state,engine.arena(state));pulseEffect=null;avatarAction='idle';react('start');archive();q('[data-status]').textContent='Move to avoid threats. Your security stack attacks automatically.';resume();}
+  function changedPhase(){if(state.phase==='upgrade'){react('level',{level:state.level});stop();audio.unlock();audio.play('upgrade');overlay.hidden=false;overlay.innerHTML=`<span class="inta-arcade-kicker">LEVEL ${state.level}</span><h4>Build your defense.</h4><p>Choose one upgrade to continue.</p><div class="inta-upgrade-options">${state.choices.map(id=>`<button type="button" data-upgrade="${id}">${toolIcon(id,true)}<strong>${esc(id==='repair'?'Restore backup':engine.weapons[id].name)}</strong><span>${esc(id==='repair'?'Restore 30 integrity.':engine.weapons[id].info)}</span></button>`).join('')}</div>`;q('[data-upgrade]')?.focus({preventScroll:true});}else if(['victory','defeat'].includes(state.phase)){react(state.phase,{level:state.level,score:state.kills,bosses:state.bossKills});stop();archive();overlay.hidden=false;overlay.innerHTML=`<span class="inta-arcade-kicker">${state.phase==='victory'?'ENVIRONMENT SECURED':'RUN COMPLETE'}</span><h4>${state.kills} threats<br>contained.</h4><p>${state.bossKills} bosses · Level ${state.level}<br>Your field notes are available below.</p><button type="button" data-start class="inta-arcade-primary">Play again</button>`;q('[data-status]').textContent=state.phase==='victory'?'Run won. Read your field notes to connect the game with real defensive actions.':'Run complete. A different specialist or upgrade can change your approach.';}}
+  function loop(now){if(!running||destroyed)return;if(!host.isConnected){destroy();return;}acc+=Math.min(.08,last?(now-last)/1000:0);last=now;let dx=Number(keys.has('arrowright')||keys.has('d'))-Number(keys.has('arrowleft')||keys.has('a')),dy=Number(keys.has('arrowdown')||keys.has('s'))-Number(keys.has('arrowup')||keys.has('w'));if(target&&!dx&&!dy){dx=target.x-state.x;dy=target.y-state.y;if(Math.hypot(dx,dy)<10)dx=dy=0;}avatarAction=Math.abs(dx)>Math.abs(dy)?(dx<0?'left':'right'):dy?(dy<0?'up':'down'):'idle';while(acc>=1/60&&running){engine.step(state,1/60,dx,dy,physics);acc-=1/60;if(state.phase!=='running')changedPhase();}if(now-hudStamp>200){hud();hudStamp=now;if(state.notice&&q('[data-status]').textContent!==state.notice)q('[data-status]').textContent=state.notice;}paint();}
+  function pulse() {
+    if (!running || !engine.usePulse(state)) return;
+    pulseEffect={x:state.x,y:state.y,t:state.t};
+    audio.play('target');
+    q('[data-status]').textContent='Defensive pulse deployed. It recharges in nine seconds.';
+    hud();
+  }
+  function toggleAtlas(){
+    if(state?.phase!=='running')return;
+    const atlas=q('.inta-relay-atlas');
+    if(!atlas.hidden){
+      atlas.hidden=true;
+      if(atlasResume)resume();
+      else q('[data-atlas]').focus();
+      return;
+    }
+    atlasResume=running;
+    if(running)pause();
+    atlas.hidden=false;
+    atlas.innerHTML='<h4>Station atlas</h4><p>Choose a dark relay to plot a course. Online relays allow instant transit.</p><div class="inta-relay-grid">'+layout.districts.map((r,i)=>
+      '<button type="button" data-relay="'+i+'" aria-label="'+esc(r.name)+'" data-online="'+state.visited.includes(i)+'" title="'+esc(r.name)+'">'+(i===state.district?'◆ ':state.visited.includes(i)?'● ':'')+esc(r.name)+'</button>').join('')+'</div><button type="button" data-close-atlas>Close map</button>';
+    atlas.querySelector('[data-relay="'+state.district+'"]').focus();
+  }
+  function click(e){const b=e.target.closest('button');if(!b||!host.contains(b))return;if(b.hasAttribute('data-atlas')||b.hasAttribute('data-close-atlas'))toggleAtlas();
+    else if(b.hasAttribute('data-relay')){
+      const i=Number(b.dataset.relay),relay=layout.districts[i];
+      if(state.visited.includes(i)){
+        state.x=relay.x;state.y=relay.y;state.district=i;waypoint=null;
+        physics?.destroy();physics=makePhysics?.(state,layout);
+      }else waypoint=i;
+      toggleAtlas();paint();
+    }else if(b.hasAttribute('data-start'))start();else if(b.hasAttribute('data-resume'))resume();else if(b.hasAttribute('data-pause'))running?pause():resume();else if(b.hasAttribute('data-pulse')){pulse();canvas.focus({preventScroll:true});}else if(b.hasAttribute('data-survivors-full'))toggleFullscreen();else if(b.dataset.upgrade&&engine.upgrade(state,b.dataset.upgrade))resume();}
+  function key(e){
+    if(!host.contains(document.activeElement))return;
+    const k=e.key.toLowerCase();
+    if(e.type==='keydown'&&!e.repeat&&(k==='m'||(k==='escape'&&!q('.inta-relay-atlas').hidden))&&!e.target.matches('select,input,textarea')){e.preventDefault();toggleAtlas();return;}
+    if(!q('.inta-relay-atlas').hidden||e.target.matches('select,input,textarea,button'))return;if(k==='e'&&e.type==='keydown'&&!e.repeat){e.preventDefault();pulse();return;}if(['arrowleft','arrowright','arrowup','arrowdown','w','a','s','d',' ','p'].includes(k)){e.preventDefault();if(e.type==='keydown'){if((k===' '||k==='p')&&!e.repeat){running?pause():resume();return;}keys.add(k);}else keys.delete(k);}}
+  function point(e){
+    const rect=canvas.getBoundingClientRect();
+    const fit=Math.min(rect.width/1050,rect.height/675);
+    const left=rect.left+rect.width/2-state.x*fit,top=rect.top+rect.height/2-state.y*fit;
+    const hit=world?.pick(e.clientX,e.clientY,layout)||{x:(e.clientX-left)/fit,y:(e.clientY-top)/fit};
+    target={x:clamp(hit.x,17,layout.width-17),y:clamp(hit.y,17,layout.height-17)};
+  }
+  function updateFullscreen(){
+    const fullscreen=fallbackFullscreen||document.fullscreenElement===screen;
+    screen.classList.toggle('inta-survivors-expanded',fallbackFullscreen);
+    const button=q('[data-survivors-full]');
+    button.textContent=fullscreen?'Exit fullscreen':'Fullscreen';
+    button.setAttribute('aria-label',fullscreen?'Exit fullscreen':'Enter fullscreen');
+    button.setAttribute('aria-pressed',String(fullscreen));
+    paint();
+    if(running)canvas.focus({preventScroll:true});
+  }
+  async function toggleFullscreen(){
+    if(document.fullscreenElement===screen){await document.exitFullscreen();return;}
+    if(!fallbackFullscreen&&screen.requestFullscreen){
+      try{await screen.requestFullscreen();return;}catch{if(destroyed)return;}
+    }
+    fallbackFullscreen=!fallbackFullscreen;updateFullscreen();
+  }
+  function escapeFullscreen(e){
+    if(e.key==='Escape'&&fallbackFullscreen){fallbackFullscreen=false;updateFullscreen();}
+  }
+  document.addEventListener('fullscreenchange',updateFullscreen);
+  document.addEventListener('keydown',escapeFullscreen);
   function down(e){if(!running)return;canvas.setPointerCapture?.(e.pointerId);canvas.focus({preventScroll:true});point(e);}
   function move(e){if(target)point(e);}
   function up(){target=null;}
@@ -375,8 +1112,9 @@ function mountSurvivors(host,{engine,threats,settings:initialSettings,audio,reco
   function blur(){pause('Paused when the window lost focus.');}
   function focusOutside(e){if(running&&!host.contains(e.target)&&e.target.closest('dialog,[role="dialog"]'))pause('Your service request comes first.');}
   host.addEventListener('click',click);document.addEventListener('keydown',key);document.addEventListener('keyup',key);document.addEventListener('visibilitychange',hidden);document.addEventListener('focusin',focusOutside);window.addEventListener('blur',blur);canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointermove',move);canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',up);
-  function destroy(){if(destroyed)return;stop();clock.destroy();destroyed=true;host.removeEventListener('click',click);document.removeEventListener('keydown',key);document.removeEventListener('keyup',key);document.removeEventListener('visibilitychange',hidden);document.removeEventListener('focusin',focusOutside);window.removeEventListener('blur',blur);canvas.removeEventListener('pointerdown',down);canvas.removeEventListener('pointermove',move);canvas.removeEventListener('pointerup',up);canvas.removeEventListener('pointercancel',up);}
-  paint();return{destroy,pause,refreshCharacter:paint,setSettings(value){settings=value;if(settings.games===false)pause();if(!settings.motion)beams=[];paint();}};
+  function destroy(){if(destroyed)return;stop();clock.destroy();destroyed=true;physics?.destroy();world?.destroy();world=null;document.removeEventListener('fullscreenchange',updateFullscreen);document.removeEventListener('keydown',escapeFullscreen);if(document.fullscreenElement===screen)document.exitFullscreen().catch(()=>{});host.removeEventListener('click',click);document.removeEventListener('keydown',key);document.removeEventListener('keyup',key);document.removeEventListener('visibilitychange',hidden);document.removeEventListener('focusin',focusOutside);window.removeEventListener('blur',blur);canvas.removeEventListener('pointerdown',down);canvas.removeEventListener('pointermove',move);canvas.removeEventListener('pointerup',up);canvas.removeEventListener('pointercancel',up);}
+  updatePreview();return{destroy,pause,refreshCharacter:paint,inspect:()=>state&&({phase:state.phase,running,x:state.x,y:state.y,
+    health:state.hp,level:state.level,kills:state.kills,pulseCooldown:state.pulseCooldown||0,world:world?.stats()||null,physics:physics?"Rapier 2D":"portable",packets:state.packets.length,impacts:state.impacts.length,district:state.district,visited:state.visited.length,stage:state.stage,crates:state.crates.map(({x,y})=>({x,y}))}),setSettings(value){settings=value;if(settings.games===false)pause();paint();}};
 }
 
 /** Mount a dormant arcade. Games start only after an explicit play action.
@@ -387,7 +1125,7 @@ export function mountArcade(container,{onExit=()=>{},onCompanionEvent=()=>{},set
   let active=null,current='pinball',destroyed=false,catalog=[],requestedCharacter='',portraitAction='idle';
   let prefs={sound:false,motion:!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,games:true,character:'clippy',...settings};
   const panes=new Map(),audio=audioSystem(),record=readRecord();audio.set(prefs.sound);
-  container.innerHTML=`<section class="inta-arcade" aria-label="INTA after-hours arcade"><header class="inta-arcade-header"><div><span class="inta-arcade-kicker">INTA AFTER HOURS</span><h2>A little play, while you stay.</h2></div><button type="button" data-arcade-exit title="Leave the arcade and return to the INTA customer website.">Back to INTA</button></header><div class="inta-arcade-bar"><div class="inta-arcade-tabs" role="tablist" aria-label="Choose a game"><button type="button" role="tab" aria-selected="true" data-game="pinball" id="inta-game-pinball" aria-controls="inta-game-panel">Packet Pinball<span>THE CLASSIC</span></button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-game="survivors" id="inta-game-survivors" aria-controls="inta-game-panel">Cyber Survivors<span>REAL-TIME ACTION</span></button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-game="cards" id="inta-game-cards" aria-controls="inta-game-panel">Packet Duel<span>STRATEGY CARDS</span></button></div><button class="inta-arcade-sound" type="button" data-arcade-sound aria-pressed="${!!prefs.sound}" title="Optional synthesized game sounds. Off by default.">${prefs.sound?'Sound on':'Sound off'}</button></div><div class="inta-arcade-companion"><canvas width="88" height="88" data-character-preview aria-hidden="true"></canvas><label>Play with a familiar friend<select data-arcade-character aria-label="Choose your playable character and game companion" title="The selected character is your Survivors avatar and your companion in Pinball and Packet Duel."><option value="clippy">Clippy</option></select></label><div class="inta-arcade-companion-words"><p data-character-cue role="status">Your companion joins every game. In Survivors, you play as the character you choose.</p><small data-character-status>Loading the character catalog…</small><button type="button" data-character-retry hidden>Retry character</button></div></div><div class="inta-arcade-panel" id="inta-game-panel" role="tabpanel" aria-labelledby="inta-game-pinball"></div></section>`;
+  container.innerHTML=`<section class="inta-arcade" aria-label="INTA after-hours arcade"><header class="inta-arcade-header"><div><span class="inta-arcade-kicker">INTA AFTER HOURS</span><h2>A little play, while you stay.</h2></div><button type="button" data-arcade-exit title="Leave the arcade and return to the INTA customer website.">Back to INTA</button></header><div class="inta-arcade-bar"><div class="inta-arcade-tabs" role="tablist" aria-label="Choose a game"><button type="button" role="tab" aria-selected="true" data-game="pinball" id="inta-game-pinball" aria-controls="inta-game-panel">Packet Pinball</button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-game="survivors" id="inta-game-survivors" aria-controls="inta-game-panel">Cyber Survivors<span>REAL-TIME ACTION</span></button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-game="cards" id="inta-game-cards" aria-controls="inta-game-panel">Packet Duel<span>STRATEGY CARDS</span></button></div><button class="inta-arcade-sound" type="button" data-arcade-sound aria-pressed="${!!prefs.sound}" title="Optional synthesized game sounds. Off by default.">${prefs.sound?'Sound on':'Sound off'}</button></div><div class="inta-arcade-companion"><canvas width="88" height="88" data-character-preview aria-hidden="true"></canvas><label>Play with a familiar friend<select data-arcade-character aria-label="Choose your playable character and game companion" title="The selected character is your Survivors avatar and your companion in Pinball and Packet Duel."><option value="clippy">Clippy</option></select></label><div class="inta-arcade-companion-words"><p data-character-cue role="status">Your companion joins every game. In Survivors, you play as the character you choose.</p><small data-character-status>Loading the character catalog…</small><button type="button" data-character-retry hidden>Retry character</button></div></div><div class="inta-arcade-panel" id="inta-game-panel" role="tabpanel" aria-labelledby="inta-game-pinball"></div></section>`;
   const q=selector=>container.querySelector(selector),panel=q('.inta-arcade-panel'),select=q('[data-arcade-character]');
   const character=createArcadeCharacter({assetBase:characterBase,onChange({status}){
     if(destroyed)return;
@@ -398,7 +1136,7 @@ export function mountArcade(container,{onExit=()=>{},onCompanionEvent=()=>{},set
   function paintPortrait(){const canvas=q('[data-character-preview]'),ctx=canvas?.getContext('2d');if(!ctx)return;ctx.clearRect(0,0,88,88);character.draw(ctx,44,66,72,650,portraitAction,prefs.motion!==false);}
   function react(game,type,details={}){
     const event=arcadeCompanionEvent(game,type,prefs.character,details);if(!event||destroyed)return;
-    portraitAction=type==='victory'||type==='circuit'?'celebrate':type==='defeat'||type==='ball-lost'?'recover':type==='start'?'start':'think';
+    portraitAction=type==='victory'||type==='circuit'||type==='overdrive'?'celebrate':type==='defeat'||type==='ball-lost'?'recover':type==='start'?'start':'think';
     q('[data-character-cue]').textContent=`${catalog.find(item=>item.id===prefs.character)?.name||'Your companion'}: ${event.text}`;paintPortrait();
     try{onCompanionEvent(event);}catch(error){console.warn('INTA game companion:',error.message);}
   }
@@ -418,6 +1156,7 @@ export function mountArcade(container,{onExit=()=>{},onCompanionEvent=()=>{},set
     character.setCatalog(catalog);select.innerHTML=catalog.map(item=>`<option value="${item.id}">${esc(item.name)}</option>`).join('');
     selectCharacter(prefs.character);
   }).catch(()=>{if(!destroyed)q('[data-character-status]').textContent='The character catalog could not load. Games are still available.';});
+  window.render_game_to_text = () => JSON.stringify({game:current,...active?.inspect?.()});
   function sync(){container.querySelectorAll('.inta-arcade-tabs [data-game]').forEach(b=>{const chosen=b.dataset.game===current;b.setAttribute('aria-selected',String(chosen));b.tabIndex=chosen?0:-1;});panel.setAttribute('aria-labelledby',`inta-game-${current}`);q('[data-arcade-sound]').setAttribute('aria-pressed',String(!!prefs.sound));q('[data-arcade-sound]').textContent=prefs.sound?'Sound on':'Sound off';container.dataset.motion=String(prefs.motion!==false);}
   async function selectGame(name){
     if(!['pinball','survivors','cards'].includes(name)||destroyed)return;

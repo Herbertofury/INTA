@@ -1,0 +1,15 @@
+Signal Siege asset credits
+
+Kenney, Simple Space (CC0 1.0). The scout, gunner, rammer, carrier and relay PNGs are original Retina sprites from that pack. See simple-space-LICENSE.txt.
+https://kenney.nl/assets/simple-space
+
+Kenney, Sci-fi Sounds (CC0 1.0). Pulse, shield and drone-down are the original laserSmall_001, forceField_001 and explosionCrunch_003 Ogg files. See sci-fi-sounds-LICENSE.txt.
+https://kenney.nl/assets/sci-fi-sounds
+
+Joseph Sardin and Axeline T, BigSoundBank (CC0 1.0). Flipper and bumper Ogg files are excerpts of original cabinet recordings 3607 and 3615.
+https://bigsoundbank.com/lord-of-the-rings-pinball-flipper-without-glass-6-hits-s3607.html
+https://bigsoundbank.com/theater-of-magic-pinball-without-glass-gameplay-sounds-2-s3615.html
+
+Visual Pinball contributors (vbousquet), VisualPinball.Unity.AssetLibrary. The vpe-flipper.png and vpe-pop-bumper.png renders adapt the original Flipper Bat 3.0 and WPC B-9414 Pop Bumper mesh assemblies at commit b855e06eef118b74b4b05b0ea985c3f0a7b7faf7. INTA assigned materials, set the tabletop camera, baked the sprites and omitted the bumper parts beneath the playing surface. These two renders are distributed under Creative Commons Attribution-ShareAlike 4.0 International.
+https://github.com/VisualPinball/VisualPinball.Unity.AssetLibrary/tree/b855e06eef118b74b4b05b0ea985c3f0a7b7faf7
+https://creativecommons.org/licenses/by-sa/4.0/

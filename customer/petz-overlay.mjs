@@ -136,6 +136,15 @@ export function mountPetzOverlay({sendInput, shelfPointer, onLayout, root = docu
 
   return {
     canvas,
+    captureBlob() {
+      return new Promise(resolve => currentFrame ? canvas.toBlob(resolve) : resolve(null));
+    },
+    capture() {
+      if (!currentFrame) return;
+      // The modal previews the last original render. The game writes the full
+      // BMP using its own camera when the visitor confirms the save.
+      return canvas.toDataURL('image/png');
+    },
     setStage(stage) {
       if (stage) {
         stage.append(canvas);

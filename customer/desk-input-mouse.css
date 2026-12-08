@@ -1,0 +1,216 @@
+.desk-mouse {
+  --desk-mouse-faint: #bacad6;
+  --desk-mouse-focus: #afe8ff;
+  --desk-mouse-scale: 114px;
+  display: grid;
+  min-inline-size: 0;
+  gap: 6px;
+  color: #eef7ff;
+  font: 600 11px/1.35 system-ui, sans-serif;
+}
+.desk-mouse *,
+.desk-mouse *::before {
+  box-sizing: border-box;
+}
+.desk-mouse-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+.desk-mouse-toolbar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.desk-mouse select,
+.desk-mouse .desk-mouse-tool {
+  min-block-size: 28px;
+  margin: 0;
+  padding: 4px 8px;
+  border: 1px solid #6e7c8a;
+  border-radius: 6px;
+  background: #202d38;
+  color: #eef7ff;
+  font: inherit;
+}
+.desk-mouse select {
+  color-scheme: dark;
+}
+.desk-mouse .desk-mouse-tool {
+  cursor: pointer;
+}
+.desk-mouse .desk-mouse-tool:hover {
+  background: #314553;
+}
+.desk-mouse .desk-mouse-tool[aria-pressed="true"] {
+  border-color: #93d7ef;
+  background: #294c5f;
+  color: #e5f8ff;
+}
+.desk-mouse :is(button, select):focus-visible {
+  z-index: 2;
+  outline: 2px solid var(--desk-mouse-focus);
+  outline-offset: 2px;
+}
+.desk-mouse-stage {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  block-size: 202px;
+  min-inline-size: 112px;
+  border: 1px solid #40505d;
+  border-radius: 12px;
+  background:
+    radial-gradient(ellipse at 50% 65%, rgb(197 225 251 / 10%), transparent 67%),
+    repeating-linear-gradient(124deg, rgb(255 255 255 / 2%) 0 1px, transparent 1px 4px),
+    linear-gradient(145deg, #283541, #19222c 76%);
+  box-shadow: inset 0 1px 2px rgb(237 244 255 / 10%), inset 0 0 18px rgb(0 0 0 / 34%);
+}
+.desk-mouse-device {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  inline-size: min(var(--desk-mouse-scale), 75%);
+  aspect-ratio: 148 / 210;
+  transform: translate(calc(-50% + var(--desk-mouse-x, 0px)), calc(-50% + var(--desk-mouse-y, 0px)));
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+.desk-mouse[data-dragging="true"] .desk-mouse-device,
+.desk-mouse[data-dragging="true"] .desk-mouse-grip {
+  cursor: grabbing;
+}
+.desk-mouse-device::before {
+  position: absolute;
+  z-index: -1;
+  inset: auto 9% 1% 15%;
+  block-size: 23%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 65%, rgb(253 51 65 / 72%), rgb(233 36 57 / 29%) 47%, transparent 71%);
+  content: "";
+  pointer-events: none;
+}
+.desk-mouse[data-profile="gaming"] .desk-mouse-device::before {
+  background: radial-gradient(ellipse at 50% 65%, rgb(65 224 250 / 62%), rgb(37 162 213 / 23%) 48%, transparent 73%);
+}
+.desk-mouse[data-lifted="true"] .desk-mouse-device::before {
+  inset: auto 5% -3% 7%;
+  opacity: .38;
+}
+.desk-mouse-art {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+  filter: drop-shadow(2px 7px 5px rgb(0 0 0 / 62%));
+  pointer-events: none;
+  transition: transform 130ms ease, filter 130ms ease;
+}
+.desk-mouse[data-lifted="true"] .desk-mouse-art {
+  transform: translateY(-6px) rotate(-7deg);
+  filter: drop-shadow(6px 13px 6px rgb(0 0 0 / 72%));
+}
+.desk-mouse[data-profile="classic"] .desk-mouse-art-gaming,
+.desk-mouse[data-profile="gaming"] .desk-mouse-art-classic {
+  display: none;
+}
+.desk-mouse .desk-mouse-button,
+.desk-mouse .desk-mouse-grip {
+  position: absolute;
+  display: block;
+  min-inline-size: 0;
+  min-block-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  touch-action: none;
+}
+.desk-mouse .desk-mouse-button {
+  cursor: pointer;
+}
+.desk-mouse .desk-mouse-button-left {
+  inset: 13% auto auto 13%;
+  inline-size: 30%;
+  block-size: 27%;
+  border-radius: 90% 5% 10% 35% / 70% 10% 20% 27%;
+}
+.desk-mouse .desk-mouse-button-right {
+  inset: 13% 14% auto auto;
+  inline-size: 30%;
+  block-size: 27%;
+  border-radius: 5% 90% 35% 10% / 10% 70% 27% 20%;
+}
+.desk-mouse .desk-mouse-button-middle {
+  inset: 21% auto auto 39%;
+  inline-size: 19%;
+  block-size: 20%;
+  border-radius: 9px;
+}
+.desk-mouse .desk-mouse-grip {
+  inset: 42% 14% 7% 15%;
+  border-radius: 10% 10% 50% 50%;
+  cursor: grab;
+}
+.desk-mouse .desk-mouse-grip span {
+  position: absolute;
+  inset: 56% auto auto 50%;
+  inline-size: 13px;
+  block-size: 8px;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, currentColor 1px, transparent 1.15px) 0 0 / 4px 4px;
+  color: #4a555e;
+  opacity: .65;
+}
+.desk-mouse[data-profile="gaming"] .desk-mouse-grip span {
+  inset-block-start: 69%;
+  color: #c7daea;
+}
+.desk-mouse[data-lifted="true"] .desk-mouse-button {
+  cursor: grab;
+}
+.desk-mouse-device:has(.desk-mouse-button-left:is(:hover, [data-pressed="true"])) .desk-mouse-left-face,
+.desk-mouse-device:has(.desk-mouse-button-right:is(:hover, [data-pressed="true"])) .desk-mouse-right-face,
+.desk-mouse-device:has(.desk-mouse-button-middle:is(:hover, [data-pressed="true"])) .desk-mouse-wheel-face {
+  filter: brightness(.90);
+}
+.desk-mouse-device:has(.desk-mouse-button-left[data-pressed="true"]) .desk-mouse-left-face,
+.desk-mouse-device:has(.desk-mouse-button-right[data-pressed="true"]) .desk-mouse-right-face,
+.desk-mouse-device:has(.desk-mouse-button-middle[data-pressed="true"]) .desk-mouse-wheel-face {
+  filter: brightness(.71);
+}
+.desk-mouse[data-wheel] .desk-mouse-wheel-grooves {
+  transform: translateY(1px);
+}
+.desk-mouse[data-wheel="up"] .desk-mouse-wheel-grooves {
+  transform: translateY(-1px);
+}
+.desk-mouse-wheel-controls {
+  position: absolute;
+  inset: auto 5px 5px auto;
+  display: grid;
+  gap: 4px;
+}
+.desk-mouse-wheel-controls .desk-mouse-tool {
+  min-inline-size: 28px;
+  padding-inline: 5px;
+}
+.desk-mouse-caption {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  color: var(--desk-mouse-faint);
+  font-size: 10px;
+  font-weight: 500;
+}
+.desk-mouse-caption [data-desk-mouse-reference] {
+  color: #e8f5ff;
+  font-weight: 650;
+}
+@media (prefers-reduced-motion: reduce) {
+  .desk-mouse-art { transition: none; }
+}

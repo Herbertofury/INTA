@@ -16,6 +16,8 @@ let session;
 let loading = false;
 let scene = true;
 let switchTo;
+let catzAttempt;
+const CATZ_DOWNLOAD_TIMEOUT=45000;
 
 function openEdition(next) {
   const url = new URL(location.href);
@@ -74,7 +76,20 @@ if (petz5FileTools) {
   document.body.append(petz5FileTools);
 }
 
+function clearCatzDownload(attempt) {
+  clearTimeout(attempt?.timeout);
+  attempt?.cancel.remove();
+}
+
+function cancelCatzDownload(attempt, message) {
+  if (catzAttempt !== attempt) return;
+  attempt.controller.abort();
+  reset(message);
+}
+
 function reset(message = '') {
+  clearCatzDownload(catzAttempt);
+  catzAttempt=undefined;
   if (message) switchTo = undefined;
   session = undefined;
   loading = false;
@@ -90,7 +105,17 @@ function reset(message = '') {
   if (editionSwitch) editionSwitch.disabled = false;
   if (document.fullscreenElement === playpen) void document.exitFullscreen().catch(() => {});
   tell(message);
+  if (message && edition === '5') {
+    const fallback = new URL(location.href);
+    fallback.searchParams.delete('petz');
+    const link = document.createElement('a');
+    link.href = fallback.href;
+    link.textContent = 'Open original Catz instead';
+    status.append(' ', link);
+  }
 }
+
+document.getElementById('petz-snapshot').addEventListener('click', () => session?.snapshot?.());
 
 adopt.addEventListener('click', () => {
   if (!session?.adopt()) adopt.hidden = true;
@@ -132,14 +157,32 @@ launch.addEventListener('click', async () => {
     return;
   }
   tell('Opening original Catz…');
+  const cancel=document.createElement('button');
+  cancel.type='button';cancel.textContent='Cancel Catz download';
+  const attempt={controller:new AbortController(),cancel};
+  catzAttempt=attempt;
+  attempt.timeout=setTimeout(()=>cancelCatzDownload(attempt,'The Catz download took too long. You can try again.'),CATZ_DOWNLOAD_TIMEOUT);
+  cancel.addEventListener('click',()=>{
+    cancelCatzDownload(attempt,'Catz download canceled. You can try again.');
+    launch.focus({preventScroll:true});
+  });
+  status.append(' ',cancel);
+  const {signal}=attempt.controller;
   try {
-    const response = await fetch(new URL('./petz-release.json', import.meta.url), {cache: 'no-cache'});
+    const response = await fetch(new URL('./petz-release.json', import.meta.url), {cache: 'no-cache',signal});
     if (!response.ok) throw new Error('The original Catz download is temporarily unavailable.');
     const [{startCatz}, manifest] = await Promise.all([import('./petz-session.mjs'), response.json()]);
-    session = await startCatz({
+    signal.throwIfAborted();
+    const started = await startCatz({
       source: {manifest, baseUrl},
-      playpenStage,
+      playpenStage,signal,
+      onAssetsReady() {
+        if (catzAttempt!==attempt) return;
+        clearCatzDownload(attempt);
+        tell('Starting original Catz…');
+      },
       onReady() {
+        if (catzAttempt!==attempt) return;
         loading = false;
         launch.disabled = false;
         launch.setAttribute('aria-pressed', 'true');
@@ -148,6 +191,7 @@ launch.addEventListener('click', async () => {
         void addEditionSwitch();
       },
       onScene(desktop) {
+        if (catzAttempt!==attempt) return;
         const moved = desktop !== scene;
         scene = desktop;
         dock.hidden = !desktop;
@@ -158,21 +202,24 @@ launch.addEventListener('click', async () => {
           openPlaypen.focus({preventScroll: true});
         } else returnToSite.focus({preventScroll: true});
       },
-      onAdoption: available => { adopt.hidden = !available; },
+      onAdoption: available => { if (catzAttempt===attempt) adopt.hidden = !available; },
       onSaveError() {
+        if (catzAttempt!==attempt) return;
         switchTo = undefined;
         tell('Your browser could not save Catz progress.');
       },
-      onFailure: error => reset(error instanceof Error ? error.message : 'Catz closed unexpectedly.'),
-      onStopped() {
-        const next = switchTo;
+      onFailure: error => { if (catzAttempt===attempt) reset(error instanceof Error ? error.message : 'Catz closed unexpectedly.'); },
+      onStopped({saved}) {
+        if (catzAttempt!==attempt) return;
+        const next = saved ? switchTo : undefined;
         switchTo = undefined;
-        reset();
+        reset(saved ? '' : 'Catz closed without saving the latest progress. Check that local browser storage is available before trying again.');
         if (next) openEdition(next);
       },
     });
+    if (catzAttempt===attempt) session = started;
   } catch (error) {
-    reset(error instanceof Error ? error.message : 'Catz could not open.');
+    if (catzAttempt===attempt) reset(error instanceof Error ? error.message : 'Catz could not open.');
   }
 });
 

@@ -6,9 +6,44 @@ import {createHash} from 'node:crypto';
 import {dirname, extname, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
+import {ANATOMY_PREFIX, anatomyAsset, copyAnatomy} from './pc-anatomy-assets.mjs';
+import {desktopOrigin} from '../customer/desktop-origin.mjs';
+
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SOURCE = join(ROOT, 'customer');
 const OWNER = 'inta-customer-build-v1';
+const WORLD_PATH = 'flagship/free-roam/';
+const WORLD_DIRECTORY = join(ROOT, 'outputs', 'flagship-upstream', 'free-roam-runtime');
+const WORLD_REVISION = '70764a94756cc4de564e493c8ba46c4b5fe03ed1';
+let worldInventoryCache;
+
+function freeRoamInventory() {
+  const manifest = join(WORLD_DIRECTORY, 'manifest.json');
+  if (!regularFile(manifest)) return null;
+  const info = lstatSync(manifest);
+  const stamp = `${info.mtimeMs}:${info.size}`;
+  if (worldInventoryCache?.stamp === stamp) return worldInventoryCache;
+  const parsed = JSON.parse(readFileSync(manifest, 'utf8'));
+  if (parsed.schema !== 1 || parsed.revision !== WORLD_REVISION || parsed.entry !== 'index.html' || !Array.isArray(parsed.files)) {
+    throw Error('Free Roam source must match the pinned world revision.');
+  }
+  const files = new Map();
+  for (const part of parsed.files) {
+    if (typeof part.path !== 'string' || !/^[a-z0-9_@/ .-]+$/iu.test(part.path)
+      || part.path.split('/').some(name => !name || name.startsWith('.') || name.trim() !== name || name.endsWith('.'))
+      || files.has(part.path) || part.path === 'manifest.json'
+      || !Number.isSafeInteger(part.bytes) || part.bytes < 0 || part.bytes > 25 * 1024 ** 2
+      || !/^[a-f0-9]{64}$/u.test(part.sha256)) throw Error('Invalid Free Roam runtime inventory.');
+    files.set(part.path, part);
+  }
+  if (!files.has('index.html')) throw Error('Free Roam runtime entry is missing.');
+  worldInventoryCache = {stamp, manifest, files};
+  return worldInventoryCache;
+}
+
+function revealFreeRoam(html) {
+  return html.replace('data-free-roam-nav hidden', 'data-free-roam-nav');
+}
 const TOP_EXTENSIONS = new Set(['.html', '.css', '.js', '.mjs', '.json', '.webmanifest', '.wasm']);
 const ASSET_EXTENSIONS = new Set(['.png', '.gif', '.jpg', '.jpeg', '.svg', '.webp', '.avif', '.ico', '.woff', '.woff2', '.json', '.txt', '.wasm', '.wav', '.pcm']);
 const CORE_EXTENSIONS = new Set(['.wasm', '.js', '.json']);
@@ -67,6 +102,8 @@ function publicSourcePath(route) {
   if (!route.includes('/')) return route !== 'worker.mjs' && TOP_EXTENSIONS.has(extension);
   if (COMPANION_RUNTIME.has(route)) return true;
   if (EMULATOR_RUNTIME.has(route)) return true;
+  if (/^assets\/cyber-survivors\/(?:(?:rapier|renderer-vendor)\.mjs|(?:chimney_detailed|structure_closed|machine_barrelLarge|turret_single|barrel|corridor-wide|craft_cargoA|gate-door-window|machine_generatorLarge|machine_wireless|meteor_detailed|satelliteDish_detailed)\.glb)$/u.test(route)) return true;
+  if (/^assets\/pinball\/(?:bumper|flipper|pulse|shield|drone-down)\.ogg$/u.test(route)) return true;
   if (extension === '.acs') return companionSourceFiles().includes(route);
   if (route.startsWith('assets/')) return ASSET_EXTENSIONS.has(extension);
   if (route.startsWith('core/')) return CORE_EXTENSIONS.has(extension);
@@ -93,7 +130,18 @@ export function cardToolCatalog() {
     if (!/^https:\/\//u.test(tool.homepage || tool.sourceUrl || '')) throw Error(`Packet Duel tool has no canonical HTTPS source: ${id}`);
     return tool;
   });
-  return {tools};
+  const brands = JSON.parse(readFileSync(join(ROOT,'data','brand-icons.json'),'utf8'));
+  const entries = brands.brands.filter(row => CARD_TOOL_IDS.includes(row.toolId) && row.assetId);
+  const assets = Object.fromEntries([...new Set(entries.map(row => row.assetId))].map(id => {
+    const asset = brands.assets[id];
+    if (!/^assets\/brand-icons\/[a-f0-9]{20}\.png$/u.test(asset?.path))
+      throw Error('Packet Duel publisher icon has an invalid path.');
+    const bytes = readFileSync(join(ROOT,asset.path));
+    if (createHash('sha256').update(bytes).digest('hex') !== asset.sha256)
+      throw Error('Packet Duel publisher icon differs from its recorded source.');
+    return [id,{dataUri:'data:image/png;base64,' + bytes.toString('base64')}];
+  }));
+  return {tools,brands:{assets,brands:entries.map(({toolId,assetId})=>({toolId,assetId}))}};
 }
 
 /** Resolve only explicitly public source routes; never expose server/tests. */
@@ -103,6 +151,18 @@ export function customerAsset(pathname) {
   if (!decoded.startsWith('/') || decoded.includes('\\') || decoded.includes('\0') || decoded.split('/').some(part => part === '..' || part.startsWith('.'))) return null;
   const route = decoded === '/' ? 'index.html' : decoded.slice(1);
   if (route === 'game-engines/card-tools.json') return {data: Buffer.from(`${JSON.stringify(cardToolCatalog())}\n`), extension: '.json'};
+  if (route.startsWith(ANATOMY_PREFIX)) return anatomyAsset(route.slice(ANATOMY_PREFIX.length));
+  if (route.startsWith(WORLD_PATH)) {
+    const world = freeRoamInventory();
+    const name = route.slice(WORLD_PATH.length);
+    if (!world || (name !== 'manifest.json' && !world.files.has(name))) return null;
+    const path = join(WORLD_DIRECTORY, name);
+    if (!regularFile(path) || !realpathSync(path).startsWith(`${realpathSync(WORLD_DIRECTORY)}${sep}`)) return null;
+    return {path, extension: extname(path).toLowerCase()};
+  }
+  if (route === 'index.html' && freeRoamInventory()) {
+    return {data: Buffer.from(revealFreeRoam(readFileSync(join(SOURCE, route), 'utf8'))), extension: '.html'};
+  }
   if (route.startsWith('game-engines/')) {
     const name = route.slice('game-engines/'.length);
     return ENGINE_FILES.includes(name) ? {path: join(ROOT, 'portal', name), extension: extname(name)} : null;
@@ -129,8 +189,9 @@ function resetOwnedOutput(directory, markerRelative) {
   ensureDirectory(directory);
 }
 
-function buildClient(destination, version) {
+function buildClient(destination, version, desktop) {
   ensureDirectory(destination);
+  copyAnatomy(destination);
   for (const item of readdirSync(SOURCE, {withFileTypes: true})) {
     if (!item.isFile() || !publicSourcePath(item.name)) continue;
     const input = join(SOURCE, item.name), output = join(destination, item.name);
@@ -175,7 +236,24 @@ function buildClient(destination, version) {
   catch { /* Build output can be prepared from a source export without Git. */ }
   writeJson(join(destination, 'build-info.json'), {owner: OWNER, product: 'INTA customer website', version, apiVersion: 1, sourceRevision});
   if (!regularFile(join(destination, 'index.html'))) throw Error('Customer index.html has not been authored yet.');
-  const html = readFileSync(join(destination, 'index.html'), 'utf8');
+  const index = join(destination, 'index.html');
+  let html = readFileSync(index, 'utf8');
+  const world = freeRoamInventory();
+  if (world) {
+    assertRegularTree(WORLD_DIRECTORY);
+    for (const {path, bytes, sha256} of world.files.values()) {
+      const input = join(WORLD_DIRECTORY, path);
+      const content = readFileSync(input);
+      if (content.length !== bytes || createHash('sha256').update(content).digest('hex') !== sha256) {
+        throw Error(`Free Roam runtime inventory mismatch: ${path}`);
+      }
+      copy(input, join(destination, WORLD_PATH, path));
+    }
+    copy(world.manifest, join(destination, WORLD_PATH, 'manifest.json'));
+    html = revealFreeRoam(html);
+  }
+  if (desktop) html = html.replace('</head>', `  <meta name="inta-desktop-origin" content="${desktop}">\n</head>`);
+  if (world || desktop) writeFileSync(index, html);
   for (const match of html.matchAll(/(?:src|href)=["']([^"'#?]+)(?:[?#][^"']*)?["']/gu)) {
     const route = match[1];
     if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/iu.test(route) || route.startsWith('/')) continue;
@@ -186,7 +264,7 @@ function buildClient(destination, version) {
   }
 }
 
-function prepareMigrations() {
+export function prepareMigrations() {
   const source = join(SOURCE, 'server/migrations');
   const output = join(ROOT, 'drizzle');
   ensureDirectory(join(output, 'meta'));
@@ -214,9 +292,11 @@ function prepareMigrations() {
   return output;
 }
 
-export function buildCustomer({pages = false} = {}) {
+export function buildCustomer({pages = false, desktop = process.env.INTA_DESKTOP_ORIGIN} = {}) {
   const hosting = JSON.parse(readFileSync(join(ROOT, '.openai/hosting.json'), 'utf8'));
   if (!hosting.project_id || hosting.static != null || hosting.d1 !== 'DB') throw Error('Customer Worker requires its existing Sites identity, DB binding and no static-only mode.');
+  const runtime = desktopOrigin(desktop, 'https://inta-computer-services.workspace-902914.chatgpt.site');
+  if (desktop && !runtime) throw Error('INTA_DESKTOP_ORIGIN must be the dedicated HTTPS desktop origin.');
   const version = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
   const dist = join(ROOT, 'dist');
   if (existsSync(dist)) {
@@ -233,12 +313,24 @@ export function buildCustomer({pages = false} = {}) {
   } else ensureDirectory(dist);
   // The marker records only verified, task-owned generated output for rebuilds.
   writeJson(join(dist, '.openai/inta-build.json'), {owner: OWNER, version});
-  buildClient(join(dist, 'client'), version);
+  buildClient(join(dist, 'client'), version, runtime);
   ensureDirectory(join(dist, 'server'));
-  const worker = readFileSync(join(SOURCE, 'worker.mjs'), 'utf8').replace("from './server/api.mjs'", "from './api.mjs'");
+  const worker = readFileSync(join(SOURCE, 'worker.mjs'), 'utf8').replace("from './server/api.mjs'", "from './api.mjs'")
+    .replace("from './server/retailer-offers.mjs'", "from './retailer-offers.mjs'");
   if (worker.includes("from './server/api.mjs'")) throw Error('Worker API import was not normalized for the deployment.');
   writeFileSync(join(dist, 'server/index.js'), worker);
-  copy(join(SOURCE, 'server/api.mjs'), join(dist, 'server/api.mjs'));
+  for (const name of ['customer-auth.mjs','oauth4webapi.mjs','oauth4webapi.LICENSE.md']) copy(join(SOURCE,'server',name),join(dist,'server',name));
+  const requestApi = readFileSync(join(SOURCE, 'server/api.mjs'), 'utf8')
+    .replace("from '../parts-request.mjs'", "from './parts-request.mjs'");
+  writeFileSync(join(dist, 'server/api.mjs'), requestApi);
+  copy(join(SOURCE, 'parts-request.mjs'), join(dist, 'server/parts-request.mjs'));
+  const retailerApi = readFileSync(join(SOURCE, 'server/retailer-offers.mjs'), 'utf8')
+    .replace("from '../retailer-products.mjs'", "from './retailer-products.mjs'");
+  writeFileSync(join(dist, 'server/retailer-offers.mjs'), retailerApi);
+  copy(join(SOURCE, 'retailer-products.mjs'), join(dist, 'server/retailer-products.mjs'));
+  copy(join(SOURCE, 'desktop-origin.mjs'), join(dist, 'server/desktop-origin.mjs'));
+  copy(join(SOURCE, 'time-capsule-films.mjs'), join(dist, 'server/time-capsule-films.mjs'));
+  copy(join(SOURCE, 'time-capsule-availability.mjs'), join(dist, 'server/time-capsule-availability.mjs'));
   copy(join(ROOT, '.openai/hosting.json'), join(dist, '.openai/hosting.json'));
   const migrations = prepareMigrations();
   cpSync(migrations, join(dist, '.openai/drizzle'), {recursive: true, dereference: false});
