@@ -19,18 +19,25 @@ REPO = "Herbertofury/INTA"
 RELEASE_API = f"https://api.github.com/repos/{REPO}/releases/tags/"
 ASSET_ROOT = f"https://github.com/{REPO}/releases/download/"
 ISO = "inta-rescue-amd64.iso"
+RECOVERY_ISO = "inta-rescue-recovery-amd64.iso"
+STABLE_RECOVERY = {
+    "schemaVersion": 1,
+    "tag": "rescue-recovery-20261128.2",
+    "sha256": "c6cdce492702fa57c96d40f8a5e519c4c1f5458dfc669c607460ea0382e2b2bb",
+    "qualification": "qualified",
+}
 SUMS = "SHA256SUMS"
 PARTS = ISO + ".parts.json"
 MAX_PART_SIZE = 1024 * 1024 * 1024
 MAX_MANIFEST_SIZE = 1024 * 1024
 
 
-def expected_digest(data):
-    pattern = rf"([0-9a-f]{{64}}) [ *]{re.escape(ISO)}"
+def expected_digest(data, filename=ISO):
+    pattern = rf"([0-9a-f]{{64}}) [ *]{re.escape(filename)}"
     matches = [match.group(1) for line in data.splitlines()
                if (match := re.fullmatch(pattern, line))]
     if len(matches) != 1:
-        raise ValueError(f"Expected exactly one checksum for {ISO}.")
+        raise ValueError(f"Expected exactly one checksum for {filename}.")
     return matches[0]
 
 
@@ -163,6 +170,8 @@ def download_channel():
 
 
 def validated_channel(channel):
+    if channel == STABLE_RECOVERY:
+        return STABLE_RECOVERY
     if (not isinstance(channel, dict) or type(channel.get("schemaVersion")) is not int or channel["schemaVersion"] != 1
             or not re.fullmatch(r"rescue-[0-9]+\.[0-9]+", str(channel.get("tag", "")))
             or not re.fullmatch(r"[0-9a-f]{64}", str(channel.get("sha256", "")))
@@ -178,6 +187,7 @@ def validated_channel(channel):
 def download_release(folder, channel=None):
     channel = download_channel() if channel is None else validated_channel(channel)
     tag = channel["tag"]
+    filename = RECOVERY_ISO if channel == STABLE_RECOVERY else ISO
     with urllib.request.urlopen(RELEASE_API + tag, timeout=30) as reply:
         release = json.load(reply)
     if release.get("tag_name") != tag or release.get("draft") is not False or release.get("prerelease") is not False:
@@ -187,17 +197,17 @@ def download_release(folder, channel=None):
         name = asset["name"]
         if name in assets:
             raise ValueError(f"The release contains duplicate assets named {name}.")
-        if (name in (ISO, SUMS, PARTS) or name.startswith(ISO + ".part")) and asset.get("browser_download_url") != ASSET_ROOT + tag + "/" + name:
+        if (name in (filename, SUMS, PARTS) or name.startswith(ISO + ".part")) and asset.get("browser_download_url") != ASSET_ROOT + tag + "/" + name:
             raise ValueError("Unexpected release asset URL.")
         assets[name] = asset
     sums_url, _ = release_asset(assets, SUMS)
     with urllib.request.urlopen(sums_url, timeout=30) as reply:
-        expected = expected_digest(reply.read(65_536).decode("ascii"))
+        expected = expected_digest(reply.read(65_536).decode("ascii"), filename)
     if expected != channel["sha256"]:
         raise ValueError("The ISO checksum differs from the bundled Rescue channel.")
     parts = None
-    if ISO in assets:
-        image_url, image_size = release_asset(assets, ISO)
+    if filename in assets or filename == RECOVERY_ISO:
+        image_url, image_size = release_asset(assets, filename)
     else:
         manifest_url, manifest_size = release_asset(assets, PARTS)
         if not 0 < manifest_size <= MAX_MANIFEST_SIZE:
@@ -212,21 +222,22 @@ def download_release(folder, channel=None):
         raise ValueError("The destination has insufficient free space for a safe replacement.")
     if parts is None:
         with urllib.request.urlopen(image_url, timeout=45) as reply:
-            stream_verified(reply, folder / ISO, expected, image_size)
+            stream_verified(reply, folder / filename, expected, image_size)
     else:
         with closing(_VerifiedPartsReader(parts)) as reply:
             stream_verified(reply, folder / ISO, expected, image_size)
-    (folder / SUMS).write_text(f"{expected}  {ISO}\n", encoding="ascii")
+    (folder / SUMS).write_text(f"{expected}  {filename}\n", encoding="ascii")
 
 
 def copy_to_ventoy(source, volume):
-    expected = expected_digest((source.parent / SUMS).read_text(encoding="ascii"))
+    filename = RECOVERY_ISO if source.name == RECOVERY_ISO else ISO
+    expected = expected_digest((source.parent / SUMS).read_text(encoding="ascii"), filename)
     if not os.path.ismount(volume):
         raise ValueError("Select the root of the mounted Ventoy data volume.")
     if shutil.disk_usage(volume).free < source.stat().st_size:
         raise ValueError("The Ventoy volume has insufficient free space for a safe replacement.")
     with source.open("rb") as image:
-        stream_verified(image, volume / ISO, expected, source.stat().st_size)
+        stream_verified(image, volume / filename, expected, source.stat().st_size)
 
 
 def build_app():
@@ -312,6 +323,11 @@ def build_app():
         if folder:
             run("Downloading and checking the release checksum", download_release, Path(folder), channel)
 
+    def download_stable():
+        folder = filedialog.askdirectory(title="Choose where to save the stable Recovery ISO")
+        if folder:
+            run("Downloading and checking the release checksum", download_release, Path(folder), STABLE_RECOVERY)
+
     def ventoy():
         source = filedialog.askopenfilename(
             title="Select the downloaded INTA ISO next to SHA256SUMS", filetypes=[("ISO", "*.iso")]
@@ -319,7 +335,8 @@ def build_app():
         if not source:
             return
         target = filedialog.askdirectory(title="Choose the mounted Ventoy data volume")
-        if target and messagebox.askokcancel("Copy to Ventoy", f"Install or replace {ISO} on {target}?"):
+        filename = RECOVERY_ISO if Path(source).name == RECOVERY_ISO else ISO
+        if target and messagebox.askokcancel("Copy to Ventoy", f"Install or replace {filename} on {target}?"):
             run("Verifying and copying ISO", copy_to_ventoy, Path(source), Path(target))
 
     def official_tool(tool):
@@ -366,7 +383,8 @@ def build_app():
             root.destroy()
 
     actions = [
-        ("INTA Rescue", "Download the image selected by the bundled Rescue channel and check its SHA-256.", "Download / update ISO", download),
+        ("INTA Rescue Recovery", "Download the stable offline Recovery image and check its SHA-256.", "Download Recovery", download_stable),
+        ("Historical Rescue", "Download the historical image selected by the bundled Rescue channel.", "Historical download", download),
         ("Ventoy", "Check the selected ISO against its adjacent SHA256SUMS and copy it to an existing Ventoy volume.", "Copy checked ISO", ventoy),
         ("Ventoy", "Open a downloaded executable, or get the official Ventoy download.", "Open / download", lambda: official_tool("Ventoy")),
         ("Rufus", "Open a downloaded executable, or get the official Rufus download.", "Open / download", lambda: official_tool("Rufus")),
