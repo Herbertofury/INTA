@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {makeBasisCspCompatible} from './free-roam-basis.mjs';
+import {packHerbieModels} from './pack-herbie-models.mjs';
 import {mailAddresses, milestones, socialLinks} from './free-roam-profile.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -99,6 +100,7 @@ const herbieVariants = new Map([
   ['bug_hrb_1997','1997 Herbie'], ['bug_hrb_2005','2005 Herbie'],
 ]);
 const configurations = {};
+const vehicleModels = new Map();
 async function installConfiguration(directory,configuration) {
   const converted = JSON.parse(await readFile(join(directory, 'manifest.json'), 'utf8'));
   if (converted.configuration !== configuration || converted.releaseSha256 !== '5b0a3feaff6a0ab8379844cf52f6a6dae62c7d2c8d9680ad9ba5c2ccf3e1e78c') {
@@ -108,31 +110,26 @@ async function installConfiguration(directory,configuration) {
   if (optimized.sourceSha256 !== converted.sha256 || await digest(join(directory, configuration + '.glb')) !== converted.sha256) {
     throw Error('Herbie runtime was not built from the checked conversion');
   }
-  const assetsByName = new Map();
   const chunk = new RegExp(`^${configuration}-web\\.part[0-9]{2}\\.bin$`,'u');
   for (const [name, sha256] of Object.entries(optimized.files)) {
+    if (chunk.test(name)) continue;
     const shared = configuration === 'bug_hrb_1969' &&
       /^(?:(?:radio-snow|horn|wipers|glovebox-open|glovebox-close|window-down|window-up|fuel-cap-open|fuel-cap-close|requesting(?:-2)?|ragtop)\.ogg|dynamic_torque_graph\.csv)$/u.test(name);
-    if (!chunk.test(name) && !shared) throw Error('Unexpected Herbie runtime file: ' + name);
+    if (!shared) throw Error('Unexpected Herbie runtime file: ' + name);
     const input = join(directory, name);
     if (!/^[\da-f]{64}$/u.test(sha256) || await digest(input) !== sha256) throw Error('Herbie runtime asset checksum failed: ' + name);
     const path = `assets/inta-${sha256.slice(0, 12)}-${name}`;
     const file = {name, input, path, bytes:(await lstat(input)).size, sha256, shared};
-    assetsByName.set(name,file);
     vehicleAssets.push(file);
   }
-  if (!Array.isArray(optimized.modelParts) || !optimized.modelParts.length) throw Error('Missing optimized Herbie model');
-  let modelBytes = 0;
-  const modelParts = optimized.modelParts.map((name, index) => {
-    const file = assetsByName.get(name);
-    if (!file || name !== `${configuration}-web.part${String(index).padStart(2,'0')}.bin`) throw Error('Invalid Herbie model chunk');
-    modelBytes += file.bytes;
-    return {url:'./' + file.path, bytes:file.bytes};
-  });
-  if (modelBytes !== optimized.modelBytes) throw Error('Invalid Herbie model length');
+  const model = await readFile(join(directory, configuration + '-web.glb'));
+  if (model.length !== optimized.modelBytes || createHash('sha256').update(model).digest('hex') !== optimized.modelSha256) {
+    throw Error('Optimized Herbie model checksum failed: ' + configuration);
+  }
+  vehicleModels.set(configuration, model);
   configurations[configuration] = {
     name:herbieVariants.get(configuration),
-    modelParts, modelBytes,
+    modelBytes:model.length,
     sourcePaint:converted.sourcePaint?.baseColor?.slice(0,3),
     tireRadii:converted.tireRadii,
     hasRadio:converted.originalRadio ?? configuration !== 'bug_hrb_1997',
@@ -147,6 +144,9 @@ if (herbie) {
     if (!herbieVariants.has(configuration) || configuration === 'bug_hrb_1969') throw Error('Unknown optional Herbie configuration: ' + configuration);
     await installConfiguration(join(herbie,'variants',configuration),configuration);
   }
+  const {parts, modelParts} = packHerbieModels(vehicleModels);
+  vehicleAssets.push(...parts);
+  for (const [id, parts] of modelParts) configurations[id].modelParts = parts;
 }
 await writeFile(join(source, 'sources', 'inta-herbie-assets.js'),
   'export default ' + JSON.stringify({...Object.fromEntries(vehicleAssets.filter(file => file.shared).map(({name, path}) => [name, './' + path])), configurations}) + '\n');
@@ -627,7 +627,10 @@ if (existing && process.env.INTA_FREE_ROAM_REUSE_STATIC === '1') {
   await Promise.all(compiled.filter(file => file.path !== 'index.html').map(file => copyFile(join(bundle,file.path),join(runtime,file.path))));
   for (const file of vehicleAssets) {
     const target = join(runtime, file.path);
-    if (!(await info(target)) || await digest(target) !== file.sha256) await copyFile(file.input, target);
+    if (!(await info(target)) || await digest(target) !== file.sha256) {
+      if (file.data) await writeFile(target, file.data);
+      else await copyFile(file.input, target);
+    }
   }
   await copyFile(join(bundle,'index.html'),join(runtime,'index.html'));
   files = [...publicFiles,...compiled,...vehicleAssets.map(({path,bytes,sha256}) => ({path,bytes,sha256}))].sort((a,b) => a.path.localeCompare(b.path,'en'));
@@ -641,7 +644,11 @@ if (existing && process.env.INTA_FREE_ROAM_REUSE_STATIC === '1') {
 } else {
   npm(['run','build'],env);
   const dist = join(source,'dist');
-  for (const file of vehicleAssets) await copyFile(file.input, join(dist,file.path));
+  for (const file of vehicleAssets) {
+    const target = join(dist,file.path);
+    if (file.data) await writeFile(target, file.data);
+    else await copyFile(file.input, target);
+  }
   for (const master of ['Baguira.wav','Boy.wav','Sudo.wav']) await rm(join(dist,'sounds','musics',master));
   files = await inventory(dist);
   await writeFile(join(dist,'manifest.json'),manifestBytes(files));

@@ -33,29 +33,32 @@ const corners = ['FR', 'FL', 'RR', 'RL'];
 async function loadVehicleBuffer(configuration) {
   const buffer = new Uint8Array(configuration.modelBytes);
   const abort = new AbortController();
-  let offset = 0;
-  const jobs = configuration.modelParts.map(part => {
-    const start = offset;
-    offset += part.bytes;
-    return (async () => {
-      const response = await fetch(part.url,{signal:abort.signal});
-      if (!response.ok || !response.body) throw Error('Herbie model download failed: ' + response.status);
-      const reader = response.body.getReader();
-      let position = start;
-      const end = start + part.bytes;
-      try {
-        while (true) {
-          const {value,done} = await reader.read();
-          if (done) break;
-          if (position + value.byteLength > end) throw Error('Herbie model chunk has extra data');
-          buffer.set(value,position);
-          position += value.byteLength;
+  const jobs = configuration.modelParts.map(async part => {
+    const response = await fetch(part.url,{signal:abort.signal});
+    if (!response.ok || !response.body) throw Error('Herbie model download failed: ' + response.status);
+    const reader = response.body.getReader();
+    let position = 0;
+    let segmentIndex = 0;
+    try {
+      while (true) {
+        const {value,done} = await reader.read();
+        if (done) break;
+        const end = position + value.byteLength;
+        if (end > part.bytes) throw Error('Herbie model chunk has extra data');
+        for (let index = segmentIndex; index < part.segments.length; index++) {
+          const [source, destination, size] = part.segments[index];
+          if (source >= end) break;
+          const from = Math.max(position, source);
+          const to = Math.min(end, source + size);
+          buffer.set(value.subarray(from - position, to - position), destination + from - source);
+          if (to === source + size) segmentIndex++;
         }
-        if (position !== end) throw Error('Incomplete Herbie model chunk');
-      } finally {
-        reader.releaseLock();
+        position = end;
       }
-    })();
+      if (position !== part.bytes) throw Error('Incomplete Herbie model chunk');
+    } finally {
+      reader.releaseLock();
+    }
   });
   try {
     await Promise.all(jobs);

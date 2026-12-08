@@ -7,6 +7,7 @@ import {FILMS, FILM_CANDIDATES, FILM_RELEASE} from './time-capsule-films.mjs';
 const filmPaths = items => new Map(items.map(item => ['/' + item.src, item.id + '.mp4']));
 const filmsByPath = filmPaths(FILMS);
 const previewFilmsByPath = filmPaths(FILM_CANDIDATES);
+const BUILD_DESKTOP_ORIGIN = null;
 
 export async function fetchFilm(filename, request, fetchAsset = fetch) {
   const headers = new Headers();
@@ -101,7 +102,13 @@ export default {
     if (!env.ASSETS?.fetch) return secureResponse(new Response('The INTA website assets are temporarily unavailable. Call 720-621-9202 or email herb@intacomputerservices.com.', {status: 503, headers: {'Content-Type': 'text/plain; charset=utf-8'}}));
     const nativePage = (url.pathname === '/' || url.pathname === '/index.html') && url.searchParams.get('petz') === '5';
     let asset = await env.ASSETS.fetch(request);
-    const desktop = desktopOrigin(env.INTA_DESKTOP_ORIGIN, url);
+    if (asset.status === 200 && !asset.headers.get('Content-Type')?.includes('text/html') &&
+      /^\/flagship\/free-roam\/assets\/inta-[a-f0-9]{20}-herbie\.bin$/u.test(url.pathname)) {
+      const headers = new Headers(asset.headers);
+      headers.set('Cache-Control', 'private, max-age=31536000, immutable');
+      asset = new Response(asset.body, {status:asset.status, headers});
+    }
+    const desktop = desktopOrigin(env.INTA_DESKTOP_ORIGIN, url) ?? desktopOrigin(BUILD_DESKTOP_ORIGIN, url);
     if (desktop && asset.ok && request.method === 'GET' && asset.headers.get('Content-Type')?.includes('text/html') && (url.pathname.endsWith('/') || url.pathname.endsWith('/index.html'))) {
       const headers = new Headers(asset.headers);
       for (const key of ['Content-Length','Content-Encoding','ETag']) headers.delete(key);

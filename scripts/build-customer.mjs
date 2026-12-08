@@ -315,7 +315,8 @@ export function buildCustomer({pages = false, desktop = process.env.INTA_DESKTOP
   writeJson(join(dist, '.openai/inta-build.json'), {owner: OWNER, version});
   buildClient(join(dist, 'client'), version, runtime);
   ensureDirectory(join(dist, 'server'));
-  const worker = readFileSync(join(SOURCE, 'worker.mjs'), 'utf8').replace("from './server/api.mjs'", "from './api.mjs'")
+  const worker = readFileSync(join(SOURCE, 'worker.mjs'), 'utf8').replace('const BUILD_DESKTOP_ORIGIN = null;', `const BUILD_DESKTOP_ORIGIN = ${JSON.stringify(runtime)};`)
+    .replace("from './server/api.mjs'", "from './api.mjs'")
     .replace("from './server/retailer-offers.mjs'", "from './retailer-offers.mjs'");
   if (worker.includes("from './server/api.mjs'")) throw Error('Worker API import was not normalized for the deployment.');
   writeFileSync(join(dist, 'server/index.js'), worker);
