@@ -13,12 +13,18 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $rows = @(foreach ($d in Get-Disk) {
     if ($d.BusType -ne 'USB' -or $d.IsBoot -or $d.IsSystem -or $d.IsOffline -or $d.IsReadOnly -or !$d.UniqueId) {continue}
-    $parts = @(Get-Partition -DiskNumber $d.Number)
-    $efi = $parts | Where-Object PartitionNumber -eq 2 | Get-Volume -ErrorAction SilentlyContinue
-    if ($efi.FileSystemLabel -ne 'VTOYEFI' -or $efi.FileSystem -notlike 'FAT*') {continue}
-    $p = $parts | Where-Object PartitionNumber -eq 1
-    if (!$p.DriveLetter -or $p.IsReadOnly -or $p.IsBoot -or $p.IsSystem) {continue}
-    $v = $p | Get-Volume
+    try {
+        $parts = @(Get-Partition -DiskNumber $d.Number -ErrorAction Stop)
+        $efi = $parts | Where-Object PartitionNumber -eq 2 | Get-Volume -ErrorAction Stop
+        if ($efi.FileSystemLabel -ne 'VTOYEFI' -or $efi.FileSystem -notlike 'FAT*') {continue}
+        $p = $parts | Where-Object PartitionNumber -eq 1
+        if (!$p.DriveLetter -or $p.IsReadOnly -or $p.IsBoot -or $p.IsSystem) {continue}
+        $v = $p | Get-Volume -ErrorAction Stop
+    } catch {
+        # A removable disk or volume may vanish during enumeration. Do not
+        # offer it, but keep independently verified devices in the results.
+        continue
+    }
     if ($v.FileSystem -notin 'NTFS','exFAT','FAT32' -or !$v.UniqueId -or !$v.Path) {continue}
     [pscustomobject]@{root=("$($p.DriveLetter):" + [char]92); id=("$($d.UniqueId)|$($v.UniqueId)|$($p.Offset)");
         model=$d.FriendlyName; capacity=[long]$d.Size; free=[long]$v.SizeRemaining; filesystem=$v.FileSystem; bus='USB';
