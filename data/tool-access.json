@@ -3230,49 +3230,51 @@
       "primary": {
         "kind": "file",
         "label": "Download Windows x64 · ZIP",
-        "url": "https://github.com/syncthing/syncthing/releases/download/v2.1.7/syncthing-windows-amd64-v2.1.7.zip",
-        "evidenceUrl": "https://api.github.com/repos/syncthing/syncthing/releases/tags/v2.1.7",
-        "checkedAt": "2026-11-27",
+        "url": "https://github.com/syncthing/syncthing/releases/download/v2.2.0/syncthing-windows-amd64-v2.2.0.zip",
+        "evidenceUrl": "https://github.com/syncthing/syncthing/releases/tag/v2.2.0",
+        "checkedAt": "2026-12-08",
         "platform": "Windows",
         "format": "ZIP",
         "architecture": "x64",
-        "version": "2.1.7",
-        "sha256": "3ce7da770f546a8d02b65b2e7ee31f2a3b8b7c3f990ede045590cca4172ecfe1"
+        "version": "2.2.0",
+        "sha256": "b1d231de3656f3f0160f0cac88c6652da8e568827971a7b418b2c07de3184315"
       },
       "alternates": [
         {
           "kind": "file",
           "label": "Download Windows ARM64 · ZIP",
-          "url": "https://github.com/syncthing/syncthing/releases/download/v2.1.7/syncthing-windows-arm64-v2.1.7.zip",
-          "evidenceUrl": "https://api.github.com/repos/syncthing/syncthing/releases/tags/v2.1.7",
-          "checkedAt": "2026-11-27",
+          "url": "https://github.com/syncthing/syncthing/releases/download/v2.2.0/syncthing-windows-arm64-v2.2.0.zip",
+          "evidenceUrl": "https://github.com/syncthing/syncthing/releases/tag/v2.2.0",
+          "checkedAt": "2026-12-08",
           "platform": "Windows",
           "format": "ZIP",
           "architecture": "ARM64",
-          "version": "2.1.7",
-          "sha256": "d535ffd611b3af223de64bc5dfc60c378881eb13d5c8ecb1431b7407094c15ff"
+          "version": "2.2.0",
+          "sha256": "d33583e0184a0fbbd0756985f8c521fb488c0a3edacebc0b54ae1e9d0a3e7647"
         },
         {
           "kind": "file",
           "label": "Download macOS universal · ZIP",
-          "url": "https://github.com/syncthing/syncthing/releases/download/v2.1.7/syncthing-macos-universal-v2.1.7.zip",
-          "evidenceUrl": "https://github.com/syncthing/syncthing/releases/tag/v2.1.7",
-          "checkedAt": "2026-11-26",
+          "url": "https://github.com/syncthing/syncthing/releases/download/v2.2.0/syncthing-macos-universal-v2.2.0.zip",
+          "evidenceUrl": "https://github.com/syncthing/syncthing/releases/tag/v2.2.0",
+          "checkedAt": "2026-12-08",
           "platform": "macOS",
           "format": "ZIP",
           "architecture": "x64 / ARM64",
-          "version": "2.1.7"
+          "version": "2.2.0",
+          "sha256": "1bba6d628e0a5598aa24422ab9ccd0045f2bbfdd136468995991848085e3ea08"
         },
         {
           "kind": "file",
           "label": "Download Linux x64 · TAR.GZ",
-          "url": "https://github.com/syncthing/syncthing/releases/download/v2.1.7/syncthing-linux-amd64-v2.1.7.tar.gz",
-          "evidenceUrl": "https://github.com/syncthing/syncthing/releases/tag/v2.1.7",
-          "checkedAt": "2026-11-26",
+          "url": "https://github.com/syncthing/syncthing/releases/download/v2.2.0/syncthing-linux-amd64-v2.2.0.tar.gz",
+          "evidenceUrl": "https://github.com/syncthing/syncthing/releases/tag/v2.2.0",
+          "checkedAt": "2026-12-08",
           "platform": "Linux",
           "format": "TGZ",
           "architecture": "x64",
-          "version": "2.1.7"
+          "version": "2.2.0",
+          "sha256": "7482a95771c7ac7adf1b59dd1c471ca11ab54387c35557a209d09a7b363dcda4"
         },
         {
           "kind": "release-page",
@@ -3281,7 +3283,8 @@
           "evidenceUrl": "https://syncthing.net/downloads/",
           "checkedAt": "2026-11-26"
         }
-      ]
+      ],
+      "note": "Use the stable 2.2.0 release or later for the folder-isolation fix. SHA-256 comes from publisher release metadata; choose the correct operating system and architecture. Sync is not a backup."
     },
     "diskspd": {
       "officialUrl": "https://github.com/microsoft/diskspd",
