@@ -13,3 +13,11 @@ https://bigsoundbank.com/theater-of-magic-pinball-without-glass-gameplay-sounds-
 Visual Pinball contributors (vbousquet), VisualPinball.Unity.AssetLibrary. The vpe-flipper.png and vpe-pop-bumper.png renders adapt the original Flipper Bat 3.0 and WPC B-9414 Pop Bumper mesh assemblies at commit b855e06eef118b74b4b05b0ea985c3f0a7b7faf7. INTA assigned materials, set the tabletop camera, baked the sprites and omitted the bumper parts beneath the playing surface. These two renders are distributed under Creative Commons Attribution-ShareAlike 4.0 International.
 https://github.com/VisualPinball/VisualPinball.Unity.AssetLibrary/tree/b855e06eef118b74b4b05b0ea985c3f0a7b7faf7
 https://creativecommons.org/licenses/by-sa/4.0/
+
+Relay Fleet asset credits
+
+Kenney, Space Kit 1.0 (CC0 1.0). INTA rendered the Lantern, Copperwake and Nightglass ship artwork from spaceCraft3, stationLarge and spaceCraft6 respectively. The reproducible Blender conversion and source archive checksum are in scripts/bake-pinball-fleet.py.
+https://kenney.nl/assets/space-kit
+
+Kenney, Sci-fi Sounds (CC0 1.0). The launch and docking effects are adapted from this pack. See sci-fi-sounds-LICENSE.txt.
+https://kenney.nl/assets/sci-fi-sounds

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {chooseSiegeUpgrade, createDailySiege, createEndlessSiege, createSiege} from '../pinball-siege.mjs';
 import {bumpers,drain,rollovers,shooter} from '../pinball-table.mjs';
+import {readFleetCheckpoint,ships,storeFleetCheckpoint} from '../pinball-fleet.mjs';
 
 const {createPinballState,launchPinball,stepPinball,nudgePinball,createFrameLoop,cardDestination}=await import('../arcade.js');
 
@@ -214,6 +215,58 @@ test('Endless Relay still offers a useful upgrade after all permanent upgrades c
   assert.equal(state.siege.hull,65);
   assert.equal(state.siege.stage,'combat');
   assert.equal(state.siege.wave,19);
+});
+
+test('Relay Fleet clears all six waves through two ball-triggered flights and keeps upgrades on arrival',()=>{
+  const state=createPinballState();
+  state.fleet={index:0,departure:false,flight:null};
+  state.siege=createSiege(18334);
+  state.siege.armament='pulse';
+  state.balls=5;
+  const landings=[];
+  let departures=0;
+  for(let frame=0;frame<34000&&state.phase!=='over';frame++){
+    if(state.phase==='ready'){state.charge=.76;launchPinball(state);}
+    if(state.siege.stage==='draft'){
+      const choice=['shield','capacitor','vector'].find(key=>state.siege.choices.includes(key))??state.siege.choices[0];
+      chooseSiegeUpgrade(state,choice);
+    }
+    const {x,y,vx,vy}=state.ball;
+    const projectedX=x+vx*.18;
+    if(y>525&&y<640&&vy>0&&Math.abs(projectedX-223)<36&&frame%8===0&&state.nudgeTimes.filter(t=>state.t-t<2).length<2)nudgePinball(state,x<223?1:-1);
+    stepPinball(state,1/120,{left:y>495&&x>100&&projectedX<224,right:y>495&&x<342&&projectedX>=224,fire:state.fleet.departure||y<500||vy<0});
+    for(const {type} of state.events){
+      if(type==='fleet-launch'){
+        departures++;
+        const gate=ships[state.fleet.index].gate;
+        assert.equal(state.phase,'flight');
+        assert.ok(Math.hypot(state.ball.x-gate.x,state.ball.y-gate.y)<=26);
+      }
+      if(type==='fleet-arrived')landings.push(ships[state.fleet.index].name);
+    }
+    state.events.length=0;
+  }
+  assert.equal(departures,2);
+  assert.deepEqual(landings,['Copperwake','Nightglass']);
+  assert.equal(state.siege.stage,'victory');
+  assert.equal(state.siege.wave,6);
+  assert.ok(state.siege.upgrades.shield>=1);
+});
+
+test('fleet checkpoints restore bounded campaign data and clear at the end of a run',()=>{
+  const values=new Map();
+  const storage={getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)};
+  const state=createPinballState();
+  state.fleet={index:1};
+  state.siege=createSiege();
+  Object.assign(state.siege,{armament:'lance',upgrades:{split:1,shield:3,vent:12}});
+  storeFleetCheckpoint(storage,state);
+  const restored=readFleetCheckpoint(storage);
+  assert.equal(restored.index,1);
+  assert.equal(restored.armament,'lance');
+  assert.deepEqual(restored.upgrades,{split:1,shield:3});
+  storeFleetCheckpoint(storage,null);
+  assert.equal(readFleetCheckpoint(storage),null);
 });
 
 function frameHarness(){

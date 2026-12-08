@@ -1,6 +1,13 @@
+import {shipFor,ships} from './pinball-fleet.mjs';
+
 // Signal Siege shares Packet Pinball's table, ball and fixed-step clock.
 const maxWave = 5;
 const relay = {x:232,y:387};
+export const armaments = {
+  pulse:{name:'Pulse coil',description:'Balanced fire and recoil.',speed:680,recoil:105,delay:.235,damage:1,pierce:0,color:'#64f5e0'},
+  lance:{name:'Ion lance',description:'Pierces one extra drone. A heavy kick rewards deliberate aim.',speed:1080,recoil:187,delay:.45,damage:2,pierce:1,color:'#f6c580'},
+  fan:{name:'Arc spreader',description:'Three wide pulses and light recoil for close defense.',speed:590,recoil:79,delay:.37,damage:1,pierce:0,color:'#c5a9ff'},
+};
 const kinds = {
   scout:{hp:2,radius:14,speed:26,points:170},
   gunner:{hp:4,radius:17,speed:15,points:310},
@@ -41,17 +48,19 @@ function rand(siege) {
 function drone(siege) {
   const index = siege.spawned++;
   const wave = siege.wave;
-  const type = wave % maxWave === 0 && index === 0 ? 'carrier' : wave >= 3 && index%4 === 3 ? 'rammer' :
+  const bossWave=siege.armament?wave===6:wave%maxWave===0;
+  const type = bossWave && index === 0 ? 'carrier' : wave >= 3 && index%4 === 3 ? 'rammer' :
     wave >= 2 && index%3 === 1 ? 'gunner' : 'scout';
   const stats = kinds[type];
-  const bossTier=type==='carrier'?Math.min(5,Math.floor(wave/maxWave)-1):0;
+  const bossTier=type==='carrier'?(siege.armament?2:Math.min(5,Math.floor(wave/maxWave)-1)):0;
   const hp=stats.hp+bossTier*8;
   return {id:++siege.sequence,type,x:type==='carrier'?232:75+rand(siege)*315,y:42-stats.radius,hp,maxHp:hp,bossTier,
     phase:rand(siege)*Math.PI*2, radius:stats.radius, age:0,nextFire:siege.elapsed+1.1+rand(siege)*1.8,ramAt:0,stagger:0};
 }
 
-function launchBolt(siege,x,y,angle,speed,damage,hostile=false) {
-  siege.bolts.push({x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,damage,hostile,life:1.35});
+function launchBolt(siege,x,y,angle,speed,damage,hostile=false,weapon) {
+  siege.bolts.push({x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,damage,hostile,life:1.35,
+    pierce:weapon?.pierce??0,color:weapon?.color,hit:0});
 }
 
 function intersects(ax,ay,bx,by,x,y,radius) {
@@ -85,7 +94,7 @@ function endSiege(table,victory) {
 
 function nextDraft(table) {
   const siege=table.siege;
-  if (siege.wave===maxWave&&!siege.endless) {
+  if (siege.wave===(table.fleet?6:maxWave)&&!siege.endless) {
     endSiege(table,true);
     return;
   }
@@ -115,6 +124,10 @@ export function chooseSiegeUpgrade(table,key) {
   siege.nextSpawn=siege.elapsed+1.6;
   siege.stage='combat';
   siege.choices=[];
+  if(table.fleet&&siege.wave===2*(table.fleet.index+1)+1&&table.fleet.index<ships.length-1){
+    table.fleet.departure=true;
+    siege.stage='departing';
+  }
   table.ballSaveUsed=false;
   table.saveUntil=table.t+8;
   return true;
@@ -122,27 +135,38 @@ export function chooseSiegeUpgrade(table,key) {
 
 export function stepSiege(table,dt,input) {
   const siege=table.siege;
-  if (siege.stage!=='combat' || table.phase!=='playing') return;
+  const departing=siege.stage==='departing';
+  if ((!departing&&siege.stage!=='combat') || table.phase!=='playing') return;
+  const ship=shipFor(table.fleet);
+  const targetRelay=ship?.relay??relay;
   const {ball}=table;
   const time=siege.elapsed+=dt;
   const total=Math.min(18,4+siege.wave*2);
-  if (time>=siege.nextSpawn && siege.spawned<total) {
+  if (!departing&&time>=siege.nextSpawn && siege.spawned<total) {
     siege.enemies.push(drone(siege));
     const interval=siege.wave%maxWave===0?1.7:Math.max(.72,1.75-siege.wave*.19);
     siege.nextSpawn=time+interval;
   }
   if (input.fire && time>=siege.cooldown && !table.inShooter && table.t>=table.tiltUntil) {
-    const aim=input.aim ?? siege.enemies.filter(enemy=>enemy.hp>0).reduce((target,enemy)=>!target ||
-      Math.hypot(enemy.x-ball.x,enemy.y-ball.y)<Math.hypot(target.x-ball.x,target.y-ball.y)?enemy:target,null);
+    let aim=input.aim;
+    if(!aim&&departing)aim={x:2*ball.x-ship.gate.x,y:2*ball.y-ship.gate.y};
+    if(!aim){
+      let nearest=Infinity;
+      for(const enemy of siege.enemies){
+        const distance=(enemy.x-ball.x)**2+(enemy.y-ball.y)**2;
+        if(enemy.hp>0&&distance<nearest){nearest=distance;aim=enemy;}
+      }
+    }
     if(aim){
       const angle=Math.atan2(aim.y-ball.y,aim.x-ball.x);
       const boost=siege.upgrades.capacitor??0;
-      const recoil=105+35*(siege.upgrades.vector??0);
-      const spread=siege.upgrades.split ? [-.14,.14] : [0];
-      for (const offset of spread) launchBolt(siege,ball.x,ball.y,angle+offset,680+boost*85,1+boost);
+      const weapon=armaments[siege.armament]??armaments.pulse;
+      const recoil=weapon.recoil+35*(siege.upgrades.vector??0);
+      const spread=siege.armament==='fan'?(siege.upgrades.split?[-.36,-.18,0,.18,.36]:[-.25,0,.25]):siege.upgrades.split?[-.14,.14]:[0];
+      for (const offset of spread) launchBolt(siege,ball.x,ball.y,angle+offset,weapon.speed+boost*85,weapon.damage+boost,false,weapon);
       ball.vx-=Math.cos(angle)*recoil;
       ball.vy-=Math.sin(angle)*recoil;
-      siege.cooldown=time+.235/Math.pow(1.25,siege.upgrades.vent??0);
+      siege.cooldown=time+weapon.delay/Math.pow(1.25,siege.upgrades.vent??0);
       siege.shots++;
       table.events.push({type:'siege-fire'});
     }
@@ -154,11 +178,11 @@ export function stepSiege(table,dt,input) {
     enemy.stagger=Math.max(0,enemy.stagger-dt);
     const carrier=enemy.type==='carrier';
     const phase=enemy.hp/enemy.maxHp;
-    const direction=Math.atan2(relay.y-enemy.y,relay.x-enemy.x);
+    const direction=Math.atan2(targetRelay.y-enemy.y,targetRelay.x-enemy.x);
     const speed=kinds[enemy.type].speed+Math.min(15,siege.wave)*2;
     enemy.x+=(Math.cos(direction)*speed*.6+Math.sin(enemy.age*2+enemy.phase)*21)*dt;
     if (!carrier || enemy.y<125) enemy.y+=Math.sin(direction)*speed*dt;
-    if (!carrier && Math.hypot(enemy.x-relay.x,enemy.y-relay.y)<enemy.radius+16) {
+    if (!carrier && Math.hypot(enemy.x-targetRelay.x,enemy.y-targetRelay.y)<enemy.radius+16) {
       siege.hull-=enemy.type==='rammer'?22:12;
       enemy.hp=0;
       table.events.push({type:'siege-alarm'});
@@ -204,12 +228,16 @@ export function stepSiege(table,dt,input) {
         bolt.life=0;
       }
     } else {
-      const target=siege.enemies.find(enemy=>enemy.hp>0&&intersects(ax,ay,bolt.x,bolt.y,enemy.x,enemy.y,enemy.radius+2));
-      if (target) { damageDrone(table,target,bolt.damage); bolt.life=0; }
+      const target=siege.enemies.find(enemy=>enemy.id!==bolt.hit&&enemy.hp>0&&intersects(ax,ay,bolt.x,bolt.y,enemy.x,enemy.y,enemy.radius+2));
+      if (target) {
+        damageDrone(table,target,bolt.damage);
+        if(bolt.pierce>0){bolt.hit=target.id;bolt.pierce--;}
+        else bolt.life=0;
+      }
     }
     if (bolt.life<=0 || bolt.x<28 || bolt.x>452 || bolt.y<30 || bolt.y>665) siege.bolts.splice(index,1);
   }
   siege.enemies=siege.enemies.filter(enemy=>enemy.hp>0);
   if (siege.hull<=0) { siege.hull=0; endSiege(table,false); }
-  else if (siege.spawned===total && siege.enemies.length===0) nextDraft(table);
+  else if (!departing&&siege.spawned===total && siege.enemies.length===0) nextDraft(table);
 }
