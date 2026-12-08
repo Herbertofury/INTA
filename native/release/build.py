@@ -183,6 +183,17 @@ def build(out, thumbprint):
         strict_timestamps=False,
     ) as notices:
         components = cargo_payload(out, notices)
+        notices.write(
+            WORKBENCH / "crates/inta-cli/src/storage/DISKRAY-LICENSE.txt",
+            "diskray/LICENSE.txt",
+        )
+        components.append({
+            "type": "library",
+            "name": "DiskRay Windows directory enumeration",
+            "version": "6972225669eec30b5a14db9ba87f2c12f1badf32",
+            "purl": "pkg:github/Kenshin9977/diskray@6972225669eec30b5a14db9ba87f2c12f1badf32",
+            "licenses": [{"expression": "MIT"}],
+        })
         for name in ("LICENSE.txt", "ThirdPartyNotices.txt"):
             notices.write(dotnet.parent / name, "dotnet/" + name)
     write_json(
