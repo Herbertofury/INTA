@@ -3,6 +3,7 @@
 import {cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
+import {gzipSync} from 'node:zlib';
 import {dirname, extname, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
@@ -292,7 +293,39 @@ export function prepareMigrations() {
   return output;
 }
 
-export function buildCustomer({pages = false, desktop = process.env.INTA_DESKTOP_ORIGIN} = {}) {
+const packedTypes = new Map(Object.entries({
+  '.bin':'application/octet-stream', '.glb':'model/gltf-binary',
+  '.js':'text/javascript; charset=utf-8', '.json':'application/json', '.mjs':'text/javascript; charset=utf-8',
+  '.wasm':'application/wasm',
+}));
+
+function packClientAssets(client) {
+  const assets = {};
+  function visit(directory) {
+    for (const entry of readdirSync(directory, {withFileTypes:true})) {
+      if (entry.name === 'packed-assets') continue;
+      const file = join(directory, entry.name);
+      if (entry.isDirectory()) { visit(file); continue; }
+      const type = packedTypes.get(extname(file));
+      if (!type || lstatSync(file).size < 24 * 1024) continue;
+      const original = readFileSync(file);
+      const packed = gzipSync(original, {level:5});
+      if (original.length - packed.length < 16384) continue;
+      const hash = createHash('sha256').update(original).digest('hex');
+      const asset = `packed-assets/${hash}.bin`;
+      ensureDirectory(join(client, 'packed-assets'));
+      writeFileSync(join(client, asset), packed);
+      const route = '/' + relative(client,file).split(sep).map(encodeURIComponent).join('/');
+      assets[route] = {asset:'/' + asset, type, bytes:original.length, hash};
+      rmSync(file);
+    }
+  }
+  visit(client);
+  return assets;
+}
+
+export function buildCustomer({pages = false, compact = false, desktop = process.env.INTA_DESKTOP_ORIGIN} = {}) {
+  if (pages && compact) throw Error('GitHub Pages requires the unpacked static customer build.');
   const hosting = JSON.parse(readFileSync(join(ROOT, '.openai/hosting.json'), 'utf8'));
   if (!hosting.project_id || hosting.static != null || hosting.d1 !== 'DB') throw Error('Customer Worker requires its existing Sites identity, DB binding and no static-only mode.');
   const runtime = desktopOrigin(desktop, 'https://inta-computer-services.workspace-902914.chatgpt.site');
@@ -315,7 +348,9 @@ export function buildCustomer({pages = false, desktop = process.env.INTA_DESKTOP
   writeJson(join(dist, '.openai/inta-build.json'), {owner: OWNER, version});
   buildClient(join(dist, 'client'), version, runtime);
   ensureDirectory(join(dist, 'server'));
+  const packedAssets = compact ? packClientAssets(join(dist, 'client')) : {};
   const worker = readFileSync(join(SOURCE, 'worker.mjs'), 'utf8').replace('const BUILD_DESKTOP_ORIGIN = null;', `const BUILD_DESKTOP_ORIGIN = ${JSON.stringify(runtime)};`)
+    .replace('const PACKED_ASSETS = {};', `const PACKED_ASSETS = ${JSON.stringify(packedAssets)};`)
     .replace("from './server/api.mjs'", "from './api.mjs'")
     .replace("from './server/retailer-offers.mjs'", "from './retailer-offers.mjs'");
   if (worker.includes("from './server/api.mjs'")) throw Error('Worker API import was not normalized for the deployment.');
@@ -348,6 +383,6 @@ export function buildCustomer({pages = false, desktop = process.env.INTA_DESKTOP
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
   const arguments_ = process.argv.slice(2);
-  if (arguments_.some(value => value !== '--pages')) throw Error('Usage: node scripts/build-customer.mjs [--pages]');
-  console.log(JSON.stringify(buildCustomer({pages: arguments_.includes('--pages')})));
+  if (arguments_.some(value => !['--pages','--compact'].includes(value))) throw Error('Usage: node scripts/build-customer.mjs [--pages | --compact]');
+  console.log(JSON.stringify(buildCustomer({pages: arguments_.includes('--pages'), compact: arguments_.includes('--compact')})));
 }

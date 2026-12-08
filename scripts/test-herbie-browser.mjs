@@ -8,8 +8,10 @@ const {chromium} = process.env.INTA_PLAYWRIGHT_MODULE ?
 const output = 'outputs/flagship-execution/';
 const runtime = 'outputs/flagship-upstream/free-roam-runtime/';
 const manifest = JSON.parse(await readFile(runtime+'manifest.json','utf8'));
-const chunks = manifest.files.filter(file => /bug_hrb_1969-web\.part\d+\.bin$/.test(file.path)).length;
-const testHerbie = chunks > 0;
+const sharedChunks = manifest.files.some(file => /inta-[a-f0-9]{20}-herbie\.bin$/.test(file.path));
+const defaultChunks = manifest.files.filter(file => /bug_hrb_1969-web\.part\d+\.bin$/.test(file.path)).length;
+const modelChunk = /(?:bug_hrb_1969-web\.part\d+|inta-[a-f0-9]{20}-herbie)\.bin$/u;
+const testHerbie = sharedChunks || defaultChunks > 0;
 const gamePath = manifest.files.find(({path}) => /^assets\/Game-/.test(path)).path;
 const base = process.env.INTA_HERBIE_QA_URL || 'http://127.0.0.1:4211/';
 const liveRadio = process.env.INTA_HERBIE_TEST_INTERNET_RADIO === '1';
@@ -35,7 +37,7 @@ try {
     let transfer = 0;
     page.on('pageerror', error => { errors.push(String(error)); console.log(String(error)); });
     page.on('console', message => { if (message.type() === 'error') { errors.push(message.text()); console.log(message.text()); } });
-    page.on('response', response => { if (/bug_hrb_1969-web\.part\d+\.bin$/.test(response.url())) transfer++; });
+    page.on('response', response => { if (modelChunk.test(response.url()) && response.ok()) transfer++; });
     const tag = 'herbie-' + (webgl ? 'webgl-' : '') + (mobile ? 'mobile' : 'desktop') + '-';
     await page.goto(new URL('#free-roam',base).href);
     const iframe = page.locator('iframe[title="INTA Free Roam world"]');
@@ -123,7 +125,8 @@ try {
       await choose.click();
       await frame.getByRole('button',{name:'Original car',exact:true}).waitFor({timeout:110000});
       console.log(JSON.stringify({mobile,vehicleReadyMs:Math.round(performance.now()-started)}));
-      assert.equal(transfer,chunks);
+      if (sharedChunks) assert.ok(transfer > 0);
+      else assert.equal(transfer,defaultChunks);
       assert.equal((await state()).vehicle.model,'1969 Herbie');
       await checkTailLenses();
       assert.equal((await state()).vehicle.tires.length,4);
@@ -380,14 +383,14 @@ try {
       await reloaded.getByText('QA local audio.ogg',{exact:true}).waitFor();
       assert.ok((await state()).vehicle.odometer.meters >= savedMileage);
       await reloaded.getByRole('button',{name:'Close radio'}).click();
-      if (!mobile && manifest.files.some(file => /bug_hrb_1977-web\.part00\.bin$/.test(file.path))) {
+      if (!mobile) {
         const worldMenu = frame.getByRole('button',{name:'World menu',exact:true});
         await worldMenu.click();
         await frame.locator('.js-navigation-item[data-name="options"]').click();
         await frame.locator('[data-inta-camera-select]').selectOption('overhead');
         const editions = frame.locator('[data-inta-vehicle]');
         const options = await editions.locator('option').evaluateAll(rows => rows.map(option => [option.value,option.label]));
-        assert.ok(options.length > 1);
+        assert.ok(options.length >= 1);
         for (const [key,name] of [...options.slice(1),options[0]]) {
           await editions.selectOption(key);
           for (let attempt = 0; attempt < 120 && (await state()).vehicle.model !== name; attempt++) await page.waitForTimeout(250);

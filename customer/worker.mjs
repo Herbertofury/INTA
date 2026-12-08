@@ -8,6 +8,7 @@ const filmPaths = items => new Map(items.map(item => ['/' + item.src, item.id + 
 const filmsByPath = filmPaths(FILMS);
 const previewFilmsByPath = filmPaths(FILM_CANDIDATES);
 const BUILD_DESKTOP_ORIGIN = null;
+const PACKED_ASSETS = {};
 
 export async function fetchFilm(filename, request, fetchAsset = fetch) {
   const headers = new Headers();
@@ -101,7 +102,24 @@ export default {
     if (petz5 && !env.INTA_DEVELOPMENT) return secureResponse(await fetchPetz5Asset(petz5, request, env.ASSETS), petz5.endsWith('.js'));
     if (!env.ASSETS?.fetch) return secureResponse(new Response('The INTA website assets are temporarily unavailable. Call 720-621-9202 or email herb@intacomputerservices.com.', {status: 503, headers: {'Content-Type': 'text/plain; charset=utf-8'}}));
     const nativePage = (url.pathname === '/' || url.pathname === '/index.html') && url.searchParams.get('petz') === '5';
-    let asset = await env.ASSETS.fetch(request);
+    const packed = PACKED_ASSETS[url.pathname];
+    let asset;
+    if (packed) {
+      const etag = `"${packed.hash}"`;
+      const headers = new Headers({'Content-Type':packed.type,'ETag':etag,'Cache-Control':'private, max-age=0, must-revalidate'});
+      if (request.headers.get('If-None-Match') === etag) asset = new Response(null, {status:304,headers});
+      else {
+        const compressed = await env.ASSETS.fetch(new Request(new URL(packed.asset,url), {method:request.method}));
+        if (compressed.ok && !compressed.headers.get('Content-Type')?.includes('text/html')) {
+          headers.set('Content-Length', String(packed.bytes));
+          const body = compressed.body?.pipeThrough(new DecompressionStream('gzip')) ?? null;
+          asset = new Response(body, {headers});
+        } else {
+          await compressed.body?.cancel();
+          asset = new Response('Asset temporarily unavailable', {status:503});
+        }
+      }
+    } else asset = await env.ASSETS.fetch(request);
     if (asset.status === 200 && !asset.headers.get('Content-Type')?.includes('text/html') &&
       /^\/flagship\/free-roam\/assets\/inta-[a-f0-9]{20}-herbie\.bin$/u.test(url.pathname)) {
       const headers = new Headers(asset.headers);
