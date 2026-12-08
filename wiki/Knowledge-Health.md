@@ -52,7 +52,7 @@ Review intervals are editorial targets. Passing a link or build check never chan
 
 **72 scenario tool choices** are included in the review schedule. Their task fit, edition and access boundaries are reviewed alongside the tool itself.
 
-**Reviews due in this snapshot: 0 of 1024 dated records.**
+**Reviews due in this snapshot: 0 of 1026 dated records.**
 
 The [scheduled organization check](https://github.com/Herbertofury/INTA/actions/workflows/knowledge-health.yml) recalculates age using the run date and preserves the complete report as an artifact. The weekday contribution task uses that evidence to prioritize work.
 

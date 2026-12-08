@@ -256,9 +256,9 @@ Official Workspace service-status dashboard with incident history and feeds.
 
 **Use for:** Distinguish a <a href="https://mail.google.com/" title="Open Gmail official download or service page" aria-label="Open Gmail official download or service page" data-inta-brand="web-gmail"><img src="https://raw.githubusercontent.com/Herbertofury/INTA/main/assets/brand-icons/4a3cfc17be3f4e8ad2c8.png" alt="Gmail official page" width="18" height="18" valign="middle" /></a> [Gmail](https://mail.google.com/), Drive, Meet or Workspace outage from a single-PC problem.
 
-**Start here:** Open the relevant service and inspect incident details, update time and history.
+**Start here:** Check the service and the incident updates in UTC. Open the provider incident JSON or Atom feed to corroborate recent timing in a support ticket.
 
-**Read the result:** Official provider status in UTC; no posted incident does not guarantee that every user is unaffected.
+**Read the result:** Publisher incident updates and UTC timestamps. No published incident is not evidence that a particular tenant or user is unaffected.
 
 **Access:** Free public dashboard No account required for the dashboard
 
@@ -267,6 +267,8 @@ Official Workspace service-status dashboard with incident history and feeds.
 **Official evidence:**
 
 - <a href="https://www.google.com/appsstatus/dashboard/" title="Open Google Workspace Status Dashboard official download or service page" aria-label="Open Google Workspace Status Dashboard official download or service page" data-inta-brand="google-workspace-status"><img src="https://raw.githubusercontent.com/Herbertofury/INTA/main/assets/brand-icons/4a3cfc17be3f4e8ad2c8.png" alt="Google Workspace Status Dashboard official page" width="18" height="18" valign="middle" /></a> [Workspace Status Dashboard](https://www.google.com/appsstatus/dashboard/): Official live dashboard lists services, history, UTC times, RSS and JSON sources.
+- <a href="https://www.google.com/appsstatus/dashboard/" title="Open Google Workspace Status Dashboard official download or service page" aria-label="Open Google Workspace Status Dashboard official download or service page" data-inta-brand="google-workspace-status"><img src="https://raw.githubusercontent.com/Herbertofury/INTA/main/assets/brand-icons/4a3cfc17be3f4e8ad2c8.png" alt="Google Workspace Status Dashboard official page" width="18" height="18" valign="middle" /></a> [Open publisher incident history (JSON)](https://www.google.com/appsstatus/dashboard/incidents.json): Public, read-only publisher route verified on 2026-12-08; no account, submission or subscription needed to open it.
+- <a href="https://www.google.com/appsstatus/dashboard/" title="Open Google Workspace Status Dashboard official download or service page" aria-label="Open Google Workspace Status Dashboard official download or service page" data-inta-brand="google-workspace-status"><img src="https://raw.githubusercontent.com/Herbertofury/INTA/main/assets/brand-icons/4a3cfc17be3f4e8ad2c8.png" alt="Google Workspace Status Dashboard official page" width="18" height="18" valign="middle" /></a> [Open publisher incident feed (Atom)](https://www.google.com/appsstatus/dashboard/en/feed.atom): Public, read-only publisher route verified on 2026-12-08; no account, submission or subscription needed to open it.
 
 Reviewed 2026-11-26. [Back to all online tools](Online-Tools).
 

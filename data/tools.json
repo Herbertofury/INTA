@@ -3031,12 +3031,12 @@
       "macOS"
     ],
     "mode": "portable",
-    "pricing": "Free / open source",
+    "pricing": "Portable release; Reciprocal Public License 1.5 for v4.5.2",
     "homepage": "https://github.com/Yamato-Security/hayabusa",
     "downloadUrl": "https://github.com/Yamato-Security/hayabusa/releases/latest",
     "docsUrl": "https://github.com/Yamato-Security/hayabusa",
-    "sourceUrl": "https://github.com/Yamato-Security/hayabusa",
-    "reviewedAt": "2026-11-26",
+    "sourceUrl": "https://github.com/Yamato-Security/hayabusa/releases/tag/v4.5.2",
+    "reviewedAt": "2026-12-08",
     "tier": "specialist",
     "tags": [
       "evtx",
@@ -3046,10 +3046,11 @@
       "incident"
     ],
     "provenance": [
-      "Official project or vendor documentation"
+      "https://github.com/Yamato-Security/hayabusa/releases/tag/v4.5.2",
+      "https://github.com/Yamato-Security/hayabusa/blob/v4.5.2/LICENSE.txt"
     ],
-    "evidenceStatus": "Documentation reviewed; not an INTA runtime certification",
-    "cautions": "Rule alerts need corroboration. Preserve original logs and report missing channels or collection periods."
+    "evidenceStatus": "Reviewed vendor release and verified Windows ZIP routes and publisher hashes. Not an INTA runtime certification.",
+    "cautions": "Use v4.5.2 or later and regenerate older HTML reports created from third-party rule packs. Keep originals and corroborate rule alerts. If security software flags the download, follow your organization's review process rather than disabling protection."
   },
   {
     "id": "chainsaw",
