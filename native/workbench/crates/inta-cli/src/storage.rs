@@ -9,7 +9,44 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
+#[cfg(not(windows))]
 use walkdir::WalkDir;
+#[cfg(windows)]
+#[path = "storage/diskray_windows.rs"]
+mod diskray_windows;
+
+pub(super) enum ScanEntry {
+    Directory(PathBuf),
+    File(PathBuf, u64),
+    Reparse,
+    Unavailable,
+    Other,
+}
+
+#[cfg(not(windows))]
+fn visit_entries(root: &Path, mut visit: impl FnMut(ScanEntry) -> bool) {
+    for entry in WalkDir::new(root).follow_links(false) {
+        let record = entry.ok().and_then(|entry| {
+            let path = entry.into_path();
+            let metadata = fs::symlink_metadata(&path).ok()?;
+            Some(if reparse(&metadata) {
+                ScanEntry::Reparse
+            } else if metadata.is_file() {
+                ScanEntry::File(path, metadata.len())
+            } else if metadata.is_dir() {
+                ScanEntry::Directory(path)
+            } else {
+                ScanEntry::Other
+            })
+        });
+        if !visit(record.unwrap_or(ScanEntry::Unavailable)) {
+            break;
+        }
+    }
+}
+
+#[cfg(windows)]
+use diskray_windows::visit_entries;
 
 const ENTRY_LIMIT: usize = 100_000;
 const HASH_BUDGET: u64 = 128 * 1024 * 1024;
@@ -136,42 +173,36 @@ pub fn scan(dir: &Path) -> Result<Value> {
     let mut errors = 0;
     let mut links = 0;
     let mut truncated = false;
-    let mut iter = WalkDir::new(&root).follow_links(false).into_iter();
     let mut entries = 0;
-    while let Some(entry) = iter.next() {
+    visit_entries(&root, |entry| {
         entries += 1;
         if entries > ENTRY_LIMIT || begin.elapsed() > Duration::from_secs(25) {
             truncated = true;
-            break;
+            return false;
         }
-        let entry = match entry {
-            Ok(x) => x,
-            Err(_) => {
+        let (path, size) = match entry {
+            ScanEntry::File(path, size) => (path, size),
+            ScanEntry::Unavailable => {
                 errors += 1;
-                continue;
+                return true;
             }
+            ScanEntry::Reparse => {
+                links += 1;
+                return true;
+            }
+            ScanEntry::Directory(path) => {
+                debug_assert!(path.starts_with(&root));
+                return true;
+            }
+            ScanEntry::Other => return true,
         };
-        let md = match fs::symlink_metadata(entry.path()) {
-            Ok(x) => x,
-            Err(_) => {
-                errors += 1;
-                continue;
-            }
+        let Ok(relative) = path.strip_prefix(&root) else {
+            errors += 1;
+            return true;
         };
-        if reparse(&md) {
-            links += 1;
-            if entry.file_type().is_dir() {
-                iter.skip_current_dir()
-            }
-            continue;
-        }
-        if !md.is_file() {
-            continue;
-        }
-        let size = md.len();
+        let relative = relative.to_owned();
         count += 1;
         total = total.saturating_add(size);
-        let relative = entry.path().strip_prefix(&root)?.to_owned();
         *categories.entry(classification(&relative)).or_default() += size;
         let folder = if relative.components().count() == 1 {
             ".".into()
@@ -192,7 +223,8 @@ pub fn scan(dir: &Path) -> Result<Value> {
         if size > 0 && size <= HASH_BUDGET {
             sizes.entry(size).or_default().push(relative);
         }
-    }
+        true
+    });
     let mut groups = Vec::new();
     let mut hashed = 0;
     let mut incomplete = false;
