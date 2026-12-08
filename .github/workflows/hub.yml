@@ -90,9 +90,9 @@ jobs:
           rustc --edition=2021 --test native/inta-companion-core/src/lib.rs -o "$RUNNER_TEMP/inta-customer-core-tests"
           "$RUNNER_TEMP/inta-customer-core-tests"
           node scripts/build-customer.mjs --pages
-      - name: Preserve the already-published customer site while refreshing the Hub
+      - name: Build the verified customer Site release for GitHub Pages
         env:
-          INTA_PUBLIC_CUSTOMER_SHA: 58a9b102cd18d50f7a68e1ab643bfca252349a8e
+          INTA_PUBLIC_CUSTOMER_SHA: 01a7a7ef9f68de09cfb33fc329ebef9e9d2cc68c
         run: |
           set -euo pipefail
           [[ "$INTA_PUBLIC_CUSTOMER_SHA" =~ ^[0-9a-f]{40}$ ]]
@@ -104,6 +104,8 @@ jobs:
           (cd "$preserved"; node scripts/build-customer.mjs --pages)
           test -s "$preserved/site/customer/index.html"
           test -s "$preserved/site/customer/petz-release.json"
+          test -s "$preserved/site/customer/daedalos-desktop.mjs"
+          grep -Fq 'https://inta-daedalos-runtime.workspace-902914.chatgpt.site' "$preserved/site/customer/index.html"
           test ! -e "$preserved/site/customer/assets/wallpapers"
           mv site/customer "$preserved/current-customer-for-review"
           mv "$preserved/site/customer" site/customer
