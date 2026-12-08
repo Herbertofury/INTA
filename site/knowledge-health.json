@@ -10,7 +10,7 @@
     "fieldNotes": 95,
     "researchItems": 58,
     "scenarioToolChoices": 72,
-    "reviewedRecords": 1024,
+    "reviewedRecords": 1026,
     "dueReviews": 0
   },
   "coverage": [
@@ -3393,8 +3393,8 @@
       "kind": "tool",
       "id": "hayabusa",
       "title": "Hayabusa",
-      "reviewedAt": "2026-11-26",
-      "dueAt": "2027-01-25",
+      "reviewedAt": "2026-12-08",
+      "dueAt": "2027-02-06",
       "status": "current",
       "daysOverdue": 0,
       "url": "https://github.com/Yamato-Security/hayabusa"
@@ -3403,11 +3403,11 @@
       "kind": "acquisition",
       "id": "hayabusa/0",
       "title": "Download Windows x64 · ZIP",
-      "reviewedAt": "2026-11-27",
-      "dueAt": "2026-12-27",
+      "reviewedAt": "2026-12-08",
+      "dueAt": "2027-01-07",
       "status": "current",
       "daysOverdue": 0,
-      "url": "https://github.com/Yamato-Security/hayabusa/releases/tag/v4.5.0"
+      "url": "https://github.com/Yamato-Security/hayabusa/releases/tag/v4.5.2"
     },
     {
       "kind": "acquisition",
@@ -3423,21 +3423,21 @@
       "kind": "acquisition",
       "id": "hayabusa/win-arm64-zip",
       "title": "Download Windows ARM64 · ZIP",
-      "reviewedAt": "2026-11-27",
-      "dueAt": "2026-12-27",
+      "reviewedAt": "2026-12-08",
+      "dueAt": "2027-01-07",
       "status": "current",
       "daysOverdue": 0,
-      "url": "https://github.com/Yamato-Security/hayabusa/releases/tag/v4.5.0"
+      "url": "https://github.com/Yamato-Security/hayabusa/releases/tag/v4.5.2"
     },
     {
       "kind": "acquisition",
       "id": "hayabusa/win-x86-zip",
       "title": "Download Windows x86 · ZIP",
-      "reviewedAt": "2026-11-27",
-      "dueAt": "2026-12-27",
+      "reviewedAt": "2026-12-08",
+      "dueAt": "2027-01-07",
       "status": "current",
       "daysOverdue": 0,
-      "url": "https://github.com/Yamato-Security/hayabusa/releases/tag/v4.5.0"
+      "url": "https://github.com/Yamato-Security/hayabusa/releases/tag/v4.5.2"
     },
     {
       "kind": "tool",
@@ -5615,6 +5615,26 @@
       "title": "Open online service",
       "reviewedAt": "2026-11-26",
       "dueAt": "2026-12-26",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://www.google.com/appsstatus/dashboard/"
+    },
+    {
+      "kind": "acquisition",
+      "id": "google-workspace-status/public-incident-history-json",
+      "title": "Open publisher incident history (JSON)",
+      "reviewedAt": "2026-12-08",
+      "dueAt": "2027-01-07",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://www.google.com/appsstatus/dashboard/"
+    },
+    {
+      "kind": "acquisition",
+      "id": "google-workspace-status/public-incident-atom-feed",
+      "title": "Open publisher incident feed (Atom)",
+      "reviewedAt": "2026-12-08",
+      "dueAt": "2027-01-07",
       "status": "current",
       "daysOverdue": 0,
       "url": "https://www.google.com/appsstatus/dashboard/"

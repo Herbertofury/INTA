@@ -749,14 +749,14 @@
       "primary": {
         "kind": "file",
         "label": "Download Windows x64 · ZIP",
-        "url": "https://github.com/Yamato-Security/hayabusa/releases/download/v4.5.0/hayabusa-4.5.0-win-x64.zip",
-        "evidenceUrl": "https://github.com/Yamato-Security/hayabusa/releases/tag/v4.5.0",
-        "checkedAt": "2026-11-27",
+        "url": "https://github.com/Yamato-Security/hayabusa/releases/download/v4.5.2/hayabusa-4.5.2-win-x64.zip",
+        "evidenceUrl": "https://github.com/Yamato-Security/hayabusa/releases/tag/v4.5.2",
+        "checkedAt": "2026-12-08",
         "platform": "Windows",
         "architecture": "x64",
         "format": "ZIP",
-        "version": "v4.5.0",
-        "sha256": "b54f159427158bcc10c7695188a63db85a1c5181f15c20ea5baf4c05968ac6a9"
+        "version": "v4.5.2",
+        "sha256": "eeac5b15f40647ad478f1c2d33d41cc671eff61c718cefef1583b872fbdc4c0c"
       },
       "alternates": [
         {
@@ -770,29 +770,30 @@
           "id": "win-arm64-zip",
           "kind": "file",
           "label": "Download Windows ARM64 · ZIP",
-          "url": "https://github.com/Yamato-Security/hayabusa/releases/download/v4.5.0/hayabusa-4.5.0-win-aarch64.zip",
-          "evidenceUrl": "https://github.com/Yamato-Security/hayabusa/releases/tag/v4.5.0",
-          "checkedAt": "2026-11-27",
+          "url": "https://github.com/Yamato-Security/hayabusa/releases/download/v4.5.2/hayabusa-4.5.2-win-aarch64.zip",
+          "evidenceUrl": "https://github.com/Yamato-Security/hayabusa/releases/tag/v4.5.2",
+          "checkedAt": "2026-12-08",
           "platform": "Windows",
           "architecture": "ARM64",
           "format": "ZIP",
-          "version": "v4.5.0",
-          "sha256": "b1a21d7c7cc8acff647b217a70fe89ddc2e6d9348555cdaf0c24718b37fce965"
+          "version": "v4.5.2",
+          "sha256": "4f0259073a3cdcfd3dc5c5771d7a82b521b1d11e48ab453c058178aedb00fe13"
         },
         {
           "id": "win-x86-zip",
           "kind": "file",
           "label": "Download Windows x86 · ZIP",
-          "url": "https://github.com/Yamato-Security/hayabusa/releases/download/v4.5.0/hayabusa-4.5.0-win-x86.zip",
-          "evidenceUrl": "https://github.com/Yamato-Security/hayabusa/releases/tag/v4.5.0",
-          "checkedAt": "2026-11-27",
+          "url": "https://github.com/Yamato-Security/hayabusa/releases/download/v4.5.2/hayabusa-4.5.2-win-x86.zip",
+          "evidenceUrl": "https://github.com/Yamato-Security/hayabusa/releases/tag/v4.5.2",
+          "checkedAt": "2026-12-08",
           "platform": "Windows",
           "architecture": "x86",
           "format": "ZIP",
-          "version": "v4.5.0",
-          "sha256": "dd65f22e13054a7493392bf0f936aa29bab3349101c30e6efd5fcdc14b0d936d"
+          "version": "v4.5.2",
+          "sha256": "bdb2eb3d24bf1d33d4a7888c382c23764d9fe6d6668da757f1ee415777fa66e1"
         }
-      ]
+      ],
+      "note": "Verified standard ZIPs for exported Windows event-log analysis. Review the vendor page for live-response packages. Do not bypass endpoint protection; regenerate older HTML reports made with third-party rules."
     },
     "chainsaw": {
       "officialUrl": "https://github.com/WithSecureOpenSource/chainsaw",
@@ -4266,7 +4267,26 @@
         "evidenceUrl": "https://www.google.com/appsstatus/dashboard/",
         "checkedAt": "2026-11-26"
       },
-      "alternates": [],
+      "alternates": [
+        {
+          "id": "public-incident-history-json",
+          "kind": "web",
+          "label": "Open publisher incident history (JSON)",
+          "url": "https://www.google.com/appsstatus/dashboard/incidents.json",
+          "platform": "Web browser",
+          "evidenceUrl": "https://www.google.com/appsstatus/dashboard/",
+          "checkedAt": "2026-12-08"
+        },
+        {
+          "id": "public-incident-atom-feed",
+          "kind": "web",
+          "label": "Open publisher incident feed (Atom)",
+          "url": "https://www.google.com/appsstatus/dashboard/en/feed.atom",
+          "platform": "Web browser",
+          "evidenceUrl": "https://www.google.com/appsstatus/dashboard/",
+          "checkedAt": "2026-12-08"
+        }
+      ],
       "note": "Free public dashboard No account required for the dashboard"
     },
     "test-ipv6": {

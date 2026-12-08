@@ -1350,13 +1350,23 @@
       "group": "connectivity",
       "account": "No account required for the dashboard",
       "sharing": "Read-only published incident data; no email content or credentials need to be submitted.",
-      "firstAction": "Open the relevant service and inspect incident details, update time and history.",
-      "expectedResult": "Official provider status in UTC; no posted incident does not guarantee that every user is unaffected.",
+      "firstAction": "Check the service and the incident updates in UTC. Open the provider incident JSON or Atom feed to corroborate recent timing in a support ticket.",
+      "expectedResult": "Publisher incident updates and UTC timestamps. No published incident is not evidence that a particular tenant or user is unaffected.",
       "sources": [
         {
           "url": "https://www.google.com/appsstatus/dashboard/",
           "title": "Workspace Status Dashboard",
           "evidence": "Official live dashboard lists services, history, UTC times, RSS and JSON sources."
+        },
+        {
+          "url": "https://www.google.com/appsstatus/dashboard/incidents.json",
+          "title": "Open publisher incident history (JSON)",
+          "evidence": "Public, read-only publisher route verified on 2026-12-08; no account, submission or subscription needed to open it."
+        },
+        {
+          "url": "https://www.google.com/appsstatus/dashboard/en/feed.atom",
+          "title": "Open publisher incident feed (Atom)",
+          "evidence": "Public, read-only publisher route verified on 2026-12-08; no account, submission or subscription needed to open it."
         }
       ],
       "reviewedAt": "2026-11-26",
