@@ -57,7 +57,7 @@ public final class JobActivity extends Activity {
     private LinearLayout billing;
     private EditText rate, billableMinutes;
     private CheckBox business;
-    private TextView billingStatus;
+    private TextView billingStatus, billingTimeWarning;
     private Button saveInvoice;
     private boolean billingLoaded, billingPending, billingDamaged, invoiceEdited;
     private Button handoff;
@@ -156,6 +156,8 @@ public final class JobActivity extends Activity {
         billing = card(body);
         label(billing, "Invoice draft", 22, WHITE, true);
         label(billing, "Uses recorded time unless you override it. Nothing is sent or charged.", 14, MUTED, false);
+        billingTimeWarning = label(billing, "Unverified time was excluded. Review billable minutes.", 14, ACCENT, true);
+        billingTimeWarning.setVisibility(View.GONE);
         rate = billingField(billing, "Hourly rate (USD)", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         billableMinutes = billingField(billing, "Billable minutes (optional)", InputType.TYPE_CLASS_NUMBER);
         business = new CheckBox(this);
@@ -419,13 +421,15 @@ public final class JobActivity extends Activity {
         if (state != null) showClock();
         detail.setText(failed ? "Job could not be read or saved. No time update confirmed."
             : pending ? "Saving locally…" : !loaded ? "Opening local job…"
-            : finished ? "Completed. Review recorded time before billing."
+            : finished ? (state.interrupted ? "Completed. Unverified time was not counted."
+                : "Completed. Review recorded time before billing.")
             : running ? (state.interrupted ? "Running. Unverified time from a previous clock was not counted."
                 : "Running, including while this screen is closed.")
             : state.interrupted ? "The clock changed. Unverified time was not counted."
             : boot < 0 ? "Cannot verify the phone clock. Checklist remains available." : "Paused on this phone.");
         if (billing != null) {
             billing.setVisibility(finished ? View.VISIBLE : View.GONE);
+            billingTimeWarning.setVisibility(finished && state.interrupted ? View.VISIBLE : View.GONE);
             if (finished && !billingLoaded && !billingPending) loadBilling(state);
         }
         updateHandoff();
