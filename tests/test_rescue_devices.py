@@ -1,6 +1,8 @@
 """Check the read-only Ventoy inventory against disposable lsblk responses."""
 import importlib.util
 import json
+import os
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
@@ -53,6 +55,49 @@ class RescueDeviceInventory(unittest.TestCase):
         found = self.discover([blocked, unmounted, disk("readonly")],
                               lambda _: SimpleNamespace(f_flag=1, f_bavail=0, f_frsize=4096))
         self.assertEqual(found, [])
+
+
+class WindowsRescueDeviceInventory(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "requires Windows PowerShell")
+    def test_unplugged_disk_keeps_other_candidates_visible(self):
+        # Real Windows PowerShell executes the production pipeline, with only
+        # these read-only storage cmdlets replaced by deterministic fixtures.
+        fixture = r"""
+function Get-Disk {
+    for ($n=1; $n -le 4; $n++) {
+        [pscustomobject]@{Number=$n; BusType='USB'; UniqueId="disk-$n";
+            FriendlyName='Fixture'; Size=64000; IsBoot=$false; IsSystem=($n -eq 4);
+            IsOffline=$false; IsReadOnly=$false}
+    }
+}
+function Get-Partition {
+    [CmdletBinding()] param($DiskNumber)
+    if ($DiskNumber -eq 1) { throw 'Device removed after Get-Disk' }
+    [pscustomobject]@{PartitionNumber=1; Disk=$DiskNumber; DriveLetter='Q'; Offset=4096}
+    [pscustomobject]@{PartitionNumber=2; Disk=$DiskNumber}
+}
+function Get-Volume {
+    [CmdletBinding()] param([Parameter(ValueFromPipeline)]$Part)
+    process {
+        if ($Part.Disk -eq 2 -and $Part.PartitionNumber -eq 1) { throw 'Data volume removed' }
+        if ($Part.PartitionNumber -eq 2) {
+            [pscustomobject]@{FileSystem='FAT32'; FileSystemLabel='VTOYEFI'}
+        } else {
+            [pscustomobject]@{FileSystem='exFAT'; FileSystemLabel='Ventoy';
+                UniqueId='volume-3'; Path='fixture-guid'; SizeRemaining=32768}
+        }
+    }
+}
+"""
+        real_run = subprocess.run
+
+        def run(args, **kwargs):
+            return real_run([*args[:-1], fixture + args[-1]], **kwargs)
+
+        with patch.object(devices.subprocess, "run", side_effect=run):
+            found = devices.windows_volumes()
+        self.assertEqual([(row["disk"], row["id"], row["free"]) for row in found],
+                         [("3", "disk-3|volume-3|4096", 32768)])
 
 
 if __name__ == "__main__":
