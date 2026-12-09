@@ -30,6 +30,7 @@ public final class JobStateTest {
         byte[] corruptMarker = { 4, 2 };
         Files.write(missingMarker, corruptMarker);
         JobStore damagedOwnerStore = new JobStore(transferred);
+        must(!damagedOwnerStore.canStartClock(), "a broken clock owner cannot start a new interval");
         JobTimer withoutOwnedClock = damagedOwnerStore.read();
         must(withoutOwnedClock.phase == JobTimer.Phase.PAUSED && withoutOwnedClock.interrupted
              && withoutOwnedClock.recordedMs == 4000 && withoutOwnedClock.steps == 4,

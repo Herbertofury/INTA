@@ -72,7 +72,7 @@ public final class JobActivity extends Activity {
     private JobStore store;
     private JobTimer state;
     private int boot;
-    private boolean visible, updating, pending, failed;
+    private boolean visible, updating, pending, failed, clockStartUnavailable;
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (!visible || state == null || state.phase != JobTimer.Phase.RUNNING) return;
@@ -208,6 +208,7 @@ public final class JobActivity extends Activity {
             JobTimer before = loaded;
             JobTimer reconciled = loaded.reconcile(SystemClock.elapsedRealtime(), phoneBoot);
             boolean ok = reconciled == before || write(local, reconciled);
+            boolean unavailableClock = ok && reconciled.phase == JobTimer.Phase.PAUSED && !local.canStartClock();
             ui.post(() -> {
                 if (isDestroyed()) return;
                 book = opened;
@@ -216,6 +217,7 @@ public final class JobActivity extends Activity {
                 boot = currentBoot;
                 state = ok ? reconciled : null;
                 failed = !ok;
+                clockStartUnavailable = unavailableClock;
                 timeline = loadedTimeline;
                 timelineFailed = damagedTimeline;
                 render();
@@ -407,7 +409,7 @@ public final class JobActivity extends Activity {
         boolean loaded = state != null;
         boolean running = loaded && state.phase == JobTimer.Phase.RUNNING;
         boolean finished = loaded && state.phase == JobTimer.Phase.COMPLETE;
-        timer.setEnabled(loaded && !pending && !finished && boot >= 0);
+        timer.setEnabled(loaded && !pending && !finished && boot >= 0 && !clockStartUnavailable);
         complete.setEnabled(loaded && !pending && !finished);
         updating = true;
         int steps = loaded ? state.steps : 0;
@@ -425,6 +427,7 @@ public final class JobActivity extends Activity {
                 : "Completed. Review recorded time before billing.")
             : running ? (state.interrupted ? "Running. Unverified time from a previous clock was not counted."
                 : "Running, including while this screen is closed.")
+            : clockStartUnavailable ? "Timer unavailable. Recorded time is kept. You can still edit the checklist or finish the job."
             : state.interrupted ? "The clock changed. Unverified time was not counted."
             : boot < 0 ? "Cannot verify the phone clock. Checklist remains available." : "Paused on this phone.");
         if (billing != null) {
