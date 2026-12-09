@@ -539,7 +539,8 @@ public final class OfflineJobAcceptance extends Instrumentation {
         find(activity, "Recovered billing fixture", false);
         find(activity, "1 of 6 complete", false);
         if ("interrupted-billing".equals(stage)) {
-            find(activity, "The clock changed. Unverified time was not counted.", false);
+            find(activity, "Timer unavailable. Recorded time is kept. You can still edit the checklist or finish the job.", false);
+            require(!enabled(activity, "Start timer"), "a known damaged owner must not offer an unusable start");
             require(seconds(activity) == 1200, "verified time changed before billing");
             press(activity, "Mark job complete");
             clickDialog("Finish job", "android:id/button1");

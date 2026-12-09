@@ -40,6 +40,12 @@ final class JobStore {
         catch (NoSuchFileException | InvalidClockOwner unverified) { return false; }
     }
 
+    boolean canStartClock() {
+        try { readClockOwner(); return true; }
+        catch (NoSuchFileException firstUse) { return true; }
+        catch (IOException unavailable) { return false; }
+    }
+
     private UUID clockOwnerForRun() throws IOException {
         try { return readClockOwner(); }
         catch (NoSuchFileException missing) {
