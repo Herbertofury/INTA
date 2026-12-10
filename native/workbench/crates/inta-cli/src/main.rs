@@ -7,6 +7,7 @@ mod health;
 mod inspect;
 mod knowledge;
 mod linux_tools;
+mod news;
 mod scenario;
 #[cfg(windows)]
 mod startup;
@@ -25,6 +26,7 @@ const HELP: &str = "INTA technician CLI. Results are JSON.
   capabilities | tools search QUERY | tools inspect ID | forge verify FILE
   ai ask MODEL MODEL_DIGEST QUESTION | ai run-plan SCENARIO PLAN_SHA256 --approve
   knowledge search QUESTION
+  news snapshot | news search QUERY | news refresh | news rescue-edition
   rescue volumes (Windows; read-only USB discovery)
   ai forge MODEL MODEL_DIGEST REQUEST NEW_ABSOLUTE_RECIPE.json --approve
   catalog [query] | record tool|job|method ID
@@ -189,7 +191,11 @@ fn main() {
         }
         return;
     }
-    let value = if let [k, op, words @ ..] = args.as_slice()
+    let value = if let [k, commands @ ..] = args.as_slice()
+        && k == "news"
+    {
+        news::command(commands)
+    } else if let [k, op, words @ ..] = args.as_slice()
         && k == "knowledge"
         && op == "search"
     {
