@@ -4,7 +4,7 @@ import {mountSharedActivity} from './shared-activity.mjs';
 import {mountMascot,CHARACTERS as COMPANION_CATALOG} from './mascot.js';
 import {enhanceChoice, markedOptions, mountInlineGuidance} from './dialog-tools.mjs';
 import {DEFAULT_SETTINGS,SERVICES,CHARACTERS,normalizeSettings,escapeHTML as esc,mountainDate,formatDate,requestText,emailRequestURL,receiptText} from './domain.mjs';
-import {localEnvironment,resolveEnvironment} from './environment.mjs';
+import {ENVIRONMENT_STORAGE_KEY,localEnvironment,readEnvironmentPreferences,resolveEnvironment} from './environment.mjs';
 
 const $=(s,p=document)=>p.querySelector(s), $$=(s,p=document)=>[...p.querySelectorAll(s)];
 const activity=createActivityHistory();
@@ -32,10 +32,10 @@ function updateHomeEnvironment(environment){
   $('.screen-topbar b').textContent=environment.browserLabel;
   $('.monitor').title=`Explore a ${os} appearance with ${environment.browserLabel}. You can change the era and computer in Personalize.`;
 }
-function readHomeEnvironment(){let preferences={};try{preferences=JSON.parse(localStorage.getItem('inta.customer.environment.v1')||'{}');}catch{}updateHomeEnvironment(resolveEnvironment(preferences,localEnvironment(navigator)));}
+function readHomeEnvironment(){updateHomeEnvironment(resolveEnvironment(readEnvironmentPreferences(window),localEnvironment(navigator)));}
 readHomeEnvironment();
 document.addEventListener('inta:environment-change',event=>updateHomeEnvironment(event.detail.environment));
-window.addEventListener('storage',event=>{if(event.key==='inta.customer.environment.v1')readHomeEnvironment();});
+window.addEventListener('storage',event=>{if(event.key===ENVIRONMENT_STORAGE_KEY||event.key===null)readHomeEnvironment();});
 
 function readSettings(){
   try{

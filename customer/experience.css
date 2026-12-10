@@ -295,7 +295,14 @@ html[data-theme="home"] .page-companion { --companion-panel: #fffaf0; --companio
 .monitor[data-environment-os="chromeos"] .screen-sky { background: linear-gradient(150deg,#8bc6d6,#4a8db3); }
 .monitor:is([data-environment-os="ios"],[data-environment-os="ipados"]) .screen-sky { background: linear-gradient(150deg,#98bad1,#bd83a3 75%); }
 .monitor[data-environment-os="android"] .screen-sky { background: linear-gradient(150deg,#99be9e,#609b8c); }
-.monitor[data-environment-os="windows-xp"] .screen-topbar { background: #245fce; color: #fff; }
+/* The unopened monitor uses the same existing Bliss asset as the XP workstation. */
+.monitor:is(:not([data-environment-os]),[data-environment-os="windows-xp"]) .screen-sky {
+  background: url("./assets/wallpapers/windows-xp-bliss.jpg") center / cover no-repeat, linear-gradient(#3a70af,#39623b);
+}
+.monitor:is(:not([data-environment-os]),[data-environment-os="windows-xp"]) :is(.screen-cloud,.hill) { display: none; }
+.monitor:is(:not([data-environment-os]),[data-environment-os="windows-xp"]) .screen-topbar { background: #245fce; }
+.monitor:is(:not([data-environment-os]),[data-environment-os="windows-xp"]) .screen-topbar b { color: #fff; }
+.monitor:is(:not([data-environment-os]),[data-environment-os="windows-xp"]) .screen-message { color: #fff; text-shadow: 0 1px 3px #102039,0 0 5px #102039; }
 .monitor[data-environment-os="windows-7"] .screen-topbar { background: #8dc2e2; color: #183f5b; }
 .monitor[data-environment-os="windows-11"] .screen-topbar { background: #e6edf3; color: #345; }
 
