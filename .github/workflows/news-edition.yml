@@ -1,0 +1,36 @@
+name: Prepare shared News edition
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 14,22 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: inta-news-edition-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Refresh approved publisher feeds and verify the edition
+        run: |
+          python3 -B scripts/refresh-news.py --page-media --seed data/news-digest-seed.json
+          python3 -B -m unittest discover -s tests -p 'test*news*.py'
+          mkdir -p reports/news-edition
+          cp data/news-digest.json data/news-sources.json reports/news-edition/
+          cd reports/news-edition
+          sha256sum news-digest.json news-sources.json > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inta-news-edition
+          path: reports/news-edition
+          if-no-files-found: error
+          retention-days: 3

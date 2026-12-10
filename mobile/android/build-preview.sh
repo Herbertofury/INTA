@@ -19,6 +19,11 @@ install -m 644 "$brand/application-192.png" "$scratch/res/mipmap-xxxhdpi/inta_ap
 "$tools/aapt2" compile --dir "$scratch/res" -o "$scratch/resources.zip"
 mkdir -p "$scratch/assets"
 install -m 644 "$root/../../data/field-notes.json" "$scratch/assets/inta-field-notes.json"
+mkdir -p "$scratch/assets/news"
+install -m 644 "$root/../../data/news-sources.json" "$scratch/assets/news/sources.json"
+install -m 644 "$root/../../data/news-digest.json" "$scratch/assets/news/digest.json"
+install -m 644 "$root/../../portal/news-reader.css" "$root/../../portal/news-reader.js" "$scratch/assets/news/"
+install -m 644 "$root/news/index.html" "$root/news/mobile-news.js" "$scratch/assets/news/"
 "$tools/aapt2" link --manifest "$root/AndroidManifest.xml" -I "$jar" --java "$scratch/gen" -A "$scratch/assets" -o "$scratch/base.apk" "$scratch/resources.zip"
 javac --release 11 -Xlint:all -Werror -classpath "$jar" -d "$scratch/classes" "$scratch/gen/com/inta/mobile/R.java" "$root"/src/com/inta/mobile/*.java
 javac --release 11 -Xlint:all -Werror -d "$scratch/test" \

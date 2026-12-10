@@ -114,6 +114,7 @@ public final class JobActivity extends Activity {
         label(body, "Track work here while the serviced PC restarts.", 15, MUTED, false);
         optics.addAppearanceButton(body);
         selectJob = button(body, "Switch or create job", this::openJobs);
+        button(body, "Open INTA News", () -> startActivity(new Intent(this, NewsActivity.class)));
         LinearLayout timerCard = card(body);
         label(timerCard, "RECORDED TIME", 12, MUTED, true);
         clock = label(timerCard, "00:00:00", 38, WHITE, true);
