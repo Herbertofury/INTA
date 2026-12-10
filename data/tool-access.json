@@ -1811,10 +1811,10 @@
       "officialUrl": "https://www.hirensbootcd.org/",
       "primary": {
         "kind": "file",
-        "label": "Download x64 rescue image · ISO",
+        "label": "Download current Hiren’s BootCD PE x64 · ISO",
         "url": "https://www.hirensbootcd.org/files/HBCD_PE_x64.iso",
         "evidenceUrl": "https://www.hirensbootcd.org/download/",
-        "checkedAt": "2026-11-26",
+        "checkedAt": "2026-12-10",
         "platform": "Boot media",
         "architecture": "x64",
         "format": "ISO"
@@ -1825,7 +1825,7 @@
           "label": "All download options",
           "url": "https://www.hirensbootcd.org/download/",
           "evidenceUrl": "https://www.hirensbootcd.org/download/",
-          "checkedAt": "2026-11-26"
+          "checkedAt": "2026-12-10"
         }
       ]
     },

@@ -31,6 +31,8 @@ jobs:
           python-version: '3.12'
       - name: Verify read-only Rescue device discovery
         run: python -B -m unittest discover -s tests -p test_rescue_devices.py -v
+      - name: Verify pinned Windows PE media profiles
+        run: python -B native/workbench/tests/test_pinned_media.py -v
       - name: Verify the shared Workbench maintenance model
         run: dotnet run --project tests/INTA.WorkbenchMaintenance.Proof/INTA.WorkbenchMaintenance.Proof.csproj
       - name: Verify the bounded Workbench firewall review model

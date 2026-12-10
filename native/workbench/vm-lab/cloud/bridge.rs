@@ -43,6 +43,10 @@ const ASSETS: &[(&str, &[u8])] = &[
         include_bytes!("../../media/rescue_devices.py"),
     ),
     (
+        "media/windows-rescue-releases.json",
+        include_bytes!("../../media/windows-rescue-releases.json"),
+    ),
+    (
         "tests/rescue-lab/console.sh",
         include_bytes!("../../tests/rescue-lab/console.sh"),
     ),

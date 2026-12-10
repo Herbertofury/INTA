@@ -19,7 +19,11 @@ def package(output: Path, root: Path = ROOT):
         "inta_optics_ui.py": (root / "media/inta_optics_ui.py").read_bytes(),
         "inta-resources/data/brand-icons.json": (root / "data/brand-icons.json").read_bytes(),
         "inta-resources/data/rescue-download-channel.json": (root / "data/rescue-download-channel.json").read_bytes(),
+        "media/__init__.py": b"",
+        "media/inta_boot_media.py": (root / "native/workbench/media/inta-media.py").read_bytes(),
     }
+    for name in ("rescue_devices.py", "rescue_iso.py", "windows-rescue-releases.json"):
+        entries["media/" + name] = (root / "native/workbench/media" / name).read_bytes()
     for asset in registry["assets"].values():
         data = (root / asset["path"]).read_bytes()
         if hashlib.sha256(data).hexdigest() != asset["sha256"]:

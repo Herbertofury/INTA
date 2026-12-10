@@ -18,6 +18,14 @@ The release reports BIOS, UEFI, OVMF Secure Boot with enrolled keys and <a href=
 
 <!-- INTA:PRODUCT-RELEASES:END -->
 
+## Windows PE boot profiles
+
+The Windows PE profile creator accepts the qualified private INTA Windows PE x64 image and Hiren’s BootCD PE 2.0.0. Choose **INTA Rescue only**, **Hiren’s BootCD PE 2.0.0 only**, or **Combined**. Combined puts both unchanged images on an existing Ventoy data volume and labels each in the boot menu. Allow enough free space to stage the selected images alongside any existing copies. A 32 GB drive gives Combined useful working space. [Hiren’s official download and checksum](https://www.hirensbootcd.org/download/), [Ventoy menu aliases](https://www.ventoy.net/en/plugin_menualias.html).
+
+Build a current portable Media Creator with `python scripts/package-media.py`, then open **Windows PE boot profiles**. The same package supports `python INTA-Media-Creator.pyz --winpe verify-boot-image <ISO path>`. Obtain the INTA image through its private build or import workflow and select its original `inta-winpe-amd64.iso` filename. Select the publisher’s original `HBCD_PE_x64_v2.0.0.iso` for Hiren. You can download Hiren from the profile window or use the publisher’s page and import it. The Debian Recovery release is separately available above.
+
+Use the official Ventoy utility to prepare a blank USB if needed. Verify the selected device before erasing it. The profile creator itself only writes to an identified existing Ventoy volume. If a device is unplugged during replacement and `.inta-boot-profile` remains on the volume, keep the folder and its `.previous` files. Recover the earlier images and configuration before retrying. Reboot deliberately to change Windows PE environments.
+
 ## Make or refresh the USB
 
 1. Get the updated <a href="https://github.com/Herbertofury/INTA/blob/main/docs/rescue.md" title="Open Media Creator official download or service page" aria-label="Open Media Creator official download or service page" data-inta-brand="app-media-creator"><img src="https://raw.githubusercontent.com/Herbertofury/INTA/main/assets/brand-icons/70ad9f0981b05341142b.png" alt="Media Creator official page" width="18" height="18" valign="middle" /></a> [Media Creator release](https://github.com/Herbertofury/INTA/releases/tag/rescue-media-20261207). Verify `INTA-Media-Creator.pyz` against that release’s `SHA256SUMS`, then run `python INTA-Media-Creator.pyz` on [Windows](https://www.microsoft.com/windows) or `python3 INTA-Media-Creator.pyz` on <a href="https://www.kernel.org/" title="Open Linux official download or service page" aria-label="Open Linux official download or service page" data-inta-brand="app-linux"><img src="https://raw.githubusercontent.com/Herbertofury/INTA/main/assets/brand-icons/c274b9b1ea45948db04e.png" alt="Linux official page" width="18" height="18" valign="middle" /></a> [Linux](https://www.kernel.org/).

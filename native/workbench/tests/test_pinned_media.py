@@ -1,6 +1,7 @@
 """Exercise the bundled Workbench downloader with a genuine El Torito fixture."""
 import argparse
 import copy
+from contextlib import nullcontext
 import hashlib
 import importlib.util
 import io
@@ -201,6 +202,78 @@ class WorkbenchMediaTests(unittest.TestCase):
             f.run(self.root)
         self.assertEqual((target / media.ISO).read_bytes(), b"previous")
         self.assertEqual(f.requests, [])
+
+
+class BootProfileTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(prefix='inta-boot-profile-')
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        self.volume = root / 'volume'
+        self.volume.mkdir()
+        self.images = [root / name for name in media.BOOT_IMAGES['combined']]
+        self.payload = boot_fixture()
+        for image in self.images:
+            image.write_bytes(self.payload)
+        self.config = self.volume / 'ventoy/ventoy.json'
+        self.config.parent.mkdir()
+        self.config.write_text('{"theme":{"file":"/old.txt"},"menu_alias":[{"image":"/other.iso","alias":"Other"}]}')
+        (self.volume / 'other.iso').write_bytes(b'preserve this unrelated image')
+        self.original = self.config.read_bytes()
+        self.device = {'id':'fixture-usb', 'filesystem':'exFAT'}
+        patches = [patch.object(media, 'selected_volume', return_value=self.device),
+                   patch.object(media, 'writable_root', side_effect=lambda volume, device: nullcontext(volume)),
+                   patch.object(media, 'pinned_boot_image', return_value=(len(self.payload),sha(self.payload)))]
+        self.calls = [p.start() for p in patches]
+        for p in patches:
+            self.addCleanup(p.stop)
+
+    def install(self, profile='combined', sources=None, progress=None):
+        return media.install_boot_profile(profile, self.images if sources is None else sources,
+                                          self.volume, self.device['id'], progress)
+
+    def test_all_three_profiles_keep_unrelated_content_and_update_independently(self):
+        for profile, sources in [('inta',self.images[:1]),('hiren',self.images[1:]),('combined',self.images)]:
+            result = self.install(profile, sources)
+            self.assertEqual(result['images'],[p.name for p in sources])
+            for source in sources:
+                self.assertEqual((self.volume / source.name).read_bytes(), source.read_bytes())
+        settings = json.loads(self.config.read_bytes())
+        self.assertEqual(settings['theme'],{'file':'/old.txt'})
+        self.assertEqual(settings['menu_alias'][0],{'image':'/other.iso','alias':'Other'})
+        self.assertEqual(len(settings['menu_alias']),3)
+        self.assertEqual((self.volume / 'other.iso').read_bytes(),b'preserve this unrelated image')
+
+    def test_corrupt_second_image_and_cancellation_preserve_existing_files(self):
+        old = self.volume / self.images[0].name
+        old.write_bytes(b'previous copy')
+        self.images[1].write_bytes(b'garbling the pinned image')
+        with self.assertRaisesRegex(ValueError,'Verification failed'):
+            self.install()
+        def cancel(*_):
+            raise ValueError('cancelled')
+        with self.assertRaisesRegex(ValueError,'cancelled'):
+            self.install(progress=cancel)
+        self.assertEqual(old.read_bytes(),b'previous copy')
+        self.assertEqual(self.config.read_bytes(),self.original)
+        self.assertFalse((self.volume / '.inta-boot-profile').exists())
+
+    def test_changed_identity_before_replacement_keeps_originals(self):
+        old = self.volume / self.images[0].name
+        old.write_bytes(b'previous copy')
+        self.calls[0].side_effect = [self.device, ValueError('replugged')]
+        with self.assertRaisesRegex(ValueError,'replugged'):
+            self.install()
+        self.assertEqual(old.read_bytes(),b'previous copy')
+        self.assertEqual(self.config.read_bytes(),self.original)
+
+    def test_wrong_profile_and_insufficient_space_leave_volume_untouched(self):
+        with self.assertRaisesRegex(ValueError,'Select exactly'):
+            self.install('hiren')
+        with patch.object(media.shutil, 'disk_usage', return_value=Mock(free=0)):
+            with self.assertRaisesRegex(ValueError,'insufficient space'):
+                self.install()
+        self.assertFalse((self.volume / '.inta-boot-profile').exists())
 
 
 if __name__ == "__main__":
