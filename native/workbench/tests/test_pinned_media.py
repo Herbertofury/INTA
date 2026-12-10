@@ -275,6 +275,25 @@ class BootProfileTests(unittest.TestCase):
                 self.install()
         self.assertFalse((self.volume / '.inta-boot-profile').exists())
 
+    def test_failed_second_replacement_restores_both_prior_images(self):
+        prior = {self.volume / source.name: source.name.encode() for source in self.images}
+        for target, content in prior.items():
+            target.write_bytes(content)
+        replace = Path.replace
+
+        def fail_second_iso(path, target):
+            if path.name == media.HIREN_ISO and path.parent.name == '.inta-boot-profile':
+                raise OSError('simulated interrupted replacement')
+            return replace(path, target)
+
+        with patch.object(Path, 'replace', fail_second_iso):
+            with self.assertRaisesRegex(OSError,'interrupted replacement'):
+                self.install()
+        for target, content in prior.items():
+            self.assertEqual(target.read_bytes(),content)
+        self.assertEqual(self.config.read_bytes(),self.original)
+        self.assertFalse((self.volume / '.inta-boot-profile').exists())
+
 
 if __name__ == "__main__":
     unittest.main(argv=[sys.argv[0], *remaining_args])

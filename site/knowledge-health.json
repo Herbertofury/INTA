@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "asOf": "2026-12-08",
+  "asOf": "2026-12-10",
   "structuralStatus": "passed",
   "counts": {
     "serviceAreas": 8,
@@ -11,7 +11,7 @@
     "researchItems": 58,
     "scenarioToolChoices": 72,
     "reviewedRecords": 1026,
-    "dueReviews": 0
+    "dueReviews": 5
   },
   "coverage": [
     {
@@ -147,7 +147,58 @@
       "decisions": 6
     }
   ],
-  "dueReviews": [],
+  "dueReviews": [
+    {
+      "kind": "tool",
+      "id": "prx-sd",
+      "title": "PRX-SD",
+      "reviewedAt": "2026-11-26",
+      "dueAt": "2026-12-10",
+      "status": "due",
+      "daysOverdue": 0,
+      "url": "https://github.com/openprx/prx-sd"
+    },
+    {
+      "kind": "tool",
+      "id": "rustinel",
+      "title": "Rustinel",
+      "reviewedAt": "2026-11-26",
+      "dueAt": "2026-12-10",
+      "status": "due",
+      "daysOverdue": 0,
+      "url": "https://github.com/Karib0u/rustinel"
+    },
+    {
+      "kind": "tool",
+      "id": "sentinella",
+      "title": "Sentinella",
+      "reviewedAt": "2026-11-26",
+      "dueAt": "2026-12-10",
+      "status": "due",
+      "daysOverdue": 0,
+      "url": "https://github.com/LeewayOpenSoftware/Sentinella"
+    },
+    {
+      "kind": "tool",
+      "id": "windows-point-in-time-restore",
+      "title": "Windows point-in-time restore (preview)",
+      "reviewedAt": "2026-11-26",
+      "dueAt": "2026-12-10",
+      "status": "due",
+      "daysOverdue": 0,
+      "url": "https://learn.microsoft.com/en-us/windows/configuration/point-in-time-restore"
+    },
+    {
+      "kind": "tool",
+      "id": "winsat",
+      "title": "WinSAT (legacy)",
+      "reviewedAt": "2026-11-26",
+      "dueAt": "2026-12-10",
+      "status": "due",
+      "daysOverdue": 0,
+      "url": "https://learn.microsoft.com/en-us/windows/win32/winsat/windows-system-assessment-tool-portal"
+    }
+  ],
   "reviews": [
     {
       "kind": "tool",
@@ -1405,7 +1456,7 @@
       "title": "WinSAT (legacy)",
       "reviewedAt": "2026-11-26",
       "dueAt": "2026-12-10",
-      "status": "current",
+      "status": "due",
       "daysOverdue": 0,
       "url": "https://learn.microsoft.com/en-us/windows/win32/winsat/windows-system-assessment-tool-portal"
     },
@@ -2503,8 +2554,8 @@
       "kind": "tool",
       "id": "hirens-bootcd-pe",
       "title": "Hiren's BootCD PE",
-      "reviewedAt": "2026-11-26",
-      "dueAt": "2026-12-26",
+      "reviewedAt": "2026-12-10",
+      "dueAt": "2027-01-09",
       "status": "current",
       "daysOverdue": 0,
       "url": "https://www.hirensbootcd.org/"
@@ -2512,9 +2563,9 @@
     {
       "kind": "acquisition",
       "id": "hirens-bootcd-pe/0",
-      "title": "Download x64 rescue image · ISO",
-      "reviewedAt": "2026-11-26",
-      "dueAt": "2026-12-26",
+      "title": "Download current Hiren’s BootCD PE x64 · ISO",
+      "reviewedAt": "2026-12-10",
+      "dueAt": "2027-01-09",
       "status": "current",
       "daysOverdue": 0,
       "url": "https://www.hirensbootcd.org/download/"
@@ -2523,8 +2574,8 @@
       "kind": "acquisition",
       "id": "hirens-bootcd-pe/1",
       "title": "All download options",
-      "reviewedAt": "2026-11-26",
-      "dueAt": "2026-12-26",
+      "reviewedAt": "2026-12-10",
+      "dueAt": "2027-01-09",
       "status": "current",
       "daysOverdue": 0,
       "url": "https://www.hirensbootcd.org/download/"
@@ -3275,7 +3326,7 @@
       "title": "Rustinel",
       "reviewedAt": "2026-11-26",
       "dueAt": "2026-12-10",
-      "status": "current",
+      "status": "due",
       "daysOverdue": 0,
       "url": "https://github.com/Karib0u/rustinel"
     },
@@ -3305,7 +3356,7 @@
       "title": "PRX-SD",
       "reviewedAt": "2026-11-26",
       "dueAt": "2026-12-10",
-      "status": "current",
+      "status": "due",
       "daysOverdue": 0,
       "url": "https://github.com/openprx/prx-sd"
     },
@@ -3335,7 +3386,7 @@
       "title": "Sentinella",
       "reviewedAt": "2026-11-26",
       "dueAt": "2026-12-10",
-      "status": "current",
+      "status": "due",
       "daysOverdue": 0,
       "url": "https://github.com/LeewayOpenSoftware/Sentinella"
     },
@@ -4005,7 +4056,7 @@
       "title": "Windows point-in-time restore (preview)",
       "reviewedAt": "2026-11-26",
       "dueAt": "2026-12-10",
-      "status": "current",
+      "status": "due",
       "daysOverdue": 0,
       "url": "https://learn.microsoft.com/en-us/windows/configuration/point-in-time-restore"
     },
