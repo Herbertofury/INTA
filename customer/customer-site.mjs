@@ -247,16 +247,45 @@ document.addEventListener('inta:arcade-settings',event=>{
 });
 $('.skip-link').addEventListener('click',event=>{event.preventDefault();$('#main').focus({preventScroll:true});$('#main').scrollIntoView({block:'start',behavior:'instant'});});
 
+let newsReader, newsAssets;
+async function ensureNews(){
+  if(newsReader){newsReader.resume();return;}
+  const root=$('#customer-news');
+  if(!newsAssets){
+    const stylesheet=document.createElement('link');
+    stylesheet.rel='stylesheet';
+    stylesheet.href=new URL('./news/reader.css',import.meta.url).href;
+    const styles=new Promise((resolve,reject)=>{
+      stylesheet.onload=resolve;
+      stylesheet.onerror=()=>reject(new Error('News stylesheet unavailable'));
+    });
+    document.head.append(stylesheet);
+    newsAssets=Promise.all([styles,import('./news/reader.js')]).catch(error=>{
+      stylesheet.remove();newsAssets=null;throw error;
+    });
+  }
+  try{
+    await newsAssets;
+    if(currentView==='news'&&!newsReader)newsReader=globalThis.INTANewsReader.mount(root,{
+      customer:true,catalogUrl:new URL('./news/sources.json',import.meta.url),digestUrl:new URL('./news/digest.json',import.meta.url)
+    });
+  }catch{
+    root.innerHTML='<h1>The Tech Brief</h1><p>News could not load.</p><button type="button" class="button">Try again</button>';
+    root.querySelector('button').addEventListener('click',ensureNews,{once:true});
+  }
+}
+
 async function route(){
   const routeName=location.hash.slice(1).split('?')[0];
   const hash=routeName==='discover'?'technology-museum':routeName;
-  const routes=['home','services','web-design','workstation','pc-builder','technology-museum','about','arcade','account'];
+  const routes=['home','services','web-design','workstation','pc-builder','technology-museum','about','news','arcade','account'];
   if(freeRoamEnabled)routes.push('free-roam');
   const view=routes.includes(hash)?hash:'home';
   if(view==='arcade'&&!settings.games){location.hash='home';return;}
   if(currentView==='arcade'&&view!=='arcade'){arcade?.pause?.();}
   if(currentView==='workstation'&&view!=='workstation')workstation?.pause?.();if(view!=='home')homeSaver?.pause?.();
   if(view!=='free-roam')freeRoam?.pause?.();
+  if(view!=='news')newsReader?.pause();
   if(currentView==='account'&&view!=='account'){accountRenderSequence++;requestReadSequence++;$('#account-content').replaceChildren();}
   currentView=view;
   document.documentElement.dataset.view=view;
@@ -279,11 +308,12 @@ async function route(){
   if(view==='workstation')await ensureWorkstation();
   if(view==='pc-builder')void ensurePCBuilder();
   if(view==='free-roam')void ensureFreeRoam();
+  if(view==='news')void ensureNews();
   if(currentView!==view)return;
   if(view==='home')ensureHomeSaver();
   if(view==='account')renderAccount();
   if(view==='about')renderTestimonials();
-  document.title=`${{home:'A little help. A lot less hassle.',services:'How we help','web-design':'Professional web design',workstation:'Interactive PC','pc-builder':'PC Builder','technology-museum':'Technology Museum',about:'Meet INTA',arcade:'The arcade','free-roam':'Free Roam',account:'My space'}[view]} · INTA Computer Services`;
+  document.title=`${{home:'A little help. A lot less hassle.',services:'How we help','web-design':'Professional web design',workstation:'Interactive PC','pc-builder':'PC Builder','technology-museum':'Technology Museum',about:'Meet INTA',news:'The Tech Brief',arcade:'The arcade','free-roam':'Free Roam',account:'My space'}[view]} · INTA Computer Services`;
 }
 window.addEventListener('hashchange',()=>{route();$('#main').focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});});
 

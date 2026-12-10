@@ -123,6 +123,11 @@ function copyTree(source, destination) {
 }
 function writeJson(path, value) { ensureDirectory(dirname(path)); writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`); }
 
+const newsAssets = new Map([
+  ['news/reader.js', 'portal/news-reader.js'], ['news/reader.css', 'portal/news-reader.css'],
+  ['news/digest.json', 'data/news-digest.json'], ['news/sources.json', 'data/news-sources.json']
+]);
+
 export function cardToolCatalog() {
   const all = JSON.parse(readFileSync(join(ROOT, 'data/tools.json'), 'utf8'));
   const tools = CARD_TOOL_IDS.map(id => {
@@ -151,6 +156,7 @@ export function customerAsset(pathname) {
   try { decoded = decodeURIComponent(pathname); } catch { return null; }
   if (!decoded.startsWith('/') || decoded.includes('\\') || decoded.includes('\0') || decoded.split('/').some(part => part === '..' || part.startsWith('.'))) return null;
   const route = decoded === '/' ? 'index.html' : decoded.slice(1);
+  if (newsAssets.has(route)) return {path:join(ROOT, newsAssets.get(route)),extension:extname(route)};
   if (route === 'game-engines/card-tools.json') return {data: Buffer.from(`${JSON.stringify(cardToolCatalog())}\n`), extension: '.json'};
   if (route.startsWith(ANATOMY_PREFIX)) return anatomyAsset(route.slice(ANATOMY_PREFIX.length));
   if (route.startsWith(WORLD_PATH)) {
@@ -192,6 +198,7 @@ function resetOwnedOutput(directory, markerRelative) {
 
 function buildClient(destination, version, desktop) {
   ensureDirectory(destination);
+  for (const [route, source] of newsAssets) copy(join(ROOT, source), join(destination, route));
   copyAnatomy(destination);
   for (const item of readdirSync(SOURCE, {withFileTypes: true})) {
     if (!item.isFile() || !publicSourcePath(item.name)) continue;
