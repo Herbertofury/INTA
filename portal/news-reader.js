@@ -36,8 +36,12 @@
     const stored = read(preferencesKey, {});
     const prefs = { layout: Object.hasOwn(layouts, stored.layout) ? stored.layout : 'magazine', autoRefresh: stored.autoRefresh !== false,
       muted: idSet(stored.muted), saved: idSet(stored.saved) };
+    const savedArticles = new Map((Array.isArray(stored.savedArticles) ? stored.savedArticles : [])
+      .filter(item => item && prefs.saved.has(item.id) && https(item.url) && isSafeDate(item.date) && typeof item.title === 'string')
+      .map(item => [item.id, item]));
     const following = () => idSet(read(followingKey, []));
-    const save = () => write(preferencesKey, { layout: prefs.layout, autoRefresh: prefs.autoRefresh, muted: [...prefs.muted], saved: [...prefs.saved] });
+    const save = () => write(preferencesKey, { layout: prefs.layout, autoRefresh: prefs.autoRefresh, muted: [...prefs.muted],
+      saved: [...prefs.saved], savedArticles: [...savedArticles.values()] });
     const listeners = new AbortController();
     const options = { signal: listeners.signal };
     let request, timer, lastAttempt = -Infinity, lastError = false, bucket = 'latest', offset = 12;
@@ -51,7 +55,7 @@
       <p>${customer ? 'Product updates, security alerts and technology reporting.' : 'Publisher advisories, release notes and independent reporting.'}</p></div>
       <div class="nr-edition"><time data-nr-edition></time><span data-nr-freshness role="status"></span></div></div>
       <div class="nr-toolbar"><div class="nr-segment" role="group" aria-label="Reading shelf">${tabs(buckets, 'bucket')}</div>
-      <label class="nr-search"><span class="nr-sr">Search stories</span><input type="search" placeholder="Search stories or publishers" maxlength="160"></label>
+      <label class="nr-search"><span class="nr-sr">Search stories</span><input type="search" placeholder="Search stories" maxlength="160"></label>
       <button type="button" data-nr-refresh>Refresh</button></div>
       <div class="nr-filters"><label>Topic <select data-nr-topic><option value="">All topics</option>${Object.entries(categories).map(([id,label]) => `<option value="${id}">${label}</option>`).join('')}</select></label>
       <label><input type="checkbox" data-nr-media> With media</label><div class="nr-segment" role="group" aria-label="Story layout">${tabs(layouts, 'layout')}</div></div>
@@ -124,9 +128,10 @@
       if (reset) offset = 12;
       const words = normalize(query.value.trim()).split(/\s+/).filter(Boolean);
       const follows = following();
-      const all = [...index.values()].filter(item => {
+      const candidates = bucket === 'saved' ? new Map([...savedArticles, ...index]) : index;
+      const all = [...candidates.values()].filter(item => {
         const source = sources.get(item.sourceId);
-        return (bucket === 'saved' ? prefs.saved.has(item.id) : !prefs.muted.has(source.id) && (bucket !== 'following' || follows.has(source.id))) &&
+        return source && (bucket === 'saved' ? prefs.saved.has(item.id) : !prefs.muted.has(source.id) && (bucket !== 'following' || follows.has(source.id))) &&
           (!topic.value || topic.value === source.category) && (!mediaOnly.checked || item.media?.length) &&
           (!words.length || words.every(word => normalize(`${item.title} ${source.name} ${channel(source.category)}`).includes(word)));
       }).sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title));
@@ -145,7 +150,8 @@
       get('[data-nr-count]').textContent = all.length ? `${shown.length} of ${all.length} ${all.length === 1 ? 'story' : 'stories'}` : '';
     }
     function showMedia(button) {
-      const item = index.get(button.closest('[data-nr-story]').dataset.nrStory);
+      const itemId = button.closest('[data-nr-story]').dataset.nrStory;
+      const item = index.get(itemId) || savedArticles.get(itemId);
       const entry = item?.media[Number(button.dataset.nrOpenMedia)];
       const url = https(entry?.url);
       if (!url) return;
@@ -258,7 +264,10 @@
         button.textContent = set.has(key) ? yes : no;
       };
       if (data.nrSave) {
-        toggle(prefs.saved, data.nrSave, 'Saved', 'Save'); save();
+        toggle(prefs.saved, data.nrSave, 'Saved', 'Save');
+        if (prefs.saved.has(data.nrSave) && index.has(data.nrSave)) savedArticles.set(data.nrSave, index.get(data.nrSave));
+        else savedArticles.delete(data.nrSave);
+        save();
         if (bucket === 'saved') { showStories(); get('[data-nr-bucket="saved"]').focus(); }
       }
       if (data.nrMute) { toggle(prefs.muted, data.nrMute, 'Muted', 'Mute'); save(); showStories(); }
