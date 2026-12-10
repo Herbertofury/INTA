@@ -39,10 +39,14 @@ fn terms(question: &str) -> Result<String> {
 }
 
 pub fn search(question: &str) -> Result<Value> {
-    ranked(question, None)
+    query_sources(question, None, None)
 }
 
 pub fn ranked(question: &str, scenario: Option<&str>) -> Result<Value> {
+    query_sources(question, scenario, Some(5))
+}
+
+fn query_sources(question: &str, scenario: Option<&str>, preview: Option<usize>) -> Result<Value> {
     let mut expressions = vec![terms(question)?];
     if let Some(id) = scenario {
         expressions.push(terms(id)?);
@@ -60,7 +64,7 @@ pub fn ranked(question: &str, scenario: Option<&str>) -> Result<Value> {
              ORDER BY rank * CASE WHEN s.path = 'docs/runbooks/' || ?2 || '.md'
                   OR s.path = 'wiki/Job-' || ?2 || '.md'
                   OR p.location GLOB 'job/' || ?2 || '/*' THEN 2.5 ELSE 1 END,
-                  s.path,p.location,p.rowid LIMIT 120",
+                  s.path,p.location,p.rowid",
         )?;
         let mut rows = statement.query(rusqlite::params![query, scenario])?;
         let mut seen = HashSet::new();
@@ -71,7 +75,7 @@ pub fn ranked(question: &str, scenario: Option<&str>) -> Result<Value> {
             let title: String = row.get(3)?;
             let kind: String = row.get(1)?;
             let passage: String = row.get(5)?;
-            let identity = if matches!(kind.as_str(), "tool" | "job" | "method") {
+            let identity = if matches!(kind.as_str(), "tool" | "job" | "method" | "field-note") {
                 format!("{source}/{}", location.split('/').nth(1).unwrap_or(""))
             } else {
                 // The generated job Wiki and its canonical runbook often share the same page.
@@ -85,7 +89,7 @@ pub fn ranked(question: &str, scenario: Option<&str>) -> Result<Value> {
             hits.push(json!({"title":title,"section":row.get::<_,String>(4)?,
                 "passage":passage,"source":source,"kind":kind,"location":location,
                 "sourceTextSha256":row.get::<_,String>(2)?}));
-            if hits.len() == 5 {
+            if preview == Some(hits.len()) {
                 break;
             }
         }
@@ -101,8 +105,11 @@ mod tests {
 
     #[test]
     fn relevant_sources_are_reproducible_in_a_standalone_binary() {
-        let answers = search("Why is the printer queue stuck?").unwrap();
-        assert_eq!(search("Why is the printer queue stuck?").unwrap(), answers);
+        let answers = ranked("Why is the printer queue stuck?", None).unwrap();
+        assert_eq!(
+            ranked("Why is the printer queue stuck?", None).unwrap(),
+            answers
+        );
         let citations = answers["citations"].as_array().unwrap();
         assert!(!citations.is_empty() && citations.len() <= 5);
         let best = &citations[0];
@@ -138,6 +145,19 @@ mod tests {
                     .as_str()
                     .unwrap()
                     .contains("dns-connectivity-isolation")
+        }));
+    }
+
+    #[test]
+    fn field_notes_keep_the_same_ids_as_android_and_hub() {
+        let results = search("Secure Boot rejects the rescue bootloader").unwrap();
+        let citations = results["citations"].as_array().unwrap();
+        assert!(citations.len() > 5);
+        assert!(citations.iter().any(|item| {
+            item["source"] == "data/field-notes.json"
+                && item["location"].as_str().is_some_and(|location| {
+                    location.starts_with("field-note/bootusb-secure-boot-blocks-rescue-menu/")
+                })
         }));
     }
 

@@ -94,10 +94,10 @@ fn document(source: &Source, data: &str, path: &Path) -> Result<()> {
 
 fn records(source: &Source, data: &str, kind: &str, seen: &mut BTreeSet<String>) -> Result<()> {
     let value: Value = serde_json::from_str(data)?;
-    let records = if kind == "method" {
-        &value["methods"]
-    } else {
-        &value
+    let records = match kind {
+        "method" => &value["methods"],
+        "field-note" => &value["notes"],
+        _ => &value,
     };
     for row in records.as_array().ok_or("Invalid source records")? {
         let id = row["id"].as_str().ok_or("Missing record ID")?;
@@ -115,12 +115,21 @@ fn records(source: &Source, data: &str, kind: &str, seen: &mut BTreeSet<String>)
             "startHere",
             "when",
             "proof",
+            "symptom",
+            "firstAction",
+            "expected",
+            "ifUnresolved",
         ] {
             if let Some(text) = row[field].as_str() {
                 source.passage(title, field, text, &format!("{kind}/{id}/{field}"))?;
             }
         }
-        for step in row["steps"].as_array().into_iter().flatten() {
+        for (index, step) in row["steps"].as_array().into_iter().flatten().enumerate() {
+            if kind == "field-note" {
+                let text = step.as_str().ok_or("Expected a field-note step")?;
+                source.passage(title, "Step", text, &format!("{kind}/{id}/steps/{index}"))?;
+                continue;
+            }
             if let (Some(name), Some(detail), Some(anchor)) = (
                 step["title"].as_str(),
                 step["detail"].as_str(),
@@ -143,6 +152,7 @@ pub fn build(root: &Path, output: &Path) -> Result<()> {
         ("native/workbench/data/additional-tools.json".into(), "tool"),
         ("data/jobs.json".into(), "job"),
         ("data/methods.json".into(), "method"),
+        ("data/field-notes.json".into(), "field-note"),
     ];
     for (folder, kind) in [("docs/runbooks", "runbook"), ("wiki", "wiki")] {
         let directory = root.join(folder);
