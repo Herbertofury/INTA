@@ -62,6 +62,8 @@ export const SOURCES = Object.freeze({
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
+  bluetoothDrops:{label:'Microsoft Bluetooth disconnecting guidance',url:'https://support.microsoft.com/en-us/windows/hardware/bluetooth/bluetooth-keeps-disconnecting-in-windows'},
+  bluetoothConnect:{label:'Microsoft Bluetooth battery and range checks',url:'https://support.microsoft.com/en-us/windows/hardware/bluetooth/troubleshoot-bluetooth-not-connecting-in-windows'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
@@ -119,10 +121,16 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+const bluetoothMouseDrop=(issue)=>{
+  const text=clean(issue).toLowerCase();
+  return /\bbluetooth\b/u.test(text)&&/\bmouse\b/u.test(text)&&
+    /disconnect|drop(?:s|ped|ping|outs?)?\b|los(?:e|es|ing|t).{0,12}connect|stops? (?:working|responding)|cuts? out|keeps? unpairing/u.test(text)&&
+    !/\b(?:dongle|receiver|2[.]4\s*ghz|pairing mode|never (?:connect|pair)|won.t pair|cannot pair)\b/u.test(text);
+};
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
-  if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
+  if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files|\bfiles (?:are|were|got|have been) encrypted\b/u.test(s))return 'storage';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
@@ -130,6 +138,7 @@ export function inferCategory(text='',part=''){
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
   if(/monitor|display|screen|graphics|\bgpu\b/u.test(s))return 'display';
+  if(bluetoothMouseDrop(s))return 'performance';
   if(/\bpsu\b|power supply|won.t (?:turn|power|start)|no power|battery/u.test(s))return 'power';
   if(/\bssd\b|\bhdd\b|storage|hard.?drive|disk|files/u.test(s))return 'storage';
   if(/cpu|processor|motherboard|case|cooling|fan|upgrade|build|hardware/u.test(s))return 'hardware';
@@ -145,7 +154,7 @@ export function normalizeHelpContext(input={}){
   const explicit=aliases[x.category]||x.category;
   let category=HELP_CATEGORIES.some(c=>c.id===explicit)?explicit:inferCategory(issue,part||clean(x.app));
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(raw))category='power';
-  else if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(raw))category='storage';
+  else if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files|\bfiles (?:are|were|got|have been) encrypted\b/u.test(raw))category='storage';
   if(['hardware','performance'].includes(category)&&part){const partId=part.toLowerCase(),specific={ram:'memory',memory:'memory',storage:'storage',gpu:'display',monitor:'display',power:'power',psu:'power'}[partId]||inferCategory('',part);if(['memory','storage','display','power'].includes(specific))category=specific;}
   const suppliedModel=clean(x.model,160),mention=category==='printer'?printerMention(issue):null;
   const knownPrinter=identifyPrinter(suppliedModel||mention?.model||(mention?.ambiguous?'':issue));
@@ -272,6 +281,26 @@ export function buildHelpGuide(input={}){
     const damage=/smoke|spark|burning|swollen|liquid|spill/u.test(c.issue.toLowerCase());
     base.questions=['model'];base.title=damage?'Stop using the damaged equipment.':'Check the power path.';base.firstActions=damage?['Stop using the affected equipment.','Disconnect external power only if you can do so safely.','Tell INTA about the smell, spill, swelling or damage.']:['Check the outlet, power strip and cable.','Look for charging or power lights.','Note any beep or flashing-light pattern.'];
     base.steps=damage?[step('power-damage','Leave damaged parts alone',['Do not keep trying to start equipment that is smoking, sparking, swollen or liquid-damaged.','Do not open a power supply or puncture a battery.','Keep clear of an active electrical hazard and seek local emergency assistance if there is fire or immediate danger.'],'The damaged equipment is out of use while the situation is assessed.'),step('power-record','Describe the event',['Tell INTA the device model, what happened and whether it was connected to power.','Keep valuable files in mind; tell us if they have a separate backup.','Use the request controls below to arrange an assessment.'],'INTA can plan an appropriate hardware and data check.')]:[step('power-cable','Check external power',['Check that the cable or correct-rated charger is fully seated and the power strip is switched on.','Try an outlet you know works, if it is safe and accessible.','For a desktop, check the external power-supply switch; do not open the supply.'],'Power reaches the device or a particular outlet, adapter or cable is suspect.'),step('power-signs','Read the startup clues',['Press the normal power button once and observe lights, fans, beeps and the screen.','Record the exact beep or flashing pattern and the computer model.','If it sounds as though it starts but the screen is blank, use the Monitor & graphics guide.'],'You distinguish no power from a computer starting without a picture.',['display']),step('power-request','Match the replacement correctly',['Send INTA the computer model and the label from its charger or power supply, without serial numbers you do not need to share.','Connector shape alone does not establish electrical compatibility.','Ask for a checked replacement or diagnostic visit before purchasing parts.'],'The requested part can be checked against the real computer.')];
+  }else if(c.category==='performance'&&isWindows(c)&&bluetoothMouseDrop(c.issue)){
+    base.questions=['os','model'];
+    base.title='Find why the Bluetooth mouse keeps dropping.';
+    base.intro='A mouse that pairs but disconnects is a different problem from a mouse that never pairs. These first checks keep a working way to control the PC.';
+    base.firstActions=['Keep a working touchpad, wired mouse or keyboard available.','Charge the mouse or fit fresh batteries, then try it close to the PC.','Check whether just the mouse drops or other Bluetooth devices do too.'];
+    const settings=c.os==='windows11'?'Settings → Bluetooth & devices → Devices':'Settings → Devices → Bluetooth & other devices';
+    base.steps=[
+      step('bt-mouse-power-range','Check the mouse without resetting Bluetooth',[
+        'Keep a working touchpad, wired mouse or keyboard available. If this is a remote support session and you have no backup input, pause and ask INTA before changing anything.',
+        'Charge the mouse or fit fresh batteries according to its instructions. Try it close to the PC before changing Windows settings.',
+        'Watch how it behaves during the task that triggers the drop. Note whether it happens after idle time or while you are moving it.'
+      ],'You have a repeatable mouse test and haven’t lost the working controls.',['bluetoothConnect']),
+      step('bt-mouse-one-or-more','Observe whether one device or several drop',[
+        `Open ${settings} and look for your exact mouse. Do not remove the pairing, restart the Bluetooth service or switch off Bluetooth as a first check.`,
+        'If another Bluetooth device is already connected, note whether it drops at the same time. If none is connected, leave this unknown rather than pairing unrelated hardware.',
+        'If only the mouse drops, record its model and when it happens. If several devices drop, tell INTA so the PC’s Bluetooth adapter or driver can be checked.'
+      ],'You can report whether the problem follows one accessory or appears across the PC’s Bluetooth connections.',['bluetoothDrops','bluetoothConnect']),
+    ];
+    base.tools=[{...SOURCES.bluetoothDrops,detail:'Official options if the problem persists. Confirm backup input and get approval before changing power or driver settings on a work PC.'}];
+    base.escalation='Tell INTA the mouse model, whether it disconnects after idle or during use, and whether other Bluetooth devices drop too.';
   }else if(c.category==='memory'||c.category==='performance'||c.category==='hardware'){
     base.questions=c.category==='performance'?['os','model','app']:['os','model'];base.title=c.category==='memory'?'Find out whether memory is the bottleneck.':c.category==='hardware'?'Choose parts that fit the real computer.':'Let’s find what is slowing things down.';
     base.firstActions=['Save your work and note when the problem happens.','Check which resource is busy during the slowdown.','Tell us the computer model and any recent changes.'];
@@ -282,7 +311,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[base.steps[0]?.id==='bt-mouse-power-range'?'bt-mouse':'',c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -319,5 +348,7 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const oldMouse=state.guide.steps[0]?.id==='bt-mouse-power-range';
+  const newMouse=category==='performance'&&isWindows(context)&&bluetoothMouseDrop(issue);
+  return helpRequestContext(changed||oldMouse!==newMouse?createHelpState(context):{...state,context},intent);
 }
