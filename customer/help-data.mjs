@@ -57,6 +57,7 @@ export const SOURCES = Object.freeze({
   malwarebytes:{label:'Malwarebytes official download page',url:'https://www.malwarebytes.com/mwb-download'},
   bitdefender:{label:'Bitdefender Antivirus Free official page',url:'https://www.bitdefender.com/en-us/consumer/free-antivirus'},
   printerWindows:{label:'Microsoft printer connection and printing help',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-printer-connection-and-printing-problems-in-windows'},
+  printerJamBrother:{label:'Brother HL-L2350DW jam inside instructions',url:'https://support.brother.com/g/s/id/htmldoc/printer/cv_hll2310d/use/html/GUID-ACEEC26B-103A-45C3-8C5C-24DE95E37B7D_122.html'},
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
@@ -119,12 +120,20 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function paperJamKind(issue){
+  const s=issue.toLowerCase();
+  if(/\b(?:(?:no|not a) paper jam|document feeder|automatic document feed|adf|document jam|smok(?:e|ing)|spark|burning|liquid)\b/u.test(s))return '';
+  const jam=/\bpaper[ -]+jam(?:s|med)?\b|\bpaper (?:is |got |gets |keeps getting )?(?:stuck|jammed)\b.{0,32}\bprinter\b/u.test(s);
+  if(!jam)return '';
+  return /\b(?:no (?:jammed )?paper|nothing (?:is )?(?:stuck|inside|visible)|(?:can.t|cannot) see (?:any )?paper)\b/u.test(s)?'warning':'check';
+}
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
   if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
+  if(paperJamKind(s))return 'printer';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
@@ -223,6 +232,7 @@ function malwareSteps(c){
 export function buildHelpGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
+  const paperJam=c.category==='printer'?paperJamKind(c.issue):'';
   if(c.category==='popup'||c.category==='malware'){
     base.title=c.popup==='remote'?'Let’s secure the computer first.':c.category==='malware'?'Check suspicious software.':'Let’s stop those unwanted alerts.';
     base.intro='A website notification can look alarming without proving an infection. The kind of alert decides the next step.';
@@ -243,6 +253,32 @@ export function buildHelpGuide(input={}){
       {...SOURCES.malwarebytes,detail:'Official Windows download page. A trial or paid protection offer may appear; review the edition before accepting.'},
       {...SOURCES.bitdefender,detail:'Optional Windows antivirus. Check its current terms; do not run competing real-time antivirus products together.'},
     ];
+  }else if(paperJam){
+    const printer=resolvePrinter(c.model,c.os,c.issue);
+    const warning=paperJam==='warning';
+    const brotherManual=printer.match?.id==='brother-hll2350dw';
+    base.printer={...printer,needsOS:false,note:printer.match?
+      `Use the ${printer.match.model} manual and match the jam location shown on the printer.`:
+      'Match every character on the printer label before using a clearing procedure.'};
+    base.toolsHeading='Official printer support';
+    base.questions=['model'];
+    base.title='Check the printer’s jam warning first.';
+    base.intro='A jam shown on the printer itself is different from a document stuck in the computer’s print queue.';
+    base.firstActions=['Stop sending new print jobs.','Read the exact jam message and note the tray, rear door, or duplex area it names.','Use the manufacturer’s paper-jam steps for the exact model and location.'];
+    base.steps=[
+      step(warning?'paper-jam-warning':'paper-jam-check',warning?'No paper visible? Follow the warning location.':'Match the jam to the printer’s directions.',[
+        warning?'If you cannot see trapped paper, the warning alone does not identify the cause. Do not probe for it with tools or reach into an area the manual does not tell you to open.':'If you can see a trapped sheet, note where it is. Do not pull it from the nearest opening or force it if it resists.',
+        'Use the exact model manual and its power and cool-down directions before opening any cover. Avoid hot or moving parts, and stop if the clearing steps are not clear.',
+        'If the named, user-accessible area is clear but the warning stays, stop rather than repeatedly restarting, feeding pages or disassembling the printer.'
+      ],'You know the model, the warning location and whether it has cleared.',brotherManual?['printerJamBrother']:[]),
+      step('paper-jam-test','Test once after the warning clears',[
+        'Close the user-accessible covers as the manual directs. Do not send a job while the jam warning remains.',
+        'If the warning clears, try one built-in test page from the printer’s control panel, if available.',
+        'If the warning returns or the built-in page fails, stop and send INTA the exact model, message and where it jammed. Do not reinstall a driver to clear a warning on the printer.'
+      ],'A built-in page feeds without a warning, or you have the evidence needed to repair the printer.')];
+    base.tools=brotherManual?[{...SOURCES.printerJamBrother,detail:'For an inside jam only. Follow the matching paper-jam section for a different location.'}]:
+      printer.manufacturers.map(m=>({label:`${m.label} — official model lookup`,url:m.url,detail:'Match the model, then open its manual or paper-jam help. This is not an installer.'}));
+    base.escalation='If the printer still reports a jam without visible paper, or jams again during its own test, send the exact message, model and access areas you checked.';
   }else if(c.category==='printer'){
     const printer=resolvePrinter(c.model,c.os,c.issue);base.printer=printer;base.questions=['model','os','connection'];
     base.title=printer.match?`Let’s help your ${printer.match.model}.`:'Let’s get that printer working.';
@@ -282,7 +318,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|')+(paperJam?`|paper-jam:${paperJam}`:'');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -319,5 +355,6 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const jamChanged=category==='printer'&&paperJamKind(prior.issue)!==paperJamKind(context.issue);
+  return helpRequestContext(changed||jamChanged?createHelpState(context):{...state,context},intent);
 }

@@ -35,6 +35,8 @@ For desktop Chrome, Edge, Brave and Opera, a fixed settings address can be copie
 
 Printer instructions distinguish USB/network checks and the [Windows queue](https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows) from [Mac Print Center](https://support.apple.com/en-euro/guide/mac-help/mh14002/mac). The current catalog has **ten reviewed exact-model destinations**:
 
+A reported **paper jam** starts at the printer, not the print queue or a driver installer. Use the exact model’s jam location and power/cool-down procedure. Do not assume a sheet is trapped if no paper is visible. For example, [Brother’s HL-L2350DW inside-jam instructions](https://support.brother.com/g/s/id/htmldoc/printer/cv_hll2310d/use/html/GUID-ACEEC26B-103A-45C3-8C5C-24DE95E37B7D_122.html) and [HP’s OfficeJet Pro 9730 guidance](https://support.hp.com/us-en/document/ish_8845255-8845299-16) give model-specific directions. Wait until the warning clears before a single built-in test page. A document-feeder jam remains separate from the print paper path.
+
 | Model | Official model-specific destination |
 | --- | --- |
 | HP OfficeJet Pro 9015e | [Software and drivers](https://support.hp.com/us-en/drivers/hp-officejet-pro-9010e-al-in-one-printer-series/model/37934143) |
