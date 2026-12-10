@@ -70,7 +70,7 @@ def check(page,url,width,touch):
     assert not errors,errors
     print(f'PASS {width}px: exact device icons, keyboard and searchable choices, known+custom app handoff, reviewed printer+browser source, unmatched/reset, no requests or raw-text events during edits',flush=True)
 
-def main():
+def serve_and_check(scenario):
     p=argparse.ArgumentParser();p.add_argument('--browser',required=True);p.add_argument('--served-root',type=Path,default=Path(__file__).resolve().parents[1]);args=p.parse_args()
     service=ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Handler,directory=str(args.served_root)))
     threading.Thread(target=service.serve_forever,daemon=True).start()
@@ -80,9 +80,9 @@ def main():
             for width,height,touch in [(1440,960,False),(390,844,True)]:
                 ctxt=browser.new_context(viewport={'width':width,'height':height},has_touch=touch,reduced_motion='reduce')
                 page=ctxt.new_page()
-                check(page,f'http://127.0.0.1:{service.server_port}/',width,touch)
+                scenario(page,f'http://127.0.0.1:{service.server_port}/',width,touch)
                 ctxt.close()
             browser.close()
     finally: service.shutdown();service.server_close()
 
-if __name__=='__main__': main()
+if __name__=='__main__': serve_and_check(check)

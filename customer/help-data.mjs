@@ -60,6 +60,8 @@ export const SOURCES = Object.freeze({
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
+  appleCellular:{label:'Apple: SOS, No Service or Searching',url:'https://support.apple.com/en-us/120000'},
+  appleESIM:{label:'Apple: when not to erase an eSIM',url:'https://support.apple.com/en-us/102421'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
@@ -119,6 +121,15 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function appleCellularStatus(issue){
+  const text=issue.toLowerCase();
+  if(/\b(?:not|never|no longer|doesn['’]t|hasn['’]t|isn['’]t)\b[^.!?]{0,18}\b(?:sos only|no service|searching)\b/u.test(text))return false;
+  return /\b(?:sos only|no service)\b/u.test(text)
+    ||/\b(?:says|shows?|displays?|reads?)\s+["“']?(?:sos|searching)(?:["”']|[.!?]|\s+(?:on|in|instead|where)|$)/u.test(text)
+    ||/\bsearching for (?:cellular |mobile )?service\b/u.test(text)
+    ||(/\b(?:cellular|mobile network|carrier)\b/u.test(text)&&/\bno signal\b/u.test(text));
+}
+const isAppleCellular=c=>c.category==='wifi'&&c.os==='ios'&&appleCellularStatus(c.issue);
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
@@ -126,6 +137,7 @@ export function inferCategory(text='',part=''){
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
+  if(/\b(?:iphone|ipad|ios)\b/u.test(s)&&appleCellularStatus(s.trim()))return 'wifi';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
@@ -150,6 +162,7 @@ export function normalizeHelpContext(input={}){
   const suppliedModel=clean(x.model,160),mention=category==='printer'?printerMention(issue):null;
   const knownPrinter=identifyPrinter(suppliedModel||mention?.model||(mention?.ambiguous?'':issue));
   const os=enumId(x.os,HELP_OS,/windows\s*11|win\s*11/u.test(raw)?'windows11':/windows\s*10|win\s*10/u.test(raw)?'windows10':/iphone|ipad|\bios\b/u.test(raw)?'ios':/android/u.test(raw)?'android':/macbook|macos|\bmac\b/u.test(raw)?'macos':/chromebook|chromeos/u.test(raw)?'chromeos':/linux|ubuntu/u.test(raw)?'linux':'unknown');
+  if(category==='other'&&os==='ios'&&appleCellularStatus(raw))category='wifi';
   const browser=enumId(x.browser,HELP_BROWSERS,/firefox/u.test(raw)?'firefox':/\bbrave\b/u.test(raw)?'brave':/\bopera\b/u.test(raw)?'opera':/\bvivaldi\b/u.test(raw)?'vivaldi':/\bedge\b/u.test(raw)?'edge':/\bchrome\b/u.test(raw)?'chrome':/safari/u.test(raw)?'safari':'unknown');
   const popup=enumId(x.popup,POPUP_TYPES,/remote access|let.{0,20}(?:connect|control)|anydesk|teamviewer/u.test(raw)?'remote':/installed|downloaded|ran (?:it|the)/u.test(raw)?'downloaded':/notification|corner of/u.test(raw)?'notification':/pop.?up|browser|web ?page|\btab\b/u.test(raw)?'tab':'unknown');
   const buildLabels={preset:'Style',cpu:'Processor',board:'Motherboard',ram:'Memory',gpu:'Graphics',storage:'Storage',power:'Power supply',cooling:'Cooling',monitor:'Monitor',case:'Case'};
@@ -254,6 +267,29 @@ export function buildHelpGuide(input={}){
       step('printer-driver','Use the exact model’s official software',[printer.match?`Open the verified ${printer.match.model} page below.`:'Use the manufacturer lookup below and match every character of the model on the printer label.',c.os==='unknown'?'Select the operating-system version of the computer that will use the printer.':`On that page, select ${osLabel(c)} and its exact version. Do not trust automatic detection if you are browsing on another device.`,'Choose the recommended driver or setup package only when the vendor lists it for that model and OS. Follow its connection timing; a driver cannot fix a paper jam.'],'The matching vendor setup completes and a small test document prints. If the OS is not listed, ask INTA about a supported alternative.',['printerWindows','printerMac'])];
     base.tools=printer.match?[{label:`${printer.match.model} — official drivers & downloads`,url:printer.match.url,detail:printer.note}]:printer.manufacturers.map(m=>({label:`${m.label} — official model lookup`,url:m.url,detail:'Enter your exact model, then choose the operating system. This is a lookup page, not an installer.'}));
     base.escalation='Still offline or no matching driver? Send the full model, device, connection type, exact error and completed checks to INTA.';
+  }else if(isAppleCellular(c)){
+    base.questions=['os'];
+    base.title='Check why your iPhone or iPad lost cellular service.';
+    base.intro='SOS, No Service and Searching are cellular status messages. Wi-Fi can still work. A Wi-Fi-only iPad has no cellular line to reconnect.';
+    base.firstActions=['Record the exact status and which cellular line it affects.','Try one brief Airplane Mode cycle when it is safe to disconnect.','If the line is missing or stays offline, check with your carrier before changing the SIM.'];
+    base.steps=[
+      step('cellular-status','Check the status and reconnect once',[
+        'Note what the status bar says. If you need immediate help and can’t place an emergency call, use another available phone instead of troubleshooting.',
+        'Wait until no essential call, hotspot session or transfer depends on this device. Switch Airplane Mode on for at least 15 seconds, then turn it off again.',
+        'If service does not return, restart normally when convenient. Keep your working Wi-Fi available.',
+      ],'The carrier returns or the same status remains. Working Wi-Fi does not confirm that cellular service is back.',['appleCellular']),
+      step('cellular-line','Check the affected line without removing it',[
+        'In Settings → Cellular (or Cellular Data), look for the plan you expect. On a dual-SIM iPhone, check the affected line, not the one that already works.',
+        'If that line is present but off, turn on just that line if you mean to use it. If the plan is missing, contact the carrier for help with activation or provisioning.',
+        'Do not erase an eSIM as part of this check. Leave a working line and roaming settings alone.',
+      ],'You know whether the intended line is present and enabled without deleting its plan.',['appleCellular','appleESIM']),
+      step('cellular-carrier','Check coverage and verify the original task',[
+        'Use working Wi-Fi or another phone to check coverage and outages with your carrier. Ask it to confirm the account and affected line are active.',
+        'On Wi-Fi, open Settings → General → About to check whether the device offers a carrier settings update.',
+        'If the status clears, try the task that was failing on the intended line: a normal call on iPhone or a small cellular data check if your plan allows it. Do not place an emergency test call.',
+      ],'The intended line works for the original task, or the carrier can confirm a coverage, service or account issue.',['appleCellular']),
+    ];
+    base.escalation='If the carrier rules out a coverage, account or line issue, tell INTA the exact status and what you tried. Keep carrier passwords and PINs private.';
   }else if(c.category==='wifi'){
     base.questions=['os'];base.title='Find where the connection stops.';base.firstActions=['Check one other device on the same Wi-Fi.','Read the router or modem’s status lights.','Tell us whether one device or every device is affected.'];
     base.steps=[step('wifi-scope','Compare two devices',['On the affected device, try two familiar websites.','Try the same sites on another device using the same Wi-Fi, with mobile data off for the comparison.','If only one website fails, note that name; it may be a site issue.'],'One-device trouble points toward that device; multiple devices suggest the router or service.',['wifi']),step('wifi-radio','Check the affected device',[isWindows(c)?'Open Settings → Network & internet. Make sure Airplane mode is off and Wi-Fi is on.':'Open the device’s network settings. Make sure Wi-Fi is enabled and airplane mode is off.','Choose the network you recognize and check its connection status.','Move closer to the router for a quick signal comparison.'],'The device joins the intended network with a usable signal.',['wifi']),step('wifi-router','Check the shared connection',['Check the cables between modem, router and wall connection.','If all devices are affected, check your provider’s outage page using mobile data.','If the provider reports no outage, follow your router’s normal restart instructions when others are ready. A restart interrupts connected calls; avoid the factory-reset button.'],'Devices reconnect after the router finishes starting, or an outage is confirmed.',['wifi']),step('wifi-next','Run the appropriate guided check',[c.os==='windows11'?'Open the Get Help app and search for the Network and Internet troubleshooter.':c.os==='windows10'?'Open Settings → Network & Internet → Status → Network troubleshooter.':'Use the device or router manufacturer’s connection guide, or ask INTA for the exact next step.','Record the result and whether a wired connection works if you can test one.','Send those details to INTA if the issue continues.'],'You have a specific failed connection stage, not just “the internet is broken.”',['wifi'])];
@@ -283,6 +319,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(isAppleCellular(c))base.key+='|apple-cellular-status';
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -319,5 +356,6 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const changedCellularCase=isAppleCellular(prior)!==isAppleCellular(context);
+  return helpRequestContext(changed||changedCellularCase?createHelpState(context):{...state,context},intent);
 }
