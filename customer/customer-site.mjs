@@ -267,7 +267,9 @@ async function ensureNews(){
   try{
     await newsAssets;
     if(currentView==='news'&&!newsReader)newsReader=globalThis.INTANewsReader.mount(root,{
-      customer:true,catalogUrl:new URL('./news/sources.json',import.meta.url),digestUrl:new URL('./news/digest.json',import.meta.url)
+      customer:true,catalogUrl:new URL('./news/sources.json',import.meta.url),
+      bundledDigestUrl:new URL('./news/digest.json',import.meta.url),
+      digestUrl:'https://herbertofury.github.io/INTA/news-digest.json'
     });
   }catch{
     root.innerHTML='<h1>The Tech Brief</h1><p>News could not load.</p><button type="button" class="button">Try again</button>';
@@ -301,7 +303,7 @@ async function route(){
   const isWorkbench=view==='workstation'||view==='pc-builder';
   companion?.setContext(view==='arcade'?'games':view,settings.hints?(view==='about'?'Familiar faces, good stories and a little INTA history.':undefined):undefined,{greet:!isWorkbench});
   syncCompanionLifecycle();
-  if(settings.roam&&settings.followStyle!=='stay'&&view!=='home')companion?.moveTo(innerWidth-155,(isWorkbench||view==='arcade')?innerHeight-170:Math.min(innerHeight-170,150));
+  if(settings.roam&&settings.followStyle!=='stay'&&view!=='home')companion?.moveTo(innerWidth-155,(isWorkbench||view==='arcade'||view==='news')?innerHeight-170:Math.min(innerHeight-170,150));
   if(view==='arcade'){
     if(!arcade&&!arcadePending){$('#arcade-root').innerHTML='<p role="status" class="eyebrow">Warming up the arcade…</p>';arcadePending=import('./arcade.js').then(({mountArcade})=>{arcade=mountArcade($('#arcade-root'),{onExit:()=>{location.hash='home';},settings:{sound:settings.sound,motion:!reduced.matches&&settings.motion!=='off',games:settings.games,character:COMPANION_CATALOG.find(c=>c.name===settings.character)?.id||'clippy'},onCompanionEvent:event=>{if(event.text&&settings.hints)companion?.speak(event.text,event.animation||'Pleased',{showBubble:false});}});if(currentView!=='arcade')arcade.pause?.();}).catch(()=>{$('#arcade-root').innerHTML='<h1>The arcade needs a moment.</h1><p>Try refreshing, or come back to it after we help with your computer.</p><button class="button primary" data-action="schedule">Get help</button>';}).finally(()=>arcadePending=null);}
   }

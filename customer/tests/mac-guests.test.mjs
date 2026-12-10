@@ -26,10 +26,12 @@ test('world rendering can start decoder workers without changing the normal page
   assert.match(regular, /frame-src [^;]*https:\/\/infinitemac\.org;/u);
 });
 
-test('only Free Roam can play user-selected HTTPS radio streams', () => {
+test('News admits only its reviewed podcast path and Free Roam retains user-selected HTTPS radio streams', () => {
   const regular = secureResponse(new Response()).headers.get('content-security-policy');
   const world = secureResponse(new Response(), false, true).headers.get('content-security-policy');
-  assert.match(regular,/media-src 'self' data: blob:;/u);
+  assert.match(regular,/media-src 'self' data: blob: https:\/\/traffic\.libsyn\.com\/securitypodcast\/ https:\/\/content\.libsyn\.com\/p\/;/u);
   assert.match(world,/media-src 'self' data: blob: https:;/u);
   assert.match(world,/connect-src [^;]*; media-src/u);
+  assert.match(regular,/connect-src 'self' blob: http:\/\/127\.0\.0\.1:5194 https:\/\/herbertofury\.github\.io\/INTA\/news-digest\.json;/u);
+  assert.match(regular,/frame-src [^;]*https:\/\/www\.youtube-nocookie\.com\/embed\//u);
 });
