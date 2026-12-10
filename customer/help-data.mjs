@@ -59,6 +59,8 @@ export const SOURCES = Object.freeze({
   printerWindows:{label:'Microsoft printer connection and printing help',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-printer-connection-and-printing-problems-in-windows'},
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
+  windowsRadio:{label:'Microsoft Windows wireless settings',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/essential-network-settings-and-tasks-in-windows'},
+  windowsWifiMissing:{label:'Microsoft Windows Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
@@ -119,6 +121,15 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function windowsWifiSymptom(issue){
+  const s=issue.toLowerCase();
+  if(/\b(?:remote access|ransom|smok(?:e|ing)|spark|burning|during (?:my |a |the )?flight|on (?:a |the )?plane)\b/u.test(s))return '';
+  if(/\b(?:airplane|flight) mode\b.{0,30}\b(?:stuck|grey(?:ed)? out|gray(?:ed)? out|(?:won.t|can.t|cannot) (?:turn|switch) off|missing|unavailable)\b/u.test(s))return 'airplane';
+  const missing=/\bwi[ -]?fi (?:option|toggle|button|control|setting|switch|adapter)\b.{0,15}\b(?:missing|disappear\w*|unavailable|not (?:visible|listed|showing))\b/u.test(s)
+    && !/\b(?:not|isn.t) missing\b/u.test(s);
+  const noOption=/\b(?:no|can.t find|cannot find|can.t see|cannot see) (?:the |a |any )?wi[ -]?fi (?:option|toggle|button|control|setting|switch|adapter)\b/u.test(s);
+  return missing||noOption?'missing':'';
+}
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
@@ -126,7 +137,7 @@ export function inferCategory(text='',part=''){
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
-  if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
+  if(windowsWifiSymptom(s)||/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
   if(/monitor|display|screen|graphics|\bgpu\b/u.test(s))return 'display';
@@ -171,6 +182,7 @@ export function resolvePrinter(value,os='unknown',issue=''){
 const step=(id,title,instructions,expected,sources=[],extra={})=>({id,title,instructions,expected,sources,...extra});
 const sourceLinks=(ids)=>ids.map(id=>SOURCES[id]).filter(Boolean);
 const isWindows=c=>c.os==='windows11'||c.os==='windows10';
+const windowsWifiKind=c=>c.category==='wifi'&&(isWindows(c)||(c.os==='unknown'&&/\bwindows\b/iu.test(c.issue)))?windowsWifiSymptom(c.issue):'';
 const isMobile=c=>['mobile','android','ios'].includes(c.os);
 const osLabel=c=>HELP_OS.find(o=>o.id===c.os)?.label||'your device';
 const NOTIFICATION_SETTINGS=Object.freeze({chrome:'chrome://settings/content/notifications',edge:'edge://settings/content/notifications',brave:'brave://settings/content/notifications',opera:'opera://settings/content/notifications'});
@@ -223,6 +235,7 @@ function malwareSteps(c){
 export function buildHelpGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
+  const wifiKind=windowsWifiKind(c);
   if(c.category==='popup'||c.category==='malware'){
     base.title=c.popup==='remote'?'Let’s secure the computer first.':c.category==='malware'?'Check suspicious software.':'Let’s stop those unwanted alerts.';
     base.intro='A website notification can look alarming without proving an infection. The kind of alert decides the next step.';
@@ -254,6 +267,25 @@ export function buildHelpGuide(input={}){
       step('printer-driver','Use the exact model’s official software',[printer.match?`Open the verified ${printer.match.model} page below.`:'Use the manufacturer lookup below and match every character of the model on the printer label.',c.os==='unknown'?'Select the operating-system version of the computer that will use the printer.':`On that page, select ${osLabel(c)} and its exact version. Do not trust automatic detection if you are browsing on another device.`,'Choose the recommended driver or setup package only when the vendor lists it for that model and OS. Follow its connection timing; a driver cannot fix a paper jam.'],'The matching vendor setup completes and a small test document prints. If the OS is not listed, ask INTA about a supported alternative.',['printerWindows','printerMac'])];
     base.tools=printer.match?[{label:`${printer.match.model} — official drivers & downloads`,url:printer.match.url,detail:printer.note}]:printer.manufacturers.map(m=>({label:`${m.label} — official model lookup`,url:m.url,detail:'Enter your exact model, then choose the operating system. This is a lookup page, not an installer.'}));
     base.escalation='Still offline or no matching driver? Send the full model, device, connection type, exact error and completed checks to INTA.';
+  }else if(wifiKind){
+    const airplane=wifiKind==='airplane';
+    base.title='Check the wireless controls on this PC.';
+    base.intro='A missing control or a stuck airplane switch is different from a Wi-Fi network that appears but cannot connect.';
+    base.questions=['os','model'];
+    base.firstActions=['Keep any working wired connection in place.','Read the Wi-Fi and Airplane mode controls in Windows Settings.','If a control is missing or locked, record what the computer shows before making changes.'];
+    base.steps=[
+      step(airplane?'wifi-control-airplane':'wifi-control-missing',airplane?'Check if Airplane mode can be changed':'See which wireless control is missing',[
+        'Keep working Ethernet connected. Open Start → Settings → Network & internet and check Wi-Fi and Airplane mode there, not just the taskbar shortcut.',
+        airplane?'If Airplane mode is on and you are allowed to use wireless, try its Settings switch once. If the control is locked, missing, or returns to On, do not keep toggling it or override a work policy.':'Note whether Wi-Fi is missing from Settings or only the taskbar. If your exact laptop model has a documented physical wireless switch, check its position without guessing at shortcut keys.',
+        'Windows can remember a separate Wi-Fi setting. If Airplane mode is off and the Wi-Fi control is present, check the Wi-Fi switch itself.'
+      ],'You know whether the control is missing only from the taskbar, missing from Settings, or visible but locked.',['windowsRadio']),
+      step('wifi-control-adapter','Record the exact adapter state',[
+        'If Wi-Fi is still missing, open Device Manager → Network adapters. Record the wireless adapter name and any status or error code; tell INTA if no wireless adapter is listed.',
+        'Do not remove drivers, reset the network, change a work policy or restart the shared router for a missing PC control.',
+        'If the control returns, reconnect to your known network and test one familiar site. If it remains missing, keep the working wired connection and send the adapter details.'
+      ],'The known network reconnects, or you have useful device evidence without losing the current connection.',['windowsWifiMissing'])
+    ];
+    base.tools=[{...SOURCES.windowsRadio,detail:'Official Windows Wi-Fi and Airplane mode controls.'},{...SOURCES.windowsWifiMissing,detail:'See the missing Wi-Fi option section; record the device state before making driver changes.'}];
   }else if(c.category==='wifi'){
     base.questions=['os'];base.title='Find where the connection stops.';base.firstActions=['Check one other device on the same Wi-Fi.','Read the router or modem’s status lights.','Tell us whether one device or every device is affected.'];
     base.steps=[step('wifi-scope','Compare two devices',['On the affected device, try two familiar websites.','Try the same sites on another device using the same Wi-Fi, with mobile data off for the comparison.','If only one website fails, note that name; it may be a site issue.'],'One-device trouble points toward that device; multiple devices suggest the router or service.',['wifi']),step('wifi-radio','Check the affected device',[isWindows(c)?'Open Settings → Network & internet. Make sure Airplane mode is off and Wi-Fi is on.':'Open the device’s network settings. Make sure Wi-Fi is enabled and airplane mode is off.','Choose the network you recognize and check its connection status.','Move closer to the router for a quick signal comparison.'],'The device joins the intended network with a usable signal.',['wifi']),step('wifi-router','Check the shared connection',['Check the cables between modem, router and wall connection.','If all devices are affected, check your provider’s outage page using mobile data.','If the provider reports no outage, follow your router’s normal restart instructions when others are ready. A restart interrupts connected calls; avoid the factory-reset button.'],'Devices reconnect after the router finishes starting, or an outage is confirmed.',['wifi']),step('wifi-next','Run the appropriate guided check',[c.os==='windows11'?'Open the Get Help app and search for the Network and Internet troubleshooter.':c.os==='windows10'?'Open Settings → Network & Internet → Status → Network troubleshooter.':'Use the device or router manufacturer’s connection guide, or ask INTA for the exact next step.','Record the result and whether a wired connection works if you can test one.','Send those details to INTA if the issue continues.'],'You have a specific failed connection stage, not just “the internet is broken.”',['wifi'])];
@@ -282,7 +314,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|')+(wifiKind?`|wifi-controls:${wifiKind}`:'');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -319,5 +351,6 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const wifiChanged=windowsWifiKind(prior)!==windowsWifiKind(context);
+  return helpRequestContext(changed||wifiChanged?createHelpState(context):{...state,context},intent);
 }
