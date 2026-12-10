@@ -62,6 +62,9 @@ export const SOURCES = Object.freeze({
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
+  playDownload:{label:'Google Play: basic download troubleshooting',url:'https://support.google.com/googleplay/answer/14122894'},
+  playOneApp:{label:'Google Play: one app won’t download',url:'https://support.google.com/googleplay/answer/14121592'},
+  playStoreCache:{label:'Google Play: Store app troubleshooting',url:'https://support.google.com/googleplay/answer/14121800'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
@@ -119,6 +122,14 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function playDownloadIssue(issue){
+  const text=issue.toLowerCase();
+  if(!/\b(?:google play|play store)\b/u.test(text))return false;
+  return /\b(?:downloads?|install(?:ation|ing)?|updates?|updating)\b[^.!?]{0,24}\b(?:pending|stuck|fail(?:ed|s|ing)?|won['’]?t finish|will not finish)\b/u.test(text)
+    ||/\b(?:can['’]?t|cannot|won['’]?t|will not|unable to|failed to|stuck on)\s+(?:download|install|update|downloading|installing|updating)\b/u.test(text)
+    ||/\b(?:pending|stuck|failed)\s+(?:downloads?|installations?|updates?)\b/u.test(text);
+}
+const isPlayDownload=c=>['performance','other'].includes(c.category)&&['android','unknown','mobile'].includes(c.os)&&playDownloadIssue(c.issue);
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
@@ -126,6 +137,7 @@ export function inferCategory(text='',part=''){
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
+  if(!/\b(?:chromebook|chromeos|windows|iphone|ipad|macos|linux)\b/u.test(s)&&playDownloadIssue(s))return 'performance';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
@@ -272,6 +284,37 @@ export function buildHelpGuide(input={}){
     const damage=/smoke|spark|burning|swollen|liquid|spill/u.test(c.issue.toLowerCase());
     base.questions=['model'];base.title=damage?'Stop using the damaged equipment.':'Check the power path.';base.firstActions=damage?['Stop using the affected equipment.','Disconnect external power only if you can do so safely.','Tell INTA about the smell, spill, swelling or damage.']:['Check the outlet, power strip and cable.','Look for charging or power lights.','Note any beep or flashing-light pattern.'];
     base.steps=damage?[step('power-damage','Leave damaged parts alone',['Do not keep trying to start equipment that is smoking, sparking, swollen or liquid-damaged.','Do not open a power supply or puncture a battery.','Keep clear of an active electrical hazard and seek local emergency assistance if there is fire or immediate danger.'],'The damaged equipment is out of use while the situation is assessed.'),step('power-record','Describe the event',['Tell INTA the device model, what happened and whether it was connected to power.','Keep valuable files in mind; tell us if they have a separate backup.','Use the request controls below to arrange an assessment.'],'INTA can plan an appropriate hardware and data check.')]:[step('power-cable','Check external power',['Check that the cable or correct-rated charger is fully seated and the power strip is switched on.','Try an outlet you know works, if it is safe and accessible.','For a desktop, check the external power-supply switch; do not open the supply.'],'Power reaches the device or a particular outlet, adapter or cable is suspect.'),step('power-signs','Read the startup clues',['Press the normal power button once and observe lights, fans, beeps and the screen.','Record the exact beep or flashing pattern and the computer model.','If it sounds as though it starts but the screen is blank, use the Monitor & graphics guide.'],'You distinguish no power from a computer starting without a picture.',['display']),step('power-request','Match the replacement correctly',['Send INTA the computer model and the label from its charger or power supply, without serial numbers you do not need to share.','Connector shape alone does not establish electrical compatibility.','Ask for a checked replacement or diagnostic visit before purchasing parts.'],'The requested part can be checked against the real computer.')];
+  }else if(isPlayDownload(c)){
+    base.questions=['os','app'];
+    base.title='Find what’s blocking the Google Play download.';
+    base.intro='These steps are for Android phones and tablets, not Chromebook or Windows. A pending download is not the same as an already installed app crashing.';
+    if(c.os!=='android'){
+      base.firstActions=['Choose the device running Google Play.','Record the app name and exact status or error.','Check whether one app or multiple downloads are affected.'];
+      base.steps=[step('play-download-device','Confirm the device and affected app',[
+        'Choose Android phone / tablet above for Android steps. For a Chromebook or another device, choose that device instead.',
+        'Keep the exact store status and app name. Don’t remove accounts or app data to find the cause.',
+      ],'The next guide matches your device, rather than guessing from the store name.',['playDownload'])];
+    }else{
+      base.firstActions=['Check whether one app or several downloads are stuck.','Check the connection and available device storage.','Retry the original download in Google Play without resetting the phone.'];
+      base.steps=[
+        step('play-download-scope','Check one app versus multiple downloads',[
+          'Open the original app’s listing in Google Play. If only that app fails, check whether it is available for your device and note any requirement or restriction shown.',
+          'If several downloads or updates are stuck, continue with the connection and storage checks. If you only tried one app, leave the scope unknown rather than installing something just to test.',
+          'Do not sideload an unofficial copy or bypass a work, school or family restriction.',
+        ],'You have the original app name and can tell whether there is a listed restriction or a wider download problem.',['playOneApp','playDownload']),
+        step('play-download-basics','Check connection, storage and the original download',[
+          'On a trusted connection, check that a familiar website loads. Use working Wi-Fi if available. The check does not require switching a paid mobile data setting.',
+          'In the device’s storage settings, check available storage. If it’s low, review what occupies space before removing any files or apps.',
+          'Close and reopen Google Play, then retry the original download. If it is still stuck, restart normally when no important task is running and try once more.',
+        ],'The original download moves past Pending, or you have ruled in or out a connection or space problem.',['playDownload']),
+        step('play-download-store-cache','If several downloads still stall, check the Store app',[
+          'If the basic checks pass but several downloads still stall, open App info for Google Play Store. In Storage & cache, choose Clear cache only if offered, then retry the original download.',
+          'Leave app data, Google Play services, and your Google Account unchanged. If the menu differs, skip rather than selecting a similar option.',
+          'Keep the exact error and the name of the affected app. A managed-device restriction belongs with its administrator.',
+        ],'The original download or update completes in Google Play, or you have a specific error to report.',['playStoreCache','playDownload']),
+      ];
+    }
+    base.escalation='Send the app name, exact error, device model, and whether other downloads work. Keep passwords and verification codes private.';
   }else if(c.category==='memory'||c.category==='performance'||c.category==='hardware'){
     base.questions=c.category==='performance'?['os','model','app']:['os','model'];base.title=c.category==='memory'?'Find out whether memory is the bottleneck.':c.category==='hardware'?'Choose parts that fit the real computer.':'Let’s find what is slowing things down.';
     base.firstActions=['Save your work and note when the problem happens.','Check which resource is busy during the slowdown.','Tell us the computer model and any recent changes.'];
@@ -283,6 +326,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(isPlayDownload(c))base.key+='|play-download';
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -319,5 +363,6 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const changedPlayCase=isPlayDownload(prior)!==isPlayDownload(context);
+  return helpRequestContext(changed||changedPlayCase?createHelpState(context):{...state,context},intent);
 }
