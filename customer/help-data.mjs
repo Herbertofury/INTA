@@ -64,6 +64,8 @@ export const SOURCES = Object.freeze({
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
+  appleStorage:{label:'Apple device storage and iCloud storage',url:'https://support.apple.com/en-us/102670'},
+  applePhotos:{label:'Apple iCloud Photos and synced deletions',url:'https://support.apple.com/en-us/108782'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
   memory:{label:'Intel memory form factor and compatibility guide',url:'https://www.intel.com/content/www/us/en/gaming/resources/how-much-ram-gaming.html'},
   processor:{label:'Intel processor upgrade compatibility',url:'https://www.intel.com/content/www/us/en/support/articles/000005682/processors.html'},
@@ -119,6 +121,15 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function appleCapacitySymptom(issue){
+  const s=issue.toLowerCase();
+  if(/\b(?:missing|lost|deleted|disappear\w*|recover\w*|ransom|swollen|burning|smok(?:e|ing)|not full|isn.t full)\b/u.test(s))return '';
+  if(!/\b(?:storage|space|capacity|icloud)\b/u.test(s)||
+    !/\b(?:full|low|not enough|out of (?:space|storage)|no (?:free )?space|ran out|free up|running out|insufficient)\b/u.test(s))return '';
+  const cloud=/\bicloud\b/u.test(s);
+  const device=/\b(?:iphone|ipad|device|local|on-device) storage\b|\b(?:space|storage) on (?:my |the )?(?:iphone|ipad)\b/u.test(s);
+  return cloud===device?'compare':cloud?'icloud':'device';
+}
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
@@ -131,6 +142,7 @@ export function inferCategory(text='',part=''){
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
   if(/monitor|display|screen|graphics|\bgpu\b/u.test(s))return 'display';
   if(/\bpsu\b|power supply|won.t (?:turn|power|start)|no power|battery/u.test(s))return 'power';
+  if(/\b(?:iphone|ipad|ios)\b/u.test(s)&&appleCapacitySymptom(s))return 'storage';
   if(/\bssd\b|\bhdd\b|storage|hard.?drive|disk|files/u.test(s))return 'storage';
   if(/cpu|processor|motherboard|case|cooling|fan|upgrade|build|hardware/u.test(s))return 'hardware';
   if(/slow|freez|crash|update|windows|laptop|computer|boot|software|\bapp\b/u.test(s))return 'performance';
@@ -171,6 +183,7 @@ export function resolvePrinter(value,os='unknown',issue=''){
 const step=(id,title,instructions,expected,sources=[],extra={})=>({id,title,instructions,expected,sources,...extra});
 const sourceLinks=(ids)=>ids.map(id=>SOURCES[id]).filter(Boolean);
 const isWindows=c=>c.os==='windows11'||c.os==='windows10';
+const appleCapacity=c=>c.category==='storage'&&c.os==='ios'?appleCapacitySymptom(c.issue):'';
 const isMobile=c=>['mobile','android','ios'].includes(c.os);
 const osLabel=c=>HELP_OS.find(o=>o.id===c.os)?.label||'your device';
 const NOTIFICATION_SETTINGS=Object.freeze({chrome:'chrome://settings/content/notifications',edge:'edge://settings/content/notifications',brave:'brave://settings/content/notifications',opera:'opera://settings/content/notifications'});
@@ -223,6 +236,7 @@ function malwareSteps(c){
 export function buildHelpGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
+  const appleStorage=appleCapacity(c);
   if(c.category==='popup'||c.category==='malware'){
     base.title=c.popup==='remote'?'Let’s secure the computer first.':c.category==='malware'?'Check suspicious software.':'Let’s stop those unwanted alerts.';
     base.intro='A website notification can look alarming without proving an infection. The kind of alert decides the next step.';
@@ -261,6 +275,29 @@ export function buildHelpGuide(input={}){
     base.questions=['os','app'];base.title='Separate the account from the app.';base.firstActions=['Keep the exact error message.','Try the provider’s official webmail site.','Do not send INTA your password or recovery codes.'];
     base.steps=[step('email-web','Check webmail first',['Open your email provider’s official website from your own bookmark or typed address.','Check whether you can sign in and see recent mail.','If webmail fails too, record that error; changing the desktop app may not help.'],'You know whether the account works independently of the app.',['outlook']),step('email-quota','Check storage and stuck mail',['Check mailbox and cloud-storage limits in the provider’s account settings.','Look in Outbox for a stuck large attachment. Save its contents before removing or changing it.','Try a small message to an address you own, if you want to test sending.'],'The mailbox has space and a small test can send and arrive.',['outlook','outlookWeb']),step('email-sync','Check the app connection',['In classic Outlook, check whether the status says Working Offline; the Send/Receive tab’s Work Offline control toggles that mode.','In new Outlook, use View → Sync when that option is available for your account. Other providers may use different controls.','If you recently changed the account password, sign in through the app’s official account prompt. Keep the password private.'],'The app reconnects and new messages appear.',['outlook']),step('email-handoff','Keep the account data safe',['If problems remain, record the app name, device and exact error.','Do not remove an account or delete its profile before checking that local mail and drafts are backed up.','Message INTA with the results of the webmail and app checks.'],'INTA can narrow the next step without risking locally stored messages.',['outlook'])];
     base.tools=[{...SOURCES.outlook,detail:'Steps are separated for new and classic Outlook.'}];
+  }else if(appleStorage){
+    const cloudFirst=appleStorage==='icloud';
+    const device='Settings → General → iPhone Storage (or iPad Storage)';
+    const cloud='Settings → your name → iCloud';
+    const deviceCheck=`For space on the device, open ${device} and write down the available space.`;
+    const cloudCheck=`For the cloud quota, open ${cloud}. The storage bar is separate; tap Storage or Manage Storage to see what uses it.`;
+    base.title='Check which Apple storage is full.';
+    base.intro='Your phone or tablet’s capacity and your iCloud quota are separate. Buying more iCloud space does not increase the device’s built-in storage.';
+    base.questions=['os'];
+    base.firstActions=['Read the exact alert; look for iCloud or the device name.',cloudFirst?'Check the iCloud storage bar first.':'Check the device storage first.','Keep photos, files and backups until you know which storage is full.'];
+    base.steps=[
+      step(`apple-storage-${appleStorage}`,cloudFirst?'Check the iCloud quota':appleStorage==='device'?'Check the space on your device':'Compare the two storage readings',[
+        ...(cloudFirst?[cloudCheck,deviceCheck]:[deviceCheck,cloudCheck]),
+        'Note where the alert appeared and which reading is near its limit. Do not change either setting yet.'
+      ],'You can say whether the device, iCloud, or both are low on space.',['appleStorage']),
+      step('apple-storage-protect','Protect your photos and check the affected task',[
+        'If you use iCloud Photos, deleting a photo here can delete it across your other devices. Leave Photos, iCloud Drive and backups alone until valuable items have a separate verified copy.',
+        'If the device is full, note which apps or downloads take space. If only iCloud is full, check what paused, such as backups or photo syncing, rather than clearing the device.',
+        'If space is restored, recheck the same storage reading and see whether the original task works. If photos or files are already missing, stop and tell INTA before trying to make space.'
+      ],'You have the matching storage reading, the affected task and a safe next step.',['appleStorage','applePhotos'])
+    ];
+    base.tools=[{...SOURCES.appleStorage,detail:'Official iPhone and iPad Settings paths for both readings.'},{...SOURCES.applePhotos,detail:'Verify how deleting a synced item affects other devices.'}];
+    base.escalation='Tell INTA the exact alert, both storage readings and what stopped working. Do not share your Apple Account password or verification codes.';
   }else if(c.category==='storage'){
     const loss=/missing|lost|delete|recover|click|grind|encrypt|ransom/u.test(c.issue.toLowerCase());
     base.questions=['os'];base.title=loss?'Protect the files before trying repairs.':'Let’s check your storage.';base.firstActions=['Tell us which drive or files are affected.','Check whether you have a separate working backup.','If files are missing or the drive is noisy, stop adding data to that drive.'];
@@ -282,7 +319,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|')+(appleStorage?`|apple-storage:${appleStorage}`:'');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -319,5 +356,6 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const appleChanged=appleCapacity(prior)!==appleCapacity(context);
+  return helpRequestContext(changed||appleChanged?createHelpState(context):{...state,context},intent);
 }
