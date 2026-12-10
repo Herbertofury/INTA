@@ -25,6 +25,12 @@ python3 -m unittest discover -s tests
 python3 scripts/build-hub.py --check
 ```
 
+### Open-source project discovery
+
+[Open-source Projects](https://www.opensourceprojects.dev/rss-info) joins the shared Community source catalog (`opensourceprojects`) and the existing bounded refresh path. The publisher documents [RSS 2.0](https://www.opensourceprojects.dev/rss) and [Atom](https://www.opensourceprojects.dev/feed.xml), updated every five minutes; INTA uses the RSS endpoint once per existing explicit refresh, not a second subscription or a new polling job. Treat entries as discovery leads for technician tools, development and knowledge-engine review, not verified fixes, official advisories or approval to install or post to company social accounts. Preserve source attribution and canonical publisher links; confirm upstream project identity, license, maintenance, security and applicability before promoting to the knowledge base or drafting approved social content.
+
+The official endpoint declarations were checked on 2026-12-10. The raw feed could not be retrieved in the authoring environment; live item URL format, freshness and feed-to-client behavior require an actual refresh and readback. The parser accepts publisher-host article URLs only; review any other link format from actual feed evidence rather than broadening the network allowlist speculatively. Existing offline snapshot stays intact until verified refresh.
+
 ### Reading freshness across clients
 
 The snapshot timestamp dates generation, not a successful refresh of every publisher. Schema 1 readers can use optional source fields: `origin` is `feed` or `editorial`; `lastSuccessfulCheckAt` is a UTC timestamp for an observed successful feed check. During a partial outage, previously accepted stories remain available and labeled **Retained**, with the last recorded successful check unchanged. Older snapshots without that timestamp show **unknown**; do not infer it from the overall snapshot date. In older schema-1 snapshots the fixed `windows-health` seed is editorial, not a successful feed. Editorial selections have no feed check timestamp and are excluded from feed availability totals. If all network sources fail, the previous snapshot remains byte-for-byte unchanged. The snapshot date and an offline/stale indicator remain important in each client; an older unchanged snapshot cannot identify a new outage that happened after its generation.
