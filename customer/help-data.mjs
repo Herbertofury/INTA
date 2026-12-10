@@ -62,6 +62,7 @@ export const SOURCES = Object.freeze({
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
+  startupApps:{label:'Microsoft startup apps in Windows',url:'https://support.microsoft.com/en-us/windows/experience/startup-boot/configure-startup-applications-in-windows'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
@@ -119,6 +120,15 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function startupAppTopic(issue){
+  const s=issue.toLowerCase();
+  if(/\b(?:before (?:i can |the )?(?:sign|log)[ -]?in|stuck|boot loop|failed (?:windows )?update|remote access|ransom|unknown (?:app|program)|smok(?:e|ing))\b/u.test(s))return false;
+  if(/\b(?:will not|won.t|do not|don.t|does not|doesn.t|aren.t|fail(?:s|ed)? to) (?:open|start|launch|run)\b|\b(?:want|trying|how) to (?:add|enable)\b/u.test(s))return false;
+  return /\b(?:startup|start-up) (?:apps?|applications?|programs?)\b/u.test(s)
+    || (/\b(?:apps?|applications?|programs?)\b/u.test(s)
+      && /\b(?:open|start|launch|run)\w*\b/u.test(s)
+      && /\b(?:at|after|when|every time) (?:i |the )?(?:sign[ -]?in|log[ -]?in|log[ -]?on)\b/u.test(s));
+}
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
@@ -133,6 +143,7 @@ export function inferCategory(text='',part=''){
   if(/\bpsu\b|power supply|won.t (?:turn|power|start)|no power|battery/u.test(s))return 'power';
   if(/\bssd\b|\bhdd\b|storage|hard.?drive|disk|files/u.test(s))return 'storage';
   if(/cpu|processor|motherboard|case|cooling|fan|upgrade|build|hardware/u.test(s))return 'hardware';
+  if(startupAppTopic(s))return 'performance';
   if(/slow|freez|crash|update|windows|laptop|computer|boot|software|\bapp\b/u.test(s))return 'performance';
   return 'other';
 }
@@ -171,6 +182,7 @@ export function resolvePrinter(value,os='unknown',issue=''){
 const step=(id,title,instructions,expected,sources=[],extra={})=>({id,title,instructions,expected,sources,...extra});
 const sourceLinks=(ids)=>ids.map(id=>SOURCES[id]).filter(Boolean);
 const isWindows=c=>c.os==='windows11'||c.os==='windows10';
+const isWindowsStartup=c=>c.category==='performance'&&(isWindows(c)||(c.os==='unknown'&&/\bwindows\b/iu.test(c.issue)))&&startupAppTopic(c.issue);
 const isMobile=c=>['mobile','android','ios'].includes(c.os);
 const osLabel=c=>HELP_OS.find(o=>o.id===c.os)?.label||'your device';
 const NOTIFICATION_SETTINGS=Object.freeze({chrome:'chrome://settings/content/notifications',edge:'edge://settings/content/notifications',brave:'brave://settings/content/notifications',opera:'opera://settings/content/notifications'});
@@ -223,6 +235,7 @@ function malwareSteps(c){
 export function buildHelpGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
+  const startupApps=isWindowsStartup(c);
   if(c.category==='popup'||c.category==='malware'){
     base.title=c.popup==='remote'?'Let’s secure the computer first.':c.category==='malware'?'Check suspicious software.':'Let’s stop those unwanted alerts.';
     base.intro='A website notification can look alarming without proving an infection. The kind of alert decides the next step.';
@@ -272,6 +285,25 @@ export function buildHelpGuide(input={}){
     const damage=/smoke|spark|burning|swollen|liquid|spill/u.test(c.issue.toLowerCase());
     base.questions=['model'];base.title=damage?'Stop using the damaged equipment.':'Check the power path.';base.firstActions=damage?['Stop using the affected equipment.','Disconnect external power only if you can do so safely.','Tell INTA about the smell, spill, swelling or damage.']:['Check the outlet, power strip and cable.','Look for charging or power lights.','Note any beep or flashing-light pattern.'];
     base.steps=damage?[step('power-damage','Leave damaged parts alone',['Do not keep trying to start equipment that is smoking, sparking, swollen or liquid-damaged.','Do not open a power supply or puncture a battery.','Keep clear of an active electrical hazard and seek local emergency assistance if there is fire or immediate danger.'],'The damaged equipment is out of use while the situation is assessed.'),step('power-record','Describe the event',['Tell INTA the device model, what happened and whether it was connected to power.','Keep valuable files in mind; tell us if they have a separate backup.','Use the request controls below to arrange an assessment.'],'INTA can plan an appropriate hardware and data check.')]:[step('power-cable','Check external power',['Check that the cable or correct-rated charger is fully seated and the power strip is switched on.','Try an outlet you know works, if it is safe and accessible.','For a desktop, check the external power-supply switch; do not open the supply.'],'Power reaches the device or a particular outlet, adapter or cable is suspect.'),step('power-signs','Read the startup clues',['Press the normal power button once and observe lights, fans, beeps and the screen.','Record the exact beep or flashing pattern and the computer model.','If it sounds as though it starts but the screen is blank, use the Monitor & graphics guide.'],'You distinguish no power from a computer starting without a picture.',['display']),step('power-request','Match the replacement correctly',['Send INTA the computer model and the label from its charger or power supply, without serial numbers you do not need to share.','Connector shape alone does not establish electrical compatibility.','Ask for a checked replacement or diagnostic visit before purchasing parts.'],'The requested part can be checked against the real computer.')];
+  }else if(startupApps){
+    base.title='Find what opens when you sign in.';
+    base.intro='Use these steps if the desktop opens and apps pile up afterward. A PC stuck before the desktop needs a different check.';
+    base.questions=['os','model','app'];
+    base.firstActions=['Note whether the delay starts before or after the desktop appears.','Open Start → Settings → Apps → Startup and find the exact app.','Keep required and unfamiliar entries as they are.'];
+    base.steps=[
+      step('startup-app-check','Identify what starts after sign-in',[
+        'Once the desktop appears, note exactly which app window or tray icon opens and how long it takes before you can work.',
+        'Open Start → Settings → Apps → Startup. Find the exact app and note its switch before changing anything.',
+        'If the app is not listed, look for a “start at login” preference inside that app. Do not delete shortcuts or edit the registry to guess at it.'
+      ],'You know whether this is an app starting after sign-in or a delay before the desktop loads.',['startupApps']),
+      step('startup-app-compare','Test one optional app only',[
+        'Leave security, backup, work-required and remote-support apps alone. If an entry is unfamiliar or managed by work, leave its setting unchanged and ask INTA.',
+        'If one recognized optional app is already on and you do not need it at sign-in, note its setting and turn off only that app. This does not uninstall it.',
+        'Save open work and compare at your next normal sign-in. Open the app manually to verify it still works. Restore the original switch if it did not help or if you need it on.'
+      ],'Only the chosen app stops opening automatically, and you can still open it when needed.',['startupApps'])
+    ];
+    base.tools=[{...SOURCES.startupApps,detail:'Official Windows 10 and 11 instructions for Settings and Task Manager.'}];
+    base.escalation='If the delay is before the desktop, the app is unknown or no single startup app explains it, tell INTA when the delay starts and the exact app name if you know it.';
   }else if(c.category==='memory'||c.category==='performance'||c.category==='hardware'){
     base.questions=c.category==='performance'?['os','model','app']:['os','model'];base.title=c.category==='memory'?'Find out whether memory is the bottleneck.':c.category==='hardware'?'Choose parts that fit the real computer.':'Let’s find what is slowing things down.';
     base.firstActions=['Save your work and note when the problem happens.','Check which resource is busy during the slowdown.','Tell us the computer model and any recent changes.'];
@@ -282,7 +314,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|')+(startupApps?'|startup-apps':'');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -319,5 +351,6 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const startupChanged=isWindowsStartup(prior)!==isWindowsStartup(context);
+  return helpRequestContext(changed||startupChanged?createHelpState(context):{...state,context},intent);
 }
