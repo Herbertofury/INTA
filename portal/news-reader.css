@@ -74,9 +74,14 @@
 .news-reader [hidden] {display:none;}
 .nr-sr {position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; white-space:nowrap;}
 @media(max-width:46rem) {
+  .nr-masthead {padding:1.35rem; gap:.8rem;}
+  .nr-masthead p {font-size:.91rem;}
+  .nr-edition {font-size:.75rem;}
   .nr-content {grid-template-columns:1fr;}
   .nr-filters .nr-segment {margin-inline-start:0;}
-  .nr-rail {grid-row:1;}
+  .nr-rail {grid-row:1; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.45rem;}
+  .nr-rail details {margin:0; padding:.55rem;}
+  .nr-rail details[open] {grid-column:1/-1;}
 }
 @media(prefers-color-scheme:dark) {
   .news-reader {--nr-paper:#172824; --nr-panel:#20342e; --nr-text:#f2f3e9; --nr-muted:#bccdc4; --nr-line:#3c554b; --nr-accent:#b0e6d2; --nr-wash:#2c423a; --nr-head:#102e29;}
