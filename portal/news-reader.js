@@ -10,6 +10,7 @@
   const refreshInterval = 10 * 60 * 1000;
   const preferencesKey = 'inta:news-reader:v1';
   const followingKey = 'inta:news-follows:v1';
+  const lastEditions = new Map();
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
   const normalize = value => value.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '');
   const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
@@ -31,18 +32,22 @@
   const tabs = (values, action) => Object.entries(values).map(([key, label]) =>
     `<button type="button" data-nr-${action}="${key}" aria-pressed="false">${label}</button>`).join('');
 
-  function mount(root, { catalog, digest, catalogUrl, digestUrl, customer = false } = {}) {
+  function mount(root, { catalog, digest, catalogUrl, digestUrl, bundledDigestUrl, customer = false } = {}) {
     const stored = read(preferencesKey, {});
-    const prefs = { layout: Object.hasOwn(layouts, stored.layout) ? stored.layout : 'magazine',
+    const prefs = { layout: Object.hasOwn(layouts, stored.layout) ? stored.layout : 'magazine', autoRefresh: stored.autoRefresh !== false,
       muted: idSet(stored.muted), saved: idSet(stored.saved) };
     const following = () => idSet(read(followingKey, []));
-    const save = () => write(preferencesKey, { layout: prefs.layout, muted: [...prefs.muted], saved: [...prefs.saved] });
+    const save = () => write(preferencesKey, { layout: prefs.layout, autoRefresh: prefs.autoRefresh, muted: [...prefs.muted], saved: [...prefs.saved] });
     const listeners = new AbortController();
     const options = { signal: listeners.signal };
     let request, timer, lastAttempt = -Infinity, lastError = false, bucket = 'latest', offset = 12;
     let index = new Map(), sources = new Map(), statuses = new Map(), catalogShown;
+    const previous = lastEditions.get(String(digestUrl));
+    if (previous && (!digest || Date.parse(previous.digest.generatedAt) >= Date.parse(digest.generatedAt))) {
+      ({ catalog, digest, lastAttempt } = previous);
+    }
     root.classList.add('news-reader');
-    root.innerHTML = `<div class="nr-masthead"><div><span class="nr-eyebrow">INTA NEWS</span><h${customer ? 1 : 2}>${customer ? 'The Tech Brief' : 'The News Desk'}</h${customer ? 1 : 2}>
+    root.innerHTML = `<div class="nr-masthead"><div><span class="nr-eyebrow">INTA NEWS</span><h1>${customer ? 'The Tech Brief' : 'The News Desk'}</h1>
       <p>${customer ? 'Product updates, security alerts and technology reporting.' : 'Publisher advisories, release notes and independent reporting.'}</p></div>
       <div class="nr-edition"><time data-nr-edition></time><span data-nr-freshness role="status"></span></div></div>
       <div class="nr-toolbar"><div class="nr-segment" role="group" aria-label="Reading shelf">${tabs(buckets, 'bucket')}</div>
@@ -54,11 +59,14 @@
       <button type="button" data-nr-more hidden>More stories</button></section>
       <aside class="nr-rail"><details ${customer ? '' : 'open'}><summary>Manage sources</summary><label><span class="nr-sr">Search sources</span><input data-nr-source-query type="search" placeholder="Find a source" maxlength="160"></label>
       <div data-nr-sources></div></details><details><summary>About this edition</summary><p data-nr-health></p>
-      <p>Preferences are stored on this device. Publisher media loads when you select it.</p></details></aside></div>`;
+      <p>Preferences are stored on this device. Publisher media loads when you select it.</p>
+      <label><input type="checkbox" data-nr-auto> Refresh while reading</label></details></aside></div>`;
     const get = selector => root.querySelector(selector);
     const query = get('.nr-search input'), topic = get('[data-nr-topic]'), mediaOnly = get('[data-nr-media]');
     const sourceQuery = get('[data-nr-source-query]'), storyList = get('[data-nr-stories]');
     const refreshButton = get('[data-nr-refresh]');
+    const autoRefresh = get('[data-nr-auto]');
+    autoRefresh.checked = prefs.autoRefresh;
     const channel = value => categories[value] || 'Technology';
     function stateLabel(sourceId, date = false) {
       const row = statuses.get(sourceId);
@@ -122,6 +130,11 @@
           (!topic.value || topic.value === source.category) && (!mediaOnly.checked || item.media?.length) &&
           (!words.length || words.every(word => normalize(`${item.title} ${source.name} ${channel(source.category)}`).includes(word)));
       }).sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title));
+      if (customer && bucket === 'latest' && !words.length && !topic.value && !mediaOnly.checked) {
+        const feature = all.findIndex(item => sources.get(item.sourceId).category === 'vendor' &&
+          Date.parse(item.date) >= Date.parse(all[0].date) - 2 * 86400000);
+        if (feature > 0) all.unshift(all.splice(feature, 1)[0]);
+      }
       const shown = all.slice(0, offset);
       root.querySelectorAll('[data-nr-layout]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.nrLayout === prefs.layout)));
       root.querySelectorAll('[data-nr-bucket]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.nrBucket === bucket)));
@@ -162,7 +175,7 @@
     function visible() { return !document.hidden && root.isConnected && !root.closest('[hidden]'); }
     function schedule() {
       clearTimeout(timer);
-      if (visible() && digestUrl) timer = setTimeout(refresh, Math.max(0, refreshInterval - (performance.now() - lastAttempt)));
+      if (visible() && digestUrl && prefs.autoRefresh) timer = setTimeout(refresh, Math.max(0, refreshInterval - (performance.now() - lastAttempt)));
     }
     async function refresh(manual = false) {
       if (request || !visible() || !digestUrl) return;
@@ -171,6 +184,7 @@
       lastAttempt = performance.now();
       const current = new AbortController();
       request = current;
+      const timeout = setTimeout(() => current.abort('timeout'), 12000);
       refreshButton.disabled = true;
       displayStatus();
       const load = async url => {
@@ -178,17 +192,26 @@
         if (!response.ok) throw new Error('News snapshot unavailable');
         return response.json();
       };
+      const valid = (value, registry) => value?.schemaVersion === 1 && isSafeDate(value.generatedAt) &&
+        Array.isArray(value.items) && Array.isArray(value.sources) && registry?.schemaVersion === 1 && Array.isArray(registry.sources);
+      const apply = (value, registry) => {
+        if (current.signal.aborted || (digest && Date.parse(value.generatedAt) <= Date.parse(digest.generatedAt))) return;
+        catalog = registry; digest = value; syncIndexes(); showSources(); showStories(false);
+      };
       try {
+        if (!digest && bundledDigestUrl) {
+          const [bundle, registry] = await Promise.all([load(bundledDigestUrl), load(catalogUrl)]);
+          if (valid(bundle, registry)) apply(bundle, registry);
+        }
         const [next, nextCatalog] = await Promise.all([load(digestUrl), catalog ? catalog : load(catalogUrl)]);
-        if (current.signal.aborted) return;
-        if (next?.schemaVersion !== 1 || !isSafeDate(next.generatedAt) || !Array.isArray(next.items) || !Array.isArray(next.sources) ||
-            nextCatalog?.schemaVersion !== 1 || !Array.isArray(nextCatalog.sources)) throw new Error('Unsupported news snapshot');
-        const changed = !digest || Date.parse(next.generatedAt) > Date.parse(digest.generatedAt);
-        if (changed) { catalog = nextCatalog; digest = next; syncIndexes(); showSources(); showStories(false); }
+        if (!valid(next, nextCatalog)) throw new Error('Unsupported news snapshot');
+        apply(next, nextCatalog);
+        if (digest) lastEditions.set(String(digestUrl), { catalog, digest, lastAttempt });
         lastError = false;
       } catch {
-        if (!current.signal.aborted) lastError = true;
+        if (!current.signal.aborted || current.signal.reason === 'timeout') lastError = true;
       } finally {
+        clearTimeout(timeout);
         if (request === current) { request = null; refreshButton.disabled = false; displayStatus(); schedule(); }
       }
     }
@@ -201,10 +224,13 @@
     }
     const visibility = () => { if (visible()) { displayStatus(); refresh(); } else pause(); };
     document.addEventListener('visibilitychange', visibility, options);
+    window.addEventListener('pagehide', pause, options);
+    window.addEventListener('pageshow', visibility, options);
     window.addEventListener('online', () => { if (visible()) refresh(true); }, options);
     window.addEventListener('offline', () => { pause(); displayStatus(); }, options);
     for (const field of [query, topic, mediaOnly]) field.addEventListener('input', () => showStories(), options);
     sourceQuery.addEventListener('input', showSources, options);
+    autoRefresh.addEventListener('change', () => { prefs.autoRefresh = autoRefresh.checked; save(); schedule(); }, options);
     refreshButton.hidden = !digestUrl;
     root.addEventListener('click', event => {
       const button = event.target.closest('button');
