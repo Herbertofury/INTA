@@ -363,6 +363,14 @@
       "description": "Practitioner education and discussion; publisher links to each show."
     },
     {
+      "id": "opensourceprojects",
+      "name": "Open-source Projects",
+      "category": "community",
+      "url": "https://www.opensourceprojects.dev/",
+      "description": "Curated GitHub project discoveries and open-source tooling leads; independently review upstream maintenance, license, security and suitability before adoption.",
+      "feed": "https://www.opensourceprojects.dev/rss"
+    },
+    {
       "id": "spiceworks",
       "name": "Spiceworks Community",
       "category": "community",
