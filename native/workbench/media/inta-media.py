@@ -511,7 +511,8 @@ try {
 } finally { $handle.Dispose() }
 """
     result = subprocess.run([str(shell), "-NoProfile", "-NonInteractive", "-Command", script],
-                            env=env, capture_output=True, timeout=60)
+                            env=env, capture_output=True, timeout=60,
+                            creationflags=subprocess.CREATE_NO_WINDOW)
     if result.returncode:
         raise ValueError("Rufus requires a valid Akeo Consulting signature and permission to launch.")
     return "Signed Rufus opened."

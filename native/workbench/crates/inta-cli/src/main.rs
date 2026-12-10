@@ -25,6 +25,7 @@ const HELP: &str = "INTA technician CLI. Results are JSON.
   capabilities | tools search QUERY | tools inspect ID | forge verify FILE
   ai ask MODEL MODEL_DIGEST QUESTION | ai run-plan SCENARIO PLAN_SHA256 --approve
   knowledge search QUESTION
+  rescue volumes (Windows; read-only USB discovery)
   ai forge MODEL MODEL_DIGEST REQUEST NEW_ABSOLUTE_RECIPE.json --approve
   catalog [query] | record tool|job|method ID
   tool actions [ID] | tool install|launch ID --approve | tool bind ID FILE.exe --approve
@@ -175,6 +176,17 @@ fn main() {
     let args = env::args().skip(1).collect::<Vec<_>>();
     if args.is_empty() || args == ["--help"] || args == ["help"] {
         println!("{HELP}");
+        return;
+    }
+    #[cfg(windows)]
+    if args == ["rescue", "volumes"] {
+        match inta_ventoy_volumes::candidates() {
+            Ok(devices) => println!("{}", json!(devices)),
+            Err(error) => {
+                eprintln!("INTA: {error:#}");
+                std::process::exit(1);
+            }
+        }
         return;
     }
     let value = if let [k, op, words @ ..] = args.as_slice()

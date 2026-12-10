@@ -117,9 +117,11 @@ namespace Inta.Desktop
                 // Isolated Python omits the script directory. Add only the packaged media
                 // directory after the standard library so its sibling modules can be imported.
                 const string bootstrap = "import pathlib,runpy,sys; p=pathlib.Path(sys.argv[1]); sys.path.append(str(p.parent)); sys.argv=[str(p)]; runpy.run_path(str(p),run_name='__main__')";
-                using (var media = Process.Start(new ProcessStartInfo { FileName = interpreter,
+                var mediaLaunch = new ProcessStartInfo { FileName = interpreter,
                         Arguments = "-I -S -B -c " + CoreClient.Quote(bootstrap) + " " + CoreClient.Quote(script),
-                        WorkingDirectory = Path.GetDirectoryName(script), UseShellExecute = false })) {
+                        WorkingDirectory = Path.GetDirectoryName(script), UseShellExecute = false };
+                mediaLaunch.EnvironmentVariables["INTA_MEDIA_CORE"] = Path.Combine(baseDirectory, "inta.exe");
+                using (var media = Process.Start(mediaLaunch)) {
                     var timer = Stopwatch.StartNew();
                     while (true) {
                         media.Refresh();
