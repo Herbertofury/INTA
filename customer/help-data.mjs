@@ -63,6 +63,7 @@ export const SOURCES = Object.freeze({
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
+  windowsAssessment:{label:'Microsoft: Win32_WinSAT saved assessment and score meanings',url:'https://learn.microsoft.com/en-us/windows/win32/winsat/win32-winsat'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
   memory:{label:'Intel memory form factor and compatibility guide',url:'https://www.intel.com/content/www/us/en/gaming/resources/how-much-ram-gaming.html'},
@@ -90,7 +91,7 @@ export const PRINTERS = Object.freeze([
 const LIMIT=1200, clean=(s,n=LIMIT)=>typeof s==='string'?s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/gu,'').trim().slice(0,n):'';
 const enumId=(value,options,fallback='unknown')=>options.some(x=>x.id===value)?value:fallback;
 export function safeHelpURL(url){
-  try {const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&['support.google.com','support.microsoft.com','support.mozilla.org','support.apple.com','support.brave.app','help.opera.com','help.vivaldi.com','www.malwarebytes.com','help.malwarebytes.com','www.bitdefender.com','support.hp.com','support.brother.com','epson.com','support.epson.com','www.usa.canon.com','www.seagate.com','www.intel.com'].includes(u.hostname)?u.href:null;}catch{return null;}
+  try {const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&['support.google.com','support.microsoft.com','learn.microsoft.com','support.mozilla.org','support.apple.com','support.brave.app','help.opera.com','help.vivaldi.com','www.malwarebytes.com','help.malwarebytes.com','www.bitdefender.com','support.hp.com','support.brother.com','epson.com','support.epson.com','www.usa.canon.com','www.seagate.com','www.intel.com'].includes(u.hostname)?u.href:null;}catch{return null;}
 }
 const modelWords=value=>clean(value,160).toLowerCase().replace(/[^a-z0-9]+/gu,' ').trim().split(/\s+/u).filter(Boolean);
 const printerBrands=value=>PRINTER_MANUFACTURERS.filter(m=>new RegExp(`\\b${m.id}\\b`,'iu').test(clean(value)));
@@ -119,6 +120,8 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+const namesWinSAT=issue=>/\b(?:winsat|windows experience index)\b/iu.test(issue);
+const isWinSATEvidence=c=>['performance','other'].includes(c.category)&&['windows10','windows11','unknown'].includes(c.os)&&namesWinSAT(c.issue);
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
@@ -128,6 +131,7 @@ export function inferCategory(text='',part=''){
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
+  if(namesWinSAT(s)&&!/\b(?:mac|macos|macbook|android|iphone|ipad|linux|ubuntu|chromebook|chromeos)\b/u.test(s))return 'performance';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
   if(/monitor|display|screen|graphics|\bgpu\b/u.test(s))return 'display';
   if(/\bpsu\b|power supply|won.t (?:turn|power|start)|no power|battery/u.test(s))return 'power';
@@ -272,6 +276,29 @@ export function buildHelpGuide(input={}){
     const damage=/smoke|spark|burning|swollen|liquid|spill/u.test(c.issue.toLowerCase());
     base.questions=['model'];base.title=damage?'Stop using the damaged equipment.':'Check the power path.';base.firstActions=damage?['Stop using the affected equipment.','Disconnect external power only if you can do so safely.','Tell INTA about the smell, spill, swelling or damage.']:['Check the outlet, power strip and cable.','Look for charging or power lights.','Note any beep or flashing-light pattern.'];
     base.steps=damage?[step('power-damage','Leave damaged parts alone',['Do not keep trying to start equipment that is smoking, sparking, swollen or liquid-damaged.','Do not open a power supply or puncture a battery.','Keep clear of an active electrical hazard and seek local emergency assistance if there is fire or immediate danger.'],'The damaged equipment is out of use while the situation is assessed.'),step('power-record','Describe the event',['Tell INTA the device model, what happened and whether it was connected to power.','Keep valuable files in mind; tell us if they have a separate backup.','Use the request controls below to arrange an assessment.'],'INTA can plan an appropriate hardware and data check.')]:[step('power-cable','Check external power',['Check that the cable or correct-rated charger is fully seated and the power strip is switched on.','Try an outlet you know works, if it is safe and accessible.','For a desktop, check the external power-supply switch; do not open the supply.'],'Power reaches the device or a particular outlet, adapter or cable is suspect.'),step('power-signs','Read the startup clues',['Press the normal power button once and observe lights, fans, beeps and the screen.','Record the exact beep or flashing pattern and the computer model.','If it sounds as though it starts but the screen is blank, use the Monitor & graphics guide.'],'You distinguish no power from a computer starting without a picture.',['display']),step('power-request','Match the replacement correctly',['Send INTA the computer model and the label from its charger or power supply, without serial numbers you do not need to share.','Connector shape alone does not establish electrical compatibility.','Ask for a checked replacement or diagnostic visit before purchasing parts.'],'The requested part can be checked against the real computer.')];
+  }else if(isWinSATEvidence(c)){
+    base.questions=['os'];
+    base.title='Read the saved WinSAT result before diagnosing a slowdown.';
+    base.intro='The Windows Experience Index is a legacy score, not a current speed test or a hardware health check.';
+    base.firstActions=['Keep the WinSAT report or score you already have.','Check whether its saved assessment is valid for that hardware.','Investigate a current slowdown while the affected task is running.'];
+    base.steps=[
+      step('winsat-saved-assessment','Identify the result you are looking at',[
+        'Use the existing report or screenshot. The Win32_WinSAT summary describes a saved formal assessment, not a test that is running now.',
+        'The TimeTaken value MostRecentAssessment is a label, not a date. If you need the assessment date, check the original report or record it as unknown.',
+        'Microsoft notes that the provider can differ or be unavailable after Windows 8.1. If the result is absent, leave it unknown; there is no need to start a benchmark just to fill in a score.',
+      ],'You know whether an existing assessment is available and whether its date is known.',['windowsAssessment']),
+      step('winsat-validity','Read the assessment state before trusting a score',[
+        'If the report includes WinSATAssessmentState, 0 means unknown and 1 means valid for that assessment; neither demonstrates current hardware health.',
+        'State 2 means the assessment does not match the hardware. State 3 means no saved assessment is available. State 4 means the assessment is invalid.',
+        'Do not diagnose a failing component from a missing or invalid result. If you recently changed hardware, keep the old assessment only as historical evidence.',
+      ],'The saved result is labeled valid, mismatched, unavailable, invalid, or unknown, without guessing from a score alone.',['windowsAssessment']),
+      step('winsat-current-task','Check the task that actually feels slow',[
+        'After Windows 8.1, D3DScore can be a compatibility placeholder, not a gaming benchmark. DiskScore is a sequential-read score for the primary disk, not a drive health report.',
+        'On Windows, open Task Manager and watch CPU, memory, disk or GPU while repeating the affected task. Note which resource is actually busy.',
+        'If the issue continues, tell INTA the task, recent hardware changes, and any current error. Keep the old score separate from those observations.',
+      ],'You have current evidence from the workload instead of relying on an older score.',['windowsAssessment','performance']),
+    ];
+    base.escalation='If a particular task still runs slowly, send its name, the exact symptom and what Task Manager showed. Include the assessment state only as supporting context.';
   }else if(c.category==='memory'||c.category==='performance'||c.category==='hardware'){
     base.questions=c.category==='performance'?['os','model','app']:['os','model'];base.title=c.category==='memory'?'Find out whether memory is the bottleneck.':c.category==='hardware'?'Choose parts that fit the real computer.':'Let’s find what is slowing things down.';
     base.firstActions=['Save your work and note when the problem happens.','Check which resource is busy during the slowdown.','Tell us the computer model and any recent changes.'];
@@ -283,6 +310,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(isWinSATEvidence(c))base.key+='|winsat-evidence';
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -319,5 +347,6 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const changedAssessmentCase=isWinSATEvidence(prior)!==isWinSATEvidence(context);
+  return helpRequestContext(changed||changedAssessmentCase?createHelpState(context):{...state,context},intent);
 }
