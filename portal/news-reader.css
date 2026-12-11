@@ -39,7 +39,16 @@
 .news-reader .nr-segment button {min-height:2rem; border-color:transparent; background:transparent;}
 .news-reader .nr-segment button[aria-pressed="true"] {background:var(--nr-accent);}
 .nr-search {flex:1 1 12rem; min-width:0;}
-.nr-search input,.nr-rail input {width:100%;}
+.nr-search input,.nr-rail input:not([type="checkbox"]) {width:100%;min-width:0;}
+.nr-watch {display:block; margin-top:.85rem; font-weight:650;}
+.nr-watch + small {display:block; color:var(--nr-muted); line-height:1.45;}
+.nr-story-meta strong {color:var(--nr-accent); background:var(--nr-wash); border-radius:1rem; padding:0 .55rem;}
+.nr-rail details {min-width:0; overflow-wrap:anywhere;}
+@media(max-width:24rem) {
+  .news-reader .nr-segment {flex-wrap:wrap;}
+  .news-reader .nr-segment button {padding-inline:.45rem;}
+  .nr-filters select {max-width:60vw;}
+}
 .news-reader input[type="checkbox"] {min-height:auto;}
 .nr-content {display:grid; grid-template-columns:minmax(0,1fr) minmax(11.75rem,24%); align-items:start; gap:clamp(.8rem,2.6vw,1.65rem); padding:clamp(.8rem,3vw,1.55rem);}
 .nr-content > * {min-width:0;}

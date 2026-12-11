@@ -5,8 +5,8 @@ from test_hub import ROOT, build
 
 class NewsDigestTest(unittest.TestCase):
     def setUp(self):
-        self.news=json.loads((ROOT/'data/news-sources.json').read_text())
-        self.snapshot=json.loads((ROOT/'data/news-digest.json').read_text())
+        self.news=json.loads((ROOT/'data/news-sources.json').read_text(encoding="utf-8"))
+        self.snapshot=json.loads((ROOT/'data/news-digest.json').read_text(encoding="utf-8"))
 
     def test_contract_and_separate_native_artifact(self):
         build.validate_news_digest(self.snapshot,self.news)

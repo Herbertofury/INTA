@@ -35,12 +35,14 @@
   function mount(root, { catalog, digest, catalogUrl, digestUrl, bundledDigestUrl, customer = false } = {}) {
     const stored = read(preferencesKey, {});
     const prefs = { layout: Object.hasOwn(layouts, stored.layout) ? stored.layout : 'magazine', autoRefresh: stored.autoRefresh !== false,
-      muted: idSet(stored.muted), saved: idSet(stored.saved) };
+      muted: idSet(stored.muted), saved: idSet(stored.saved), read: idSet(stored.read),
+      watch: typeof stored.watch === 'string' ? stored.watch.slice(0, 200) : '' };
     const savedArticles = new Map((Array.isArray(stored.savedArticles) ? stored.savedArticles : [])
       .filter(item => item && prefs.saved.has(item.id) && https(item.url) && isSafeDate(item.date) && typeof item.title === 'string')
       .map(item => [item.id, item]));
     const following = () => idSet(read(followingKey, []));
     const save = () => write(preferencesKey, { layout: prefs.layout, autoRefresh: prefs.autoRefresh, muted: [...prefs.muted],
+      read: [...prefs.read].slice(-2000), watch: prefs.watch,
       saved: [...prefs.saved], savedArticles: [...savedArticles.values()] });
     const listeners = new AbortController();
     const options = { signal: listeners.signal };
@@ -58,10 +60,15 @@
       <label class="nr-search"><span class="nr-sr">Search stories</span><input type="search" placeholder="Search stories" maxlength="160"></label>
       <button type="button" data-nr-refresh>Refresh</button></div>
       <div class="nr-filters"><label>Topic <select data-nr-topic><option value="">All topics</option>${Object.entries(categories).map(([id,label]) => `<option value="${id}">${label}</option>`).join('')}</select></label>
-      <label><input type="checkbox" data-nr-media> With media</label><div class="nr-segment" role="group" aria-label="Story layout">${tabs(layouts, 'layout')}</div></div>
+      <label><input type="checkbox" data-nr-media> With media</label><label><input type="checkbox" data-nr-unread> Unread</label>
+      <label data-nr-matches hidden><input type="checkbox" data-nr-watched> My topics</label>
+      <div class="nr-segment" role="group" aria-label="Story layout">${tabs(layouts, 'layout')}</div></div>
       <div class="nr-content"><section aria-label="Stories"><p class="nr-status" data-nr-count aria-live="polite"></p><div class="nr-stories" data-nr-stories></div>
       <button type="button" data-nr-more hidden>More stories</button></section>
-      <aside class="nr-rail"><details ${customer ? '' : 'open'}><summary>Manage sources</summary><label><span class="nr-sr">Search sources</span><input data-nr-source-query type="search" placeholder="Find a source" maxlength="160"></label>
+      <aside class="nr-rail"><details ${customer ? '' : 'open'}><summary>Manage sources</summary>
+      <label class="nr-watch">My topics<input data-nr-watch type="text" maxlength="200" placeholder="Windows, printers, Android" aria-describedby="nr-watch-help"></label>
+      <small id="nr-watch-help">Separate topics with commas to highlight matching headlines on this device.</small>
+      <label><span class="nr-sr">Search sources</span><input data-nr-source-query type="search" placeholder="Find a source" maxlength="160"></label>
       <div data-nr-sources></div></details><details><summary>About this edition</summary><p data-nr-health></p>
       <p>Preferences are stored on this device. Publisher media loads when you select it.</p>
       <label><input type="checkbox" data-nr-auto> Refresh while reading</label></details></aside></div>`;
@@ -69,6 +76,16 @@
     const query = get('.nr-search input'), topic = get('[data-nr-topic]'), mediaOnly = get('[data-nr-media]');
     const sourceQuery = get('[data-nr-source-query]'), storyList = get('[data-nr-stories]');
     const refreshButton = get('[data-nr-refresh]');
+    const unread = get('[data-nr-unread]'), watched = get('[data-nr-watched]'), watch = get('[data-nr-watch]');
+    watch.value = prefs.watch;
+    let topics;
+    function updateTopics() {
+      topics = [...new Set(normalize(watch.value).split(',').map(term => term.trim()).filter(Boolean))];
+      get('[data-nr-matches]').hidden = !topics.length;
+      if (!topics.length) watched.checked = false;
+    }
+    updateTopics();
+    const matchesWatch = item => topics.some(term => normalize(item.title).includes(term));
     const autoRefresh = get('[data-nr-auto]');
     autoRefresh.checked = prefs.autoRefresh;
     const channel = value => categories[value] || 'Technology';
@@ -119,9 +136,10 @@
       const date = displayDate(item.date);
       const media = (Array.isArray(item.media) ? item.media : []).slice(0, 3);
       return `<article class="nr-story" data-nr-story="${escape(item.id)}" data-topic="${escape(source.category)}"><div class="nr-story-main">
-        <p class="nr-story-meta"><span>${escape(channel(source.category))}</span><time datetime="${escape(item.date)}">${escape(date)}</time></p>
+        <p class="nr-story-meta"><span>${escape(channel(source.category))}</span>${matchesWatch(item) ? '<strong>My topics</strong>' : ''}<time datetime="${escape(item.date)}">${escape(date)}</time></p>
         <h3>${external(item.url, item.title)}</h3><p class="nr-byline">${external(source.url, source.name)} <span>· ${escape(stateLabel(source.id, true))}</span></p></div>
         <div class="nr-story-actions"><button type="button" data-nr-save="${escape(item.id)}" aria-pressed="${prefs.saved.has(item.id)}" aria-label="Save ${escape(item.title)}">${prefs.saved.has(item.id) ? 'Saved' : 'Save'}</button>
+        <button type="button" data-nr-read="${escape(item.id)}" aria-pressed="${prefs.read.has(item.id)}">${prefs.read.has(item.id) ? 'Read' : 'Mark read'}</button>
         ${media.map((entry, i) => `<div class="nr-media"><button type="button" data-nr-open-media="${i}">${{image:'Show image',audio:'Load audio',video:'Load video',embed:'Load video'}[entry.kind] || 'Open media'}</button></div>`).join('')}</div></article>`;
     }
     function showStories(reset = true) {
@@ -132,6 +150,7 @@
       const all = [...candidates.values()].filter(item => {
         const source = sources.get(item.sourceId);
         return source && (bucket === 'saved' ? prefs.saved.has(item.id) : !prefs.muted.has(source.id) && (bucket !== 'following' || follows.has(source.id))) &&
+          (!unread.checked || !prefs.read.has(item.id)) && (!watched.checked || matchesWatch(item)) &&
           (!topic.value || topic.value === source.category) && (!mediaOnly.checked || item.media?.length) &&
           (!words.length || words.every(word => normalize(`${item.title} ${source.name} ${channel(source.category)}`).includes(word)));
       }).sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title));
@@ -181,13 +200,14 @@
     function visible() { return !document.hidden && root.isConnected && !root.closest('[hidden]'); }
     function schedule() {
       clearTimeout(timer);
-      if (visible() && digestUrl && prefs.autoRefresh) timer = setTimeout(refresh, Math.max(0, refreshInterval - (performance.now() - lastAttempt)));
+      if (visible() && digestUrl && prefs.autoRefresh && navigator.onLine) timer = setTimeout(refresh, Math.max(0, refreshInterval - (performance.now() - lastAttempt)));
     }
     async function refresh(manual = false) {
       if (request || !visible() || !digestUrl) return;
+      const localOnly = !navigator.onLine || (!manual && !prefs.autoRefresh);
+      if (localOnly && (digest || !bundledDigestUrl)) { displayStatus(); return; }
       if (!manual && performance.now() - lastAttempt < refreshInterval) { schedule(); return; }
-      if (!navigator.onLine) { displayStatus(); return; }
-      lastAttempt = performance.now();
+      if (!localOnly) lastAttempt = performance.now();
       const current = new AbortController();
       request = current;
       const timeout = setTimeout(() => current.abort('timeout'), 12000);
@@ -209,6 +229,7 @@
           const [bundle, registry] = await Promise.all([load(bundledDigestUrl), load(catalogUrl)]);
           if (valid(bundle, registry)) apply(bundle, registry);
         }
+        if (localOnly || current.signal.aborted) return;
         const [next, nextCatalog] = await Promise.all([load(digestUrl), catalog ? catalog : load(catalogUrl)]);
         if (!valid(next, nextCatalog)) throw new Error('Unsupported news snapshot');
         apply(next, nextCatalog);
@@ -232,11 +253,18 @@
     document.addEventListener('visibilitychange', visibility, options);
     window.addEventListener('pagehide', pause, options);
     window.addEventListener('pageshow', visibility, options);
-    window.addEventListener('online', () => { if (visible()) refresh(true); }, options);
+    window.addEventListener('online', () => { if (visible()) { displayStatus(); if (prefs.autoRefresh) refresh(true); } }, options);
     window.addEventListener('offline', () => { pause(); displayStatus(); }, options);
-    for (const field of [query, topic, mediaOnly]) field.addEventListener('input', () => showStories(), options);
+    for (const field of [query, topic, mediaOnly, unread, watched]) field.addEventListener('input', () => showStories(), options);
+    watch.addEventListener('input', () => { updateTopics(); showStories(); }, options);
+    watch.addEventListener('change', () => { prefs.watch = watch.value.trim(); save(); }, options);
     sourceQuery.addEventListener('input', showSources, options);
-    autoRefresh.addEventListener('change', () => { prefs.autoRefresh = autoRefresh.checked; save(); schedule(); }, options);
+    autoRefresh.addEventListener('change', () => {
+      prefs.autoRefresh = autoRefresh.checked;
+      save();
+      if (prefs.autoRefresh) refresh();
+      else { pause(); displayStatus(); }
+    }, options);
     refreshButton.hidden = !digestUrl;
     root.addEventListener('click', event => {
       const button = event.target.closest('button');
@@ -263,6 +291,17 @@
         button.setAttribute('aria-pressed', String(set.has(key)));
         button.textContent = set.has(key) ? yes : no;
       };
+      if (data.nrRead) {
+        const card = button.closest('[data-nr-story]');
+        const position = [...storyList.children].indexOf(card);
+        toggle(prefs.read, data.nrRead, 'Read', 'Mark read');
+        save();
+        if (unread.checked) {
+          showStories(false);
+          const next = storyList.children[position] || storyList.lastElementChild;
+          (next?.querySelector('[data-nr-read]') || unread).focus();
+        }
+      }
       if (data.nrSave) {
         toggle(prefs.saved, data.nrSave, 'Saved', 'Save');
         if (prefs.saved.has(data.nrSave) && index.has(data.nrSave)) savedArticles.set(data.nrSave, index.get(data.nrSave));
