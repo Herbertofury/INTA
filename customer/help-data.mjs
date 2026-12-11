@@ -64,6 +64,7 @@ export const SOURCES = Object.freeze({
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
+  driveFormat:{label:'Seagate external drive and data recovery guidance',url:'https://www.seagate.com/support/kb/usb-external-troubleshooter-003581en/'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
   memory:{label:'Intel memory form factor and compatibility guide',url:'https://www.intel.com/content/www/us/en/gaming/resources/how-much-ram-gaming.html'},
   processor:{label:'Intel processor upgrade compatibility',url:'https://www.intel.com/content/www/us/en/support/articles/000005682/processors.html'},
@@ -119,10 +120,15 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function storageFormatPrompt(text){
+  return /\b(?:disk|drive|volume|usb|(?:sd|memory) card)\b/iu.test(text) &&
+    /\b(?:(?:need to|must)\s+format\b[^.!?]{0,112}\bbefore (?:you |i )?(?:can )?use\b|(?:says?|said|asks?|asked|asking|wants?|prompts?|prompted)\s*[:“"']?\s*(?:(?:me|you)\s+)?(?:to\s+)?format\b|would you like to format\b)/iu.test(text);
+}
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
   if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
+  if(storageFormatPrompt(s))return 'storage';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
@@ -146,6 +152,7 @@ export function normalizeHelpContext(input={}){
   let category=HELP_CATEGORIES.some(c=>c.id===explicit)?explicit:inferCategory(issue,part||clean(x.app));
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(raw))category='power';
   else if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(raw))category='storage';
+  else if(storageFormatPrompt(raw))category='storage';
   if(['hardware','performance'].includes(category)&&part){const partId=part.toLowerCase(),specific={ram:'memory',memory:'memory',storage:'storage',gpu:'display',monitor:'display',power:'power',psu:'power'}[partId]||inferCategory('',part);if(['memory','storage','display','power'].includes(specific))category=specific;}
   const suppliedModel=clean(x.model,160),mention=category==='printer'?printerMention(issue):null;
   const knownPrinter=identifyPrinter(suppliedModel||mention?.model||(mention?.ambiguous?'':issue));
@@ -222,6 +229,7 @@ function malwareSteps(c){
 }
 export function buildHelpGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
+  const formatWarning=c.category==='storage'&&storageFormatPrompt(c.issue);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
   if(c.category==='popup'||c.category==='malware'){
     base.title=c.popup==='remote'?'Let’s secure the computer first.':c.category==='malware'?'Check suspicious software.':'Let’s stop those unwanted alerts.';
@@ -261,6 +269,15 @@ export function buildHelpGuide(input={}){
     base.questions=['os','app'];base.title='Separate the account from the app.';base.firstActions=['Keep the exact error message.','Try the provider’s official webmail site.','Do not send INTA your password or recovery codes.'];
     base.steps=[step('email-web','Check webmail first',['Open your email provider’s official website from your own bookmark or typed address.','Check whether you can sign in and see recent mail.','If webmail fails too, record that error; changing the desktop app may not help.'],'You know whether the account works independently of the app.',['outlook']),step('email-quota','Check storage and stuck mail',['Check mailbox and cloud-storage limits in the provider’s account settings.','Look in Outbox for a stuck large attachment. Save its contents before removing or changing it.','Try a small message to an address you own, if you want to test sending.'],'The mailbox has space and a small test can send and arrive.',['outlook','outlookWeb']),step('email-sync','Check the app connection',['In classic Outlook, check whether the status says Working Offline; the Send/Receive tab’s Work Offline control toggles that mode.','In new Outlook, use View → Sync when that option is available for your account. Other providers may use different controls.','If you recently changed the account password, sign in through the app’s official account prompt. Keep the password private.'],'The app reconnects and new messages appear.',['outlook']),step('email-handoff','Keep the account data safe',['If problems remain, record the app name, device and exact error.','Do not remove an account or delete its profile before checking that local mail and drafts are backed up.','Message INTA with the results of the webmail and app checks.'],'INTA can narrow the next step without risking locally stored messages.',['outlook'])];
     base.tools=[{...SOURCES.outlook,detail:'Steps are separated for new and classic Outlook.'}];
+  }else if(formatWarning){
+    base.questions=['os'];base.title='Protect the files on the unreadable drive.';
+    base.intro='The format prompt means the device cannot read the drive as expected. It does not tell you whether the files are lost or why the drive is unreadable.';
+    base.firstActions=['Cancel the prompt. Do not format or initialize the drive if you need the files or are unsure.','Check for a separate backup that you can actually open.','If this is your only copy, stop using the drive and ask about recovery before trying repairs.'];
+    base.steps=[
+      step('storage-format-stop','Cancel the format prompt',['Choose Cancel or close the prompt without approving it.','Do not initialize the drive, run a repair that writes to it, or install recovery software onto it.','If the drive is clicking or grinding, stop using it and do not repeatedly reconnect it.'],'The prompt is closed without making a planned change to the drive. That does not verify the files are readable.',['driveFormat']),
+      step('storage-format-backup','Check a separate copy',['From another device if possible, look for a backup or cloud copy.','Open one or two important files from that copy to make sure they are readable.','Note the drive type, exact warning and when it last opened normally.'],'You know whether you have a usable independent copy or need a recovery assessment.',['driveFormat']),
+      step('storage-format-handoff','Get the right next step',['Tell INTA whether you have a verified copy and whether the drive made new sounds or was dropped.','If it holds the only copy, ask about recovery before approving any disk changes.'],'The next step protects the files rather than treating this as a low-space problem.',['driveFormat']),
+    ];
   }else if(c.category==='storage'){
     const loss=/missing|lost|delete|recover|click|grind|encrypt|ransom/u.test(c.issue.toLowerCase());
     base.questions=['os'];base.title=loss?'Protect the files before trying repairs.':'Let’s check your storage.';base.firstActions=['Tell us which drive or files are affected.','Check whether you have a separate working backup.','If files are missing or the drive is noisy, stop adding data to that drive.'];
@@ -282,7 +299,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||'',formatWarning?'format-warning':''].join('|');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -310,6 +327,10 @@ export function helpRequestContext(state,intent='message'){
 export function helpDraftRequest(state,draft,intent='message'){
   const issue=clean(draft);
   if(issue===state.context.issue)return helpRequestContext(state,intent);
+  // A format warning is a different storage case, even on the same device.
+  if(state.context.category==='storage'&&storageFormatPrompt(issue)!==storageFormatPrompt(state.context.issue)){
+    state={...state,outcomes:{},resolved:false};
+  }
   const inferred=normalizeHelpContext({issue}),prior=state.context;
   const category=inferred.category==='other'?prior.category:inferred.category;
   const changedCategory=category!==prior.category;

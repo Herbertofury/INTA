@@ -157,3 +157,30 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('an unexpected format prompt routes to data preservation, not space cleanup',()=>{
+  const warning='Windows 11 says: You need to format the disk in drive E: before you can use it';
+  for(const issue of [warning,'My external USB drive is asking me to format it','The screen says to format my SD card']) {
+    const state=createHelpState(issue);
+    assert.equal(state.context.category,'storage',issue);
+    assert.equal(state.guide.steps[0].id,'storage-format-stop',issue);
+    assert.match(state.guide.firstActions[0],/Cancel/);
+    assert.ok(state.guide.sources.some(item=>item.url==='https://www.seagate.com/support/kb/usb-external-troubleshooter-003581en/'));
+    assert.ok(!state.guide.steps.some(step=>step.id==='storage-space'));
+  }
+  assert.equal(createHelpState('How do I format my brand-new USB drive?').guide.steps[0].id,'describe');
+  assert.equal(createHelpState('USB drive is low on storage space').guide.steps[0].id,'storage-space');
+  assert.equal(createHelpState('USB drive is burning and the screen says to format it').context.category,'power');
+  const previous=recordHelpOutcome(createHelpState('My USB drive is low on storage space on Windows 11'),'solved');
+  const edited=updateHelpState(previous,{issue:warning});
+  assert.equal(edited.resolved,false);
+  assert.deepEqual(edited.outcomes,{});
+  for(const intent of ['message','schedule']){
+    const request=helpDraftRequest(previous,warning,intent);
+    assert.equal(request.intent,intent);
+    assert.equal(request.service,'data-recovery');
+    assert.equal(request.resolved,false);
+    assert.deepEqual(request.attemptedSteps,[]);
+    assert.doesNotMatch(request.summary,/reported resolved/);
+  }
+});

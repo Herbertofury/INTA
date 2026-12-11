@@ -23,6 +23,16 @@ def check(page,url,width,touch):
     guide=page.locator('#help-dialog')
     expect(guide).to_be_visible()
     desc=guide.locator('[name=helpIssue]')
+    # An actual format warning is not the low-free-space guide.
+    warning='Windows 11 says: You need to format the disk in drive E: before you can use it'
+    desc.fill(warning)
+    guide.get_by_role('button',name='Find my next step').click()
+    expect(guide.locator('#help-step-title')).to_have_text('Cancel the format prompt')
+    expect(guide.locator('.help-first')).to_contain_text('Do not format')
+    expect(guide.locator('.help-current a').first).to_have_attribute('href','https://www.seagate.com/support/kb/usb-external-troubleshooter-003581en/')
+    expect(guide.locator('.help-current')).not_to_contain_text('Check available space')
+    desc.fill('My application behaves differently at lunch')
+    guide.get_by_role('button',name='Find my next step').click()
     dropdown=guide.get_by_role('combobox',name='Device with the problem')
     app=guide.get_by_role('combobox',name='App name')
     expect(dropdown).to_be_visible();expect(app).to_be_visible()
