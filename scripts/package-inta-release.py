@@ -6,8 +6,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
+from tempfile import TemporaryDirectory
 import time
 import urllib.error
 import urllib.request
@@ -20,10 +20,18 @@ def require(condition, message):
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 
+def require_empty_output(path):
+    require(not path.is_symlink(), "Release output must not be a symbolic link")
+    if path.exists():
+        require(path.is_dir() and not any(path.iterdir()), "Release output is not empty: " + str(path))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path("dist/release"))
     args = parser.parse_args()
+    require_empty_output(args.output)
+    destination = args.output.resolve()
     root = Path(__file__).resolve().parents[1]
     def git(*parts):
         return subprocess.check_output(["git", "-C", str(root), *parts])
@@ -68,14 +76,27 @@ def main():
     require(set(reported) == set(expected), "Wiki report file inventory differs")
     require(all(reported[name]["sha256"] == sha(data) for name, data in expected.items()),
             "Wiki report hashes differ from source")
-    output = args.output.resolve()
-    output.mkdir(parents=True, exist_ok=True)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    # Keep incomplete work off the final path; the sibling staging area shares its filesystem.
+    with TemporaryDirectory(prefix=f".{destination.name}-staging-", dir=destination.parent) as scratch:
+        output = Path(scratch) / "bundle"
+        output.mkdir()
+        report = package_into(output, root, git, commit, tree, build, html, runtime, wiki,
+                              deployment, expected)
+        require_empty_output(destination)
+        # Windows refuses to rename a directory onto an existing empty directory.
+        if os.name == "nt" and destination.exists():
+            destination.rmdir()
+        output.rename(destination)
+    print(json.dumps(report, indent=2))
+
+
+def package_into(output, root, git, commit, tree, build, html, runtime, wiki, deployment, expected):
     stem = "INTA-online-toolbox-2026-11-26"
     source_zip = output / (stem + "-source.zip")
     offline = output / (stem + "-offline.html")
     manifest_path = output / (stem + "-manifest.json")
     checksum_path = output / (stem + "-SHA256SUMS.txt")
-    require(not any(p.exists() for p in (source_zip, offline, manifest_path, checksum_path)), "Release files already exist")
     archive_root = "INTA-" + commit[:12] + "/"
     git("archive", "--format=zip", "-9", "--prefix=" + archive_root, "--output=" + str(source_zip), commit)
     tracked = {}
@@ -141,8 +162,8 @@ def main():
         "The review date does not imply that every service launched in 2026. No customer samples or indicators were submitted.\n"
     )
     (output / "release-notes.md").write_text(notes)
-    print(json.dumps({"sourceCommit": commit, "sourceTree": tree, "sourceFiles": len(tracked),
-                      "wikiFiles": len(expected), "htmlSha256": sha(html), "artifacts": manifest["artifacts"]}, indent=2))
+    return {"sourceCommit": commit, "sourceTree": tree, "sourceFiles": len(tracked),
+            "wikiFiles": len(expected), "htmlSha256": sha(html), "artifacts": manifest["artifacts"]}
 
 if __name__ == "__main__":
     main()
