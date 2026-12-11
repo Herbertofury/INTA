@@ -65,6 +65,8 @@ export const SOURCES = Object.freeze({
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
+  guestWifiIos:{label:'Apple: Wi-Fi sign-in on iPhone and iPad',url:'https://support.apple.com/en-us/102554'},
+  guestWifiWindows:{label:'Microsoft: How Windows opens a Wi-Fi sign-in page',url:'https://learn.microsoft.com/en-us/windows-hardware/drivers/mobilebroadband/captive-portals'},
   memory:{label:'Intel memory form factor and compatibility guide',url:'https://www.intel.com/content/www/us/en/gaming/resources/how-much-ram-gaming.html'},
   processor:{label:'Intel processor upgrade compatibility',url:'https://www.intel.com/content/www/us/en/support/articles/000005682/processors.html'},
 });
@@ -90,7 +92,7 @@ export const PRINTERS = Object.freeze([
 const LIMIT=1200, clean=(s,n=LIMIT)=>typeof s==='string'?s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/gu,'').trim().slice(0,n):'';
 const enumId=(value,options,fallback='unknown')=>options.some(x=>x.id===value)?value:fallback;
 export function safeHelpURL(url){
-  try {const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&['support.google.com','support.microsoft.com','support.mozilla.org','support.apple.com','support.brave.app','help.opera.com','help.vivaldi.com','www.malwarebytes.com','help.malwarebytes.com','www.bitdefender.com','support.hp.com','support.brother.com','epson.com','support.epson.com','www.usa.canon.com','www.seagate.com','www.intel.com'].includes(u.hostname)?u.href:null;}catch{return null;}
+  try {const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&['support.google.com','support.microsoft.com','learn.microsoft.com','support.mozilla.org','support.apple.com','support.brave.app','help.opera.com','help.vivaldi.com','www.malwarebytes.com','help.malwarebytes.com','www.bitdefender.com','support.hp.com','support.brother.com','epson.com','support.epson.com','www.usa.canon.com','www.seagate.com','www.intel.com'].includes(u.hostname)?u.href:null;}catch{return null;}
 }
 const modelWords=value=>clean(value,160).toLowerCase().replace(/[^a-z0-9]+/gu,' ').trim().split(/\s+/u).filter(Boolean);
 const printerBrands=value=>PRINTER_MANUFACTURERS.filter(m=>new RegExp(`\\b${m.id}\\b`,'iu').test(clean(value)));
@@ -123,6 +125,7 @@ export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
   if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
+  if(guestWifiSignIn(s))return 'wifi';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
@@ -281,16 +284,53 @@ export function buildHelpGuide(input={}){
     base.questions=['os','model','app'];base.title='Start with what you wanted to do.';base.firstActions=['Tell us what you were trying to do.','Describe what happened instead.','Keep the exact error, without passwords or private codes.'];
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
+  if(c.category==='wifi'&&guestWifiSignIn(c.issue))applyGuestWifiGuide(base,c);
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
   return base;
 }
+function guestWifiSignIn(issue){
+  const text=issue.toLowerCase();
+  // A plain sign-in failure (hotel website, email, work account) isn’t a network sign-in.
+  if(/\b(?:fake|scam|malware|virus|ransom\w*|remote access|anydesk|teamviewer|print\w*|ink|toner)\b/u.test(text))return false;
+  if(/\bcaptive portal\b/u.test(text))return true;
+  if(/\b(?:sign[ -]?in|log[ -]?in) (?:to|on) (?:my |the )?(?:gmail|outlook|email|work account|apple account|microsoft account|hotel website)\b/u.test(text))return false;
+  return /\b(?:public|guest|hotel|airport|caf[eé]|coffee shop)(?![\p{L}\p{N}])/u.test(text)
+    && /\b(?:wi[ -]?fi|wireless network)\b/u.test(text)
+    && /\b(?:sign[ -]?in|log[ -]?in|accept (?:the )?terms|no internet|(?:won.t|cannot|can.t) (?:get|access|reach) (?:the )?internet)\b/u.test(text);
+}
+
+function applyGuestWifiGuide(base,c){
+  base.title='Check the guest Wi-Fi sign-in.';
+  base.intro='Joining Wi-Fi isn’t always the same as getting online. A hotel, airport or café may require an extra sign-in or acceptance of its terms.';
+  base.firstActions=['Confirm the exact Wi-Fi name with the venue.','Open the verified network’s sign-in page through your device or the venue’s instructions.','After signing in, try a familiar secure website.'];
+  const ids=c.os==='ios'?['guestWifiIos']:isWindows(c)?['guestWifiWindows']:c.os==='unknown'?['guestWifiIos','guestWifiWindows']:[];
+  base.steps=[
+    step('wifi-guest-name','Confirm the venue’s network name',[
+      'Ask the front desk or network owner for the exact Wi-Fi name. Don’t choose a similar-looking name.',
+      'Select that network in your device’s Wi-Fi settings. If it won’t join at all, ask the venue about coverage or access.'
+    ],'You are on the intended network, or the venue can help you join it.'),
+    step('wifi-guest-signin','Open the network’s sign-in page',[
+      c.os==='ios'?'In Settings → Wi-Fi, tap the confirmed network and wait. If needed, tap More Info next to it, then Join Network.':isWindows(c)?'After joining, check whether Windows opens a browser with the network’s sign-in page. If it doesn’t open, ask the venue how to reach the official page.':'Use your device’s Wi-Fi sign-in prompt if it appears. If you don’t see one, ask the venue how to reach its official sign-in page.',
+      'Confirm that the page matches the venue’s instructions before accepting terms or entering venue-issued information.',
+      'If you see a certificate warning or a surprise request for an email or work password, stop and ask venue staff. Don’t bypass the warning or turn off security software.'
+    ],'The confirmed venue page completes sign-in, or staff can verify why it didn’t.',ids),
+    step('wifi-guest-test','Check whether the internet works',[
+      'Open a familiar secure site after the sign-in page finishes. On a phone, check that the test is using Wi-Fi and not mobile data.',
+      'If the page loops or you still can’t get online, tell venue staff what happened. Don’t reset device or router settings for a guest network.'
+    ],'You have working access or an exact symptom to give the venue.')
+  ];
+  base.escalation='Ask the venue first if the page never opens or sign-in repeats. If the device also fails on a known good network, message INTA with your device and what happened. Leave out room numbers, passwords and access codes.';
+}
+
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
 export function updateHelpState(state,patch={}){
   const context=normalizeHelpContext({...state.context,...patch});
   // A category change starts a clean case, retaining only the issue and device context.
   if(context.category!==state.context.category){context.model='';context.part='';context.popup='unknown';context.connection='unknown';context.app='';}
-  const guide=buildHelpGuide(context),changed=guide.key!==state.guide.key;
+  const guide=buildHelpGuide(context);
+  const guestFlow=g=>g.steps[0]?.id==='wifi-guest-name';
+  const changed=guide.key!==state.guide.key||guestFlow(guide)!==guestFlow(state.guide);
   return {context,guide,index:changed?0:Math.min(state.index,guide.steps.length-1),outcomes:changed?{}:{...state.outcomes},resolved:changed?false:state.resolved};
 }
 export function recordHelpOutcome(state,outcome){
@@ -317,7 +357,8 @@ export function helpDraftRequest(state,draft,intent='message'){
   const model=changedCategory||ambiguousPrinter?inferred.model:inferred.model||prior.model;
   const os=inferred.os==='unknown'?prior.os:inferred.os;
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
-  const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
+  const guestWifiChanged=category==='wifi'&&prior.category==='wifi'&&guestWifiSignIn(prior.issue)!==guestWifiSignIn(issue);
+  const changed=changedCategory||guestWifiChanged||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
   return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
 }
