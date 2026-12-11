@@ -10,6 +10,33 @@ test('exact printer model matching preserves suffixes and rejects ambiguous or c
   assert.equal(identifyPrinter('HP 9015e')?.id,'hp-9015e');
   for(const model of ['HP 9015','HP 9015es','Epson ET-2850U','Epson ET-28500','Canon HL-L2350DW','HL-L2350D','Canon TR8620','HP 6055','HL-L2350DW and ET-2850'])assert.equal(identifyPrinter(model),null,model);
 });
+test('Windows on ARM printer setup uses the built-in Add flow without guessing compatibility',()=>{
+  const s=createHelpState('My Brother HL-L2350DW installer fails on my Snapdragon Windows 11 PC');
+  assert.equal(s.guide.steps[0].id,'printer-arm-setup');
+  assert.match(s.guide.steps[0].instructions[0],/Bluetooth & devices.*Add device/);
+  assert.match(s.guide.steps[0].instructions[2],/explicitly ARM64-compatible.*do not substitute/);
+  assert.match(s.guide.steps[0].expected,/does not prove that scanning/);
+  assert.ok(s.guide.sources.some(source=>source.url===SOURCES.printerWindowsAdd.url));
+  assert.equal(s.guide.printer.match?.id,'brother-hll2350dw');
+  assert.ok(s.guide.tools.some(t=>t.url===s.guide.printer.match.url));
+  assert.ok(!s.guide.steps.some(step=>step.id==='printer-driver'));
+  const legacy=createHelpState('Cannot install my printer driver on Windows 10 ARM64');
+  assert.match(legacy.guide.steps[0].instructions[0],/Devices.*Add a printer or scanner/);
+  assert.equal(createHelpState('I cannot install my printer on Windows on ARM').guide.steps[0].id,'printer-arm-setup');
+});
+
+test('ARM printer setup does not divert other platforms or printer symptoms',()=>{
+  for(const issue of ['Cannot install the printer driver on Windows 11 x64','Cannot install printer on my ARM64 Mac','Printer is offline on Windows 11 ARM64','Windows 11 ARM64 printer jam while installing driver','My ARM64 Windows 11 printer prints blank pages after installing drivers']){
+    assert.notEqual(createHelpState(issue).guide.steps[0].id,'printer-arm-setup',issue);
+  }
+  let s=createHelpState('The printer driver installer fails on Windows 11 ARM64');
+  s=recordHelpOutcome(s,'solved');
+  s=updateHelpState(s,{issue:'The printer driver installer fails on Windows 11 x64'});
+  assert.equal(s.guide.steps[0].id,'printer-ready');
+  assert.equal(s.resolved,false);
+  assert.deepEqual(s.outcomes,{});
+});
+
 test('unknown printer routes only to official lookups and never guesses a direct file',()=>{
   const known=resolvePrinter('Brother HL-L2350DW','windows11');assert.equal(known.kind,'verified-model-page');assert.equal(known.os,'windows11');assert.match(known.url,/downloadtop/);assert.match(known.note,/exact operating-system/);
   const unknown=resolvePrinter('Brother HL-L2405W','macos');assert.equal(unknown.match,null);assert.equal(unknown.url,null);assert.equal(unknown.kind,'manufacturer-lookup');assert.deepEqual(unknown.manufacturers.map(m=>m.id),['brother']);

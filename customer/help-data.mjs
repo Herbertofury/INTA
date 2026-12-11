@@ -56,6 +56,7 @@ export const SOURCES = Object.freeze({
   adwInstall:{label:'AdwCleaner Windows download instructions',url:'https://help.malwarebytes.com/hc/en-us/articles/31589247387163-Download-and-install-AdwCleaner-on-a-Windows-device'},
   malwarebytes:{label:'Malwarebytes official download page',url:'https://www.malwarebytes.com/mwb-download'},
   bitdefender:{label:'Bitdefender Antivirus Free official page',url:'https://www.bitdefender.com/en-us/consumer/free-antivirus'},
+  printerWindowsAdd:{label:"Microsoft: Add a printer in Windows",url:"https://support.microsoft.com/en-us/windows/hardware/printer/add-or-install-a-printer-in-windows"},
   printerWindows:{label:'Microsoft printer connection and printing help',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-printer-connection-and-printing-problems-in-windows'},
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
@@ -220,7 +221,21 @@ function malwareSteps(c){
   const scan=isWindows(c)?step('scan','Check with your installed security app',['Open Windows Security from Start, then Virus & threat protection.','Check protection updates, then choose Scan options → Full scan. If another security product manages protection, use its own scan instead.','Review the completed result and quarantine recommendations. Record the detection name for INTA.'],'A completed scan gives you an actual security result. A pop-up’s claim is not that result.',['defender']):step('scan','Use the security guidance for your device',[c.os==='macos'?'Update macOS, review unexpected Applications and Safari extensions, and restart after saving your work.':isMobile(c)?'Tell INTA the phone or tablet model and which app was installed. Use its own app store and system update controls; Windows scanners do not run on this device.':'Choose your operating system above so we do not send you Windows-only tools.','If you installed a suspicious app or gave someone access, ask INTA to review the device and keep the exact app name.'],'You have an appropriate next step for the affected device.',['safariPopups','scam']);
   return [scan,step('review','Check whether the original symptom has stopped',['Return to the task that was interrupted without reopening the suspicious link.','Note any new warning, unexpected extension or repeated redirect.','If the problem persists, send INTA the symptoms and completed steps using the buttons below.'],'The unwanted behavior no longer returns during ordinary use, or INTA receives a useful starting point.',['chromeCleanup','scam'])];
 }
+function windowsArmPrinterSetup(c){
+  const issue=c.issue.toLowerCase();
+  const windows=isWindows(c)||(c.os==='unknown'&&/\bwindows\b/u.test(issue));
+  return windows&&/\b(?:arm64|aarch64|arm[- ]based|snapdragon|windows (?:1[01] )?on arm)\b/u.test(issue)
+    && /\b(?:install(?:ing|ation|er)?|set ?up|adding|add (?:a|the|my) printer|drivers?)\b/u.test(issue)
+    && !/\b(?:paper jam|jam(?:med|s|ming)?|offline|blank (?:pages?|sheets?)|duplex|double[- ]sided|two[- ]sided)\b/u.test(issue);
+}
+
 export function buildHelpGuide(input={}){
+  const guide=buildGuide(input);
+  if(guide.printer?.armSetup)guide.key+='|windows-arm-print-setup';
+  return guide;
+}
+
+function buildGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
   if(c.category==='popup'||c.category==='malware'){
@@ -252,6 +267,19 @@ export function buildHelpGuide(input={}){
       step('printer-connection','Check the connection',c.connection==='usb'?['Connect the USB cable directly to the computer, bypassing an unpowered hub.','Check both ends and try another known-working cable or USB port if available.','Wait for the computer to recognize the printer before trying a small document.']:['For Wi-Fi or Ethernet, confirm the printer and computer are on the same normal network, not separate guest networks.','Check the printer’s connection screen or network report for its network name.','If you recently changed routers or passwords, use the exact model’s setup instructions below.'],'The computer and printer have a working connection to each other.',['printerWindows','printerMac']),
       isWindows(c)?step('printer-queue','Clear a blocked job',[(c.os==='windows11'?'Open Settings → Bluetooth & devices → Printers & scanners.':'Open Settings → Devices → Printers & scanners.')+' Select your exact printer.','Open its queue and cancel only your stuck jobs; they will need to be sent again. On a shared work printer, check with its owner first.','Try printing a small text document and confirm that the selected destination is your printer, not a PDF printer.'],'The new job leaves the queue and a page prints. If not, record the queue’s error.',['printerQueue']):c.os==='macos'?step('printer-queue','Check the Mac print queue',['Open Print Center and select the correct printer.','Resume a paused queue or remove only your failed job. Check with the owner before changing a shared printer.','Try a short document from another app.'],'A new job prints, or you learn that the issue affects only one app.',['printerMac']):step('printer-queue','Check the print destination',['Choose your operating system above for its exact queue steps.','In the app’s print dialog, choose the physical printer rather than Save as PDF or an old duplicate.','Try one small document; note whether it stays queued or shows a connection error.'],'You have identified where the job stops.',['printerWindows','printerMac']),
       step('printer-driver','Use the exact model’s official software',[printer.match?`Open the verified ${printer.match.model} page below.`:'Use the manufacturer lookup below and match every character of the model on the printer label.',c.os==='unknown'?'Select the operating-system version of the computer that will use the printer.':`On that page, select ${osLabel(c)} and its exact version. Do not trust automatic detection if you are browsing on another device.`,'Choose the recommended driver or setup package only when the vendor lists it for that model and OS. Follow its connection timing; a driver cannot fix a paper jam.'],'The matching vendor setup completes and a small test document prints. If the OS is not listed, ask INTA about a supported alternative.',['printerWindows','printerMac'])];
+    if(windowsArmPrinterSetup(c)){
+      printer.armSetup=true;
+      base.title='Add the printer from Windows first.';
+      base.intro='Some Windows on ARM PCs cannot add a printer through the manufacturer’s installer. Try Windows’ built-in printer setup before retrying that installer.';
+      base.firstActions=['Connect the printer as its manual describes.','Open Printers & scanners in Windows Settings and use the built-in Add option.','Print one test page, then check any scanner, tray, or finishing features you need separately.'];
+      const addPath=c.os==='windows10'?'Open Settings → Devices → Printers & scanners, and choose Add a printer or scanner.'
+        :c.os==='windows11'?'Open Settings → Bluetooth & devices → Printers & scanners, and choose Add device.'
+          :'Open Printers & scanners in Settings, or choose your Windows version in this guide for the exact path.';
+      base.steps=[step('printer-arm-setup','Use Windows’ built-in printer setup',[addPath,
+        'Select the exact printer. If Windows cannot find it, use Microsoft’s manual-add guidance only for a known printer and ask the administrator before changing a shared queue.',
+        'If basic printing works, test the other features you need separately. If a feature is missing or setup still fails, check the exact model’s official support for an explicitly ARM64-compatible option; do not substitute an x64 or x86 driver package.',
+      ],'The correct printer is added and prints a test page, or you have the point where Windows setup stops. Basic printing does not prove that scanning or every feature works.',['printerWindowsAdd','printerWindows']),...base.steps.filter(s=>s.id!=='printer-driver')];
+    }
     base.tools=printer.match?[{label:`${printer.match.model} — official drivers & downloads`,url:printer.match.url,detail:printer.note}]:printer.manufacturers.map(m=>({label:`${m.label} — official model lookup`,url:m.url,detail:'Enter your exact model, then choose the operating system. This is a lookup page, not an installer.'}));
     base.escalation='Still offline or no matching driver? Send the full model, device, connection type, exact error and completed checks to INTA.';
   }else if(c.category==='wifi'){
