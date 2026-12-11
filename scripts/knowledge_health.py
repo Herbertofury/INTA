@@ -7,18 +7,45 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from datetime import date, timedelta
+from ipaddress import ip_address
 import re
 import unicodedata
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlsplit, urlunsplit
+
+
+NON_PUBLIC_SUFFIXES = (
+    ".localhost", ".local", ".internal", ".home.arpa", ".test", ".invalid", ".example", ".onion",
+)
+DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z")
 
 
 def public_url(value):
-    if not isinstance(value, str):
+    # A syntax/scope check only: never resolve the host or fetch the URL.
+    if not isinstance(value, str) or re.search(r"[\s\\\x00-\x1f\x7f]", value):
         return False
-    parsed = urlsplit(value)
-    return bool(parsed.scheme == "https" and parsed.hostname and not parsed.username
-                and not parsed.password and not any(x in parsed.query.lower()
-                for x in ("utm_", "fbclid=", "gclid=")))
+    try:
+        parsed = urlsplit(value)
+        host = parsed.hostname
+        port = parsed.port
+        if (parsed.scheme != "https" or not host or parsed.username is not None
+                or parsed.password is not None or parsed.netloc.endswith(":") or port == 0):
+            return False
+        if any(key.casefold().startswith("utm_") or key.casefold() in ("fbclid", "gclid")
+               for key, _ in parse_qsl(parsed.query, keep_blank_values=True)):
+            return False
+        if "%" in host:  # Scoped addresses and raw host escapes are not public references.
+            return False
+        host = host.encode("idna").decode("ascii").lower().removesuffix(".")
+    except (UnicodeError, ValueError):
+        return False
+    try:
+        address = ip_address(host)
+    except ValueError:
+        labels = host.split(".")
+        return (not parsed.netloc.startswith("[") and 1 < len(labels) and len(host) <= 253
+                and not labels[-1].isdigit() and all(DNS_LABEL.fullmatch(label) for label in labels)
+                and not host.endswith(NON_PUBLIC_SUFFIXES))
+    return address.is_global and not (address.is_multicast or address.is_reserved)
 
 
 def normalized_name(value):
@@ -138,6 +165,8 @@ def knowledge_report(policy, queue, tools, jobs, layout, field_notes, workspaces
     intervals, reviews = policy["reviewIntervalsDays"], []
 
     def review(kind, identity, title, reviewed_at, interval, url):
+        if not public_url(url):
+            raise ValueError(f"{kind}/{identity}: review evidence must use public HTTPS without tracking")
         reviewed = date.fromisoformat(reviewed_at)
         if reviewed > as_of:
             raise ValueError(f"Future review date: {kind}/{identity} ({reviewed})")

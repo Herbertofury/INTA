@@ -94,6 +94,49 @@ class OrganizedKnowledge(unittest.TestCase):
             with self.subTest(url=url), self.assertRaisesRegex(ValueError, 'public HTTPS'):
                 health.validate_field_notes(invalid, self.jobs, self.tools)
 
+    def test_public_evidence_validation_does_not_probe_hosts(self):
+        valid = [
+            'https://support.example.org/doc?platform=windows&version=11#recover',
+            'https://example.org/?q=utm_source+documentation',
+            'https://example.org./docs',
+            'https://bücher.example.org/docs',
+            'https://8.8.8.8/',
+            'https://[2606:4700:4700::1111]/',
+        ]
+        invalid = [
+            'https://localhost/guides', 'https://support.localhost./guides',
+            'https://helpdesk', 'https://workstation.local/notes', 'https://lab.internal/results',
+            'https://unit.test/docs', 'https://file.invalid/docs', 'https://nas.home.arpa/',
+            'https://192.168.1.10/catalog', 'https://169.254.1.2/catalog',
+            'https://[::1]/local', 'https://[fe80::1]/local', 'https://[::1', 'https://224.0.0.1/',
+            'https://support.example.org:invalid/page', 'https://example.org:65536/', 'https://example.org:/',
+            'https://@example.org/', 'https://example.org/space here',
+            'https://example.org/?%75tm_source=ads', 'https://example.org/?GCLID=',
+        ]
+        for url in valid:
+            with self.subTest(valid=url):
+                self.assertTrue(health.public_url(url))
+        for url in invalid:
+            with self.subTest(invalid=url):
+                self.assertFalse(health.public_url(url))
+
+    def test_local_sources_fail_with_the_editorial_record_not_a_parser_traceback(self):
+        bad = 'https://[::1'
+        with self.subTest('field notes'):
+            self.notes['notes'][0]['sourceUrls'] = [bad]
+            with self.assertRaisesRegex(ValueError, 'identify-stale-port: distinct public HTTPS evidence'):
+                self.validate()
+        self.setUp()
+        with self.subTest('research result'):
+            self.queue['items'][0].update(status='done', resultUrl='https://localhost/report')
+            with self.assertRaisesRegex(ValueError, 'job-review: completed research needs a result'):
+                self.validate()
+        self.setUp()
+        with self.subTest('acquisition evidence'):
+            self.access['example-tool']['primary']['evidenceUrl'] = 'https://192.168.1.10/receipt'
+            with self.assertRaisesRegex(ValueError, 'acquisition/example-tool/0: review evidence'):
+                self.report('2026-12-11')
+
     def test_duplicate_fix_and_unknown_tool_do_not_become_navigation_dead_ends(self):
         invalid = copy.deepcopy(self.notes)
         invalid['notes'].append(copy.deepcopy(invalid['notes'][0]))
