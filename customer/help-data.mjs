@@ -67,6 +67,7 @@ export const SOURCES = Object.freeze({
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
   memory:{label:'Intel memory form factor and compatibility guide',url:'https://www.intel.com/content/www/us/en/gaming/resources/how-much-ram-gaming.html'},
   processor:{label:'Intel processor upgrade compatibility',url:'https://www.intel.com/content/www/us/en/support/articles/000005682/processors.html'},
+  epsonET2850Blank:{label:'Epson ET-2850 blank-page guidance',url:'https://epson.com/faq/SPT_C11CJ63202~faq-0000491-et2850?faq_cat=faq-topFaqs'},
 });
 export const PRINTER_MANUFACTURERS = Object.freeze([
   {id:'hp',label:'HP',url:'https://support.hp.com/us-en/drivers'},
@@ -281,6 +282,25 @@ export function buildHelpGuide(input={}){
     base.questions=['os','model','app'];base.title='Start with what you wanted to do.';base.firstActions=['Tell us what you were trying to do.','Describe what happened instead.','Keep the exact error, without passwords or private codes.'];
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
+  // Blank physical sheets need a printer-side comparison before driver work.
+  const issue=c.issue.toLowerCase();
+  const blankOutput=c.category==='printer'
+    && /\bblank (?:pages?|sheets?|paper|printouts?)\b/u.test(issue)
+    && /\b(?:print(?:s|er|ing|ed)?|feeds?|ejects?)\b/u.test(issue)
+    && !/\b(?:preview|offline|jam(?:med|s|ming)?|no power|duplex|double[- ]sided|two[- ]sided|second side|back side|scanned|scanning)\b/u.test(issue);
+  if(blankOutput){
+    const sourceIds=base.printer.match?.id==='epson-et2850'?['epsonET2850Blank']
+      :isWindows(c)?['printerWindows']:c.os==='macos'?['printerMac']:['printerWindows','printerMac'];
+    base.title='Find why the printed pages are blank.';
+    base.intro='Compare a page produced by the printer itself with a small print from your app. That tells you which side to check first.';
+    base.firstActions=['Print one built-in status or test page from the printer itself, if available.','If that page is also blank, check the printer’s ink or toner status before touching drivers.','If the built-in page has ink or toner on it, compare the original print preview and one known-good document.'];
+    base.steps.unshift(step('printer-blank-output','Compare a built-in page with an app print',[
+      'Use the printer’s own controls and exact model manual to print a status, quality, or nozzle-check page if supported. A test page sent from your computer is not the same check.',
+      'If the built-in page is blank, note ink or toner warnings and any recent supply change. Follow the exact model’s guidance before running maintenance or buying supplies; do not repeatedly clean or reinstall drivers to fix a blank built-in page.',
+      'If the built-in page prints normally, verify the selected printer, check whether the intended pages are blank in preview, then try one known-good page from a different app. If the built-in page is unavailable, say so rather than assuming the printer works.',
+    ],'You know whether blank output affects the printer’s own page, only the original document, or multiple apps.',sourceIds));
+    base.escalation='Send the exact printer model, ink or toner messages, and whether the built-in page and the known-good document were blank.';
+  }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
   return base;
@@ -290,7 +310,8 @@ export function updateHelpState(state,patch={}){
   const context=normalizeHelpContext({...state.context,...patch});
   // A category change starts a clean case, retaining only the issue and device context.
   if(context.category!==state.context.category){context.model='';context.part='';context.popup='unknown';context.connection='unknown';context.app='';}
-  const guide=buildHelpGuide(context),changed=guide.key!==state.guide.key;
+  const guide=buildHelpGuide(context),blankOutput=g=>g.steps[0]?.id==='printer-blank-output';
+  const changed=guide.key!==state.guide.key||blankOutput(guide)!==blankOutput(state.guide);
   return {context,guide,index:changed?0:Math.min(state.index,guide.steps.length-1),outcomes:changed?{}:{...state.outcomes},resolved:changed?false:state.resolved};
 }
 export function recordHelpOutcome(state,outcome){

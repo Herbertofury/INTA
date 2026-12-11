@@ -3,6 +3,36 @@ import assert from 'node:assert/strict';
 import {HELP_CATEGORIES,HELP_OS,HELP_BROWSERS,SOURCES,PRINTERS,PRINTER_MANUFACTURERS,safeHelpURL,identifyPrinter,inferCategory,normalizeHelpContext,resolvePrinter,buildHelpGuide,createHelpState,updateHelpState,recordHelpOutcome,helpRequestContext,helpDraftRequest,notificationSettingAddress} from '../help-data.mjs';
 import {escapeHTML} from '../domain.mjs';
 
+test('blank physical printer output compares the built-in page before any driver changes',()=>{
+  const generic=createHelpState('My printer feeds paper but prints blank pages on Windows 11').guide;
+  assert.equal(generic.steps[0].id,'printer-blank-output');
+  assert.match(generic.firstActions[0],/built-in/);
+  assert.match(generic.steps[0].instructions[1],/do not repeatedly clean or reinstall drivers/);
+  assert.match(generic.steps[0].instructions[2],/different app.*unavailable/);
+  assert.ok(!generic.sources.some(s=>s.url===SOURCES.epsonET2850Blank.url));
+  const exact=createHelpState('My Epson ET-2850 prints blank sheets on Windows 11').guide;
+  assert.equal(exact.printer.match?.id,'epson-et2850');
+  assert.ok(exact.sources.some(s=>s.url===SOURCES.epsonET2850Blank.url));
+  assert.deepEqual(exact.steps.slice(1).map(step=>step.id),['printer-ready','printer-connection','printer-queue','printer-driver']);
+  for(const symptom of ['My Epson ET-2720 prints blank sheets','My Epson ET-2850U prints blank sheets']){
+    const g=createHelpState(symptom).guide;
+    assert.equal(g.steps[0].id,'printer-blank-output',symptom);
+    assert.ok(!g.sources.some(s=>s.url===SOURCES.epsonET2850Blank.url),symptom);
+  }
+});
+
+test('blank printer output leaves preview, offline, duplex, scanner and hazard lanes alone',()=>{
+  for(const issue of ['Print preview shows blank pages','Printer is offline and previously printed blank pages','Double-sided printer leaves the back side blank','The printer feeds blank pages and smells like burning','My printer is printing after scanning blank pages','My printer jams and ejects blank pages']){
+    assert.notEqual(createHelpState(issue).guide.steps[0].id,'printer-blank-output',issue);
+  }
+  let s=recordHelpOutcome(createHelpState('My printer prints blank pages on Windows 11'),'solved');
+  s=updateHelpState(s,{issue:'My printer feeds blank sheets on Windows 11'});
+  assert.equal(s.resolved,true);
+  s=updateHelpState(s,{issue:'My printer is offline on Windows 11'});
+  assert.equal(s.resolved,false);
+  assert.deepEqual(s.outcomes,{});
+});
+
 test('exact printer model matching preserves suffixes and rejects ambiguous or conflicting brands',()=>{
   for(const printer of PRINTERS)assert.equal(identifyPrinter(printer.model)?.id,printer.id);
   assert.equal(identifyPrinter('My Brother HL L2350DW is offline')?.id,'brother-hll2350dw');
