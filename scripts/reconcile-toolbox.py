@@ -84,6 +84,8 @@ if os.environ.get("GITHUB_REF") != "refs/heads/online-toolbox-2026-11-26":
     raise SystemExit("Recovery is restricted to the owned toolbox branch")
 if git("rev-parse", "HEAD").stdout.strip() != os.environ.get("GITHUB_SHA"):
     raise SystemExit("Checkout does not match the triggering source commit")
+if git("rev-parse", "--verify", "--quiet", "MERGE_HEAD", check=False).returncode == 0:
+    raise SystemExit("Existing merge in progress; review it before reconciling the toolbox")
 generated = set(json.loads(Path("site/build-manifest.json").read_text())["files"])
 generated.add("site/build-manifest.json")
 git("fetch", "origin", "main")
@@ -92,6 +94,12 @@ result = git("merge", "--no-commit", "--no-ff", "origin/main", check=False)
 print(result.stdout)
 print(result.stderr)
 conflicts = git("diff", "--name-only", "--diff-filter=U").stdout.splitlines()
+merge_head = git("rev-parse", "--verify", "--quiet", "MERGE_HEAD", check=False).stdout.strip()
+if result.returncode and (not conflicts or merge_head != main_sha):
+    raise SystemExit("Merge did not start a recoverable conflict for the expected main revision")
+if merge_head != main_sha:
+    if merge_head or git("merge-base", "--is-ancestor", main_sha, "HEAD", check=False).returncode:
+        raise SystemExit("The expected main revision is neither pending nor already integrated")
 unresolved = []
 for path in conflicts:
     try:
