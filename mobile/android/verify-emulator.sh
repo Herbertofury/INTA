@@ -166,7 +166,9 @@ for stage in optics timeline-record timeline-reopen start resume verify-complete
   run_stage "$stage"
 done
 "$adb" -s "$serial" shell cmd connectivity airplane-mode enable
+"$adb" -s "$serial" shell svc wifi disable
 run_stage news-offline
+"$adb" -s "$serial" shell svc wifi enable
 "$adb" -s "$serial" shell cmd connectivity airplane-mode disable
 "$adb" -s "$serial" shell am start -W -n com.inta.mobile/.JobActivity
 sleep 1

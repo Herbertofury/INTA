@@ -222,7 +222,13 @@ public final class OfflineJobAcceptance extends Instrumentation {
             if ("true".equals(state.get())) return;
             SystemClock.sleep(200);
         }
-        throw new AssertionError("The dated bundled News edition did not render offline");
+        AtomicReference<String> detail = new AtomicReference<>();
+        runOnMainSync(() -> reader.get().evaluateJavascript(
+            "JSON.stringify({online:navigator.onLine,visible:!document.hidden,stories:document.querySelectorAll('.nr-story').length,"
+            + "edition:document.querySelector('[data-nr-edition]')?.dateTime,status:document.querySelector('[data-nr-freshness]')?.textContent,"
+            + "reader:typeof window.INTANewsReader})", detail::set));
+        for (int i = 0; i < 20 && detail.get() == null; i++) SystemClock.sleep(50);
+        throw new AssertionError("The dated bundled News edition did not render offline " + detail.get());
     }
 
     private WebView findWebView(View root) {

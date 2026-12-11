@@ -5,6 +5,9 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.net.Uri;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.ViewGroup;
@@ -25,10 +28,26 @@ public final class NewsActivity extends Activity {
     private static final String HOME = "https://" + HOST + "/news/index.html";
     private WebView reader;
     private boolean active, loaded;
+    private ConnectivityManager connectivity;
+    private final ConnectivityManager.NetworkCallback observer = new ConnectivityManager.NetworkCallback() {
+        private void changed() {
+            runOnUiThread(() -> { if (active) updateNetwork(); });
+        }
+        @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities capabilities) { changed(); }
+        @Override public void onLost(Network network) { changed(); }
+    };
+
+    private void updateNetwork() {
+        NetworkCapabilities caps = connectivity.getNetworkCapabilities(connectivity.getActiveNetwork());
+        // The WebView can initially report online on a disconnected device.
+        reader.setNetworkAvailable(caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED));
+    }
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         reader = new WebView(this);
+        connectivity = getSystemService(ConnectivityManager.class);
+        updateNetwork();
         boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
             == Configuration.UI_MODE_NIGHT_YES;
         reader.setBackgroundColor(night ? 0xff172824 : 0xfffaf8f2);
@@ -101,12 +120,15 @@ public final class NewsActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         active = true;
+        connectivity.registerDefaultNetworkCallback(observer);
+        updateNetwork();
         reader.onResume();
         updateVisibility();
     }
 
     @Override protected void onPause() {
         active = false;
+        connectivity.unregisterNetworkCallback(observer);
         updateVisibility();
         reader.onPause();
         super.onPause();
