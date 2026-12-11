@@ -136,6 +136,7 @@ export function inferCategory(text='',part=''){
   if(/slow|freez|crash|update|windows|laptop|computer|boot|software|\bapp\b/u.test(s))return 'performance';
   return 'other';
 }
+function inferPopup(raw){return /remote access|let.{0,20}(?:connect|control)|anydesk|teamviewer/u.test(raw)?'remote':/installed|downloaded|ran (?:it|the)/u.test(raw)?'downloaded':/notification|corner of/u.test(raw)?'notification':/pop.?up|browser|web ?page|\btab\b/u.test(raw)?'tab':'unknown';}
 export function normalizeHelpContext(input={}){
   const x=typeof input==='string'?{issue:input}:input&&typeof input==='object'?input:{};
   const part=clean(typeof x.part==='object'?x.part?.label||x.part?.name||x.part?.id:x.part||x.component,120);
@@ -151,7 +152,7 @@ export function normalizeHelpContext(input={}){
   const knownPrinter=identifyPrinter(suppliedModel||mention?.model||(mention?.ambiguous?'':issue));
   const os=enumId(x.os,HELP_OS,/windows\s*11|win\s*11/u.test(raw)?'windows11':/windows\s*10|win\s*10/u.test(raw)?'windows10':/iphone|ipad|\bios\b/u.test(raw)?'ios':/android/u.test(raw)?'android':/macbook|macos|\bmac\b/u.test(raw)?'macos':/chromebook|chromeos/u.test(raw)?'chromeos':/linux|ubuntu/u.test(raw)?'linux':'unknown');
   const browser=enumId(x.browser,HELP_BROWSERS,/firefox/u.test(raw)?'firefox':/\bbrave\b/u.test(raw)?'brave':/\bopera\b/u.test(raw)?'opera':/\bvivaldi\b/u.test(raw)?'vivaldi':/\bedge\b/u.test(raw)?'edge':/\bchrome\b/u.test(raw)?'chrome':/safari/u.test(raw)?'safari':'unknown');
-  const popup=enumId(x.popup,POPUP_TYPES,/remote access|let.{0,20}(?:connect|control)|anydesk|teamviewer/u.test(raw)?'remote':/installed|downloaded|ran (?:it|the)/u.test(raw)?'downloaded':/notification|corner of/u.test(raw)?'notification':/pop.?up|browser|web ?page|\btab\b/u.test(raw)?'tab':'unknown');
+  const popup=enumId(x.popup,POPUP_TYPES,inferPopup(raw));
   const buildLabels={preset:'Style',cpu:'Processor',board:'Motherboard',ram:'Memory',gpu:'Graphics',storage:'Storage',power:'Power supply',cooling:'Cooling',monitor:'Monitor',case:'Case'};
   const build=typeof x.build==='string'?x.build:x.build&&typeof x.build==='object'&&!Array.isArray(x.build)?Object.entries(buildLabels).flatMap(([key,label])=>typeof x.build[key]==='string'?[`${label}: ${clean(x.build[key],120)}`]:[]).join('\n'):'';
   return {issue,category,part,model:suppliedModel||knownPrinter?.model||mention?.model||'',os,browser,popup,
@@ -317,7 +318,12 @@ export function helpDraftRequest(state,draft,intent='message'){
   const model=changedCategory||ambiguousPrinter?inferred.model:inferred.model||prior.model;
   const os=inferred.os==='unknown'?prior.os:inferred.os;
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
-  const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
-  const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
+  // Only a newly described warning type replaces the selected type. An unrelated
+  // text edit must not undo the visitor's answer to “What happened?”.
+  const warningChanged=(category==='popup'||category==='malware') &&
+    inferred.popup!=='unknown' && inferred.popup!==inferPopup(prior.issue.toLowerCase());
+  const popup=changedCategory||warningChanged?inferred.popup:prior.popup;
+  const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser||popup!==prior.popup;
+  const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:''}:{}),issue,category,model,os,browser,popup});
   return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
 }

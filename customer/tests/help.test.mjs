@@ -118,6 +118,27 @@ test('contacting from an edited draft never attaches the previous printer model 
   const changedCategory=helpDraftRequest(state,'My Wi-Fi keeps disconnecting');
   assert.equal(changedCategory.category,'wifi');assert.equal(changedCategory.model,'');assert.deepEqual(changedCategory.attemptedSteps,[]);
 });
+test('a changed warning type drops stale checks in both contact shortcuts',()=>{
+  const issue='Chrome fake virus notifications on Windows 11';
+  const state=recordHelpOutcome(createHelpState(issue),'solved');
+  for(const [intent,detail,popup] of [
+    ['message','I let a caller connect through AnyDesk.','remote'],
+    ['schedule','I ran the installer from the warning.','downloaded'],
+  ]){
+    const request=helpDraftRequest(state,`${issue}. ${detail}`,intent);
+    assert.equal(request.popup,popup);assert.equal(request.intent,intent);
+    assert.equal(request.resolved,false);assert.deepEqual(request.attemptedSteps,[]);
+    assert.match(request.summary,new RegExp(detail.slice(0,-1)));
+    assert.doesNotMatch(request.summary,/Checks:|reported resolved/);
+  }
+  assert.equal(state.resolved,true);assert.equal(state.context.popup,'notification');
+  const same=helpDraftRequest(state,`${issue}. It happened this morning.`);
+  assert.equal(same.popup,'notification');assert.equal(same.resolved,true);
+  assert.equal(same.attemptedSteps.length,1);
+  const selected=recordHelpOutcome(createHelpState({issue,popup:'tab'}),'still');
+  const edited=helpDraftRequest(selected,`${issue}. It happened this morning.`);
+  assert.equal(edited.popup,'tab');assert.equal(edited.attemptedSteps.length,1);
+});
 test('all authored external actions stay on exact reviewed HTTPS hosts',()=>{
   const links=[...Object.values(SOURCES),...PRINTERS,...PRINTER_MANUFACTURERS];for(const item of links)assert.equal(safeHelpURL(item.url),new URL(item.url).href,item.url);
   for(const url of ['javascript:alert(1)','data:text/html,x','https://support.hp.com.evil.test/a','https://support.hp.com@evil.test/a','https://x@support.hp.com/a','http://support.hp.com/a','//support.hp.com/a','https://unknown.example/a'])assert.equal(safeHelpURL(url),null,url);

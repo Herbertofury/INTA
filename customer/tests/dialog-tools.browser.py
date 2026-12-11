@@ -67,8 +67,22 @@ def check(page,url,width,touch):
     requestTip.get_by_role('button',name='See all steps').click()
     expect(guide).to_be_visible();expect(request).to_be_hidden()
     expect(guide.locator('[name=helpIssue]')).to_have_value(__import__('re').compile('PROOF_PRIVATE'))
+    # A contact shortcut can be clicked without resubmitting the edited issue.
+    warning='Chrome fake virus notifications on Windows 11'
+    desc.fill(warning)
+    guide.get_by_role('button',name='Find my next step').click()
+    guide.get_by_role('button',name='That fixed it').click()
+    expect(guide.locator('.help-success')).to_be_visible()
+    desc.fill(warning+'. I let a caller connect through AnyDesk.')
+    io.clear()
+    guide.locator('#help-root').get_by_role('button',name='Message INTA',exact=True).click()
+    expect(request).to_be_visible();expect(guide).to_be_hidden()
+    expect(requestText).to_have_value(__import__('re').compile('let a caller connect through AnyDesk'))
+    assert 'reported resolved' not in requestText.input_value()
+    assert 'Checks:' not in requestText.input_value()
+    assert not [event for event in io if event[0]!='GET'],io
     assert not errors,errors
-    print(f'PASS {width}px: exact device icons, keyboard and searchable choices, known+custom app handoff, reviewed printer+browser source, unmatched/reset, no requests or raw-text events during edits',flush=True)
+    print(f'PASS {width}px: exact device icons, keyboard and searchable choices, known+custom app handoff, reviewed printer+browser source, unmatched/reset, no requests or raw-text events during edits, no stale resolved status in updated warning handoff',flush=True)
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('--browser',required=True);p.add_argument('--served-root',type=Path,default=Path(__file__).resolve().parents[1]);args=p.parse_args()
