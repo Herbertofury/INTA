@@ -34,5 +34,11 @@ export function requestText(data){
   const design=data.service==='web-design', feedback=data.service==='feedback';
   return [design?`INTA website project request`:feedback?`INTA feedback or complaint`:`INTA service request`, ``, `Name: ${data.name}`, `Email: ${data.email}`, `Phone: ${data.phone||'Not supplied'}`, `Contact by: ${data.contactMethod}`, `Service: ${service}`, ...(design||feedback?[]:[`Help: ${data.mode==='onsite'?'On-site in Colorado':'Remote'}`, `For: ${data.customerType}`]), `Preferred date: ${data.preferredDate||'Flexible'}`, `Preferred time: ${data.preferredTime} (Mountain Time)`, ``,data.message,``,`I consent to INTA contacting me about this request.`,`Preferred timing is a request, not a confirmed appointment.`].join('\n');
 }
-export function emailRequestURL(data){return `mailto:herb@intacomputerservices.com?subject=${encodeURIComponent(data.service==='web-design'?'INTA website project':data.service==='feedback'?'INTA feedback or complaint':'INTA service request — '+(SERVICES.find(s=>s.id===data.service)?.short||'Computer help'))}&body=${encodeURIComponent(requestText(data))}`;}
+export function emailRequestURL(data){
+  const subject=data.service==='web-design'?'INTA website project':data.service==='feedback'?'INTA feedback or complaint':'INTA service request — '+(SERVICES.find(s=>s.id===data.service)?.short||'Computer help');
+  // RFC 6068 requires CRLF for mailto bodies. With the Unicode flag, this
+  // range repairs only isolated surrogates, not valid emoji or other pairs.
+  const body=requestText(data).replace(/\r\n?|\n/gu,'\r\n').replace(/[\uD800-\uDFFF]/gu,'\uFFFD');
+  return `mailto:herb@intacomputerservices.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
 export function receiptText(request){return `INTA Computer Services\nRequest ${request.reference}\nStatus: Saved to My space — appointment not yet confirmed\nSaved: ${request.createdAt}\n\n${requestText(request)}\n\nContact: 720-621-9202\nherb@intacomputerservices.com\n`;}
