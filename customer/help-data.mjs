@@ -64,6 +64,8 @@ export const SOURCES = Object.freeze({
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
+  dellBootDrive:{label:'Dell boot drive detection guidance',url:'https://www.dell.com/support/contents/en-us/article/product-support/self-support-knowledgebase/data-storage-backup-and-recovery/hard-drive-ssd-issues'},
+  windowsStartup:{label:'Microsoft Windows Startup Repair',url:'https://support.microsoft.com/en-us/windows/experience/startup-boot/startup-repair'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
   memory:{label:'Intel memory form factor and compatibility guide',url:'https://www.intel.com/content/www/us/en/gaming/resources/how-much-ram-gaming.html'},
   processor:{label:'Intel processor upgrade compatibility',url:'https://www.intel.com/content/www/us/en/support/articles/000005682/processors.html'},
@@ -90,7 +92,7 @@ export const PRINTERS = Object.freeze([
 const LIMIT=1200, clean=(s,n=LIMIT)=>typeof s==='string'?s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/gu,'').trim().slice(0,n):'';
 const enumId=(value,options,fallback='unknown')=>options.some(x=>x.id===value)?value:fallback;
 export function safeHelpURL(url){
-  try {const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&['support.google.com','support.microsoft.com','support.mozilla.org','support.apple.com','support.brave.app','help.opera.com','help.vivaldi.com','www.malwarebytes.com','help.malwarebytes.com','www.bitdefender.com','support.hp.com','support.brother.com','epson.com','support.epson.com','www.usa.canon.com','www.seagate.com','www.intel.com'].includes(u.hostname)?u.href:null;}catch{return null;}
+  try {const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&['support.google.com','support.microsoft.com','support.mozilla.org','support.apple.com','support.brave.app','help.opera.com','help.vivaldi.com','www.malwarebytes.com','help.malwarebytes.com','www.bitdefender.com','support.hp.com','support.brother.com','epson.com','support.epson.com','www.usa.canon.com','www.seagate.com','www.intel.com','www.dell.com'].includes(u.hostname)?u.href:null;}catch{return null;}
 }
 const modelWords=value=>clean(value,160).toLowerCase().replace(/[^a-z0-9]+/gu,' ').trim().split(/\s+/u).filter(Boolean);
 const printerBrands=value=>PRINTER_MANUFACTURERS.filter(m=>new RegExp(`\\b${m.id}\\b`,'iu').test(clean(value)));
@@ -119,12 +121,18 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+// Use specific startup messages, not any mention of boot, disk, or a blank screen.
+const bootDeviceMessage=s=>/\b(?:no boot(?:able)? device(?:s)?(?: found| available)?|boot device not found)\b/iu.test(s)
+  && !/\b(?:virtual machine|virtualbox|vmware|hyper-v|macbook|macos|mac|chromebook|chromeos|iphone|ipad|android)\b/iu.test(s);
+const bootDeviceCase=c=>c.category==='power'&&['unknown','windows10','windows11','linux'].includes(c.os)&&bootDeviceMessage(c.issue)
+  && !/smok(?:e|ing)|spark|burning|swollen|liquid|spill/u.test(c.issue.toLowerCase());
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
-  if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
+  if(/smok(?:e|ing)|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
   if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
+  if(bootDeviceMessage(s))return 'power';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
@@ -144,7 +152,7 @@ export function normalizeHelpContext(input={}){
   const aliases={windows:'performance',software:'performance','data-recovery':'storage',ram:'memory',cpu:'hardware',gpu:'display',psu:'power',monitor:'display',network:'wifi',security:'malware'};
   const explicit=aliases[x.category]||x.category;
   let category=HELP_CATEGORIES.some(c=>c.id===explicit)?explicit:inferCategory(issue,part||clean(x.app));
-  if(/smoke|spark|burning|swollen|liquid|spill/u.test(raw))category='power';
+  if(/smok(?:e|ing)|spark|burning|swollen|liquid|spill/u.test(raw))category='power';
   else if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(raw))category='storage';
   if(['hardware','performance'].includes(category)&&part){const partId=part.toLowerCase(),specific={ram:'memory',memory:'memory',storage:'storage',gpu:'display',monitor:'display',power:'power',psu:'power'}[partId]||inferCategory('',part);if(['memory','storage','display','power'].includes(specific))category=specific;}
   const suppliedModel=clean(x.model,160),mention=category==='printer'?printerMention(issue):null;
@@ -268,8 +276,19 @@ export function buildHelpGuide(input={}){
   }else if(c.category==='display'){
     base.questions=['os'];base.title='Follow the picture from PC to monitor.';base.firstActions=['Check the monitor’s power and input selection.','Check both ends of the display cable.','Tell us whether the monitor says No signal or stays completely dark.'];
     base.steps=[step('display-input','Check the screen and input',['Use the monitor’s own menu to select the cable you connected: HDMI, DisplayPort or another labeled input.','Check its power light and plug connections.','If the PC has a separate graphics card, note which display port the cable uses.'],'The monitor shows its own menu and listens to the intended connection.',['display']),step('display-cable','Compare one part at a time',['Try a known-working cable or another monitor if you have one.','If using a laptop, disconnect an external display and check its built-in screen.','Note whether the computer makes normal startup sounds or shows keyboard lights.'],'The comparison narrows the issue to the screen, cable, output or computer.',['display']),step('display-wake','Check the display output',[isWindows(c)?'Press Windows + Ctrl + Shift + B once to restart the graphics driver; a beep or flicker may follow.':'Choose your operating system above for device-specific guidance.','If the screen remains blank, send INTA what you observed and any recent driver or hardware change.','Avoid repeatedly forcing shutdowns when work may still be running.'],'The picture returns or INTA has the results of the cable and output checks.',['display'])];
+  }else if(bootDeviceCase(c)){
+    base.questions=['os','model'];
+    base.title='The computer powers on but cannot find a startup drive.';
+    base.intro='This message means the computer could not start from the selected device. It does not prove the internal drive has failed.';
+    base.firstActions=['Write down the exact message and what changed just before it appeared.','After the computer is off, unplug external storage and remove memory cards. Try one normal start.','If the message returns, leave the drive and startup settings unchanged until your files are safe.'];
+    base.steps=[
+      step('boot-isolate','Try starting without external storage',['If the computer is already at the startup error, turn it off normally before disconnecting anything. Do not interrupt an update or a file transfer.','Remove USB storage and memory cards, and undock only if the computer can safely run on its own power and screen. Leave its keyboard and screen connected.','Try one normal start. If it starts, check your files and make a separate backup before reconnecting the accessories one at a time.'],'The computer either starts from its usual drive or still shows the exact startup error.',['dellBootDrive']),
+      step('boot-preserve','Protect your files before attempting a repair',['If the drive is missing from the computer’s startup information or makes repeated clicking or grinding sounds, stop trying to start it and ask about data recovery.','If you are not sure whether the drive is listed, tell INTA the computer model and the exact message. Do not change BIOS or UEFI settings, reset the PC, reinstall, or format the drive.','Check from another device whether you have a separate working backup. Tell INTA if this drive has the only copy of important files.'],'INTA can distinguish a drive detection problem from a startup software problem before choosing a repair.',['drive','dellBootDrive']),
+      ...(isWindows(c)?[step('boot-windows-recovery','Review Windows recovery only after protecting the files',['If the internal drive is detected and you verified a separate backup, ask INTA whether Windows Startup Repair is appropriate. It can address some Windows startup problems but cannot make missing hardware appear.','If Windows asks for a BitLocker recovery key, keep it private. Do not put it in an INTA message or support request.'],'You have a safe next step based on whether the drive is detected and your files are backed up.',['windowsStartup'])]:[])
+    ];
+    base.escalation='Still seeing the same startup message? Send INTA the computer model, exact message, and whether you have a working backup. Keep any private recovery key out of the request.';
   }else if(c.category==='power'){
-    const damage=/smoke|spark|burning|swollen|liquid|spill/u.test(c.issue.toLowerCase());
+    const damage=/smok(?:e|ing)|spark|burning|swollen|liquid|spill/u.test(c.issue.toLowerCase());
     base.questions=['model'];base.title=damage?'Stop using the damaged equipment.':'Check the power path.';base.firstActions=damage?['Stop using the affected equipment.','Disconnect external power only if you can do so safely.','Tell INTA about the smell, spill, swelling or damage.']:['Check the outlet, power strip and cable.','Look for charging or power lights.','Note any beep or flashing-light pattern.'];
     base.steps=damage?[step('power-damage','Leave damaged parts alone',['Do not keep trying to start equipment that is smoking, sparking, swollen or liquid-damaged.','Do not open a power supply or puncture a battery.','Keep clear of an active electrical hazard and seek local emergency assistance if there is fire or immediate danger.'],'The damaged equipment is out of use while the situation is assessed.'),step('power-record','Describe the event',['Tell INTA the device model, what happened and whether it was connected to power.','Keep valuable files in mind; tell us if they have a separate backup.','Use the request controls below to arrange an assessment.'],'INTA can plan an appropriate hardware and data check.')]:[step('power-cable','Check external power',['Check that the cable or correct-rated charger is fully seated and the power strip is switched on.','Try an outlet you know works, if it is safe and accessible.','For a desktop, check the external power-supply switch; do not open the supply.'],'Power reaches the device or a particular outlet, adapter or cable is suspect.'),step('power-signs','Read the startup clues',['Press the normal power button once and observe lights, fans, beeps and the screen.','Record the exact beep or flashing pattern and the computer model.','If it sounds as though it starts but the screen is blank, use the Monitor & graphics guide.'],'You distinguish no power from a computer starting without a picture.',['display']),step('power-request','Match the replacement correctly',['Send INTA the computer model and the label from its charger or power supply, without serial numbers you do not need to share.','Connector shape alone does not establish electrical compatibility.','Ask for a checked replacement or diagnostic visit before purchasing parts.'],'The requested part can be checked against the real computer.')];
   }else if(c.category==='memory'||c.category==='performance'||c.category==='hardware'){
@@ -283,6 +302,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(bootDeviceCase(c))base.key+='|boot-device';
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -317,7 +337,7 @@ export function helpDraftRequest(state,draft,intent='message'){
   const model=changedCategory||ambiguousPrinter?inferred.model:inferred.model||prior.model;
   const os=inferred.os==='unknown'?prior.os:inferred.os;
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
-  const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
+  const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser||bootDeviceCase(context)!==bootDeviceCase(prior);
   return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
 }
