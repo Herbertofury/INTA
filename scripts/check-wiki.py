@@ -61,16 +61,23 @@ def destinations(text):
 
 def anchors(text):
     result = set(re.findall(r'<a\s+(?:id|name)=["\']([^"\']+)["\']', text))
-    seen = {}
+    # Custom HTML anchors do not participate in GitHub's heading numbering.
+    used = set()
+    next_suffix = {}
     for title in re.findall(r"^#{1,6}\s+(.+)$", without_code(text), flags=re.M):
         title = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", title).lower()
         title = re.sub(r"<[^>]+>", "", title)
         slug = "".join(c for c in title if unicodedata.category(c)[0] in "LNM" or c in "_ -")
         slug = slug.replace(" ", "-")
-        count = seen.get(slug, 0)
-        seen[slug] = count + 1
-        result.add(slug if not count else f"{slug}-{count}")
-    return result
+        heading_id = slug
+        if heading_id in used:
+            suffix = next_suffix.get(slug, 1)
+            while f"{slug}-{suffix}" in used:
+                suffix += 1
+            heading_id = f"{slug}-{suffix}"
+            next_suffix[slug] = suffix + 1
+        used.add(heading_id)
+    return result | used
 
 
 def inspect(pages, registry, jobs):
