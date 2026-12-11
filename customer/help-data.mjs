@@ -64,6 +64,7 @@ export const SOURCES = Object.freeze({
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
+  appleLiquid:{label:'Apple: iPhone liquid-detection alerts',url:'https://support.apple.com/en-us/102643'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
   memory:{label:'Intel memory form factor and compatibility guide',url:'https://www.intel.com/content/www/us/en/gaming/resources/how-much-ram-gaming.html'},
   processor:{label:'Intel processor upgrade compatibility',url:'https://www.intel.com/content/www/us/en/support/articles/000005682/processors.html'},
@@ -119,9 +120,17 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function namesIphoneLiquidAlert(issue){
+  const text=issue.toLowerCase();
+  if(!/\biphone\b/u.test(text))return false;
+  if(/smok|spark|burn|swell|spill|submerg|dropped.{0,24}(?:water|sink|pool|bath|toilet)|(?:very hot|overheat)|fake|scam|pop.?up|website/u.test(text))return false;
+  return /\bliquid detected\b/u.test(text)
+    ||(/\bcharging not available\b/u.test(text)&&/\b(?:moisture|wet|water|liquid)\b/u.test(text));
+}
+const isIphoneLiquidAlert=c=>c.category==='power'&&c.os==='ios'&&namesIphoneLiquidAlert(c.issue);
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
-  if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
+  if(/smoke|spark|burning|swollen|liquid|spill/u.test(s)||namesIphoneLiquidAlert(s))return 'power';
   if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
@@ -144,7 +153,7 @@ export function normalizeHelpContext(input={}){
   const aliases={windows:'performance',software:'performance','data-recovery':'storage',ram:'memory',cpu:'hardware',gpu:'display',psu:'power',monitor:'display',network:'wifi',security:'malware'};
   const explicit=aliases[x.category]||x.category;
   let category=HELP_CATEGORIES.some(c=>c.id===explicit)?explicit:inferCategory(issue,part||clean(x.app));
-  if(/smoke|spark|burning|swollen|liquid|spill/u.test(raw))category='power';
+  if(/smoke|spark|burning|swollen|liquid|spill/u.test(raw)||namesIphoneLiquidAlert(raw))category='power';
   else if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(raw))category='storage';
   if(['hardware','performance'].includes(category)&&part){const partId=part.toLowerCase(),specific={ram:'memory',memory:'memory',storage:'storage',gpu:'display',monitor:'display',power:'power',psu:'power'}[partId]||inferCategory('',part);if(['memory','storage','display','power'].includes(specific))category=specific;}
   const suppliedModel=clean(x.model,160),mention=category==='printer'?printerMention(issue):null;
@@ -268,6 +277,27 @@ export function buildHelpGuide(input={}){
   }else if(c.category==='display'){
     base.questions=['os'];base.title='Follow the picture from PC to monitor.';base.firstActions=['Check the monitor’s power and input selection.','Check both ends of the display cable.','Tell us whether the monitor says No signal or stays completely dark.'];
     base.steps=[step('display-input','Check the screen and input',['Use the monitor’s own menu to select the cable you connected: HDMI, DisplayPort or another labeled input.','Check its power light and plug connections.','If the PC has a separate graphics card, note which display port the cable uses.'],'The monitor shows its own menu and listens to the intended connection.',['display']),step('display-cable','Compare one part at a time',['Try a known-working cable or another monitor if you have one.','If using a laptop, disconnect an external display and check its built-in screen.','Note whether the computer makes normal startup sounds or shows keyboard lights.'],'The comparison narrows the issue to the screen, cable, output or computer.',['display']),step('display-wake','Check the display output',[isWindows(c)?'Press Windows + Ctrl + Shift + B once to restart the graphics driver; a beep or flicker may follow.':'Choose your operating system above for device-specific guidance.','If the screen remains blank, send INTA what you observed and any recent driver or hardware change.','Avoid repeatedly forcing shutdowns when work may still be running.'],'The picture returns or INTA has the results of the cable and output checks.',['display'])];
+  }else if(isIphoneLiquidAlert(c)){
+    base.questions=['os','model'];
+    base.title='Unplug the iPhone cable and let the connector dry.';
+    base.intro='This alert can come from moisture in the connector, the cable end, or the accessory. The warning alone does not tell you which part is wet.';
+    base.firstActions=['Disconnect the cable from the iPhone and the power adapter or accessory.','Leave the connector and cable to dry in a place with airflow.','Only retry wired charging when the phone and cable are dry.'];
+    base.steps=[
+      step('iphone-liquid-unplug','Disconnect the cable before testing',[
+        'If it is safe to do so, unplug the cable at both ends. Do not override the liquid alert or try another cable while the connector is wet.',
+        'If the phone was submerged, is swollen, or gives off heat, smoke or a burning smell, stop using and charging it. These steps are for an isolated connector alert, not physical damage.',
+      ],'The iPhone is disconnected from wired power and accessories while it dries.',['appleLiquid']),
+      step('iphone-liquid-dry','Let the iPhone and cable dry',[
+        'Hold the connector downward and gently tap the phone against your hand to dislodge excess liquid. Set the phone somewhere dry with airflow.',
+        'Wait at least 30 minutes and until both the phone and the cable are dry before trying a wired connection. If the warning returns, unplug again; complete drying can take up to 24 hours.',
+        'No rice, external heat, compressed air, or anything inserted into the connector.',
+      ],'The connector and cable are dry without forcing or heating the device.',['appleLiquid']),
+      step('iphone-liquid-verify','Check whether the alert follows one cable',[
+        'Only when everything is dry, check whether one specific cable or accessory triggers the alert. Stop using that accessory if it does.',
+        'If the same alert keeps returning with a dry Apple cable or accessory, arrange service instead of repeatedly reconnecting it.',
+      ],'Wired charging works without an alert, or the issue is isolated to an accessory or needs service.',['appleLiquid']),
+    ];
+    base.escalation='If the alert returns after drying, tell INTA how long it dried and whether more than one dry cable triggered it.';
   }else if(c.category==='power'){
     const damage=/smoke|spark|burning|swollen|liquid|spill/u.test(c.issue.toLowerCase());
     base.questions=['model'];base.title=damage?'Stop using the damaged equipment.':'Check the power path.';base.firstActions=damage?['Stop using the affected equipment.','Disconnect external power only if you can do so safely.','Tell INTA about the smell, spill, swelling or damage.']:['Check the outlet, power strip and cable.','Look for charging or power lights.','Note any beep or flashing-light pattern.'];
@@ -283,6 +313,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(isIphoneLiquidAlert(c))base.key+='|iphone-liquid-alert';
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -319,5 +350,6 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const changedLiquidAlert=isIphoneLiquidAlert(prior)!==isIphoneLiquidAlert(context);
+  return helpRequestContext(changed||changedLiquidAlert?createHelpState(context):{...state,context},intent);
 }
