@@ -456,7 +456,7 @@ class UpstreamReport(unittest.TestCase):
                      'homepage': 'https://example.com', 'downloadUrl': 'https://example.com/download'}
 
     def test_release_keeps_observed_version(self):
-        result = upstream.inspect(self.tool, opener=lambda *a, **kw: FakeResponse({'tag_name': 'v2.0', 'html_url': 'https://github.com/example/tool/releases/tag/v2.0'}))
+        result = upstream.inspect(self.tool, opener=lambda *a, **kw: FakeResponse({'tag_name': 'v2.0', 'draft': False, 'prerelease': False, 'published_at': '2026-11-26T00:00:00Z', 'html_url': 'https://github.com/example/tool/releases/tag/v2.0'}))
         self.assertEqual(result['status'], 'release-observed')
         self.assertEqual(result['version'], 'v2.0')
 

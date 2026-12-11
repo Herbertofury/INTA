@@ -26,6 +26,33 @@ def github_repo(tool):
     return None
 
 
+def release_fields(response):
+    """Return a stable public observation, or None for an explicit draft/prerelease."""
+    try:
+        release = json.load(response)
+    except (ValueError, RecursionError):
+        raise ValueError("GitHub did not return readable release metadata.") from None
+    if not isinstance(release, dict) or any(type(release.get(key)) is not bool for key in ("draft", "prerelease")):
+        raise ValueError("GitHub returned an incomplete or unexpected release record.")
+    if release["draft"] or release["prerelease"]:
+        return None
+    tag, published, url = (release.get(key) for key in ("tag_name", "published_at", "html_url"))
+    if (not isinstance(tag, str) or not tag.strip() or not isinstance(published, str)
+            or not isinstance(url, str)):
+        raise ValueError("GitHub release metadata lacks a version, publication date, or release page.")
+    try:
+        date = datetime.fromisoformat(published)
+        link = urlparse(url)
+        valid = (date.utcoffset() is not None and "T" in published and link.scheme == "https"
+                 and link.netloc.lower() == "github.com" and not link.query and not link.fragment
+                 and re.fullmatch(r"/[^/]+/[^/]+/releases/tag/.+", link.path) is not None)
+    except ValueError:
+        valid = False
+    if not valid:
+        raise ValueError("GitHub release metadata has an invalid publication date or release page.")
+    return dict(version=tag, publishedAt=published, releaseUrl=url)
+
+
 def inspect(tool, timeout=15, opener=urlopen):
     result = {"id": tool["id"], "name": tool["name"], "editorialReview": tool["reviewedAt"],
               "downloadUrl": tool["downloadUrl"]}
@@ -44,12 +71,11 @@ def inspect(tool, timeout=15, opener=urlopen):
             result["httpStatus"] = response.status
             result["resolvedUrl"] = response.geturl()
             if repo:
-                release = json.load(response)
-                if release.get("draft") or release.get("prerelease"):
+                release = release_fields(response)
+                if release is None:
                     result.update(status="review-required", detail="The returned release is not a stable public release.")
                 else:
-                    result.update(status="release-observed", version=release.get("tag_name"),
-                                  publishedAt=release.get("published_at"), releaseUrl=release.get("html_url"),
+                    result.update(status="release-observed", **release,
                                   detail="Upstream metadata only. Review, test and verify the download before adopting.")
             else:
                 result.update(status="manual-version-review", detail="Official link responded. A version has not been inferred from reachability.")
