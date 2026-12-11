@@ -19,31 +19,57 @@ class PublishError(Exception):
 def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
+def committed_pages(root, source_head, git, report):
+    """Bind the staged byte snapshot to the exact commit in the receipt."""
+    source = root / "wiki"
+    report["phase"] = "verify-source-bytes"
+    if source.is_symlink() or not source.is_dir():
+        raise PublishError("The canonical wiki directory is missing or unsafe")
+    tree = git("read-committed-pages", root, "ls-tree", "-rz", "--full-tree", source_head, "--", "wiki")
+    pages = {}
+    for entry in tree.split(b"\0"):
+        if not entry:
+            continue
+        metadata, raw_path = entry.split(b"\t", 1)
+        path = os.fsdecode(raw_path)
+        parent, _, name = path.rpartition("/")
+        if parent != "wiki" or not name.endswith(".md"):
+            continue
+        mode, kind, oid = metadata.decode("ascii").split()
+        if mode not in {"100644", "100755"} or kind != "blob":
+            raise PublishError("Committed Wiki Markdown entries must be regular files")
+        pages[name] = oid
+    report["phase"] = "verify-source-bytes"
+    if not pages:
+        raise PublishError("No canonical Wiki Markdown files were committed")
+    if set(pages) != {p.name for p in source.glob("*.md")}:
+        raise PublishError("Wiki page set differs from the source commit; publish from a clean checkout")
+    expected = {}
+    for name, oid in sorted(pages.items()):
+        path = source / name
+        if path.is_symlink() or not path.is_file():
+            raise PublishError("Canonical Markdown entries must be regular files")
+        content = git("read-committed-page", root, "cat-file", "blob", oid)
+        report["phase"] = "verify-source-bytes"
+        if path.read_bytes() != content:
+            raise PublishError("Wiki page bytes differ from the source commit; publish from a clean checkout")
+        expected[name] = content
+    return expected
+
 def publish(report):
     root = Path(__file__).resolve().parents[1]
-    source = root / "wiki"
     repository = os.environ.get("GITHUB_REPOSITORY", "")
     token = os.environ.get("GITHUB_TOKEN", "")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+", repository):
         raise PublishError("GITHUB_REPOSITORY must contain owner/repository")
     if repository.split("/", 1)[1] in {".", ".."} or not token or any(c.isspace() for c in token):
         raise PublishError("A valid repository and nonempty GITHUB_TOKEN are required")
-    if source.is_symlink() or not source.is_dir():
-        raise PublishError("The canonical wiki directory is missing or unsafe")
-    report.update(repository=repository, phase="snapshot-source")
-    expected = {}
-    for path in sorted(source.glob("*.md"), key=lambda p: p.name):
-        if path.is_symlink() or not path.is_file():
-            raise PublishError("Canonical Markdown entries must be regular files")
-        expected[path.name] = path.read_bytes()
-    if not expected:
-        raise PublishError("No canonical Wiki Markdown files were found")
-    report["files"] = [{"name": n, "bytes": len(b), "sha256": sha256(b)} for n, b in expected.items()]
-    report["expected_pages"] = len(expected)
+    report.update(repository=repository, phase="snapshot-source",
+                  changed_pages=[], changes=[], push_status="not-needed")
     url = f"https://github.com/{repository}.wiki.git"
     authorization = base64.b64encode(f"x-access-token:{token}".encode()).decode("ascii")
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k not in {"GITHUB_TOKEN", "GH_TOKEN"}}
-    env.update(GIT_TERMINAL_PROMPT="0", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_LITERAL_PATHSPECS="1")
+    env.update(GIT_TERMINAL_PROMPT="0", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_LITERAL_PATHSPECS="1", GIT_NO_REPLACE_OBJECTS="1")
     config = [
         (f"http.{url}.extraheader", f"Authorization: Basic {authorization}"),
         ("http.followRedirects", "false"), ("credential.helper", ""),
@@ -75,7 +101,10 @@ def publish(report):
             raise PublishError("Invalid Git commit identity")
         return value
 
-    report.update(source_head=head(root, "read-source-head"), changed_pages=[], changes=[], push_status="not-needed")
+    report["source_head"] = head(root, "read-source-head")
+    expected = committed_pages(root, report["source_head"], git, report)
+    report["files"] = [{"name": n, "bytes": len(b), "sha256": sha256(b)} for n, b in expected.items()]
+    report["expected_pages"] = len(expected)
     def require_current_main():
         report["phase"] = "check-current-main"
         request = urllib.request.Request(
