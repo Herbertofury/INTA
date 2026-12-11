@@ -36,6 +36,7 @@ export const POPUP_TYPES = Object.freeze([
   {id:'remote',label:'I let someone connect to the computer'},
 ]);
 export const SOURCES = Object.freeze({
+  bitlockerKey:{label:'Find your BitLocker recovery key (Microsoft Support)',url:'https://support.microsoft.com/en-us/windows/security/encryption/find-your-bitlocker-recovery-key'},
   chromeNotifications:{label:'Chrome notification settings',url:'https://support.google.com/chrome/answer/3220216'},
   chromeAndroid:{label:'Chrome for Android notification settings',url:'https://support.google.com/chrome/answer/3220216?co=GENIE.Platform%3DAndroid&hl=en'},
   androidNotifications:{label:'Android app notification controls',url:'https://support.google.com/android/answer/9079661'},
@@ -119,10 +120,17 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+const namedBitLockerRecovery=s=>/\bbitlocker\b/iu.test(s)&&/\brecovery\s+(?:key|screen)\b/iu.test(s);
+const untrustedKeyPrompt=s=>namedBitLockerRecovery(s)&&/\b(?:website|web\s?page|browser|tab|e-?mail|text message|caller|pop.?up|notification|scam|fake)\b/iu.test(s);
+const bitLockerRecovery=c=>c.category==='storage'&&['unknown','windows10','windows11'].includes(c.os)
+  &&namedBitLockerRecovery(c.issue)&&!untrustedKeyPrompt(c.issue)
+  &&!/ransom|clicking|grinding|\b(?:lost|missing|deleted)\s+(?:files|photos|documents)\b|\b(?:back\s?up|disable|turn off)\b/iu.test(c.issue);
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
   if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
+  if(untrustedKeyPrompt(s))return 'popup';
+  if(bitLockerRecovery({category:'storage',os:'unknown',issue:s}))return 'storage';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
@@ -261,6 +269,18 @@ export function buildHelpGuide(input={}){
     base.questions=['os','app'];base.title='Separate the account from the app.';base.firstActions=['Keep the exact error message.','Try the provider’s official webmail site.','Do not send INTA your password or recovery codes.'];
     base.steps=[step('email-web','Check webmail first',['Open your email provider’s official website from your own bookmark or typed address.','Check whether you can sign in and see recent mail.','If webmail fails too, record that error; changing the desktop app may not help.'],'You know whether the account works independently of the app.',['outlook']),step('email-quota','Check storage and stuck mail',['Check mailbox and cloud-storage limits in the provider’s account settings.','Look in Outbox for a stuck large attachment. Save its contents before removing or changing it.','Try a small message to an address you own, if you want to test sending.'],'The mailbox has space and a small test can send and arrive.',['outlook','outlookWeb']),step('email-sync','Check the app connection',['In classic Outlook, check whether the status says Working Offline; the Send/Receive tab’s Work Offline control toggles that mode.','In new Outlook, use View → Sync when that option is available for your account. Other providers may use different controls.','If you recently changed the account password, sign in through the app’s official account prompt. Keep the password private.'],'The app reconnects and new messages appear.',['outlook']),step('email-handoff','Keep the account data safe',['If problems remain, record the app name, device and exact error.','Do not remove an account or delete its profile before checking that local mail and drafts are backed up.','Message INTA with the results of the webmail and app checks.'],'INTA can narrow the next step without risking locally stored messages.',['outlook'])];
     base.tools=[{...SOURCES.outlook,detail:'Steps are separated for new and classic Outlook.'}];
+  }else if(bitLockerRecovery(c)){
+    base.variant='bitlocker-recovery';
+    base.questions=['os'];
+    base.title='Find the right BitLocker recovery key.';
+    base.intro='A Windows recovery screen can appear after an update or hardware change. BitLocker is asking to unlock the drive; it is not asking for your Windows password.';
+    base.firstActions=['If this is the Windows recovery screen, keep the recovery key private and do not share it.','On another trusted device, use Microsoft’s guide or contact your work or school IT team.','If you cannot find the matching key, leave the drive unchanged. Do not reset or format it.'];
+    base.steps=[
+      step('bitlocker-id','Match the recovery key ID',['On the Windows recovery screen, read the first eight characters of the key ID. Do not share the 48-digit recovery key.','If an email, web page or caller asks for the key, do not use their links or share it.'],'You know which key to look for without sharing it.',['bitlockerKey']),
+      step('bitlocker-lookup','Find the matching key through the right account',['On another trusted device, open the official Microsoft guide below. For a personal PC, use the personal Microsoft account used to set it up. For a work or school PC, follow your organization’s IT process.','Check an existing printout or saved copy if you made one. Compare its key ID before entering the matching key only on the affected device’s genuine Windows recovery screen or unlock dialog.','Never paste the recovery key into a support request or send it by email or chat.'],'Windows unlocks with the matching key, or you know the key is not in the sources you checked.',['bitlockerKey']),
+      step('bitlocker-handoff','Keep the drive intact if the key is missing',['Do not reset or format the drive, clear the TPM, or change firmware settings to try to get past the prompt.','If it is a managed device, ask your organization’s IT team. If it is yours, check your backups and get advice before any step that could erase data.','Tell INTA whether the screen appeared after an update or part change, and whether you found a matching key. Do not include the key or recovery-screen screenshots showing it.'],'Your data remains untouched while you decide the next step.',['bitlockerKey']),
+    ];
+    base.escalation='Describe where the prompt appears and what changed. INTA does not need the recovery key itself.';
   }else if(c.category==='storage'){
     const loss=/missing|lost|delete|recover|click|grind|encrypt|ransom/u.test(c.issue.toLowerCase());
     base.questions=['os'];base.title=loss?'Protect the files before trying repairs.':'Let’s check your storage.';base.firstActions=['Tell us which drive or files are affected.','Check whether you have a separate working backup.','If files are missing or the drive is noisy, stop adding data to that drive.'];
@@ -283,6 +303,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(base.variant)base.key+='|'+base.variant;
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -319,5 +340,6 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const changedRecovery=bitLockerRecovery(context)!==bitLockerRecovery(prior);
+  return helpRequestContext(changed||changedRecovery?createHelpState(context):{...state,context},intent);
 }
