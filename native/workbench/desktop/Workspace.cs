@@ -41,7 +41,7 @@ namespace Inta.Desktop
     internal sealed partial class Workspace
     {
         private static readonly string[] Sections = {
-            "Directory", "News", "Tools", "Playbooks", "Methods", "Diagnostics", "Scenarios",
+            "Directory", "News", "Remote PCs", "Tools", "Playbooks", "Methods", "Diagnostics", "Scenarios",
             "Managed toolbox", "Rescue media", "Virtual machines", "Local AI", "Activity"
         };
         private static readonly string[] BrushKeys = { "Canvas", "Rail", "Surface", "Hover", "Select", "Border", "Muted", "Text", "Accent" };
@@ -131,6 +131,9 @@ namespace Inta.Desktop
                 if (e.Key == Key.K && Keyboard.Modifiers == ModifierKeys.Control && !changingSetting)
                 {
                     if (section == "News" && newsSearch != null) { newsSearch.Focus(); newsSearch.SelectAll(); }
+                    else if (section == "Remote PCs") {
+                        if (remoteSearch != null) { remoteSearch.Focus(); remoteSearch.SelectAll(); }
+                    }
                     else if (MaintenanceIdentityFor(section) != null) { maintenanceSearch.Focus(); maintenanceSearch.SelectAll(); }
                     else {
                         if (!IsCatalog || section != "Directory") navigation.SelectedItem = "Directory";
@@ -311,7 +314,7 @@ namespace Inta.Desktop
             count.Text = ""; Status("Loading\u2026");
             var maintenance = MaintenanceIdentityFor(section);
             SetMaintenanceSearch(maintenance);
-            Find<FrameworkElement>("WorkspaceSearchBar").Visibility = section == "News" ? Visibility.Collapsed : Visibility.Visible;
+            Find<FrameworkElement>("WorkspaceSearchBar").Visibility = section == "News" || section == "Remote PCs" ? Visibility.Collapsed : Visibility.Visible;
             Split(IsCatalog || maintenance != null || section == "Diagnostics" || section == "Scenarios" || section == "Managed toolbox");
             try
             {
@@ -330,6 +333,7 @@ namespace Inta.Desktop
                     }
                 }
                 else if (section == "News") await LoadNewsPage(token);
+                else if (section == "Remote PCs") await LoadRemotePage(token);
                 else if (maintenance != null) await LoadMaintenancePage(maintenance, token);
                 else await LoadOperationPage(token);
             }

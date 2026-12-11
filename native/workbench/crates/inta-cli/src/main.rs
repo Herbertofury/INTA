@@ -27,6 +27,9 @@ const HELP: &str = "INTA technician CLI. Results are JSON.
   ai ask MODEL MODEL_DIGEST QUESTION | ai run-plan SCENARIO PLAN_SHA256 --approve
   knowledge search QUESTION
   news snapshot | news search QUERY | news refresh | news rescue-edition
+  remote list | remote plan ID REVISION PROVIDER (Windows)
+  remote save ID|new REVISION|- NAME GROUP PROVIDER TARGET [PROVIDER TARGET ...] --approve
+  remote remove ID REVISION --approve | remote connect ID REVISION PROVIDER --approve
   rescue volumes (Windows; read-only USB discovery)
   ai forge MODEL MODEL_DIGEST REQUEST NEW_ABSOLUTE_RECIPE.json --approve
   catalog [query] | record tool|job|method ID
@@ -97,6 +100,8 @@ fn action(c: &Connection, args: &[String]) -> Result<Value> {
         }
         ["toolbox", args @ ..] => toolbox::command(c, args),
         ["tool", args @ ..] => tool_actions::command(c, args),
+        #[cfg(windows)]
+        ["remote", args @ ..] => tool_actions::remote::command(c, args),
         ["linux-session", verb, id, "--approve"] => {
             audited(c, "linux/session", || linux_tools::session(verb, id))
         }

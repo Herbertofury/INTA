@@ -25,7 +25,7 @@
    </ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource Text}"/></Style>
-  <Style x:Key="NewsSelector" TargetType="ComboBox">
+  <Style x:Key="DeskSelector" TargetType="ComboBox">
    <Setter Property="Foreground" Value="{DynamicResource Text}"/>
    <Setter Property="MinHeight" Value="31"/>
    <Setter Property="ItemContainerStyle"><Setter.Value><Style TargetType="ComboBoxItem">

@@ -136,7 +136,8 @@ namespace Inta.Desktop
             bool launchGuest = arguments.Length >= 4 && arguments[0] == "vm" && arguments[1] == "start" && arguments.Contains("--approve");
             bool externalTool = arguments.Length >= 4 && arguments[0] == "tool" &&
                 (arguments[1] == "install" || arguments[1] == "launch" || arguments[1] == "linux") && arguments.Contains("--approve");
-            bool launcher = launchGuest || externalTool;
+            bool remote = arguments.Length == 6 && arguments[0] == "remote" && arguments[1] == "connect" && arguments[5] == "--approve";
+            bool launcher = launchGuest || externalTool || remote;
             using (var process = new Process())
             using (var job = launcher ? null : OperationJob.Create())
             using (var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(externalTool ? 60 : launchGuest ? 15 : 4)))

@@ -56,10 +56,10 @@ namespace Inta.Desktop
             if (newsPreferences == null) newsPreferences = ReadNewsPreferences();
 
             var masthead = new StackPanel { Margin = new Thickness(16, 12, 16, 12) };
-            masthead.Children.Add(NewsText("Technician briefing", "Text", 22, true));
-            newsEditionText = NewsText(String.Empty, "Muted", 13, false);
+            masthead.Children.Add(DeskText("Technician briefing", "Text", 22, true));
+            newsEditionText = DeskText(String.Empty, "Muted", 13, false);
             masthead.Children.Add(newsEditionText);
-            var hero = NewsCard(masthead);
+            var hero = DeskCard(masthead);
             hero.SetResourceReference(Border.BorderBrushProperty, "Accent");
             hero.BorderThickness = new Thickness(2, 0, 0, 0);
             detail.Children.Add(hero);
@@ -67,15 +67,15 @@ namespace Inta.Desktop
             var controls = new WrapPanel { Margin = new Thickness(0, 6, 0, 3) };
             newsSearch = new TextBox { MinWidth = 170, MaxLength = 160, Padding = new Thickness(5), VerticalContentAlignment = VerticalAlignment.Center };
             AutomationProperties.SetName(newsSearch, "Search articles and sources");
-            NewsControl(controls, "Search", newsSearch);
-            newsBucket = NewsSelector(controls, "Show", NewsBuckets, 0);
-            newsSourceCategory = NewsSelector(controls, "Topic", new[] { "All topics" }.Concat(NewsCategories.Values), 0);
-            newsLayout = NewsSelector(controls, "Layout", NewsLayouts, Array.IndexOf(NewsLayouts, newsPreferences.Layout));
+            DeskControl(controls, "Search", newsSearch);
+            newsBucket = DeskSelector(controls, "Show", NewsBuckets, 0);
+            newsSourceCategory = DeskSelector(controls, "Topic", new[] { "All topics" }.Concat(NewsCategories.Values), 0);
+            newsLayout = DeskSelector(controls, "Layout", NewsLayouts, Array.IndexOf(NewsLayouts, newsPreferences.Layout));
             newsRefreshButton = Action(controls, "Refresh edition", delegate { RefreshVisibleNews(true); });
             newsRefreshButton.VerticalAlignment = VerticalAlignment.Bottom;
             detail.Children.Add(controls);
 
-            newsResultsCount = NewsText(String.Empty, "Muted", 13, false);
+            newsResultsCount = DeskText(String.Empty, "Muted", 13, false);
             detail.Children.Add(newsResultsCount);
             newsResults = new StackPanel();
             detail.Children.Add(newsResults);
@@ -171,7 +171,7 @@ namespace Inta.Desktop
                     && NewsContains(needle, Json.Text(source,"name"), Json.Text(source,"description")))
                     .OrderBy(source => Json.Text(source, "name")).ToList();
                 newsResultsCount.Text = visibleSources.Count + " sources";
-                if (visibleSources.Count == 0) newsResults.Children.Add(NewsText("No matching sources.", "Muted", 14, false));
+                if (visibleSources.Count == 0) newsResults.Children.Add(DeskText("No matching sources.", "Muted", 14, false));
                 foreach (var source in visibleSources) newsResults.Children.Add(NewsSourceCard(source));
                 return;
             }
@@ -194,7 +194,7 @@ namespace Inta.Desktop
             if (articles.Count == 0) {
                 string empty = mode == "Following" ? "Follow a publisher under Sources to build this edition."
                     : mode == "Saved" ? "Save articles to read them here." : "No articles match your search.";
-                newsResults.Children.Add(NewsText(empty, "Muted", 14, false));
+                newsResults.Children.Add(DeskText(empty, "Muted", 14, false));
                 return;
             }
             string layout = newsPreferences.Layout;
@@ -219,10 +219,10 @@ namespace Inta.Desktop
         {
             string id = Json.Text(article, "id");
             var body = new StackPanel { Margin = new Thickness(compact ? 9 : 13) };
-            body.Children.Add(NewsText(Json.Text(source,"name") + " · " + Json.Text(article,"date"), "Accent", 12, true));
+            body.Children.Add(DeskText(Json.Text(source,"name") + " · " + Json.Text(article,"date"), "Accent", 12, true));
             body.Children.Add(NewsLink(Json.Text(article,"title"), Json.Text(article,"url"), lead ? 22 : compact ? 14 : 16));
             string summary = Json.Text(article, "summary");
-            if (summary.Length > 0 && !compact) body.Children.Add(NewsText(summary, "Muted", 13, false));
+            if (summary.Length > 0 && !compact) body.Children.Add(DeskText(summary, "Muted", 13, false));
             var actions = new WrapPanel { Margin = new Thickness(0, 3, 0, 0) };
             bool saved = newsPreferences.Saved.Contains(id);
             Action(actions, saved ? "Remove bookmark" : "Save article", delegate {
@@ -240,7 +240,7 @@ namespace Inta.Desktop
                     delegate { OpenWeb(target); });
             }
             body.Children.Add(actions);
-            return NewsCard(body);
+            return DeskCard(body);
         }
 
         private Border NewsSourceCard(Dictionary<string, object> source)
@@ -248,7 +248,7 @@ namespace Inta.Desktop
             var body = new StackPanel { Margin = new Thickness(13) };
             string id = Json.Text(source,"id");
             body.Children.Add(NewsLink(Json.Text(source,"name"), Json.Text(source,"url"), 16));
-            body.Children.Add(NewsText(Json.Text(source,"description"), "Muted", 13, false));
+            body.Children.Add(DeskText(Json.Text(source,"description"), "Muted", 13, false));
             var actions = new WrapPanel();
             Action(actions, newsPreferences.Following.Contains(id) ? "Unfollow" : "Follow", delegate {
                 newsPreferences.Following = NewsToggle(newsPreferences.Following, id);
@@ -261,7 +261,7 @@ namespace Inta.Desktop
             Uri feed;
             if (NewsHttps(Json.Text(source,"feed"), out feed)) Action(actions, "Open RSS", delegate { OpenWeb(feed); });
             body.Children.Add(actions);
-            return NewsCard(body);
+            return DeskCard(body);
         }
 
         private static string[] NewsToggle(string[] values, string id)
@@ -276,23 +276,6 @@ namespace Inta.Desktop
                 .All(term => text.IndexOf(term, StringComparison.CurrentCultureIgnoreCase) >= 0);
         }
 
-        private static TextBlock NewsText(string label, string color, double size, bool emphasis)
-        {
-            var block = new TextBlock { Text = label, FontSize = size, TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 0, 0, 5), FontWeight = emphasis ? FontWeights.SemiBold : FontWeights.Normal };
-            block.SetResourceReference(TextBlock.ForegroundProperty, color);
-            return block;
-        }
-
-        private static Border NewsCard(UIElement body)
-        {
-            var card = new Border { Child = body, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
-                Margin = new Thickness(0, 0, 7, 7) };
-            card.SetResourceReference(Border.BackgroundProperty, "Surface");
-            card.SetResourceReference(Border.BorderBrushProperty, "Border");
-            return card;
-        }
-
         private static bool NewsHttps(string input, out Uri link)
         {
             return Uri.TryCreate(input, UriKind.Absolute, out link) && link.Scheme == Uri.UriSchemeHttps
@@ -301,7 +284,7 @@ namespace Inta.Desktop
 
         private TextBlock NewsLink(string title, string url, double size)
         {
-            var text = NewsText(String.Empty, "Text", size, true);
+            var text = DeskText(String.Empty, "Text", size, true);
             Uri link;
             if (NewsHttps(url, out link)) {
                 var run = new Hyperlink(new Run(title)) { ToolTip = link.Host };
@@ -310,24 +293,6 @@ namespace Inta.Desktop
                 text.Inlines.Add(run);
             } else text.Text = title;
             return text;
-        }
-
-        private static void NewsControl(Panel panel, string label, Control input)
-        {
-            var group = new StackPanel { Margin = new Thickness(0, 0, 9, 6) };
-            group.Children.Add(NewsText(label, "Muted", 12, true));
-            group.Children.Add(input);
-            panel.Children.Add(group);
-        }
-
-        private static ComboBox NewsSelector(Panel panel, string label, IEnumerable<string> options, int index)
-        {
-            var field = new ComboBox { ItemsSource = options.ToArray(), SelectedIndex = Math.Max(0,index), MinWidth = 106,
-                Padding = new Thickness(3) };
-            field.SetResourceReference(FrameworkElement.StyleProperty, "NewsSelector");
-            AutomationProperties.SetName(field, label);
-            NewsControl(panel, label, field);
-            return field;
         }
 
         private static string[] NewsPreferenceIds(IEnumerable<string> ids)
