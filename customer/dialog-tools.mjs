@@ -144,6 +144,8 @@ export function enhanceChoice(native,items,{label,placeholder='Type to search',a
   field.addEventListener('click',()=>{if(!open)show();});
   field.addEventListener('input',()=>{if(allowCustom)native.value=tidy(field.value);show(field.value);});
   field.addEventListener('keydown',event=>{
+    // The IME owns its candidate keys. Some boundary events report only key code 229.
+    if(event.isComposing||event.keyCode===229)return;
     if(event.key==='Escape'&&open){event.preventDefault();event.stopPropagation();close();paint();return;}
     if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();if(!open)show();if(current.length)setFocus((index<0&&event.key==='ArrowUp'?current.length-1:(index+(event.key==='ArrowDown'?1:-1)+current.length)%current.length));return;}
     if(event.key==='Enter'&&open){event.preventDefault();event.stopPropagation();if(current[index])choose(current[index].value);else if(allowCustom&&tidy(field.value))choose(tidy(field.value));return;}

@@ -37,9 +37,38 @@ def check(page,url,width,touch):
     app=guide.get_by_role('combobox',name='App name')
     app.fill('office excel')
     expect(guide.get_by_role('option',name='Microsoft Excel')).to_be_visible()
-    app.press('ArrowDown');app.press('Enter')
+    app.press('ArrowDown')
+    active=app.get_attribute('aria-activedescendant')
+    assert active
+    # IMEs can use Enter, Escape and arrows to confirm, cancel or cycle text candidates.
+    # 229 covers platforms where isComposing is false at a composition boundary.
+    for key,composing,legacy in [('Enter',True,False),('Escape',True,False),('ArrowDown',True,False),('Enter',False,True)]:
+        unhandled=app.evaluate('''(field,[key,isComposing,legacy])=>{
+          const event=new KeyboardEvent('keydown',{key,isComposing,bubbles:true,cancelable:true});
+          if(legacy)Object.defineProperty(event,'keyCode',{value:229});
+          return field.dispatchEvent(event);
+        }''',[key,composing,legacy])
+        assert unhandled,f'Picker consumed IME {key}'
+        expect(app).to_have_attribute('aria-expanded','true')
+        expect(app).to_have_attribute('aria-activedescendant',active)
+    app.press('Enter')
     expect(guide.locator('[name=helpApp]')).to_have_value('Microsoft Excel')
     app=guide.get_by_role('combobox',name='App name')
+    app.click()
+    app.press('ControlOrMeta+a')
+    cdp=page.context.new_cdp_session(page)
+    try:
+        cdp.send('Input.imeSetComposition',{'text':'めも','selectionStart':2,'selectionEnd':2})
+        for kind in ('keyDown','keyUp'):
+            cdp.send('Input.dispatchKeyEvent',{'type':kind,'key':'Enter','code':'Enter','windowsVirtualKeyCode':13})
+        expect(app).to_have_attribute('aria-expanded','true')
+        cdp.send('Input.insertText',{'text':'メモ帳'})
+        expect(app).to_have_value('メモ帳')
+    finally:
+        cdp.detach()
+    app.press('Enter')
+    expect(guide.locator('[name=helpApp]')).to_have_value('メモ帳')
+    expect(app).to_have_attribute('aria-expanded','false')
     app.fill('INTA custom editor')
     choice=guide.get_by_role('option',name='Use “INTA custom editor”')
     expect(choice).to_be_visible()
@@ -68,7 +97,7 @@ def check(page,url,width,touch):
     expect(guide).to_be_visible();expect(request).to_be_hidden()
     expect(guide.locator('[name=helpIssue]')).to_have_value(__import__('re').compile('PROOF_PRIVATE'))
     assert not errors,errors
-    print(f'PASS {width}px: exact device icons, keyboard and searchable choices, known+custom app handoff, reviewed printer+browser source, unmatched/reset, no requests or raw-text events during edits',flush=True)
+    print(f'PASS {width}px: exact device icons, keyboard and searchable choices, IME + known/custom app handoff, reviewed printer+browser source, unmatched/reset, no requests or raw-text events during edits',flush=True)
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('--browser',required=True);p.add_argument('--served-root',type=Path,default=Path(__file__).resolve().parents[1]);args=p.parse_args()
