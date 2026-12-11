@@ -76,7 +76,7 @@ export function mountHelp(container,{onRequest=()=>{},onSpeak=()=>{},onResolved=
       </div><footer class="help-footer"><a href="tel:+17206219202" title="Open your calling app for INTA Computer Services">Call 720-621-9202</a><span>Request a time; INTA confirms it personally.</span></footer></section>`;
     enhanceChoice(q(container,'[name=helpOS]'),markedOptions(HELP_OS,DEVICE_MARKS),{label:'Device with the problem'});
     enhanceChoice(q(container,'[name=helpBrowser]'),markedOptions(HELP_BROWSERS,BROWSER_MARKS),{label:'Browser'});
-    enhanceChoice(q(container,'[name=helpApp]'),APP_CHOICES,{label:'App name',placeholder:'Search apps or enter another name',allowCustom:true});
+    enhanceChoice(q(container,'[name=helpApp]'),APP_CHOICES,{label:'App name',placeholder:'Search apps or enter another name',allowCustom:true,onCancel:()=>refreshTip()});
     const showTip=mountInlineGuidance(q(container,'.help-issue-tip'),{read:()=>({
       issue:q(container,'[name=helpIssue]')?.value??draftIssue,os:q(container,'[name=helpOS]')?.value,app:q(container,'[name=helpApp]')?.value,browser:q(container,'[name=helpBrowser]')?.value
     })});

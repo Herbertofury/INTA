@@ -74,7 +74,7 @@ export function mountInlineGuidance(node,{read,onOpen,relay=true}={}) {
 }
 
 let sequence=0;
-export function enhanceChoice(native,items,{label,placeholder='Type to search',allowCustom=false}={}) {
+export function enhanceChoice(native,items,{label,placeholder='Type to search',allowCustom=false,onCancel=()=>{}}={}) {
   if(!native)return null;
   const doc=native.ownerDocument;
   const group=doc.createElement('div');group.className='inta-picker';
@@ -91,7 +91,7 @@ export function enhanceChoice(native,items,{label,placeholder='Type to search',a
   group.append(body,list);native.after(group);
   native.hidden=true;
   Array.from(doc.querySelectorAll('label[for]')).filter(x=>x.htmlFor===originalId).forEach(x=>{x.htmlFor=field.id;});
-  let open=false,index=-1,current=[];
+  let open=false,index=-1,current=[],beforeSearch;
   const selected=()=>items.find(item=>item.id===native.value);
   const icons={
     windows11:'<path d="M3 3h8v8H3zm10 0h8v8h-8zm-10 10h8v8H3zm10 0h8v8h-8z" fill="currentColor" stroke="none"/>',
@@ -138,13 +138,21 @@ export function enhanceChoice(native,items,{label,placeholder='Type to search',a
     if(!current.length){const empty=doc.createElement('div');empty.className='inta-picker-empty';empty.textContent='No matches. Try another name.';list.append(empty);}
     index=-1;field.removeAttribute('aria-activedescendant');
   }
-  function show(q=''){open=true;list.hidden=false;field.setAttribute('aria-expanded','true');render(q);}
+  function show(q='',previousValue=native.value){if(!open)beforeSearch=previousValue;open=true;list.hidden=false;field.setAttribute('aria-expanded','true');render(q);}
   function close(){open=false;list.hidden=true;field.setAttribute('aria-expanded','false');field.removeAttribute('aria-activedescendant');}
   field.addEventListener('focus',()=>field.select());
   field.addEventListener('click',()=>{if(!open)show();});
-  field.addEventListener('input',()=>{if(allowCustom)native.value=tidy(field.value);show(field.value);});
+  field.addEventListener('input',()=>{const previousValue=native.value;if(allowCustom)native.value=tidy(field.value);show(field.value,previousValue);});
   field.addEventListener('keydown',event=>{
-    if(event.key==='Escape'&&open){event.preventDefault();event.stopPropagation();close();paint();return;}
+    if(event.key==='Escape'&&open&&!event.isComposing){
+      event.preventDefault();event.stopPropagation();
+      // Typing previews custom app names; cancel returns to the pre-search value.
+      const changed=allowCustom&&native.value!==beforeSearch;
+      if(changed)native.value=beforeSearch;
+      close();paint();
+      if(changed)onCancel();
+      return;
+    }
     if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();if(!open)show();if(current.length)setFocus((index<0&&event.key==='ArrowUp'?current.length-1:(index+(event.key==='ArrowDown'?1:-1)+current.length)%current.length));return;}
     if(event.key==='Enter'&&open){event.preventDefault();event.stopPropagation();if(current[index])choose(current[index].value);else if(allowCustom&&tidy(field.value))choose(tidy(field.value));return;}
     if(event.key==='Tab'&&open){close();paint();}
