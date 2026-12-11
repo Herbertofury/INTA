@@ -64,6 +64,7 @@ export const SOURCES = Object.freeze({
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
+  fileVault:{label:'Apple’s official Mac login and FileVault recovery guide',url:'https://support.apple.com/en-us/102633'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
   memory:{label:'Intel memory form factor and compatibility guide',url:'https://www.intel.com/content/www/us/en/gaming/resources/how-much-ram-gaming.html'},
   processor:{label:'Intel processor upgrade compatibility',url:'https://www.intel.com/content/www/us/en/support/articles/000005682/processors.html'},
@@ -119,6 +120,13 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function fileVaultPrompt(issue,os='unknown'){
+  if(!['macos','unknown'].includes(os))return false;
+  const text=clean(issue).toLowerCase();
+  return /\bfilevault\b/u.test(text)&&/\brecovery[ -]key\b/u.test(text)&&
+    /\b(?:ask\w*|prompt\w*|require\w*|enter|need\w*|lock\w*|forgot\w*|lost|missing|start\w*|login|log[ -]?in|sign[ -]?in)\b/u.test(text)&&
+    !/\b(?:activation lock|bitlocker|windows|iphone|ipad|android|chromebook|linux|web(?:site|page)?|browser|pop.?up|caller|text message|sms|remote access|scam|fake|malware|phish\w*|ransom\w*|anydesk|teamviewer|smok\w*|spark\w*|burning|swollen|liquid|spill\w*)\b|(?:drive|disk).{0,18}(?:click|grind)|(?:lost|missing|deleted).{0,18}(?:files?|photos?|documents?)/u.test(text);
+}
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
@@ -150,6 +158,7 @@ export function normalizeHelpContext(input={}){
   const suppliedModel=clean(x.model,160),mention=category==='printer'?printerMention(issue):null;
   const knownPrinter=identifyPrinter(suppliedModel||mention?.model||(mention?.ambiguous?'':issue));
   const os=enumId(x.os,HELP_OS,/windows\s*11|win\s*11/u.test(raw)?'windows11':/windows\s*10|win\s*10/u.test(raw)?'windows10':/iphone|ipad|\bios\b/u.test(raw)?'ios':/android/u.test(raw)?'android':/macbook|macos|\bmac\b/u.test(raw)?'macos':/chromebook|chromeos/u.test(raw)?'chromeos':/linux|ubuntu/u.test(raw)?'linux':'unknown');
+  if(fileVaultPrompt(issue,os))category='storage';
   const browser=enumId(x.browser,HELP_BROWSERS,/firefox/u.test(raw)?'firefox':/\bbrave\b/u.test(raw)?'brave':/\bopera\b/u.test(raw)?'opera':/\bvivaldi\b/u.test(raw)?'vivaldi':/\bedge\b/u.test(raw)?'edge':/\bchrome\b/u.test(raw)?'chrome':/safari/u.test(raw)?'safari':'unknown');
   const popup=enumId(x.popup,POPUP_TYPES,/remote access|let.{0,20}(?:connect|control)|anydesk|teamviewer/u.test(raw)?'remote':/installed|downloaded|ran (?:it|the)/u.test(raw)?'downloaded':/notification|corner of/u.test(raw)?'notification':/pop.?up|browser|web ?page|\btab\b/u.test(raw)?'tab':'unknown');
   const buildLabels={preset:'Style',cpu:'Processor',board:'Motherboard',ram:'Memory',gpu:'Graphics',storage:'Storage',power:'Power supply',cooling:'Cooling',monitor:'Monitor',case:'Case'};
@@ -223,7 +232,19 @@ function malwareSteps(c){
 export function buildHelpGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
-  if(c.category==='popup'||c.category==='malware'){
+  const fileVault=c.category==='storage'&&fileVaultPrompt(c.issue,c.os);
+  if(fileVault){
+    base.title='Check the FileVault recovery prompt.';
+    base.intro='Start with what your own Mac shows at startup. A FileVault key unlocks this Mac’s encrypted data; an Apple Account recovery key is different.';
+    base.questions=['os'];
+    base.firstActions=['Confirm the exact wording is on the Mac’s own login or recovery screen, not in a browser or message.','For a work or school Mac, contact your IT team before trying to reset anything.','Keep the current Mac and backups intact. Do not erase it while your files are needed.'];
+    base.steps=[
+      step('filevault-prompt','Identify what the Mac is asking for',['If you see a regular login window, the Mac login password is different from your Apple Account password.','A FileVault recovery key has 24 letters and numbers. An Apple Account recovery key cannot take its place.','Enter secrets only into Apple’s verified Mac recovery prompt. Never paste a key, password or verification code into this guide or a message to INTA.'],'You know whether the Mac asks for its login password, a FileVault key or another recovery option.',['fileVault']),
+      step('filevault-options','Check the recovery options already available',['On a personal Mac, follow the options the Mac actually offers in Apple’s official guide. Not every setup offers the same options.','If the Mac requesting the key runs macOS Tahoe 26 or later, Apple says it might appear in the Passwords app on another of your Apple devices. Its absence does not confirm the data is lost.','If it is managed or you cannot verify the requested recovery method, stop and check with the administrator or Apple Support.'],'You have identified an authorized recovery path or know which support team to contact.',['fileVault']),
+      step('filevault-preserve','Protect files and backups while you get help',['Do not erase, reinstall, or format the Mac to look for a key.','Report the screen wording, Mac model and whether it is managed, without including secrets or an unredacted screenshot.','Tell support whether a separate backup exists; do not overwrite it while access is unresolved.'],'The current drive and backups stay intact while you review recovery options.',['fileVault']),
+    ];
+    base.escalation='Send only the prompt wording and symptoms. No recovery keys, passwords or verification codes.';
+  }else if(c.category==='popup'||c.category==='malware'){
     base.title=c.popup==='remote'?'Let’s secure the computer first.':c.category==='malware'?'Check suspicious software.':'Let’s stop those unwanted alerts.';
     base.intro='A website notification can look alarming without proving an infection. The kind of alert decides the next step.';
     base.questions=['os','browser','popup'];
@@ -283,6 +304,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(fileVault)base.key+='|filevault-prompt';
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -317,7 +339,8 @@ export function helpDraftRequest(state,draft,intent='message'){
   const model=changedCategory||ambiguousPrinter?inferred.model:inferred.model||prior.model;
   const os=inferred.os==='unknown'?prior.os:inferred.os;
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
-  const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
+  const fileVaultChanged=(state.guide.steps[0].id==='filevault-prompt')!==(context.category==='storage'&&fileVaultPrompt(context.issue,context.os));
+  const changed=fileVaultChanged||changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
 }

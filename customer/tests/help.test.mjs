@@ -157,3 +157,36 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('Mac FileVault prompt links the official, non-erasing recovery path without soliciting the key',()=>{
+  for(const issue of ['My MacBook is asking for a FileVault recovery key at startup.','I forgot my FileVault recovery key and cannot sign in.']){
+    const g=buildHelpGuide(issue);
+    assert.equal(g.steps[0].id,'filevault-prompt',issue);
+    assert.equal(g.firstActions.length,3);
+    assert.equal(g.sources[0].url,'https://support.apple.com/en-us/102633');
+    assert.match(g.steps[0].instructions.join(' '),/24 letters.*Apple Account.*Never paste/u);
+    assert.match(g.steps[1].instructions.join(' '),/Tahoe 26 or later.*might appear/u);
+    assert.match(g.steps[2].instructions.join(' '),/Do not erase/u);
+  }
+});
+test('FileVault is not inferred for other lock screens, suspicious prompts, or physical hazards',()=>{
+  for(const issue of ['Activation Lock on Mac after startup','Windows asks for a BitLocker recovery key','A browser pop-up asks for my Mac FileVault recovery key','A caller asks me to enter the FileVault recovery key','My MacBook has smoke and asks for a FileVault recovery key','My Mac disk is clicking and asks for a FileVault recovery key','I want to back up my FileVault recovery key']){
+    assert.notEqual(buildHelpGuide(issue).steps[0].id,'filevault-prompt',issue);
+  }
+  assert.notEqual(buildHelpGuide({issue:'FileVault prompt asks for a recovery key',os:'ios'}).steps[0].id,'filevault-prompt');
+  assert.equal(buildHelpGuide('My MacBook has smoke and asks for a FileVault recovery key').steps[0].id,'power-damage');
+});
+test('editing into or out of the FileVault guide clears stale steps even within Mac storage',()=>{
+  const lock='My MacBook asks for a FileVault recovery key at login.';
+  const other='My Mac storage drive is nearly full.';
+  for(const [old,edited] of [[lock,other],[other,lock]]){
+    const done=recordHelpOutcome(createHelpState(old),'solved');
+    for(const intent of ['message','schedule']){
+      assert.deepEqual(helpDraftRequest(done,edited,intent).attemptedSteps,[]);
+      assert.equal(helpDraftRequest(done,edited,intent).resolved,false);
+    }
+    assert.deepEqual(updateHelpState(done,{issue:edited}).outcomes,{});
+    assert.equal(updateHelpState(done,{issue:edited}).index,0);
+  }
+  assert.equal(helpDraftRequest(recordHelpOutcome(createHelpState(lock),'solved'),lock+' It started yesterday.').resolved,true);
+});
