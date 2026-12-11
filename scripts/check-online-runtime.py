@@ -103,6 +103,10 @@ def main():
                 if request.url.startswith(('https://', 'http://')) else None)
         mission_test(page, args.html, args.output)
         report['checks'].append('Checklist keyboard, milestones, persistence, reset/undo, export, print and reduced motion')
+        sync_test = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'tests/browser_mission_tab_sync.py'))['check']
+        for width in (1440, 390):
+            sync_test(browser, args.html.resolve().as_uri() + '#checklist', width)
+        report['checks'].append('Checklist multi-tab progress retains active search, filter and keyboard focus')
         arcade_test(page, args.html, args.output)
         report['checks'].append('Two offline playable modes, mobile layout, and isolated checklist progress')
         page.goto(args.html.resolve().as_uri() + '#home')

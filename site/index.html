@@ -4776,10 +4776,21 @@ h1 .prose-link, h2 .prose-link, h3 .prose-link { color: inherit; text-decoration
       seal.classList.remove('mission-seal-flash');
       requestAnimationFrame(() => seal.classList.add('mission-seal-flash'));
     }
-    if (input?.closest('[data-mission-row]').hidden) {
-      const first = [...board.querySelectorAll('[data-mission-row]')].find(row => !row.hidden)?.querySelector('input');
-      (first || board.querySelector('[data-mission-filter][aria-pressed="true"]')).focus({ preventScroll: true });
+    if (input?.closest('[data-mission-row]').hidden) focusVisibleMissionCheck(board);
+  }
+  function focusVisibleMissionCheck(board) {
+    const first = board.querySelector('[data-mission-row]:not([hidden]) input');
+    (first || board.querySelector('[data-mission-filter][aria-pressed="true"]')).focus({ preventScroll: true });
+  }
+  function syncMissionChecks(board) {
+    const job = jobMap.get('client-handoff');
+    const active = board.contains(document.activeElement) ? document.activeElement : null;
+    for (const input of board.querySelectorAll('input[data-check-job]')) {
+      input.checked = checked(job, input.dataset.checkType, input.dataset.checkIndex, input.dataset.checkTitle);
     }
+    updateProgressMeter(job);
+    refreshMission(board);
+    if (active?.closest('[data-mission-row]')?.hidden) focusVisibleMissionCheck(board);
   }
   function selectMissionView(board, mode) {
     board.dataset.missionView = mode;
@@ -5465,6 +5476,15 @@ h1 .prose-link, h2 .prose-link, h3 .prose-link { color: inherit; text-decoration
     }
     notify(`${toolMap.get(id).name} ${wasSaved ? 'removed from' : 'saved to'} your toolkit.${!storageAvailable ? ' Browser storage is unavailable; this lasts for this visit.' : ''}`);
   }
+  function updateProgressMeter(job) {
+    const state = progress(job);
+    $('#progress-percentage').textContent = `${state.percentage}%`;
+    $('#progress-count').textContent = `${state.done} of ${state.total} checks`;
+    const track = $('.progress-track');
+    track.setAttribute('aria-valuenow', state.percentage);
+    track.firstElementChild.style.width = `${state.percentage}%`;
+    return state;
+  }
   function changeCheck(input, event) {
     const job = jobMap.get(input.dataset.checkJob);
     if (!job) return;
@@ -5472,12 +5492,7 @@ h1 .prose-link, h2 .prose-link, h3 .prose-link { color: inherit; text-decoration
     const key = checklistKey(job, input.dataset.checkType, input.dataset.checkIndex, input.dataset.checkTitle);
     checklists[job.id][key] = input.checked;
     store(checksKey, checklists);
-    const state = progress(job);
-    $('#progress-percentage').textContent = `${state.percentage}%`;
-    $('#progress-count').textContent = `${state.done} of ${state.total} checks`;
-    const track = $('.progress-track');
-    track.setAttribute('aria-valuenow', state.percentage);
-    track.firstElementChild.style.width = `${state.percentage}%`;
+    const state = updateProgressMeter(job);
     if (!storageAvailable) $('#progress-note').textContent = 'Progress lasts for this visit because browser storage is unavailable. Export your checklist to keep it.';
     const board = input.closest('[data-mission-board]');
     if (board) {
@@ -5993,7 +6008,18 @@ ${item.code}
   window.addEventListener('hashchange', render);
   window.addEventListener('storage', event => {
     if (event.key === savedKey) { const next = load(savedKey, []); favorites = new Set(Array.isArray(next) ? next.filter(id => toolMap.has(id)) : []); updateCounts(); if (parseRoute().name === 'saved') filterTools(); else if (parseRoute().name === 'online') filterOnline(); }
-    if (event.key === checksKey) { const next = load(checksKey, {}); if (next && typeof next === 'object' && !Array.isArray(next)) checklists = next; migrateChecklistState(); if (['job','checklist'].includes(parseRoute().name)) render(); }
+    if (event.key === checksKey) {
+      const next = load(checksKey, {});
+      if (next && typeof next === 'object' && !Array.isArray(next)) checklists = next;
+      migrateChecklistState();
+      const route = parseRoute();
+      if (route.name === 'checklist') {
+        // Keep the active search, filter and focus when another tab updates checks.
+        const board = $('[data-mission-board]');
+        if (board) syncMissionChecks(board);
+        else render();
+      } else if (route.name === 'job') render();
+    }
   });
   $$('[data-icon]').forEach(element => { element.innerHTML = icon(element.dataset.icon); });
   migrateChecklistState(); setTheme(); render();
