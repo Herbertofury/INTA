@@ -157,3 +157,35 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('double-sided printing starts with a two-page check and keeps the standard printer checks',()=>{
+  const ordinary=createHelpState('My HP OfficeJet Pro 9015e is offline on Windows 11').guide;
+  const windows=createHelpState('My HP OfficeJet Pro 9015e stopped printing double-sided on Windows 11').guide;
+  assert.equal(windows.steps[0].id,'printer-duplex');
+  assert.match(windows.steps[0].instructions[0],/desktop Word/);
+  assert.ok(windows.sources.some(s=>s.url===SOURCES.duplexWord.url));
+  assert.deepEqual(windows.steps.slice(1).map(s=>s.id),ordinary.steps.map(s=>s.id));
+  assert.deepEqual(windows.tools,ordinary.tools);
+  const mac=createHelpState('My printer prints the second side upside down on my Mac').guide;
+  assert.match(mac.steps[0].instructions[0],/File → Print.*Double-sided/);
+  assert.match(mac.steps[0].instructions[1],/long edge.*short edge/);
+  assert.ok(mac.sources.some(s=>s.url===SOURCES.duplexMac.url));
+  for(const issue of ['My double-sided printer is offline','Paper jammed during duplex printing','The printer is not printing at all after I enabled duplex','My printer smells like burning during duplex printing','My network duplex connection drops']){
+    assert.notEqual(createHelpState(issue).guide.steps[0].id,'printer-duplex',issue);
+  }
+});
+
+test('editing into or out of double-sided printing clears old results, not same-case notes',()=>{
+  let state=createHelpState('My printer prints double-sided with the back side upside down on Windows 11');
+  state=recordHelpOutcome(state,'solved');
+  state=updateHelpState(state,{issue:'My printer prints two-sided with the second side upside down on Windows 11'});
+  assert.equal(state.resolved,true);
+  state=updateHelpState(state,{issue:'My printer is offline on Windows 11'});
+  assert.deepEqual(state.outcomes,{});
+  assert.equal(state.index,0);
+  assert.equal(state.resolved,false);
+  state=recordHelpOutcome(state,'still');
+  state=updateHelpState(state,{issue:'My printer prints only one side of the paper on Windows 11'});
+  assert.equal(state.guide.steps[0].id,'printer-duplex');
+  assert.deepEqual(state.outcomes,{});
+});

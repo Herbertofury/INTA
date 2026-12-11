@@ -58,6 +58,8 @@ export const SOURCES = Object.freeze({
   bitdefender:{label:'Bitdefender Antivirus Free official page',url:'https://www.bitdefender.com/en-us/consumer/free-antivirus'},
   printerWindows:{label:'Microsoft printer connection and printing help',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-printer-connection-and-printing-problems-in-windows'},
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
+  duplexWord:{label:'Microsoft Word double-sided printing',url:'https://support.microsoft.com/en-us/word/print-on-both-sides-of-the-paper-duplex-printing-in-word'},
+  duplexMac:{label:'Apple Mac double-sided print settings',url:'https://support.apple.com/en-ie/guide/mac-help/prtct002/27/mac/27'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
@@ -118,6 +120,11 @@ export function identifyPrinter(value){
     return p.tokens.some(token=>words.some((_,i)=>{let candidate='';for(let j=i;j<Math.min(words.length,i+6);j++){candidate+=words[j];if(candidate===token)return true;if(candidate.length>=token.length)break;}return false;}))||p.tokens.includes(compact);
   });
   return hits.length===1?hits[0]:null;
+}
+function printerDuplexIssue(issue){
+  const s=clean(issue).toLowerCase();
+  return /\b(?:duplex|double[- ]sided|two[- ]sided|(?:both|only one) sides? of (?:the )?(?:paper|sheet)|second side|back side|(?:long|short)[- ]edge)\b/u.test(s)
+    && !/\b(?:offline|paper jam|jammed|no power|no pages|not printing at all|(?:can['’]?t|won['’]?t) connect|stuck (?:in the )?queue)\b/u.test(s);
 }
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
@@ -253,7 +260,24 @@ export function buildHelpGuide(input={}){
       isWindows(c)?step('printer-queue','Clear a blocked job',[(c.os==='windows11'?'Open Settings → Bluetooth & devices → Printers & scanners.':'Open Settings → Devices → Printers & scanners.')+' Select your exact printer.','Open its queue and cancel only your stuck jobs; they will need to be sent again. On a shared work printer, check with its owner first.','Try printing a small text document and confirm that the selected destination is your printer, not a PDF printer.'],'The new job leaves the queue and a page prints. If not, record the queue’s error.',['printerQueue']):c.os==='macos'?step('printer-queue','Check the Mac print queue',['Open Print Center and select the correct printer.','Resume a paused queue or remove only your failed job. Check with the owner before changing a shared printer.','Try a short document from another app.'],'A new job prints, or you learn that the issue affects only one app.',['printerMac']):step('printer-queue','Check the print destination',['Choose your operating system above for its exact queue steps.','In the app’s print dialog, choose the physical printer rather than Save as PDF or an old duplicate.','Try one small document; note whether it stays queued or shows a connection error.'],'You have identified where the job stops.',['printerWindows','printerMac']),
       step('printer-driver','Use the exact model’s official software',[printer.match?`Open the verified ${printer.match.model} page below.`:'Use the manufacturer lookup below and match every character of the model on the printer label.',c.os==='unknown'?'Select the operating-system version of the computer that will use the printer.':`On that page, select ${osLabel(c)} and its exact version. Do not trust automatic detection if you are browsing on another device.`,'Choose the recommended driver or setup package only when the vendor lists it for that model and OS. Follow its connection timing; a driver cannot fix a paper jam.'],'The matching vendor setup completes and a small test document prints. If the OS is not listed, ask INTA about a supported alternative.',['printerWindows','printerMac'])];
     base.tools=printer.match?[{label:`${printer.match.model} — official drivers & downloads`,url:printer.match.url,detail:printer.note}]:printer.manufacturers.map(m=>({label:`${m.label} — official model lookup`,url:m.url,detail:'Enter your exact model, then choose the operating system. This is a lookup page, not an installer.'}));
-    base.escalation='Still offline or no matching driver? Send the full model, device, connection type, exact error and completed checks to INTA.';
+    if(printerDuplexIssue(c.issue)){
+      const sourceKeys=isWindows(c)?['duplexWord']:c.os==='macos'?['duplexMac']:['duplexWord','duplexMac'];
+      const printSetting=isWindows(c)
+        ? 'Open the app’s print dialog and select the exact printer. In desktop Word, open File → Print and check the one-sided / both-sides setting.'
+        : c.os==='macos'
+          ? 'On the Mac, open File → Print, select the exact printer and look for Double-sided. The options shown depend on the selected printer and app.'
+          : 'Open the app’s print dialog, select the exact printer and look for a two-sided or duplex option. Choose your device above for more specific help.';
+      base.variant='duplex';
+      base.title='Check double-sided printing.';
+      base.intro='If pages print but only on one side or with the back upside down, start with this job’s print settings before changing the printer.';
+      base.firstActions=['Select the exact printer in the app’s print dialog.','Check the two-sided setting and the edge you want to turn the page on.','Use a two-page test before sending the full job.'];
+      base.steps.unshift(step('printer-duplex','Check two-sided settings and the flip edge',[printSetting,
+        'If the back is upside down, choose the edge you want to turn around. For portrait pages, long edge usually reads like a book; short edge flips like a top-bound notepad. Use two test pages.',
+        'If two-sided printing is missing, check the exact model’s manual and whether the selected paper size and type support automatic duplex. If your model and app support manual duplex, follow their reload instructions with a two-page test. Do not guess which way to reinsert paper.',
+      ],'A two-page test uses one sheet and the back is readable when you turn it on the intended edge.',sourceKeys));
+      base.escalation='If two-sided printing is still missing or wrong, send the exact printer model, app, paper size and type, and the result of the two-page test.';
+    }
+    if(!base.variant)base.escalation='Still offline or no matching driver? Send the full model, device, connection type, exact error and completed checks to INTA.';
   }else if(c.category==='wifi'){
     base.questions=['os'];base.title='Find where the connection stops.';base.firstActions=['Check one other device on the same Wi-Fi.','Read the router or modem’s status lights.','Tell us whether one device or every device is affected.'];
     base.steps=[step('wifi-scope','Compare two devices',['On the affected device, try two familiar websites.','Try the same sites on another device using the same Wi-Fi, with mobile data off for the comparison.','If only one website fails, note that name; it may be a site issue.'],'One-device trouble points toward that device; multiple devices suggest the router or service.',['wifi']),step('wifi-radio','Check the affected device',[isWindows(c)?'Open Settings → Network & internet. Make sure Airplane mode is off and Wi-Fi is on.':'Open the device’s network settings. Make sure Wi-Fi is enabled and airplane mode is off.','Choose the network you recognize and check its connection status.','Move closer to the router for a quick signal comparison.'],'The device joins the intended network with a usable signal.',['wifi']),step('wifi-router','Check the shared connection',['Check the cables between modem, router and wall connection.','If all devices are affected, check your provider’s outage page using mobile data.','If the provider reports no outage, follow your router’s normal restart instructions when others are ready. A restart interrupts connected calls; avoid the factory-reset button.'],'Devices reconnect after the router finishes starting, or an outage is confirmed.',['wifi']),step('wifi-next','Run the appropriate guided check',[c.os==='windows11'?'Open the Get Help app and search for the Network and Internet troubleshooter.':c.os==='windows10'?'Open Settings → Network & Internet → Status → Network troubleshooter.':'Use the device or router manufacturer’s connection guide, or ask INTA for the exact next step.','Record the result and whether a wired connection works if you can test one.','Send those details to INTA if the issue continues.'],'You have a specific failed connection stage, not just “the internet is broken.”',['wifi'])];
@@ -282,7 +306,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||'',base.variant||''].join('|');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
