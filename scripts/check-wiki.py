@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from html.parser import HTMLParser
 import importlib.util
 import json
 from pathlib import Path
@@ -59,6 +60,27 @@ def destinations(text):
     return result
 
 
+class AnchorDestinations(HTMLParser):
+    """Read clickable HTML links, including linked tool icons, not image srcs."""
+
+    def __init__(self):
+        super().__init__()
+        self.urls = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            href = next((value for key, value in attrs if key == "href"), None)
+            if href is not None:
+                self.urls.append(href.strip())
+
+
+def html_destinations(text):
+    parser = AnchorDestinations()
+    parser.feed(text)
+    parser.close()
+    return parser.urls
+
+
 def anchors(text):
     result = set(re.findall(r'<a\s+(?:id|name)=["\']([^"\']+)["\']', text))
     seen = {}
@@ -74,24 +96,34 @@ def anchors(text):
 
 
 def inspect(pages, registry, jobs):
-    errors, count_links, count_diagrams = [], 0, 0
+    errors, count_links, count_html_links, count_diagrams = [], 0, 0, 0
+    wiki = urlparse(WIKI)
     page_names = {Path(path).stem: text for path, text in pages.items()}
     page_anchors = {name: anchors(text) for name, text in page_names.items()}
     for name, text in page_names.items():
         if links.link_markdown(text, registry) != text:
             errors.append(f"{name}: unlinked registered names: {', '.join(links.plain_mentions(text, registry)[:12])}")
         stripped = without_code(text)
-        for url in destinations(stripped):
-            count_links += 1
-            parsed = urlparse(url)
+        markdown_urls = destinations(stripped)
+        html_urls = html_destinations(stripped)
+        count_links += len(markdown_urls)
+        count_html_links += len(html_urls)
+        for url in markdown_urls + html_urls:
+            try:
+                parsed = urlparse(url)
+            except ValueError:
+                errors.append(f"{name}: malformed destination {url}")
+                continue
             if parsed.scheme and parsed.scheme != "https":
                 errors.append(f"{name}: non-HTTPS destination {url}")
                 continue
             if any(x in parsed.query.lower() for x in ("utm_", "fbclid=", "gclid=")):
                 errors.append(f"{name}: tracking destination {url}")
             target = None
-            if url.startswith(WIKI):
-                tail = parsed.path[len(urlparse(WIKI).path):].lstrip("/")
+            if parsed.scheme == wiki.scheme and parsed.netloc.lower() == wiki.netloc and (
+                parsed.path == wiki.path or parsed.path.startswith(wiki.path + "/")
+            ):
+                tail = parsed.path[len(wiki.path):].lstrip("/")
                 target = unquote(tail) or "Home"
             elif not parsed.scheme and not parsed.netloc:
                 if parsed.path and "/" not in parsed.path:
@@ -123,7 +155,7 @@ def inspect(pages, registry, jobs):
             errors.append(f"{title}: no actionable checklist")
     return {"wikiFiles": len(pages), "wikiPages": len([x for x in page_names if not x.startswith("_")]),
             "registeredNames": len(registry), "inlineLinks": count_links,
-            "mermaidDiagrams": count_diagrams, "playbooks": len(jobs), "errors": errors}
+            "htmlLinks": count_html_links, "mermaidDiagrams": count_diagrams, "playbooks": len(jobs), "errors": errors}
 
 
 def main():
