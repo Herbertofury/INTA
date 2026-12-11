@@ -1,6 +1,10 @@
 import importlib.util
+import json
 from datetime import datetime, timezone
 import pathlib
+import subprocess
+import sys
+import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -51,6 +55,56 @@ class Coverage(unittest.TestCase):
         self.operation["effect"] = "changes-device"
         with self.assertRaises(ValueError):
             control.audit(self.catalog, self.ledger, now=before)
+
+    def run_gate(self, *args):
+        with tempfile.TemporaryDirectory() as folder:
+            catalog, coverage = (pathlib.Path(folder) / name for name in ("catalog.json", "coverage.json"))
+            catalog.write_text(json.dumps(self.catalog), encoding="utf-8")
+            coverage.write_text(json.dumps(self.ledger), encoding="utf-8")
+            return subprocess.run([sys.executable, "-B", str(ROOT / "scripts/check-tool-cli.py"),
+                                   "--catalog", str(catalog), "--coverage", str(coverage), *args],
+                                  capture_output=True, text=True, check=False)
+
+    def test_full_gate_refuses_to_combine_artifacts_or_versions(self):
+        self.tool["requiredOperations"].append("check")
+        for modified in ({"artifactSha256": "b" * 64}, {"version": "2.0.0"}):
+            with self.subTest(modified=modified):
+                self.tool["operations"]["check"] = dict(self.operation, **modified)
+                run = self.run_gate("--require-full", "fake-tool", "--platform", "windows-x64", "--json")
+                self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+                row = json.loads(run.stdout)
+                self.assertFalse(row["accepted"])
+                self.assertEqual(row["gateReason"], "mixed-tested-builds")
+                self.assertEqual(row["tested"], ["check", "inventory"])
+        operation = self.run_gate("--require-operation", "fake-tool", "inventory", "--platform", "windows-x64",
+                                  "--version", "1.2.3", "--artifact-sha256", "a" * 64, "--json")
+        self.assertEqual(operation.returncode, 0, operation.stderr)
+        self.assertTrue(json.loads(operation.stdout)["accepted"])
+
+    def test_full_gate_respects_optional_exact_build_pin(self):
+        self.tool["requiredOperations"].append("check")
+        self.tool["operations"]["check"] = dict(self.operation)
+        args = ("--require-full", "fake-tool", "--platform", "windows-x64", "--json")
+        for pin in ((), ("--version", "1.2.3", "--artifact-sha256", "a" * 64)):
+            run = self.run_gate(*args, *pin)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertTrue(json.loads(run.stdout)["accepted"])
+        for version, digest in (("wrong", "a" * 64), ("1.2.3", "b" * 64)):
+            run = self.run_gate(*args, "--version", version, "--artifact-sha256", digest)
+            self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+            self.assertEqual(json.loads(run.stdout)["gateReason"], "reviewed-build-mismatch")
+        self.assertEqual(self.run_gate(*args, "--version", "1.2.3").returncode, 2)
+        self.assertEqual(self.run_gate(*args, "--version", "1.2.3", "--artifact-sha256", "invalid").returncode, 2)
+
+    def test_full_gate_refuses_wrong_platform_and_incomplete_scope(self):
+        args = ("--require-full", "fake-tool", "--json", "--platform")
+        run = self.run_gate(*args, "windows-arm64")
+        self.assertEqual(run.returncode, 1)
+        self.assertEqual(json.loads(run.stdout)["gateReason"], "reviewed-platform-mismatch")
+        self.tool["scope"] = "partial"
+        run = self.run_gate(*args, "windows-x64")
+        self.assertEqual(run.returncode, 1)
+        self.assertEqual(json.loads(run.stdout)["gateReason"], "partial")
 
     def test_offer_gate_preserves_old_rows_without_granting_readiness(self):
         report = control.audit(self.catalog, self.ledger)

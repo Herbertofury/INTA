@@ -128,6 +128,29 @@ OFFER_PLATFORM_LABELS = {
 }
 
 
+def build_fingerprint(binding):
+    return binding["platform"], binding["version"], binding["artifactSha256"]
+
+
+def tested_builds(row):
+    return {build_fingerprint(entry) for entry in row.get("bindings", {}).values()}
+
+
+def full_gate_reason(row, platform, version=None, artifact_sha256=None):
+    """Return the refusal reason unless every operation shares one reviewed build."""
+    if row["status"] != "ready":
+        return row["status"]
+    builds = tested_builds(row)
+    if len(builds) != 1:
+        return "mixed-tested-builds"
+    reviewed_platform, reviewed_version, reviewed_hash = next(iter(builds))
+    if reviewed_platform != platform:
+        return "reviewed-platform-mismatch"
+    if version is not None and (reviewed_version, reviewed_hash) != (version, artifact_sha256):
+        return "reviewed-build-mismatch"
+    return None
+
+
 def new_offer_gaps(report, base_catalog, catalog):
     """Do not expand the legacy catalog beyond complete verified control."""
     original = catalog_ids(base_catalog)
@@ -138,8 +161,7 @@ def new_offer_gaps(report, base_catalog, catalog):
             continue
         # Production claims must not combine tests from different editions,
         # platforms or artifact builds into a single tool-wide release claim.
-        fingerprints = {(entry["platform"], entry["version"], entry["artifactSha256"])
-                        for entry in row.get("bindings", {}).values()}
+        fingerprints = tested_builds(row)
         if row["status"] != "ready":
             result[tool_id] = row["status"]
         elif len(fingerprints) != 1:
@@ -168,8 +190,7 @@ def public_portal_coverage(catalog, ledger):
                             if key in proof}
             if not proof:
                 record[name]["state"] = "not-verified"
-        fingerprints = {(value["platform"], value["version"], value["artifactSha256"])
-                        for value in row["bindings"].values()}
+        fingerprints = tested_builds(row)
         platform = next(iter(fingerprints))[0] if len(fingerprints) == 1 else None
         labels = next(tool.get("platforms", []) for tool in catalog if tool["id"] == tool_id)
         full = row["status"] == "ready" and bool(labels) and all(
@@ -184,7 +205,8 @@ def main(argv=None):
     parser.add_argument("--coverage", type=pathlib.Path, default=ROOT / "data/tool-cli-coverage.json")
     parser.add_argument("--json", action="store_true")
     gate = parser.add_mutually_exclusive_group()
-    gate.add_argument("--require-full", metavar="TOOL")
+    gate.add_argument("--require-full", metavar="TOOL",
+                      help="require complete coverage on one reviewed build; optionally pin version and SHA-256")
     gate.add_argument("--require-operation", nargs=2, metavar=("TOOL", "OPERATION"))
     gate.add_argument("--require-new-offers", type=pathlib.Path, metavar="BASE_CATALOG")
     parser.add_argument("--platform")
@@ -198,6 +220,9 @@ def main(argv=None):
         parser.error("a gate requires a platform slug")
     if args.require_operation and (not args.version or not args.artifact_sha256 or not HASH.fullmatch(args.artifact_sha256)):
         parser.error("operation admission requires exact version and reviewed artifact SHA-256")
+    if args.require_full and (args.version is not None or args.artifact_sha256 is not None):
+        if not args.version or not args.artifact_sha256 or not HASH.fullmatch(args.artifact_sha256):
+            parser.error("full coverage pin requires both exact version and reviewed artifact SHA-256")
     try:
         catalog = load(args.catalog)
         report = audit(catalog, load(args.coverage))
@@ -213,8 +238,10 @@ def main(argv=None):
     if tool:
         row = report["tools"].get(tool, {"status": "unknown-tool", "tested": []})
         bindings = row.get("bindings", {})
+        reason = None
         if args.require_full:
-            ready = row["status"] == "ready" and all(item["platform"] == args.platform for item in bindings.values())
+            reason = full_gate_reason(row, args.platform, args.version, args.artifact_sha256)
+            ready = reason is None
         else:
             item = bindings.get(args.require_operation[1])
             if item is None and args.preview:
@@ -222,9 +249,12 @@ def main(argv=None):
             ready = bool(item and (item["platform"], item["version"], item["artifactSha256"])
                          == (args.platform, args.version, args.artifact_sha256))
         if args.json:
-            print(json.dumps({"tool": tool, "accepted": ready, **row}))
+            payload = {"tool": tool, "accepted": ready, **row}
+            if reason is not None:
+                payload["gateReason"] = reason
+            print(json.dumps(payload))
         elif not ready:
-            print(f"{tool}: requested control is not verified ({row['status']})", file=sys.stderr)
+            print(f"{tool}: requested control is not verified ({reason or row['status']})", file=sys.stderr)
         return 0 if ready else 1
     payload = report if args.json else {"toolCount": report["toolCount"], "summary": report["summary"]}
     print(json.dumps(payload, sort_keys=True))
