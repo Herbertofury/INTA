@@ -91,6 +91,7 @@ export function readStation(storage){
     const log=data.logs?.[key];
     if(validId(log?.id))port.logs[key]={id:log.id,high:safe(log.high)};
   }
+  if(port.levels.drive&&data.pull===true)port.pull=true;
   if(port.levels.nova&&data.routes?.[0]===2)port.routes[0]=2;
   if(port.levels.forge&&data.routes?.[1]===3)port.routes[1]=3;
   return port;
@@ -108,6 +109,11 @@ export function install(storage,id){
   if(id==='forge')port.routes[1]=3;
   return store(storage,port);
 }
+export function setPolarity(storage,pull){
+  const port=readStation(storage);
+  if(!port.levels.drive||typeof pull!=='boolean')return false;
+  port.pull=pull;return store(storage,port);
+}
 export function chooseRoute(storage,id){
   const port=readStation(storage);
   if(![0,1,2,3].includes(id)||id===2&&!port.levels.nova||id===3&&!port.levels.forge)return false;
@@ -116,7 +122,7 @@ export function chooseRoute(storage,id){
 }
 export function flightTicket(s){
   if(!s.log)return;
-  return {id:s.log.id,fit:s.fit,spent:!!s.siege.rebooted,ships:s.fleet.routes};
+  return {id:s.log.id,fit:s.fit,pull:!!s.pull,spent:!!s.siege.rebooted,ships:s.fleet.routes};
 }
 
 // Only campaign voyages carry boosts. League scores and timed duels pay
@@ -144,6 +150,7 @@ export function boardFlight(storage,s,saved){
     const rank=saved?Math.min(unlocked||0,safe(ticket?.fit?.[m.id])):unlocked;
     if(rank)fit[m.id]=rank;
   }
+  s.pull=!!fit.drive&&(saved?ticket?.pull===true:!!port.pull);
   s.siege.stowage=fit.chamber||0;
   if(saved)s.siege.rebooted=ticket?.spent===true;
   else {

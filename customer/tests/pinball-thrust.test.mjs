@@ -68,3 +68,63 @@ test('the gold free-flight lead begins opposite the reticle and accounts for dri
   assert.ok(Math.abs(vx-b.vx)<1);
   assert.equal(keyAim(new Set(['east','west']),b),null);
 });
+
+import {createTour} from '../pinball-scoring.mjs';
+import {batContact,checkClimb,clearStreak,recoilRam} from '../pinball-kinetics.mjs';
+import {longFlippers} from '../pinball-spine.mjs';
+
+test('recoil rescue requires a live, climbing ball instead of a reset, a tap, or a free transfer shot',async()=>{
+  for(const solver of ['Rapier','fixed'])for(const outcome of ['climb','drain','auto','transfer']){
+    const s=pilot('lance');
+    s.tour=createTour();s.siege.nextSpawn=5;
+    if(solver==='Rapier')s.physics=await createRailPhysics();
+    try{
+      Object.assign(s.ball,{x:223,y:580,vx:0,vy:130});
+      if(outcome==='transfer')s.fleet.departure=true;
+      stepPinball(s,1/240,{fire:true,aim:outcome==='auto'?null:{x:223,y:640}});
+      assert.equal(s.tour.stunt,undefined);
+      if(outcome==='drain'){
+        assert.ok(s.siege.recovery);s.ball.y+=18;
+        checkClimb(s);assert.equal(s.siege.recovery,null);
+      }
+      for(let i=0;i<42;i++)stepPinball(s,1/240,{});
+      if(outcome==='climb'){
+        assert.ok(s.ball.y<548);assert.equal(s.tour.stunt.id,'rescue');
+        assert.equal(s.tour.style,1550);
+      }else assert.ok(!s.tour.stunt);
+    }finally{s.physics?.destroy();}
+  }
+});
+test('manual shots chain after a flipper, a reversed drift, a ramming dive and a moving wire',()=>{
+  const s=pilot('lance'),g=s.siege;s.tour=createTour();
+  const flipper=longFlippers[0];
+  batContact(s,flipper,false,true);s.t=.17;
+  fireImpulse(s,Math.PI/2,false,true);
+  assert.equal(s.tour.stunt.id,'pop');
+  assert.equal(s.tour.style,400);
+  s.t=.7;
+  s.ball.vx=264;s.ball.vy=0;
+  fireImpulse(s,0,false,true);
+  assert.equal(s.tour.stunt.id,'cut');assert.equal(s.tour.stunt.chain,2);
+  s.t=1.2;fireImpulse(s,0,false,true);
+  const speed=Math.hypot(s.ball.vx,s.ball.vy);
+  recoilRam(s,speed);
+  assert.equal(s.tour.stunt.id,'ram');assert.equal(s.tour.stunt.chain,3);
+  const score=s.score;s.t=1.24;recoilRam(s,speed);assert.equal(s.score,score);
+  const wire=s.orbit={lift:30};s.t=2;
+  fireImpulse(s,0,false,true);delete s.orbit;
+  exitImpulse(s,wire);
+  assert.equal(s.tour.stunt.id,'wire');assert.equal(s.tour.stunt.chain,4);
+  g.rounds=0;batContact(s,flipper,true,false);
+  assert.equal(s.tour.stunt.id,'return');assert.equal(s.tour.link,5);
+  assert.equal(s.tour.style,400+2*650+3*1100+4*950+5*900);
+  clearStreak(s);
+  assert.equal(s.tour.stunt,null);assert.equal(g.lastAimed,null);
+});
+test('a partial trigger holds a cradle while a shoulder gives a full stroke',()=>{
+  const s=pilot('pulse');
+  for(let i=0;i<17;i++)stepPinball(s,1/120,{left:true,leftPower:.35,right:true});
+  assert.equal(s.left,.35);assert.equal(s.right,1);
+  for(let i=0;i<17;i++)stepPinball(s,1/120,{left:true,leftPower:.15});
+  assert.equal(s.left,.15);assert.equal(s.right,0);
+});

@@ -102,7 +102,7 @@ export function flatWells(ctx,s,t){
 export function chambers(ctx,s,w,h,motion){
   const g=s.siege;
   if(!g||s.phase==='ready'&&!s.t||s.phase==='over'||s.phase==='flight'||s.deck||g.stage==='draft')return;
-  const defensive=g.cores&&!s.fleet?.visit,drive=s.fleet?.departure||s.fleet?.visit?.id===0;
+  const defensive=g.cores&&!s.fleet?.visit,drive=s.fleet?.departure||s.fleet?.visit?.id%2===0;
   const large=w>=710, scale=large?1:Math.min(.94,w/398),base=large?17:9;
   const weapon=armaments[g.armament]||armaments.pulse;
   const n=capacity(g),rounds=g.rounds??n,age=s.t-g.reloaded?.time;
@@ -115,7 +115,7 @@ export function chambers(ctx,s,w,h,motion){
   ctx.fillStyle=color;ctx.fillRect(0,0,2,defensive?69:46);
   ctx.textBaseline='middle';ctx.font='bold 12px ui-monospace,Consolas,monospace';
   ctx.textAlign='left';
-  const text=drive?'THRUST':!rounds?'HIT A FLIPPER':age<.55?'RELOADED':weapon.name.toUpperCase();
+  const text=drive?'THRUST':!rounds?'HIT A FLIPPER':age<.55?'RELOADED':s.pull?'PULL · '+weapon.name.split(' ')[0].toUpperCase():weapon.name.toUpperCase();
   ctx.fillText(text,11,15);
   ctx.textAlign='right';ctx.fillStyle=ivory;
   ctx.fillText(drive?'READY':rounds+'/'+n,174,15);

@@ -1,4 +1,4 @@
-import {wings,modules,getModule,readStation,stationBalance,inspectModule,install,chooseRoute} from './pinball-station.mjs';
+import {wings,modules,getModule,readStation,stationBalance,inspectModule,install,chooseRoute,setPolarity} from './pinball-station.mjs';
 import {tenders} from './pinball-fleet.mjs';
 
 const orbit='M16 4a12 12 0 1 0 .01 0M4 14C-9 28 19 22 29 13Q34 6 23 9M16 12v8M12 16h8';
@@ -58,14 +58,19 @@ function interior(p,m){
   const {rank,price,need,lock,ready}=inspectModule(p,m);
   const gate=m.id==='nova'?0:m.id==='forge'?1:-1;
   const docks=gate!==-1&&rank;
+  const drive=!!rank&&m.id==='drive';
+  const switcher=drive?`<div class="inta-port-polarity" role="group" aria-label="Recoil direction">
+    <button type="button" data-polarity="push" aria-pressed="${!p.pull}" title="Push away from your aim">Push</button>
+    <button type="button" data-polarity="pull" aria-pressed="${!!p.pull}" title="Pull toward your aim">Pull</button>
+    </div>`:'';
   const action=docks?`<div class="inta-port-lanes" role="group" aria-label="${gate?'Right':'Left'} cannon">
     <small>${gate?'Right':'Left'} lane</small>${[gate,gate+2].map(i=>`<button type="button" data-berth="${i}" aria-pressed="${p.routes[gate]===i}">${tenders[i].name}</button>`).join('')}</div>`:
     `<button type="button" data-install="${m.id}" ${ready?'':'disabled'}>
     ${!price?'Fully installed':(rank?'Upgrade':'Install')+' · '+number(price)+' pts'}</button>`;
   return `<div class="inta-port-spec">
     <strong>${m.name} <small>${rank} / ${m.prices.length}</small></strong>
-    <p>${m.text}</p></div>
-    <div class="inta-port-buy">${action}<span>${lock||(!price?docks?'Choose the next raid':'Fitted for launch':need?'Earn '+number(need)+' more pts':'Available now')}</span></div>`;
+    <p>${drive?'Kick +'+(rank*21)+(rank<3?' → +'+((rank+1)*21):'')+'. Push moves away from your aim. Pull draws you toward it.':m.text}</p></div>
+    <div class="inta-port-buy" data-reversible="${drive}">${action}${switcher}<span>${lock||(!price?docks?'Choose the next raid':'Fitted for launch':need?'Earn '+number(need)+' more pts':'Available now')}</span></div>`;
 }
 const scopeNote='New fleet, raid and fuel runs use upgrades. Saves keep their original kit.';
 function dial(){
@@ -163,6 +168,10 @@ export function stationConsole({storage,overlay,motion,render,sound,close,log}){
         success?getModule(st.id).name+' installed · Rank '+p.levels[st.id]:'Station updated. Check your balance.');
       animate(aligned,success);
     }
+    if(d.polarity&&setPolarity(storage,d.polarity==='pull')){
+      p=readStation(storage);
+      refresh(`[data-polarity="${d.polarity}"]`,p.pull?'Pull · Toward your aim':'Push · Away from your aim');render();
+    }
     if('berth' in d&&chooseRoute(storage,+d.berth)){
       p=readStation(storage);
       refresh(`[data-berth="${d.berth}"]`,tenders[d.berth].name+' selected for next launch');render();
@@ -194,5 +203,5 @@ export function stationConsole({storage,overlay,motion,render,sound,close,log}){
   }
   refresh(moduleFocus());
   return {state:st,act,key,pointer,selectWing,destroy(){cancelAnimationFrame(animation);},
-    inspect:()=>({wing:st.wing,id:st.id,levels:st.levels,routes:p.routes,angle:st.angle,points:stationBalance(p),earned:p.earned})};
+    inspect:()=>({wing:st.wing,id:st.id,levels:st.levels,routes:p.routes,angle:st.angle,points:stationBalance(p),earned:p.earned,pull:!!p.pull})};
 }

@@ -48,6 +48,9 @@ try{
   assert.equal(s.station.points,funds-3200);
   assert.equal(s.station.levels.drive,1);
   assert.deepEqual(s.fit,{});
+  await select('[data-polarity="pull"]');assert.equal((await live()).station.pull,true);
+  await select('[data-polarity="push"]');assert.equal((await live()).station.pull,false);
+  await select('[data-polarity="pull"]');assert.equal((await live()).pull,false);
   for(const [width,height] of [[390,844],[844,390],[320,690],[680,510],[1024,740],[1366,909]]){
     await page.setViewportSize({width,height});
     await $('[data-wing="2"]').tap();
@@ -73,7 +76,13 @@ try{
   await select('[data-station]');
   assert.equal((await live()).station.points,funds-3200);
   await select('[data-port-exit]');await select('[data-fleet-deploy]');
-  assert.equal((await live()).fit.drive,1);await page.keyboard.press('p');
+  assert.equal((await live()).fit.drive,1);assert.equal((await live()).pull,true);
+  await page.evaluate(()=>window.advanceTime(1310));
+  await page.keyboard.down('k');await page.keyboard.down('x');
+  const flight=await page.evaluate(()=>{window.advanceTime(33);return JSON.parse(window.render_game_to_text());});
+  assert.ok(flight.siege.kick.pull);assert.ok(flight.siege.kick.dy>.99);
+  await shot('reversed');
+  await page.keyboard.up('x');await page.keyboard.up('k');await page.keyboard.press('p');
   console.log('Earned',funds,'Spent 3200. Launch retains rank 1. Errors',JSON.stringify(errors));
   assert.deepEqual(errors,[]);
 }finally{await browser.close();}

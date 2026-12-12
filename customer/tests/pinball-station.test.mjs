@@ -273,3 +273,36 @@ test('suit perk turns a parry into a second dash, and a rip into a blast plus ba
   assert.equal(a.finishes,1);assert.equal(a.reclaimed,6);
   assert.equal(second.hp,8);
 });
+
+test('Push and Pull stay independent of coil rank and survive each run checkpoint',async()=>{
+  const {setPolarity}=await import('../pinball-station.mjs');
+  const {traceKick,fireImpulse,exitImpulse}=await import('../pinball-thrust.mjs');
+  const storage=cabinet();
+  assert.ok(!setPolarity(storage,true),'a fresh pilot has the regular kick');
+  all(storage);
+  for(const pull of [true,false]){
+    assert.ok(setPolarity(storage,pull));
+    const s=fresh();boardFlight(storage,s);launchPinball(s);s.inShooter=false;
+    s.siege.upgrades.vector=2;
+    Object.assign(s.ball,{x:226,y:416,vx:0,vy:0});
+    const aim={x:339,y:416},line=[];
+    traceKick(s,aim,(x,y)=>line.push(x));
+    assert.equal(line.length,7);assert.equal(line[0]>226,pull);
+    const delta=359*(pull?1:-1);
+    stepSiege(s,1/240,{fire:true,aim});
+    assert.equal(s.ball.vx,delta);
+    assert.ok(s.siege.bolts.every(b=>b.vx>0));
+    assert.equal(s.siege.kick.pull,pull);
+    const wire=s.orbit={lift:22};
+    fireImpulse(s,0);exitImpulse(s,wire);delete s.orbit;
+    assert.equal(s.ball.vx,delta*2);
+    storeFleetCheckpoint(storage,s);
+    assert.ok(setPolarity(storage,!pull));
+    const restart=fresh(),saved=readFleetCheckpoint(storage);
+    restoreFleetCheckpoint(restart,saved);boardFlight(storage,restart,saved);
+    assert.equal(restart.pull,pull);
+    assert.equal(restart.siege.upgrades.vector,2);
+    const newer=fresh();boardFlight(storage,newer);
+    assert.equal(newer.pull,!pull);
+  }
+});

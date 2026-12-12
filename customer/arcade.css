@@ -878,3 +878,15 @@ body:has(#view-arcade:not([hidden]) [data-arcade-game=pinball]:not([hidden])) #m
   .inta-port-log{display:none}
 }
 @media(prefers-reduced-motion:reduce){.inta-port button{transition:none!important}}
+
+.inta-port-polarity {display:flex;gap:2px;border-radius:6px;background:#19273d;padding:3px}
+.inta-pinball .inta-game-overlay .inta-port-polarity button{min-height:30px;border:0;padding:.4em .75em;font-weight:700;font-size:max(12px,.85em);border-radius:4px}
+.inta-pinball .inta-game-overlay .inta-port-polarity button[aria-pressed=true]{color:#052329;background:#a9f3ed}
+.inta-port-buy[data-reversible=true]{gap:.6em}
+@container duel (width < 970px) {
+  .inta-port-buy[data-reversible=true]>span{display:none}
+  .inta-port-buy[data-reversible=true]{justify-content:space-between}
+}
+@container duel (width < 380px) {
+  .inta-pinball .inta-game-overlay .inta-port-polarity button{padding-inline:.5em}
+}

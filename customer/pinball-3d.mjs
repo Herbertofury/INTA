@@ -17,7 +17,8 @@ import {shipFor,ships,destination,tenders,routeId,lanes,slipstream,ringOffset} f
 import {surface,radial,printDeck,stars,word} from './pinball-art.mjs';
 
 const TAU=2*Math.PI;
-import {traceKick} from './pinball-thrust.mjs';
+import {stuntPanel} from './pinball-kinetics.mjs';
+import {compass,gimbal} from './pinball-gyro.mjs';
 const gun='#27304c',ink='#080f24',silver='#b1c7dc',brass='#ed9950',white='#fff8d4',ice='#67faff',hot='#ff357b';
 const palettes={aster:['#ac99ff','#38ecc8'],ember:['#ff6a5a','#ffca5a'],solace:['#87ffc4','#3fc7d7'],kestrel:['#ffde79','#ed6156'],classic:[ice,hot],siege:['#45ffd0','#ff506b'],daily:['#9de8ff','#a06bff'],
   endless:['#dd99ff','#ff6832'],lantern:['#52ffdf','#ff9e53'],copperwake:['#ffb13e','#dc4540'],nightglass:['#b181ff','#37e7ff']};
@@ -672,6 +673,7 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
     if(g){
       combat(s,ship,aim,t,motion);coils(moving,s,t);
       chambers(hud,s,width,height,motion);
+      stuntPanel(hud,s,width,height,motion);
       revealBall(hud,s,project);
       trackScore(hud,s,width,height);
       commandPanel(hud,s,width,height);
@@ -684,29 +686,13 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
       }
     }
     const lift=s.orbit?.lift||s.lift||0;
+    ground.constant=-(9+lift);
     ball.position.set(b.x,9+lift,b.y);ball.scale.setScalar(9);
     if(ball.visible){
       shade(b.x,b.y,28+lift*.48);
       glow(b.x,b.y,lift+1,54,power?p:'#248f95');
-      if(g){
-        const target=aim||g.enemies.reduce((closest,e)=>!closest||Math.hypot(b.x-e.x,b.y-e.y)<Math.hypot(b.x-closest.x,b.y-closest.y)?e:closest,null);
-        const k=g.kick,fire=k?Math.max(0,1-(s.t-k.time)/.145):0;
-        const q=fire>.37?Math.atan2(k.dy,k.dx):target?Math.atan2(target.y-b.y,target.x-b.x):Math.atan2(b.vy,b.vx);
-        const dx=Math.cos(q),dy=Math.sin(q);
-        for(const sign of [-1,1]){
-          const snap=motion?fire*4:0;
-          const x=b.x-dy*sign*8-dx*snap,y=b.y+dx*sign*8-dy*snap;
-          bar(x-dx*5,y-dy*5,lift+11,x+dx*10,y+dy*10,lift+12,5,6,gun);
-          bar(x+dx*6,y+dy*6,lift+15,x+dx*11,y+dy*11,lift+15,3,2,a,'light');
-          glow(x+dx*11,y+dy*11,lift+15,16,a);
-          if(fire&&motion){
-            const end=12+fire*15;
-            bar(x+dx*11,y+dy*11,lift+14,x+dx*end,y+dy*end,lift+14,fire*3,fire*3,white,'light');
-            glow(x+dx*15,y+dy*15,lift+15,fire*41,'#ff942b');
-          }
-        }
-      }
-      if(motion)s.trail.forEach((pt,i)=>glow(pt.x,pt.y,8+(pt.lift||0),4+i*2,power?p:'#2875bd'));
+      if(g)gimbal(moving,s,aim,lift,motion);
+      else if(motion)s.trail.forEach((pt,i)=>glow(pt.x,pt.y,8+(pt.lift||0),4+i*2,power?p:'#2875bd'));
     }
     if(motion)for(const f of s.flashes){
       const age=s.t-f.t;
@@ -725,6 +711,7 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
       hud.globalAlpha=1-age/.53;
       label('+'+f.points,f.x,f.y-age*54,39,13,white);hud.globalAlpha=1;
     }
+    if(g)compass(hud,s,aim,motion,project,width,height);
     moving.end();expose(scene,camera);
   }
 
@@ -775,14 +762,11 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
     if(g.ember&&g.stage==='combat')fighter(moving,g.ember.x,g.ember.y,43,14,'gunner','#ff7655',Math.PI);
     if(g.escort)fighter(moving,g.escort.x,g.escort.y,31,11,'scout','#6aff82',Math.PI);
     if(aim&&s.phase==='playing'){
-      ring(aim.x,aim.y,9,11,white);
+      const sight=9+(s.orbit?.lift||s.lift||0);
+      ring(aim.x,aim.y,sight,11,white);
       const dx=aim.x-s.ball.x,dy=aim.y-s.ball.y,count=Math.min(80,Math.floor(Math.hypot(dx,dy)/14));
-      for(let n=1;n<count;n++)disc(s.ball.x+dx*n/count,s.ball.y+dy*n/count,24,1.5,1,a,'light','stud');
-      traceKick(s,aim,(x,y,i)=>{
-        if(Math.hypot(s.ball.x-x,s.ball.y-y)<14)return;
-        if(i===7)ring(x,y,23,5,'#ffce5c');
-        else disc(x,y,22,1.75,1,'#ffdc70','light','stud');
-      });
+      for(let n=1;n<count;n++)disc(s.ball.x+dx*n/count,s.ball.y+dy*n/count,sight,1.5,1,a,'light','stud');
+
     }
     commandWreck(moving,s,motion);
     for(const e of g.enemies){

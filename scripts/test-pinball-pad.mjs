@@ -88,6 +88,24 @@ try{
   await press(5);assert.ok((await state()).locker.angle>angle);
   await press(1);assert.equal((await state()).locker,undefined);
   await page.locator('[data-duel]').waitFor();
+  await focusOn('[data-station]');await press(0);
+  assert.equal((await state()).station.wing,0);
+  await press(5);assert.equal((await state()).station.wing,1);
+  await press(1);assert.equal((await state()).station,undefined);
+  await focusOn('[data-fleet-deploy]');await press(0);
+  await page.evaluate(()=>{navigator.getGamepads()[0].buttons[6].value=.33;});
+  await push([],undefined,125);
+  assert.ok(Math.abs((await state()).left-.3)<.001);
+  await push([4],undefined,100);
+  assert.equal((await state()).left,1);
+  await page.evaluate(()=>{navigator.getGamepads()[0].buttons[6].value=0;});
+  await push([],undefined,116);
+  assert.equal((await state()).left,0);
+  await push([],undefined,995);
+  await push([2],[0,0,.6,.8],35);
+  const tilt=await state();assert.ok(tilt.siege.kick);
+  assert.ok(Math.abs(tilt.siege.kick.dx-.60)<.035&&Math.abs(tilt.siege.kick.dy-.80)<.035);
+  console.log('Pad station, variable trigger, shoulder, recoil direction verified');
   assert.deepEqual(errors,[]);
   console.log('Pad navigation, Wave, Wingbreaker, replay controls and suit rotation verified',earned.deck.duel.result);
 }finally{await browser.close();}
