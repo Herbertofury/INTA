@@ -1,3 +1,4 @@
+import {wingman} from './pinball-companion.mjs';
 import {settleDuel,wardHit,linkUp,stepLinks} from './pinball-duel.mjs';
 import {dangerFrame,dangerStep,dangerTargets,sever,disrupt} from './pinball-danger.mjs';
 import {grabTarget,salvage} from './pinball-salvage.mjs';
@@ -21,7 +22,8 @@ export const frames={
 };
 export function dismount(table){
   if(table.deck||!table.fleet)return;
-  const d=table.deck={
+  const gear=table.fleet.challenge?{}:{...table.siege.upgrades};
+  const d=table.deck={gear,barrier:gear.shield||0,
     finishes:0,reclaimed:0,wrecks:[],grab:null,execution:null,fit:table.fit,
     late:table.fleet.index===2,t:0,x:hatch.x,z:hatch.z-3,y:0,yaw:0,pitch:0,vx:0,vz:0,vy:0,
     shield:100,hurt:-5,heat:0,safe:1.2,charge:100,pulse:-5,dash:0,dashHeld:false,
@@ -80,6 +82,19 @@ function hit(s,d,e,amount,color,style){
   d.streak=d.t-d.lastKill<2.25?Math.min(8,d.streak+1):1;
   d.lastKill=d.t;d.kills++;
   d.charge=Math.min(100,d.charge+17);
+  if(d.gear.siphon)d.shield=Math.min(100,d.shield+3*d.gear.siphon);
+  if(d.gear.shatter&&style!=='fragment'){
+    // One ricochet target per rank. Only the initial destruction can trigger
+    // fragments, so a tightly clustered wave cannot recurse indefinitely.
+    const room=roomFor(d),seen=new Set([e.i]);
+    for(let j=0;j<d.gear.shatter;j++){
+      const next=closest(room,d,e.x,e.z,e.h,8.5,false,seen);
+      if(!next)break;
+      seen.add(next.i);
+      trace(d,e.x,e.z,e.h,next.x,next.z,next.h,'#ffb657','arc');
+      hit(s,d,next,3,'#ffb657','fragment');
+    }
+  }
   if(e.type==='danger'){
     d.guard++;d.dangerWon=true;d.bonus++;d.shield=Math.min(100,d.shield+18);
     s.events.push({type:'deck-flight'});
@@ -108,7 +123,7 @@ function closest(room,d,x,z,h,reach,preferFront,except){
 }
 const hitVolumes=e=>e.type==='danger'?dangerTargets(e):[e];
 function shoot(s,d,k,room){
-  const spec=tools[d.weapon],gear=s.siege.upgrades||{};
+  const spec=tools[d.weapon],gear=d.gear;
   const color=spec.color;
   const eye=d.y+1.55,auto=!k.tapFire&&(k.auto||!k.manual);
   let yaw=d.yaw,pitch=auto?d.pitch:sightPitch(room,d,hitVolumes);
@@ -120,7 +135,8 @@ function shoot(s,d,k,room){
   d.heat=1;d.cool=spec.period/(1+.06*(gear.vent||0)+(d.t<d.overdrive?.47:0));d.shots++;
   s.events.push({type:'deck-'+d.weapon});
   const focus=d.weapon==='lance',links=d.weapon==='chain';
-  const beams=d.weapon==='fan'?[-.19,-.092,0,.092,.19]:[0];
+  const beams=d.weapon==='fan'?(gear.split?[-.28,-.19,-.092,0,.092,.19,.28]:[-.19,-.092,0,.092,.19]):
+    gear.split?[0,d.shots%2?-.116:.116]:[0];
   for(const spread of beams){
     const off=spread*(1-.46*d.zoom);
     let dx=Math.sin(yaw+off)*Math.cos(pitch),dz=-Math.cos(yaw+off)*Math.cos(pitch),dy=Math.sin(pitch);
@@ -205,8 +221,9 @@ function move(s,d,k,room,dt){
   d.dashHeld=k.charge;d.dash=Math.max(0,d.dash-dt*(d.dash>.81?1:1+.25*(d.fit?.rush||0)));
   const boost=d.dash>.81;
   const accel=1-Math.exp(-dt*(boost?46:d.grounded?23:14));
-  d.vx+=((boost?d.boostX*23:dx*8.7)-d.vx)*accel;
-  d.vz+=((boost?d.boostZ*23:dz*8.7)-d.vz)*accel;
+  const thrust=23+2.1*(d.gear.vector||0);
+  d.vx+=((boost?d.boostX*thrust:dx*8.7)-d.vx)*accel;
+  d.vz+=((boost?d.boostZ*thrust:dz*8.7)-d.vz)*accel;
   if(d.grounded)d.stepAt=d.t;
   if((k.jump||k.tapJump)&&!d.jumpHeld){
     if(d.fit?.leap&&!d.grounded&&d.t-d.stepAt>=.085&&!d.leaped){
@@ -249,7 +266,7 @@ function patrol(s,d,e,room,dt){
   const range=distance(d,e)||.01;
   const ex=(d.x-e.x)/range,ez=(d.z-e.z)/range;
   if(d.dash>.81&&range<e.r+1.13&&Math.abs(e.h-d.y-1)<2){
-    hit(s,d,e,7,'#ffcb4f','dash');e.stun=Math.max(e.stun,d.t+(kind==='danger'?1.02:.45));e.aim=null;e.breakAt=null;e.swoop=null;
+    hit(s,d,e,7+3*(d.gear.impact||0),'#ffcb4f','dash');e.stun=Math.max(e.stun,d.t+(kind==='danger'?1.02:.45));e.aim=null;e.breakAt=null;e.swoop=null;
     return;
   }
   if(kind==='danger'){dangerStep(s,d,e,room,dt,damage);return;}
@@ -314,6 +331,11 @@ function deflect(s,d,room,o){
 
 function damage(s,d,orb){
   if((d.duel&&d.dangerWon)||d.safe>d.t||d.t-d.hurt<.36)return;
+  if(d.barrier>0){
+    d.barrier--;d.safe=d.t+.38;
+    d.rings.push({x:d.x,z:d.z,h:d.y+.7,time:d.t,r:2.65,c:'#69faff'});
+    s.events.push({type:'deck-block'});return;
+  }
   d.shield=Math.max(0,d.shield-Math.max(1,orb.dmg-2*(d.fit?.guard||0)));d.hurt=d.t;d.streak=0;
   d.incoming=Math.atan2(-orb.vx,orb.vz);
   s.events.push({type:'deck-hurt'});
@@ -346,7 +368,7 @@ function hazards(s,d,room){
   for(let i=d.motors.length-1;i>=0;i--){
     const m=d.motors[i];
     if(d.grounded||Math.abs(d.y+1.18-m.h)>.51||distance(m,d)>1.41)continue;
-    d.motors.splice(i,1);d.bonus++;d.overdrive=d.t+6;
+    d.motors.splice(i,1);d.bonus++;d.cacheAt=d.t;d.overdrive=Math.max(d.overdrive||0,d.t+6);
     d.shield=Math.min(100,d.shield+12);d.charge=Math.min(100,d.charge+25);
     d.rings.push({x:m.x,z:m.z,h:m.h,time:d.t,r:4.22,c:'#ffdb63'});
     s.score+=450*s.multiplier;
@@ -358,6 +380,7 @@ function takeCell(s,d,room,cell){
   d.rings.push({x:cell.x,z:cell.z,h:cell.y+.07,time:d.t,r:5.8,c:'#6bffbc'});
   s.score+=500*s.multiplier;d.shield=Math.min(100,d.shield+20);
   d.charge=Math.min(100,d.charge+35);d.dash=0;
+  if(d.gear.magazine)d.overdrive=Math.max(d.t,d.overdrive||0)+2*d.gear.magazine;
   s.events.push({type:'deck-cell'});
   spawn(d,room,room.reserve[d.wave-1]);
 }
@@ -379,7 +402,12 @@ function stepEncounter(s,dt,k){
   }else move(s,d,k,room,dt);
   if(d.duel?.links)stepLinks(s,d);
   d.cool-=dt;d.heat=Math.max(0,d.heat-dt*8);
-  d.charge=Math.min(100,d.charge+dt*(3.2+2*(d.fit?.charge||0)));
+  d.charge=Math.min(100,d.charge+dt*(3.2+2*(d.fit?.charge||0)+1.5*(d.gear.feed||0)));
+  if(d.gear.escort)wingman(d,room,d.gear.escort,closest,(pod,e)=>{
+    trace(d,pod.x,pod.z,pod.h,e.x,e.z,e.h,'#70ffca','arc');
+    hit(s,d,e,2,'#70ffca','pod');
+    s.events.push({type:'deck-pod'});
+  });
   if((k.fire||k.tapFire)&&d.cool<=0)shoot(s,d,k,room);
   if((k.nova||k.tapWave)&&!d.pulseHeld&&d.charge>=100)pulse(s,d,room);
   d.pulseHeld=!!k.nova;
@@ -476,6 +504,7 @@ export function plotDeck(ctx,d,u,v,size){
   }
   for(const o of d.orbs)dot(o.x,o.z,.29,o.friendly?'#75fff2':'#ff8967');
   for(const l of d.traces)line(l.x,l.z,l.u,l.v,l.color,.15);
+  if(d.pod&&!d.execution)dot(d.pod.x,d.pod.z,.36,'#6dfce4');
   for(const r of d.rings){
     ctx.strokeStyle=r.c;ctx.lineWidth=.145;
     ctx.beginPath();ctx.arc(r.x,r.z,r.r*(d.t-r.time)*1.9,0,Math.PI*2);ctx.stroke();

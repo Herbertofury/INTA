@@ -138,6 +138,35 @@ try{
     }
     if(!s.running){
       if(s.siege.stage==='draft'){
+        if(process.env.INTA_PINBALL_REFIT==='1'&&s.siege.wave===1){
+          const old=s.siege.choices;
+          assert.equal(s.refit.length,3);
+          assert.ok(s.refit.every(c=>c.ball&&c.suit&&c.rank===1));
+          await page.keyboard.press('ArrowRight');
+          assert.equal(await page.evaluate(()=>document.activeElement.dataset.upgrade),old[1]);
+          await page.keyboard.press('ArrowUp');
+          assert.equal(await page.evaluate(()=>document.activeElement.dataset.upgrade),old[0]);
+          assert.equal(await $('[data-redraft]').count(),1,'Earned contract redraw');
+          for(const [width,height] of [[320,690],[390,844],[844,390],[680,510],[1024,740],[1400,1030]]){
+            await page.setViewportSize({width,height});
+            await page.waitForTimeout(215);
+            await shot('workbench-'+width,'.inta-pinball-screen');
+            const layout=await $('.inta-refit').evaluate(root=>[root,...root.querySelectorAll('button,.inta-refit-powers,.inta-refit-grade')].map(el=>({
+              tag:el.className||el.nodeName,clipX:el.scrollWidth-el.clientWidth,clipY:el.scrollHeight-el.clientHeight
+            })));
+            console.log('Workbench',width,JSON.stringify(layout.filter(el=>el.clipY>2||el.clipX>2)));
+            assert.ok(layout.every(el=>el.clipX<=2),'Horizontal spill at '+width);
+            assert.ok(layout.every(el=>el.clipY<=2),'Vertical spill at '+width);
+          }
+          await page.keyboard.press('r');
+          s=await state();
+          assert.equal(s.refit.length,3);
+          assert.ok(s.refit.every(c=>!old.includes(c.key)));
+          assert.equal(await $('[data-redraft]').count(),0);
+          await page.keyboard.press('r');
+          assert.deepEqual((await state()).siege.choices,s.siege.choices);
+          await shot('workbench-redraw','.inta-pinball-screen');
+        }
         const key=['capacitor','feed','escort','shield','shatter'].find(k=>s.siege.choices.includes(k))??s.siege.choices[0];
         await page.evaluate(()=>window.clearHeld());
         await $('[data-upgrade='+key+']').click();

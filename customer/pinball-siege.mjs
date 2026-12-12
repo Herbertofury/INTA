@@ -157,6 +157,16 @@ function endSiege(table,victory) {
   table.events.push({type:victory?'siege-victory':'over'});
 }
 
+export function redraft(table){
+  const g=table.siege;
+  if(!table.fleet||g?.stage!=='draft'||!g.redraft||g.reissued===g.wave)return false;
+  const rest=Object.keys(siegeUpgrades).filter(id=>id!=='repair'&&!g.choices.includes(id)&&
+    (g.upgrades[id]||0)<(id==='split'?1:3));
+  if(rest.length<3)return false;
+  g.choices=Array.from({length:3},()=>rest.splice(Math.floor(rand(g)*rest.length),1)[0]);
+  g.reissued=g.wave;g.redraft=false;
+  return true;
+}
 function nextDraft(table) {
   const siege=table.siege;
   if (siege.wave===(table.fleet?6:maxWave)&&!siege.endless) {
@@ -178,6 +188,7 @@ function nextDraft(table) {
   siege.bolts.length=siege.warnings.length=0;
   siege.hull=Math.min(siege.maxHull,siege.hull+10);
   siege.stage='draft';
+  siege.redraft=!!(table.fleet&&table.tour?.paid&&available.length>=3);
   table.events.push({type:'siege-wave',wave:siege.wave});
 }
 
@@ -190,6 +201,7 @@ export function chooseSiegeUpgrade(table,key) {
     siege.maxHull+=20;
     siege.hull=Math.min(siege.maxHull,siege.hull+40);
   }
+  siege.redraft=false;
   siege.wave++;
   if(table.fleet?.captured?.some(w=>w&&[2,4].includes(siege.wave-w)))table.events.push({type:'formation-upgrade'});
   siege.spawned=0;

@@ -1,6 +1,7 @@
 import {nearestLink} from './pinball-duel.mjs';
 import {lensPose} from './pinball-director.mjs';
 import {dangerRig,dangerArt} from './pinball-danger-model.mjs';
+import {renderPod} from './pinball-companion.mjs';
 import {breakArt,salvageHUD} from './pinball-break-art.mjs';
 import {tracer,debris,airborne} from './pinball-discharge.mjs';
 import {finishPose,eyePose,goal,roomFor,obstacle,hatch,floorAt,clamp} from './pinball-rooms.mjs';
@@ -174,6 +175,7 @@ export function createHangar(T,batch,geos,mats,expose,kit,repaint){
       else moth(live,e,d,t);
       live.piece('plane',e.x,e.z,floorAt(room,e.x,e.z)+.064,e.r*4,1,e.r*4,'#000000','shade');
     }
+    renderPod(live,d,t);
     if(d.duel?.links)drawRelays(live,d,room,t);
     const pilot=kit.attach(scene);
     pilot.pose(d,t,motion,false,back<=.81);
@@ -315,11 +317,15 @@ function overlay(ctx,d,w,h,project,room,motion){
   ctx.fillStyle='#37435b';ctx.fillRect(x+13,z+22,width-26,4);
   ctx.fillStyle=d.charge===100?spec.color:amber;ctx.fillRect(x+13,z+22,(width-26)*d.charge/100,4);
   word(ctx,(d.charge===100?'WAVE READY':'WAVE  '+Math.floor(d.charge)+'%')+'   ·   '+d.kills+' KO',x+width/2,z+(compact?36:42),compact?8:10,spec.color,1);
+  for(let j=0;j<d.barrier;j++){
+    const u=x+width-9-j*7;
+    ctx.fillStyle=fuel;ctx.fillRect(u,z+7,4,9);
+  }
   if(link&&!compact){
     plate(px-166,h-49,332,30);
     word(ctx,'CROSS BOTH GOLD RINGS OR RETURN DARTS',px,h-30,10,amber,.55);
   }else if(d.overdrive>d.t){
-    const txt=!d.duel&&d.overdrive-d.t>4.2?'+6 CHARGED VOLLEYS':'OVERDRIVE   '+(d.overdrive-d.t).toFixed(1)+' s';
+    const txt=!d.duel&&d.cacheAt>d.t-1.8?'+6 CHARGED VOLLEYS':'OVERDRIVE   '+(d.overdrive-d.t).toFixed(1)+' s';
     plate(px-82,h-49,164,30);word(ctx,txt,px,h-30,11,amber,.6);
   }else if(!compact&&d.t<5.6){
     plate(px-192,h-49,384,30);
