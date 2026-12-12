@@ -67,6 +67,26 @@ def check(page,url,width,touch):
     requestTip.get_by_role('button',name='See all steps').click()
     expect(guide).to_be_visible();expect(request).to_be_hidden()
     expect(guide.locator('[name=helpIssue]')).to_have_value(__import__('re').compile('PROOF_PRIVATE'))
+    wired='On Windows 11 Ethernet says Network cable unplugged'
+    wireless='Wi-Fi cannot reach the internet on Windows 11'
+    desc.fill(wired)
+    guide.get_by_role('button',name='Find my next step').click()
+    expect(guide.locator('#help-guide-title')).to_have_text('Check the wired Ethernet connection first.')
+    expect(guide.locator('#help-step-title')).to_have_text('Check both ends of the network cable')
+    expect(guide.locator('.help-step-sources a')).to_have_attribute(
+        'href','https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-ethernet-connection-problems-in-windows')
+    guide.get_by_role('button',name='Read the wired connection status',exact=True).click()
+    expect(guide.locator('.help-current')).to_contain_text('Settings → Network & internet → Ethernet')
+    guide.get_by_role('button',name='That fixed it',exact=True).click()
+    expect(guide.locator('.help-success')).to_be_visible()
+    desc.fill(wireless)
+    guide.locator('#help-root').get_by_role('button',name='Message INTA',exact=True).click()
+    expect(request).to_be_visible()
+    draft=requestText.input_value()
+    assert draft.startswith(wireless+'\nDevice: Windows 11'),draft
+    assert all(old not in draft for old in ('Checks:', 'reported resolved', 'Read the wired connection status')),draft
+    assert not [req for req in io if req[0] not in ('GET','HEAD')],io
+    print(f'PASS {width}px: wired first steps, official source, OS status, Wi-Fi draft excludes solved wired checks',flush=True)
     assert not errors,errors
     print(f'PASS {width}px: exact device icons, keyboard and searchable choices, known+custom app handoff, reviewed printer+browser source, unmatched/reset, no requests or raw-text events during edits',flush=True)
 

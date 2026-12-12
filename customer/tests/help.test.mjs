@@ -157,3 +157,44 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('stated Ethernet trouble gets platform-specific wired checks, not Wi-Fi radio repair',()=>{
+  const win=createHelpState('On Windows 11 Ethernet says Network cable unplugged');
+  assert.equal(win.context.category,'wifi');
+  assert.deepEqual(win.guide.steps.map(s=>s.id),['ethernet-link','ethernet-status','ethernet-scope']);
+  assert.equal(win.guide.firstActions.length,3);
+  assert.match(win.guide.steps[0].instructions.join(' '),/work or shared network/);
+  assert.match(win.guide.steps[1].instructions.join(' '),/Settings → Network & internet → Ethernet/);
+  assert.deepEqual(win.guide.sources.map(s=>s.url),[SOURCES.ethernetWindows.url]);
+  const mac=createHelpState('My wired connection fails on my Mac');
+  assert.equal(mac.context.category,'wifi');
+  assert.match(mac.guide.steps[1].instructions.join(' '),/System Settings → Network/);
+  assert.deepEqual(mac.guide.sources.map(s=>s.url),[SOURCES.ethernetMac.url]);
+  assert.equal(createHelpState('Ethernet has no internet').guide.steps[0].id,'ethernet-link');
+  assert.equal(createHelpState('Wi-Fi works but Ethernet has no internet').guide.steps[0].id,'ethernet-link');
+  for(const issue of ['Wi-Fi drops, Ethernet works','Both Wi-Fi and Ethernet have no internet','Ethernet works. Wi-Fi works but drops at night','Internet is down; not using Ethernet','I do not have an Ethernet connection']){
+    assert.equal(createHelpState(issue).guide.steps[0].id,'wifi-scope',issue);
+  }
+  assert.equal(createHelpState('My Epson printer is offline over Ethernet').guide.steps[0].id,'printer-ready');
+  assert.equal(createHelpState('My Ethernet port is burning').context.category,'power');
+  assert.notEqual(createHelpState('The wired keyboard on my computer stopped typing').context.category,'wifi');
+});
+
+test('changing wired to wireless or back resets incompatible recorded and draft outcomes',()=>{
+  const wifi='Wi-Fi cannot reach the internet on Windows 11', wired='Ethernet cannot reach the internet on Windows 11';
+  for(const [before,after] of [[wifi,wired],[wired,wifi]]){
+    const solved=recordHelpOutcome(createHelpState(before),'solved');
+    const updated=updateHelpState(solved,{issue:after});
+    assert.deepEqual(updated.outcomes,{});
+    assert.equal(updated.resolved,false);
+    for(const intent of ['message','schedule']){
+      const edited=helpDraftRequest(solved,after,intent);
+      assert.equal(edited.issue,after);
+      assert.equal(edited.intent,intent);
+      assert.deepEqual(edited.attemptedSteps,[]);
+      assert.equal(edited.resolved,false);
+      assert.doesNotMatch(edited.summary,/reported resolved/);
+    }
+    assert.equal(helpDraftRequest(solved,before+' since this morning').resolved,true);
+  }
+});

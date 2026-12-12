@@ -59,6 +59,8 @@ export const SOURCES = Object.freeze({
   printerWindows:{label:'Microsoft printer connection and printing help',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-printer-connection-and-printing-problems-in-windows'},
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
+  ethernetWindows:{label:'Microsoft Ethernet troubleshooting (Windows 10 and 11)',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-ethernet-connection-problems-in-windows'},
+  ethernetMac:{label:'Apple Ethernet connection and Network settings',url:'https://support.apple.com/en-ie/guide/mac-help/mh119392/27/mac/27'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
@@ -119,6 +121,15 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+const wiredMention=/\b(?:ethernet|wired (?:connection|network|internet)|network cable unplugged)\b/u;
+function isWiredIssue(issue){
+  const s=issue.toLowerCase();
+  if(!wiredMention.test(s)||/\b(?:not (?:using|on)|(?:do not|don[’']t) have)\s+(?:an?\s+)?(?:ethernet|wired (?:connection|network|internet))\b/u.test(s))return false;
+  if(!/\b(?:wi[-\s\u2010-\u2015]?fi|wireless)\b/u.test(s))return true;
+  // Only choose a wired check for a mixed report when working Wi-Fi is explicitly contrasted with Ethernet.
+  const contrast=s.match(/\b(?:wi[-\s\u2010-\u2015]?fi|wireless)(?: connection)? (?:still )?(?:works|is working)\s*,?\s*(?:but|while)\b([^.!?;]*)/u);
+  return !!contrast&&wiredMention.test(contrast[1]);
+}
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
@@ -126,7 +137,7 @@ export function inferCategory(text='',part=''){
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
-  if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
+  if(wiredMention.test(s)||/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
   if(/monitor|display|screen|graphics|\bgpu\b/u.test(s))return 'display';
@@ -222,6 +233,7 @@ function malwareSteps(c){
 }
 export function buildHelpGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
+  const wired=c.category==='wifi'&&isWiredIssue(c.issue);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
   if(c.category==='popup'||c.category==='malware'){
     base.title=c.popup==='remote'?'Let’s secure the computer first.':c.category==='malware'?'Check suspicious software.':'Let’s stop those unwanted alerts.';
@@ -254,6 +266,15 @@ export function buildHelpGuide(input={}){
       step('printer-driver','Use the exact model’s official software',[printer.match?`Open the verified ${printer.match.model} page below.`:'Use the manufacturer lookup below and match every character of the model on the printer label.',c.os==='unknown'?'Select the operating-system version of the computer that will use the printer.':`On that page, select ${osLabel(c)} and its exact version. Do not trust automatic detection if you are browsing on another device.`,'Choose the recommended driver or setup package only when the vendor lists it for that model and OS. Follow its connection timing; a driver cannot fix a paper jam.'],'The matching vendor setup completes and a small test document prints. If the OS is not listed, ask INTA about a supported alternative.',['printerWindows','printerMac'])];
     base.tools=printer.match?[{label:`${printer.match.model} — official drivers & downloads`,url:printer.match.url,detail:printer.note}]:printer.manufacturers.map(m=>({label:`${m.label} — official model lookup`,url:m.url,detail:'Enter your exact model, then choose the operating system. This is a lookup page, not an installer.'}));
     base.escalation='Still offline or no matching driver? Send the full model, device, connection type, exact error and completed checks to INTA.';
+  }else if(wired){
+    const refs=isWindows(c)?['ethernetWindows']:c.os==='macos'?['ethernetMac']:['ethernetWindows','ethernetMac'];
+    base.questions=['os'];base.title='Check the wired Ethernet connection first.';
+    base.firstActions=['Check the Ethernet cable at the computer and the wall or router.','Read the wired connection status in the device’s network settings.','Compare with another device on the same network before restarting anything.'];
+    base.steps=[
+      step('ethernet-link','Check both ends of the network cable',['If you can reach both ends safely, check the cable from the computer or Ethernet adapter to the wall jack or a LAN port on your own router. Do not unplug the modem or the router’s Internet/WAN cable.','If available, try a known-working Ethernet cable on your own device. On a work or shared network, let the network owner check switch ports and other equipment.'],'A known-working cable restores the link, or the wired connection still shows disconnected.',refs),
+      step('ethernet-status','Read the wired connection status',[isWindows(c)?'Open Settings → Network & internet → Ethernet and read the connection status.':c.os==='macos'?'Open System Settings → Network. Select Ethernet or the service named for your Ethernet adapter.':'Open your device’s network settings and look for its wired or Ethernet connection.','Write down whether it is missing, disconnected, or connected without internet. Do not change IP settings, reset the network or remove the adapter driver.'],'A missing or disconnected link is different from an active link without internet.',refs),
+      step('ethernet-scope','Compare another device before changing the network',['Check whether another device on the same network can reach familiar websites. If testing on a phone, make sure mobile data is not masking the result.','If another device works, leave the shared equipment running and tell INTA which cable, adapter or port you tried. If several devices fail, check with the network owner or provider.'],'You know whether the problem is confined to the wired device or affects others too.',refs)];
+    base.escalation='Send INTA the wired status, the cable or adapter check, and whether other devices can reach the internet. Leave shared equipment and work network settings alone.';
   }else if(c.category==='wifi'){
     base.questions=['os'];base.title='Find where the connection stops.';base.firstActions=['Check one other device on the same Wi-Fi.','Read the router or modem’s status lights.','Tell us whether one device or every device is affected.'];
     base.steps=[step('wifi-scope','Compare two devices',['On the affected device, try two familiar websites.','Try the same sites on another device using the same Wi-Fi, with mobile data off for the comparison.','If only one website fails, note that name; it may be a site issue.'],'One-device trouble points toward that device; multiple devices suggest the router or service.',['wifi']),step('wifi-radio','Check the affected device',[isWindows(c)?'Open Settings → Network & internet. Make sure Airplane mode is off and Wi-Fi is on.':'Open the device’s network settings. Make sure Wi-Fi is enabled and airplane mode is off.','Choose the network you recognize and check its connection status.','Move closer to the router for a quick signal comparison.'],'The device joins the intended network with a usable signal.',['wifi']),step('wifi-router','Check the shared connection',['Check the cables between modem, router and wall connection.','If all devices are affected, check your provider’s outage page using mobile data.','If the provider reports no outage, follow your router’s normal restart instructions when others are ready. A restart interrupts connected calls; avoid the factory-reset button.'],'Devices reconnect after the router finishes starting, or an outage is confirmed.',['wifi']),step('wifi-next','Run the appropriate guided check',[c.os==='windows11'?'Open the Get Help app and search for the Network and Internet troubleshooter.':c.os==='windows10'?'Open Settings → Network & Internet → Status → Network troubleshooter.':'Use the device or router manufacturer’s connection guide, or ask INTA for the exact next step.','Record the result and whether a wired connection works if you can test one.','Send those details to INTA if the issue continues.'],'You have a specific failed connection stage, not just “the internet is broken.”',['wifi'])];
@@ -282,7 +303,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||'',wired?'ethernet':''].join('|');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -317,7 +338,7 @@ export function helpDraftRequest(state,draft,intent='message'){
   const model=changedCategory||ambiguousPrinter?inferred.model:inferred.model||prior.model;
   const os=inferred.os==='unknown'?prior.os:inferred.os;
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
-  const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
+  const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser||(category==='wifi'&&isWiredIssue(issue)!==isWiredIssue(prior.issue));
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
   return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
 }
