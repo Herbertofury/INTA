@@ -34,8 +34,10 @@ required; unavailable checks cause a refusal, not a fallback. Work on a
 technician-owned case copy with no concurrent edits. The spawned tool receives
 the bounded (16 MiB) snapshot on stdin, fixed read-only arguments including
 `-config ""`, a cleared environment, and no user-supplied switches. A 10-second
-deadline, 16 KiB output cap and strict JSON admission apply. A failure never
-emits partial report bytes.
+deadline, 16 KiB output cap and strict JSON admission apply. Nonempty backend
+stderr prevents report emission, even if the process exits successfully with
+valid JSON. The diagnostic text is not included in the refusal. A failure
+never emits partial report bytes.
 
 Use a patched, reviewed package and ordinary least-privilege access; this
 adapter is not a process sandbox for untrusted-code execution or a reason to
@@ -112,7 +114,8 @@ The entrypoint test creates only synthetic local files. Its fixture setup uses
 the verified backend to write known owner/location/duplicate orientation tags
 before testing that the read operation leaves the source unchanged and its
 report excludes those sensitive fields. Separate synthetic child tests check
-timeout and oversize refusal, not ExifTool provenance.
+timeout, oversize refusal and refusal of backend diagnostics alongside valid
+JSON, not ExifTool provenance.
 
 Before working with real evidence, keep an unchanged original separately and
 verify the fixture workflow on the actual Linux host first. Use the report as

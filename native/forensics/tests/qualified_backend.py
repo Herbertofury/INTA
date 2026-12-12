@@ -152,6 +152,36 @@ class QualifiedBackend(unittest.TestCase):
             self.assertEqual((refused.returncode, refused.stderr), (2, b""))
             self.assertEqual(json.loads(refused.stdout), dict(operation="forensics-image-structure", status="refused"))
 
+    def test_valid_backend_json_with_stderr_never_creates_a_report(self):
+        image = self.root / "sample.png"
+        image.write_bytes(png())
+        script = self.root.parent / "exiftool"
+        valid = [{"SourceFile": "-", "File:FileType": "PNG",
+                   "PNG:ImageWidth": 3, "PNG:ImageHeight": 2}]
+        for diagnostic in ("", "private backend warning", "private stderr flood" * 8192):
+            with self.subTest(diagnostic_size=len(diagnostic)):
+                script.write_text(
+                    "#!/usr/bin/python3\nimport sys\nsys.stdin.buffer.read()\n"
+                    + f"print({json.dumps(valid)!r})\n"
+                    + (f"sys.stderr.write('private stderr flood' * 8192)\n"
+                       if len(diagnostic) > 1024
+                       else f"sys.stderr.write({diagnostic!r})\n"),
+                    encoding="utf-8",
+                )
+                script.chmod(0o700)
+                result = subprocess.run(
+                    [BINARY, "read-image", self.root, image.name, script, digest(script)],
+                    capture_output=True,
+                    timeout=14,
+                )
+                if diagnostic:
+                    self.assertEqual((result.returncode, result.stdout), (2, b""))
+                    self.assertNotIn(b"private", result.stderr)
+                else:
+                    self.assertEqual((result.returncode, result.stderr), (0, b""))
+                    self.assertEqual(json.loads(result.stdout)["imageType"], "PNG")
+                self.assertEqual(image.read_bytes(), png())
+
     def test_synthetic_child_overflow_and_timeout_emit_no_partial_report(self):
         image = self.root / "sample.png"
         image.write_bytes(png())

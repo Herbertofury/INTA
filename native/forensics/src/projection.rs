@@ -52,10 +52,14 @@ pub fn project(mut command: Command, bytes: Vec<u8>) -> Result<String, &'static 
         ])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null());
+        .stderr(Stdio::piped());
     let mut child = command.spawn().map_err(|_| FAIL)?;
     let mut stdin = child.stdin.take().expect("piped stdin");
     let stdout = child.stdout.take().expect("piped stdout");
+    let mut stderr = child.stderr.take().expect("piped stderr");
+    // Any backend diagnostic invalidates the projection. Don't collect or
+    // forward its content; it may contain private metadata or paths.
+    let diagnostic = thread::spawn(move || stderr.read(&mut [0_u8; 1]));
     let input = thread::spawn(move || stdin.write_all(&bytes));
     let output = thread::spawn(move || {
         let mut buffer = Vec::new();
@@ -76,11 +80,14 @@ pub fn project(mut command: Command, bytes: Vec<u8>) -> Result<String, &'static 
     }
     // A reviewed backend should not create a descendant, but don't block on a
     // pipe inherited by any other process after the direct child terminates.
-    while !input.is_finished() || !output.is_finished() {
+    while !input.is_finished() || !output.is_finished() || !diagnostic.is_finished() {
         if Instant::now() >= end {
             return Err(FAIL);
         }
         thread::sleep(Duration::from_millis(5));
+    }
+    if diagnostic.join().map_err(|_| FAIL)?.map_err(|_| FAIL)? != 0 {
+        return Err("ExifTool reported a backend diagnostic; no shareable report was produced.");
     }
     input.join().map_err(|_| FAIL)?.map_err(|_| FAIL)?;
     let data = output.join().map_err(|_| FAIL)?.map_err(|_| FAIL)?;
