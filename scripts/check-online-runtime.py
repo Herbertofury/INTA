@@ -46,6 +46,45 @@ def choose_task(page, identity):
       ?.dataset.onlineWorkflow === identity''', arg=identity)
 
 
+
+def check_saved_position(page, html):
+    for width in (390, 1440):
+        page.set_viewport_size({'width': width, 'height': 1000})
+        for route, selector, fallback in (
+                ('#saved?view=gallery&sort=name', '#tool-results [data-tool-id]', 'library-search'),
+                ('#online?saved=1', '#online-results [data-online-tool]', 'online-saved-only')):
+            page.goto(html.resolve().as_uri() + '#online')
+            page.wait_for_selector('[data-online-tool]')
+            favorites = ids(page)[:4]
+            check(len(favorites) == 4, 'Expected four distinct favorites for focus coverage')
+            for identity in favorites:
+                page.locator(f'[data-online-tool="{identity}"] [data-save]').click()
+            page.goto(html.resolve().as_uri() + route)
+            rows = page.locator(selector)
+            check(rows.count() == 4, f'{route}: all saved tools must be visible')
+            ordered = rows.evaluate_all(
+                '(rows) => rows.map(row => row.dataset.toolId || row.dataset.onlineTool)')
+            for clicked, remaining, expected in ((1, [ordered[0], ordered[2], ordered[3]], ordered[2]),
+                                                  (2, [ordered[0], ordered[2]], ordered[2]),
+                                                  (0, [ordered[2]], ordered[2])):
+                button = rows.nth(clicked).locator('[data-save]')
+                button.press('Enter')
+                actual = rows.evaluate_all(
+                    '(rows) => rows.map(row => row.dataset.toolId || row.dataset.onlineTool)')
+                check(actual == remaining, f'{route}: removing a tool lost or reordered other rows')
+                check(page.evaluate('document.activeElement.dataset.save') == expected,
+                      f'{width}px {route}: keyboard focus should follow the adjacent saved tool')
+            rows.first.locator('[data-save]').press('Enter')
+            check(rows.count() == 0 and page.evaluate('document.activeElement.id') == fallback,
+                  f'{route}: removing the last tool should focus the live fallback')
+            params = query(page)
+            if route.startswith('#saved'):
+                check(params.get('view') == ['gallery'] and params.get('sort') == ['name'],
+                      'Unsave changed the layout or sort')
+            else:
+                check(params.get('saved') == ['1'], 'Unsave turned off the saved-only filter')
+    page.set_viewport_size({'width': 1440, 'height': 1000})
+
 def benchmark(page, path):
     page.goto(path.resolve().as_uri() + '#online')
     page.wait_for_selector('[data-online-tool]')
@@ -101,6 +140,8 @@ def main():
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.on('request', lambda request: requests.append(request.url)
                 if request.url.startswith(('https://', 'http://')) else None)
+        check_saved_position(page, args.html)
+        report['checks'].append('Saved tool removal keeps the adjacent keyboard position across both views and widths')
         mission_test(page, args.html, args.output)
         report['checks'].append('Checklist keyboard, milestones, persistence, reset/undo, export, print and reduced motion')
         arcade_test(page, args.html, args.output)

@@ -1733,20 +1733,25 @@
     toast.hidden = false;
     toastTimer = setTimeout(() => { toast.hidden = true; undoAction = null; }, undo ? 9000 : 3800);
   }
-  function toggleFavorite(id) {
+  function toggleFavorite(id, trigger) {
     if (!toolMap.has(id)) return;
     const wasSaved = favorites.has(id);
+    const route = parseRoute().name;
+    const savedList = route === 'saved' ? '#tool-results [data-save]'
+      : route === 'online' && $('#online-saved-only')?.checked ? '#online-results [data-save]' : '';
+    const position = wasSaved && savedList ? $$(savedList).indexOf(trigger) : -1;
     if (wasSaved) favorites.delete(id); else favorites.add(id);
     store(savedKey, [...favorites]);
     updateCounts();
-    if (parseRoute().name === 'saved') {
-      filterTools();
-      if (wasSaved) ($('#tool-results [data-save]') || $('#library-search'))?.focus({ preventScroll: true });
-    }
+    if (route === 'saved') filterTools();
+    else if (savedList) filterOnline();
     syncLibraryStorageStatus();
-    if (parseRoute().name === 'online' && $('#online-saved-only')?.checked) {
-      filterOnline();
-      if (wasSaved) ($('#online-results [data-save]') || $('#online-saved-only')).focus({ preventScroll: true });
+    if (position >= 0) {
+      // The following row moves into this slot. When removing the last row,
+      // use the previous row, or a live filter control if none remain.
+      const remaining = $$(savedList);
+      (remaining[Math.min(position, remaining.length - 1)] ||
+        $(route === 'saved' ? '#library-search' : '#online-saved-only'))?.focus();
     }
     notify(`${toolMap.get(id).name} ${wasSaved ? 'removed from' : 'saved to'} your toolkit.${!storageAvailable ? ' Browser storage is unavailable; this lasts for this visit.' : ''}`);
   }
@@ -2055,7 +2060,7 @@
       $('#online-task-only').checked = false; $('#online-saved-only').checked = false;
       filterOnline(); $('#online-search').focus(); return;
     }
-    const save = target.closest('[data-save]'); if (save) return toggleFavorite(save.dataset.save);
+    const save = target.closest('[data-save]'); if (save) return toggleFavorite(save.dataset.save, save);
     const exportButton = target.closest('[data-export-job]'); if (exportButton) return exportJob(exportButton.dataset.exportJob);
     if (target.closest('[data-download-offline]')) return downloadOffline();
     if (target.closest('[data-print]')) return window.print();
