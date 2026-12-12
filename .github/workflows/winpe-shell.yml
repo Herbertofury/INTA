@@ -1,0 +1,32 @@
+name: Check native Windows PE Rescue
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'native/rescue-shell/**'
+      - 'data/field-notes.json'
+      - 'assets/inta-brand/application-64.png'
+      - '.github/workflows/winpe-shell.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'native/rescue-shell/**'
+      - 'data/field-notes.json'
+      - 'assets/inta-brand/application-64.png'
+      - '.github/workflows/winpe-shell.yml'
+permissions:
+  contents: read
+concurrency:
+  group: winpe-shell-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-rescue:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify imaging safeguards, inventory, diagnostic parsers and x64 desktop
+        shell: pwsh
+        run: ./native/rescue-shell/verify.ps1 -TargetDir (Join-Path $env:RUNNER_TEMP 'rescue-target')
