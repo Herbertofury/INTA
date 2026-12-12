@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import re
 import unicodedata
+from html import parser as html_parser
 from urllib.parse import unquote, urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,6 +23,22 @@ def load_module(filename):
 
 
 links = load_module("wiki_links.py")
+
+
+class ExplicitAnchors(html_parser.HTMLParser):
+    """Collect real anchor elements, excluding HTML comments and literal examples."""
+
+    def __init__(self):
+        super().__init__()
+        self.names = set()
+
+    def handle_starttag(self, tag, attrs):
+        if tag != "a":
+            return
+        for attr in ("id", "name"):
+            value = next((value for key, value in attrs if key == attr), None)
+            if value:
+                self.names.add(value)
 
 
 def without_code(text):
@@ -60,9 +77,13 @@ def destinations(text):
 
 
 def anchors(text):
-    result = set(re.findall(r'<a\s+(?:id|name)=["\']([^"\']+)["\']', text))
+    visible = without_code(text)
+    parser = ExplicitAnchors()
+    parser.feed(visible)
+    parser.close()
+    result = parser.names
     seen = {}
-    for title in re.findall(r"^#{1,6}\s+(.+)$", without_code(text), flags=re.M):
+    for title in re.findall(r"^#{1,6}\s+(.+)$", visible, flags=re.M):
         title = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", title).lower()
         title = re.sub(r"<[^>]+>", "", title)
         slug = "".join(c for c in title if unicodedata.category(c)[0] in "LNM" or c in "_ -")
