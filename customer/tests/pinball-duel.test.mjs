@@ -95,3 +95,26 @@ test('each technique unlocks one suit inlay, including campaign grabs, with no d
   assert.equal(awardFoil(store,'Last feather'),15);
   assert.equal(awardFoil(null,'Meltdown',1),5);
 });
+
+test('the elite shield links to the actual lift plates, holds against gunfire and breaks only once',()=>{
+  const {s,d,e,q}=duel(2);
+  q.preview=false;run(s,1,{nova:true});run(s,200,{fire:true});
+  assert.equal(e.links,2);assert.equal(e.hp,32);
+  assert.deepEqual(q.links.map(({x,z})=>[x,z]),[[-8.1,4.3],[8.1,4.3]]);
+  run(s,38,{forward:true,fire:true});run(s,112,{right:true,fire:true});
+  assert.equal(e.hp,32);assert.equal(e.links,1);assert.ok(d.vy>0);
+  run(s,224,{left:true});
+  assert.equal(e.links,0);assert.ok(!e.ward&&e.stun>d.t&&e.cracked);
+  assert.equal(d.charge,100);
+  run(s,330,{fire:true});assert.equal(q.result.won,true);
+  for(const type of ['deck-linked','deck-unlink','deck-unlocked'])assert.equal(s.events.filter(e=>e.type===type).length,1);
+});
+test('a reflected burst cannot break both pylons in a single contact',()=>{
+  const {s,d,e,q}=duel(2);q.preview=false;
+  run(s,1,{nova:true});run(s,200,{fire:true});
+  function reflected(){
+    d.orbs.push({type:'danger',friendly:true,source:e.i,x:e.x,z:e.z,h:e.h,vx:0,vz:0,vy:0,expires:d.t+1,dmg:18});
+  }
+  reflected();reflected();run(s,4);assert.equal(e.links,1);
+  run(s,70);reflected();run(s,1);assert.equal(e.links,0);
+});

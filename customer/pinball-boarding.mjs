@@ -1,4 +1,4 @@
-import {settleDuel,wardHit} from './pinball-duel.mjs';
+import {settleDuel,wardHit,linkUp,stepLinks} from './pinball-duel.mjs';
 import {dangerFrame,dangerStep,dangerTargets,sever,disrupt} from './pinball-danger.mjs';
 import {grabTarget,salvage} from './pinball-salvage.mjs';
 // The cabinet stays frozen from dismount through re-entry. World coordinates
@@ -62,12 +62,15 @@ function mark(d,e,n,color,kill){
 }
 function hit(s,d,e,amount,color,style){
   if(e.hp<=0)return;
-  if(e.ward)wardHit(s,d,e,true);
+  if(e.ward&&wardHit(s,d,e,style))return;
   e.hp-=amount;e.hurt=d.hitAt=d.t;
   d.lastStyle=style;
   mark(d,e,amount,color,e.hp<=0);
   if(e.hp>0){
-    if(e.type==='danger')disrupt(s,d,e,style);
+    if(e.type==='danger'){
+      disrupt(s,d,e,style);
+      if(d.duel)linkUp(s,d,e);
+    }
     if(e.type==='warden'&&!e.cracked&&e.hp<=Math.ceil(e.max*.65)){
       e.cracked=true;e.breakAt=d.t+1.14;e.aim=null;e.fire=e.breakAt+.52;
       s.events.push({type:'deck-wind'});
@@ -149,7 +152,7 @@ function shoot(s,d,k,room){
       if(victim){
         pass.add(victim.i);
         const amount=spec.hit+(d.weapon==='bank'?n:0)+(gear.capacitor||0);
-        if(wing)sever(s,d,victim,wing,amount);
+        if(wing&&!victim.links)sever(s,d,victim,wing,amount);
         if(victim.ward&&wardHit(s,d,victim))break;
         if(perfect){
           d.coreAt=d.t;d.critical++;
@@ -367,6 +370,7 @@ function stepEncounter(s,dt,k){
     // clock while suppressing conflicting aim, fire and exit requests.
     k={};
   }else move(s,d,k,room,dt);
+  if(d.duel?.links)stepLinks(s,d);
   d.cool-=dt;d.heat=Math.max(0,d.heat-dt*8);
   d.charge=Math.min(100,d.charge+dt*3.2);
   if((k.fire||k.tapFire)&&d.cool<=0)shoot(s,d,k,room);
@@ -451,6 +455,11 @@ export function plotDeck(ctx,d,u,v,size){
   }
   const radius=Math.max(.72,2.95/scale);
   if(!d.duel){dot(hatch.x,hatch.z,1.45*radius,'#ffad67');dot(hatch.x,hatch.z,.88*radius,'#101934');}
+  for(const link of d.duel?.links??[]){
+    if(!link.on)continue;
+    dot(link.x,link.z,1.45*radius,'#ffcb5e');
+    dot(link.x,link.z,.65*radius,'#111620');
+  }
   for(const cell of d.cells)dot(cell.x,cell.z,radius,'#69ffe0');
   for(const e of d.drones){
     if(e.ward)dot(e.x,e.z,Math.max(radius,e.r+1),'#54eee4');
@@ -475,7 +484,7 @@ export function mapDeck(ctx,d){
   ctx.textAlign='center';
   ctx.font='bold 25px system-ui';ctx.fillStyle='#b9eeff';ctx.fillText(roomFor(d).title,240,71);
   ctx.font='bold 16px system-ui';ctx.fillStyle='#f1fcff';
-  ctx.fillText(d.execution?'Pulling the core':d.grab!=null?'R · Rip core':d.drones[0]?.ward?'Use Wave or dash into the guard':d.duel?'Defeat Danger   /   '+Math.max(0,Math.ceil(d.duel.limit-d.t))+' s':d.cells.length?'Collect the green fuel cells':'Return to the orange hatch',240,608);
+  ctx.fillText(d.execution?'Pulling the core':d.grab!=null?'R · Rip core':d.drones[0]?.links?'Cross gold rings or return darts':d.drones[0]?.ward?'Use Wave or dash into the guard':d.duel?'Defeat Danger   /   '+Math.max(0,Math.ceil(d.duel.limit-d.t))+' s':d.cells.length?'Collect the green fuel cells':'Return to the orange hatch',240,608);
   ctx.fillText('WASD or drag left to move  ·  X to fire',240,638);
   ctx.restore();
 }

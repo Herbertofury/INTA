@@ -1,3 +1,4 @@
+import {nearestLink} from './pinball-duel.mjs';
 import {dangerRig,dangerArt} from './pinball-danger-model.mjs';
 import {breakArt,salvageHUD} from './pinball-break-art.mjs';
 import {tracer,debris,airborne} from './pinball-discharge.mjs';
@@ -8,6 +9,41 @@ import {buildAtrium} from './pinball-atrium.mjs';
 import {moth,makeSleeve,rounded} from './pinball-crew.mjs';
 
 const tau=2*Math.PI,iron='#304258',dark='#08172a',white='#fffbed',fuel='#5bffd1',amber='#ffc661',coral='#ff4464';
+
+// Intercept rings use the spring locations. The energy strand stops at
+// cover instead of drawing through a pillar or forcing a camera change.
+function drawRelays(live,d,room,t){
+  const e=d.drones[0];
+  if(!e?.links)return;
+  const {piece,bar,glow,pose,ring}=live;
+  for(const {x,z,on} of d.duel.links){
+    if(!on)continue;
+    const h=1.75+.125*Math.sin(t*3+x),color='#ffc651';
+    ring(x,z,.138,1.5,color);ring(x,z,.154,1.25,white);glow(x,z,.2,5.2,color);
+    for(let j=0;j<12;j++){
+      const a=t*.72+j*tau/12,u=x+Math.cos(a)*1.33,v=z+Math.sin(a)*1.33;
+      pose('shell',u,v,.278,.17,.19,.36,j%2?iron:'#bc7d54','metal',0,-a);
+      pose('shell',u,v,.393,.134,.04,.252,j%3?color:white,'light',0,-a);
+      if(j%2===0){
+        const y=.54+((j*.6+t*1.24)%1.9);
+        bar(u,v,y,u,v,y+.22,.024,.024,color,'light');
+      }
+    }
+    piece('gem',x,z,h,.48,1.67,.48,'#bd653d','glass',t);
+    piece('gem',x,z,h,.28,1.31,.28,white,'light',t);
+    for(const sign of [-1,1]){
+      pose('ring',x,z,h,.81,.59,.81,sign>0?color:'#ff8467','light',1.1,sign*t,sign*.58);
+    }
+    const u=e.x-x,v=e.z-z,a=e.h-h;
+    const n=obstacle(room,x,z,h,u,v,a,1).t;
+    if(n<.997)continue;
+    bar(x,z,h,e.x,e.z,e.h,.038,.033,'#ff71d7','light');
+    for(let i=0;i<4;i++){
+      const m=(i/4+t*.65)%1;
+      piece('gem',x+u*m,z+v*m,h+a*m,.117,.173,.117,white,'light',t+m);
+    }
+  }
+}
 
 function beacon(b,x,z,y,t,on,returning){
   const {piece,disc,ring,bar,glow}=b,tint=on?fuel:amber;
@@ -136,6 +172,7 @@ export function createHangar(T,batch,geos,mats,expose,kit,repaint){
       else moth(live,e,d,t);
       live.piece('plane',e.x,e.z,floorAt(room,e.x,e.z)+.064,e.r*4,1,e.r*4,'#000000','shade');
     }
+    if(d.duel?.links)drawRelays(live,d,room,t);
     effects(live,d,room,motion,t);
     const pilot=kit.attach(scene);
     pilot.pose(d,t,motion,false,back<=.81);
@@ -198,7 +235,7 @@ function overlay(ctx,d,w,h,project,room,motion){
     }
     if(e.type==='danger'){
       ctx.fillStyle=ink;ctx.fillRect(x-46.5,y-16,93,16);
-      const sign=e.stun>d.t?(e.elite&&!e.lost&&!e.cracked&&!e.parried?'ARMORED':'STAGGER'):e.aim?.strike?'EVADE':e.aim?'VOLLEY':e.ward?'GUARD':e.cracked?'EXPOSED':'DANGER';
+      const sign=e.links?'LINK ×'+e.links:e.stun>d.t?(e.elite&&!e.lost&&!e.cracked&&!e.parried?'ARMORED':'STAGGER'):e.aim?.strike?'EVADE':e.aim?'VOLLEY':e.ward?'GUARD':e.cracked?'EXPOSED':'DANGER';
       word(ctx,sign,x,y-5,10,e.aim?amber:white,1);
       for(const side of [-1,1]){
         ctx.fillStyle=(e.lost&(side<0?1:2))?'#4b4c58':fuel;
@@ -253,11 +290,12 @@ function overlay(ctx,d,w,h,project,room,motion){
   }
   ctx.restore();
   ctx.fillStyle=hit?amber:white;ctx.fillRect(px-1.5,py-1.5,3,3);
-  const target=d.duel?d.drones[0]??d.lastBreak??d:goal(d),distance=Math.ceil(Math.hypot(d.x-target.x,d.z-target.z));
+  const link=d.duel&&nearestLink(d);
+  const target=link??(d.duel?d.drones[0]??d.lastBreak??d:goal(d)),distance=Math.ceil(Math.hypot(d.x-target.x,d.z-target.z));
   const angle=Math.atan2(target.x-d.x,d.z-target.z)-d.yaw;
   const show=compact?75:59,top=h<370?53:show;
   const color=d.cells.length?fuel:amber;
-  const text=d.duel?(d.dangerWon?'DANGER DOWN':target.ward?(distance<=12?'WAVE   /   '+distance+' m':'CLOSE TO 12 m'):'DANGER   '+distance+' m'):d.respawn?'SUIT RESTART':d.t-d.lastCell<.95?'CELL RECOVERED':(d.cells.length?'FUEL CELL':'REJOIN BALL')+'   '+distance+' m';
+  const text=link?'CROSS RING   '+distance+' m':d.duel?(d.dangerWon?'DANGER DOWN':target.ward?(distance<=12?'WAVE   /   '+distance+' m':'CLOSE TO 12 m'):'DANGER   '+distance+' m'):d.respawn?'SUIT RESTART':d.t-d.lastCell<.95?'CELL RECOVERED':(d.cells.length?'FUEL CELL':'REJOIN BALL')+'   '+distance+' m';
   plate(px-88,top-15,176,28);
   ctx.save();ctx.translate(px-66,top);ctx.rotate(angle);
   ctx.beginPath();ctx.moveTo(0,-8);ctx.lineTo(6,6);ctx.lineTo(0,3);ctx.lineTo(-6,6);ctx.fillStyle=color;ctx.fill();ctx.restore();
@@ -272,7 +310,10 @@ function overlay(ctx,d,w,h,project,room,motion){
   ctx.fillStyle='#37435b';ctx.fillRect(x+13,z+22,width-26,4);
   ctx.fillStyle=d.charge===100?spec.color:amber;ctx.fillRect(x+13,z+22,(width-26)*d.charge/100,4);
   word(ctx,(d.charge===100?'WAVE READY':'WAVE  '+Math.floor(d.charge)+'%')+'   ·   '+d.kills+' KO',x+width/2,z+(compact?36:42),compact?8:10,spec.color,1);
-  if(d.overdrive>d.t){
+  if(link&&!compact){
+    plate(px-166,h-49,332,30);
+    word(ctx,'CROSS BOTH GOLD RINGS OR RETURN DARTS',px,h-30,10,amber,.55);
+  }else if(d.overdrive>d.t){
     const txt=!d.duel&&d.overdrive-d.t>4.2?'+6 CHARGED VOLLEYS':'OVERDRIVE   '+(d.overdrive-d.t).toFixed(1)+' s';
     plate(px-82,h-49,164,30);word(ctx,txt,px,h-30,11,amber,.6);
   }else if(!compact&&d.t<5.6){

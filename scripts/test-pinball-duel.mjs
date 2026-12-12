@@ -54,6 +54,21 @@ async function run(width,height,touch){
   await shot('loss');
   await click('[data-duel-retry]');
   assert.equal((await state()).deck.targets[0].hp,64);
+  if(!touch){
+    const key=async(k,t)=>{
+      await page.keyboard.down(k);s=await step(t);await page.keyboard.up(k);
+    };
+    await page.keyboard.press('c');await key('x',1670);
+    assert.equal(s.deck.targets[0].links,2);
+    await shot('linked');
+    await key('w',315);await key('d',917);
+    assert.equal(s.deck.targets[0].links,1);
+    await shot('rise');
+    await key('a',1833);
+    assert.equal(s.deck.targets[0].links,0);
+    await key('x',5400);assert.ok(s.deck.duel.result.won);
+    await shot('elite-win');
+  }
   await click('[data-restart]');
   assert.equal(await save(),old);
   await click('[data-duel]');await click('[data-duel-go]');

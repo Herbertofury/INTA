@@ -10,8 +10,10 @@ const url=process.env.INTA_PINBALL_QA_URL||'http://127.0.0.1:4893/#arcade';
 await mkdir(root,{recursive:true});
 const errors=[];
 const browser=await chromium.launch({headless:true,channel:process.env.INTA_PINBALL_BROWSER||(process.platform==='win32'?'msedge':undefined)});
-async function setup(touch=false){
+async function setup(touch=false,freeze=false){
   const page=await browser.newPage({viewport:touch?{width:390,height:844}:{width:1400,height:1030},isMobile:touch,hasTouch:touch});
+  const clock=new Date('2026-12-12T12:00:00Z');
+  if(freeze)await page.clock.install({time:clock});
   page.setDefaultTimeout(7000);
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',e=>{if(e.type()==='error')errors.push(e.text().slice(0,256));});
@@ -26,23 +28,31 @@ async function setup(touch=false){
   const state=()=>page.evaluate(()=>JSON.parse(window.render_game_to_text()));
   const step=async ms=>{await page.evaluate(ms=>window.advanceTime(ms),ms);return (await state()).deck;};
   const snap=name=>cabinet.screenshot({path:root+name+'.png',timeout:6000});
-  return {page,state,step,snap,cabinet};
+  return {page,state,step,snap,cabinet,clock};
 }
 async function reclaim(touch){
-  const {page,state,step,snap,cabinet}=await setup(touch);
+  const {page,state,step,cabinet,clock}=await setup(touch,true);
   if(touch)await page.locator('[data-hold="nova"]').tap();
+  // A moving scout can cross the aisle during GPU startup. Follow it
+  // with the regular turn buttons and freeze only wall time for capture.
+  await page.clock.pauseAt(new Date(+clock+30000));
   const prefix=touch?'rip-third':'rip-first';
   const start=await page.evaluate(()=>{
     const key=(k,v)=>document.querySelector('.inta-pinball-screen canvas').dispatchEvent(new KeyboardEvent(v?'keydown':'keyup',{key:k,bubbles:true}));
-    key('w',true);let s;
+    key('w',true);let s=JSON.parse(window.render_game_to_text());
     for(let j=0;j<41;j++){
+      const d=s.deck,scout=d.targets.find(e=>e.i===0);
+      const yaw=Math.atan2(scout.x-d.x,d.z-scout.z)-d.yaw;
+      const steer=yaw>.044?'e':yaw<-.044?'q':null;
+      if(steer)key(steer,true);
       window.advanceTime(34);
+      if(steer)key(steer,false);
       s=JSON.parse(window.render_game_to_text());
       if(s.deck.grab!=null)break;
     }
     key('w',false);return s;
   });
-  assert.ok(start.deck.grab!=null,JSON.stringify(start.deck));
+  assert.equal(start.deck.grab,0,JSON.stringify(start.deck));
   const box=await cabinet.boundingBox();
   const take=name=>page.screenshot({clip:box,path:root+prefix+'-'+name+'.png'});
   await take('target');

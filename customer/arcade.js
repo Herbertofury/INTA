@@ -490,6 +490,11 @@ function audioSystem() {
       note(at,pitch,end,dur,.064,voice);note(at,155,46,.13,.097);
       if(id==='fan')note(at+.015,349,49,.17,.038,'triangle');
       if(id==='chain'||id==='bank')note(at+.061,end*1.5,pitch*.67,.059,.025);
+    }else if(id==='linked'){
+      [139.6,209.3,279.2].forEach((p,i)=>note(at+i*.085,p*2,p,.44,.072,'triangle'));
+    }else if(id==='unlink'||id==='unlocked'){
+      const n=id==='unlink'?2:5;
+      for(let i=0;i<n;i++)note(at+i*.052,221*1.31**i,221*1.31**i,.33,.075,'triangle');
     }else if(id==='guard'){
       note(at,503,189,.1,.059,'triangle');note(at+.04,1172,694,.17,.036);
     }else if(id==='shatter'){
@@ -1465,6 +1470,9 @@ function mountPinball(host,options) {
         case 'solace-rescue':announce('Solace recovered your ball');break;
         case 'dismount':clearControls();notice='On foot! Retrieve three cells and bring them to the ball.';break;
         case 'deck-diving':notice='Danger is diving. Dodge across the marked path or dash into her.';break;
+        case 'deck-linked':notice='Danger linked to both jump pads. Cross the gold rings or return darts.';break;
+        case 'deck-unlink':notice='One link left. Reach the gold ring or return another dart.';break;
+        case 'deck-unlocked':notice='Both links broken. Dash and Wave ready.';break;
         case 'deck-guard':notice='Break the guard with Wave, dash or a wing hit.';break;
         case 'deck-shatter':notice='Guard down. Close in for a finisher.';break;
         case 'deck-shear':notice='Wing severed. The fan is weaker. Close in to rip the core.';break;
@@ -1918,7 +1926,7 @@ function mountPinball(host,options) {
       time:s.deck.t,grab:s.deck.grab,finisher:s.deck.execution?.type,technique:s.deck.execution?.route,execution:s.deck.execution?.progress,finishes:s.deck.finishes,reclaimed:s.deck.reclaimed,
       view:s.deck.camera,duel:s.deck.duel,overdrive:s.deck.overdrive-s.deck.t,bonus:s.deck.bonus,breakers:s.deck.breakers.length,drones:s.deck.drones.length,cells:s.deck.cells,hp:s.deck.shield,weapon:s.deck.weapon,
       charge:s.deck.charge,shots:s.deck.shots,zoom:s.deck.zoom,critical:s.deck.critical,parries:s.deck.parries,kills:s.deck.kills,dash:s.deck.dash,grounded:s.deck.grounded,locked,
-      targets:s.deck.drones.map(({i,type,x,z,h,hp,aim,stun,swoop,lost,angle,fold,fray,parried,ward})=>({i,type,x,z,h,hp,alert:!!aim,stun:stun>s.deck.t,diving:!!swoop,lost,...(type==='danger'?{angle,fold,fray,parried,ward}:{})})),incoming:s.deck.orbs.length},
+      targets:s.deck.drones.map(({i,type,x,z,h,hp,aim,stun,swoop,lost,angle,fold,fray,parried,ward,links})=>({i,type,x,z,h,hp,alert:!!aim,stun:stun>s.deck.t,diving:!!swoop,lost,...(type==='danger'?{angle,fold,fray,parried,ward,links}:{})})),incoming:s.deck.orbs.length},
     fleet:s.fleet&&{captured:s.fleet.captured,support:[supportRank(s,0),supportRank(s,1)],fuel:s.fleet.fuel,forwardOnly:s.fleet.forwardOnly,ship:shipFor(s.fleet).name,index:s.fleet.index,departure:s.fleet.departure,gate:shipFor(s.fleet).gate,flight:s.fleet.flight?.time,aiming:s.fleet.flight?.aiming,course:s.fleet.flight?.lane,power:s.fleet.flight?.power,drift:s.fleet.flight?.drift,rings:s.fleet.flight?.rings,visit:s.fleet.visit,armament:s.siege.armament},
     siege:s.siege&&{stage:s.siege.stage,wave:s.siege.wave,day:s.siege.day,endless:s.siege.endless,hull:s.siege.hull,kills:s.siege.kills,shots:s.siege.shots,
       rounds:s.siege.rounds,capacity:capacity(s.siege),reloads:s.siege.reloads||0,overload:s.siege.overload,

@@ -1,3 +1,4 @@
+import {roomFor} from './pinball-rooms.mjs';
 // Duel mode uses the campaign encounter and its fixed-step clock. Only
 // outcomes reach durable storage, never a live deck or a fleet save.
 export const duelMoves=[
@@ -17,6 +18,15 @@ export function prepareDuel(d){
 // through it. Wave, contact dash and a returned dart break it instantly.
 export function wardHit(s,d,e,breaker=false){
   if(!e.ward)return false;
+  if(e.links){
+    // One reflected volley can take out one relay. Crossing the two
+    // lift rings is always available, including with auto-aim on touch.
+    if(breaker==='deflect'&&!(d.duel.echoUntil>d.t)){
+      d.duel.echoUntil=d.t+.54;
+      severLink(s,d,e,nearestLink(d));
+    }
+    return true;
+  }
   if(breaker||e.lost){
     e.ward=false;e.shed=d.t;
     d.rings.push({x:e.x,z:e.z,h:e.h,time:d.t,r:3.42,c:'#66fff0'});
@@ -30,6 +40,47 @@ export function wardHit(s,d,e,breaker=false){
     s.events.push({type:'deck-guard'});
   }
   return true;
+}
+export function linkUp(s,d,e){
+  if(!d.duel||!d.late||d.duel.links||e.hp<=0||e.hp>e.max*.5)return;
+  // The pylons latch onto the two near jump pads already in the room.
+  // They activate once, even if a spread crosses the threshold mid-shot.
+  d.duel.links=roomFor(d).springs.slice(0,2).map(([x,z])=>({x,z,on:true}));
+  d.duel.began=d.t;
+  e.ward=true;e.links=2;e.aim=null;e.swoop=null;e.stun=d.t+.49;e.fire=d.t+.83;
+  d.rings.push({x:e.x,z:e.z,h:e.h,time:d.t,r:3.1,c:'#ff67e2'});
+  s.events.push({type:'deck-linked'});
+}
+export function nearestLink(d){
+  let nearest,dist=Infinity;
+  for(const link of d.duel?.links??[]){
+    if(!link.on)continue;
+    const r=(d.x-link.x)**2+(d.z-link.z)**2;
+    if(r<dist){nearest=link;dist=r;}
+  }
+  return nearest;
+}
+function severLink(s,d,e,link){
+  if(!link?.on)return;
+  link.on=false;link.off=d.t;
+  d.rings.push({x:link.x,z:link.z,h:.15,time:d.t,r:4.9,c:'#62ffdd'});
+  d.blasts.push({x:link.x,z:link.z,h:1.6,r:.58,time:d.t,c:'#ffe080',score:1200});
+  s.score+=1200*s.multiplier;
+  d.dash=0;d.shield=Math.min(100,d.shield+10);d.charge=Math.min(100,d.charge+30);
+  if(--e.links){
+    s.events.push({type:'deck-unlink'});return;
+  }
+  e.ward=false;e.cracked=true;e.shed=d.t;e.stun=d.t+2.42;
+  e.aim=null;e.swoop=null;e.fire=e.stun+.53;
+  d.safe=d.t+.74;d.charge=100;
+  d.rings.push({x:e.x,z:e.z,h:e.h,time:d.t,r:5.1,c:'#55ffe1'});
+  s.events.push({type:'deck-unlocked'});
+}
+export function stepLinks(s,d){
+  const e=d.drones[0];
+  if(!e?.links)return;
+  const link=nearestLink(d);
+  if((d.x-link.x)**2+(d.z-link.z)**2<1.56**2)severLink(s,d,e,link);
 }
 export function settleDuel(s){
   const d=s.deck,q=d.duel;

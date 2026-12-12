@@ -24,6 +24,7 @@ export function breakRoute(d,e){
 }
 export function profileOf(f){return counters[f.route]??breaks[f.type];}
 export function available(d,e){
+  if(e.ward)return false;
   if(e.type==='danger'&&e.elite)return e.hp>0&&(e.cracked||e.parried||e.lost===3||e.lost&&e.stun>d.t);
   return e.hp>0&&(e.type==='skate'||e.hp<=e.max*.5||e.stun>d.t||e.cracked);
 }
