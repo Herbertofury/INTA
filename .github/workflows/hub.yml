@@ -24,10 +24,8 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
-      - name: Build and verify deterministic Hub and Wiki outputs
-        run: |
-          python3 -B scripts/build-hub.py
-          python3 -B scripts/build-hub.py --check
+      - name: Verify committed deterministic Hub and Wiki outputs
+        run: python3 -B scripts/build-hub.py --check
       - name: Require verified control before adding a new catalog tool
         if: github.event_name == 'pull_request'
         env:
