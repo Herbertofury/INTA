@@ -119,3 +119,26 @@ test('in scoring mode Nova saves a live ball and summons echoes without an invas
   for(let i=0;i<7200;i++)stepSiege(s,1/60,{});
   assert.equal(s.siege.spawned,0);assert.equal(s.siege.stage,'combat');
 });
+
+test('shortcut routes maintain independent checkpoints and a private run cannot affect them',()=>{
+  const map=new Map();
+  const storage={setItem:(k,v)=>map.set(k,v),getItem:k=>map.get(k),removeItem:k=>map.delete(k)};
+  for(const [i,slot] of ['fleet','raid','fuel'].entries()){
+    const s=play(false,i);s.fleet.slot=slot;s.score=16000*(i+1);
+    storeFleetCheckpoint(storage,s);
+  }
+  assert.equal(map.size,3);
+  const league=play(true);
+  storeFleetCheckpoint(storage,league);
+  const duel=play();duel.fleet.challenge=true;storeFleetCheckpoint(storage,duel);
+  storeFleetCheckpoint(storage,duel,'invalid');
+  assert.equal(map.size,3);
+  assert.equal(readFleetCheckpoint(storage).score,16000);
+  assert.equal(readFleetCheckpoint(storage,'raid').score,32000);
+  assert.equal(readFleetCheckpoint(storage,'fuel').score,48000);
+  assert.equal(readFleetCheckpoint(storage,'invalid'),null);
+  storeFleetCheckpoint(storage,null,'raid');
+  assert.equal(readFleetCheckpoint(storage,'raid'),null);
+  assert.equal(readFleetCheckpoint(storage,'fuel').index,2);
+  assert.equal(readFleetCheckpoint(storage).index,0);
+});

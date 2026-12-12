@@ -32,6 +32,13 @@ async function run(width,height,touch,index){
   if(touch)await click('[data-next-wave]');else await page.keyboard.press('Enter');
   s=await step(901);
   assert.ok(!s.tour.scoring);assert.ok(s.siege.enemies>0);
+  for(const shortcut of ['walk','raid']){
+    await page.reload({waitUntil:'domcontentloaded'});await on();
+    await click('[data-'+shortcut+']');
+    const mission=await step(250);
+    assert.ok(shortcut==='walk'?mission.deck:mission.fleet.aiming);
+    assert.equal(await save(),old,'campaign changed by '+shortcut);
+  }
   await page.reload({waitUntil:'domcontentloaded'});await on();
   await click('[data-rally]');await shot('pick');
   const bounds=await btn('.inta-score-hall').evaluate(el=>[el.clientWidth,el.scrollWidth,el.clientHeight,el.scrollHeight]);

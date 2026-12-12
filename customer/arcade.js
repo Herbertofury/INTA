@@ -11,7 +11,7 @@ import {roomFor} from './pinball-rooms.mjs';
 import {stepDeck,dismount,mapDeck} from './pinball-boarding.mjs';
 import {armaments,supportRank,chooseSiegeUpgrade,createDailySiege,createEndlessSiege,createSiege,siegeUpgrades,stepSiege} from './pinball-siege.mjs';
 import {orbitWires,enterOrbit,advanceOrbit} from './pinball-table.mjs';
-import {destination,startRaid,steerLauncher,lanes,slipstream,ringOffset,readFleetCheckpoint,shipFor,ships,stepFleet,storeFleetCheckpoint} from './pinball-fleet.mjs';
+import {approachNames,destination,startRaid,steerLauncher,lanes,slipstream,ringOffset,readFleetCheckpoint,shipFor,ships,stepFleet,storeFleetCheckpoint} from './pinball-fleet.mjs';
 import {PINBALL,bumpers,cabinetRail,circuit,drain,flipperAngle,flipperLength,flipperRubber,flippers,laneGuides,laneHeads,launchGate,launchGateSegment,rollovers,shooter,shooterRail,slingFaces,slingSegments,solidRails} from './pinball-table.mjs';
 /* INTA customer arcade. Original pinball, with thin adapters over the shared
  * Cyber Survivors and Packet Duel engines. No game starts before Play.
@@ -1240,7 +1240,7 @@ function mountPinball(host,options) {
   function resume(){
     if(destroyed||s.locker||s.siege?.stage==='draft')return;
     if(s.phase==='over'||(!begun&&s.siege?.day&&s.siege.day!==new Date().toISOString().slice(0,10)))fresh();
-    if(!begun){begun=true;options.react?.('start',{mode});if(s.fleet&&!s.tour?.league)storeFleetCheckpoint(localStorage,s);}
+    if(!begun){begun=true;options.react?.('start',{mode});if(s.fleet&&!s.fleet.slot&&!s.tour?.league)storeFleetCheckpoint(localStorage,s);}
     q('[data-arsenal]').hidden=true;
     running=true;overlay.hidden=true;updateScore();options.audio.unlock();clock.start();canvas.focus({preventScroll:true});
   }
@@ -1314,8 +1314,12 @@ function mountPinball(host,options) {
     const {title,guide,start}=PINBALL_MODES[mode];
     q('[data-arsenal]').hidden=!s.fleet||begun;
     if(s.fleet&&!begun){
-      const saved=readFleetCheckpoint(localStorage);
-      overlay.innerHTML=`<button class="inta-arcade-primary" data-fleet-deploy="pulse" type="button">Launch fleet run</button><div class="inta-start-options"><button data-rally type="button">Score run</button><button data-raid type="button">Raid a ship</button><button data-walk type="button">Fuel run</button><button data-fit-suit type="button" ${!foundry||lost||view==='flat'?'hidden':''}>Flight suit</button></div>${saved?`<button data-fleet-continue type="button">Resume at ${ships[saved.index].name}</button>`:''}`;
+      const slots=Object.keys(approachNames).map(slot=>readFleetCheckpoint(localStorage,slot)).filter(Boolean);
+      const checkpoints=slots.map(({index,slot,score})=>{
+        const label=slot==='fleet'?'Resume':approachNames[slot];
+        return `<button type="button" data-fleet-continue="${slot}" title="${score.toLocaleString()} points">${label} at ${ships[index].name}</button>`;
+      }).join('');
+      overlay.innerHTML=`<button class="inta-arcade-primary" data-fleet-deploy="pulse" type="button">Launch fleet run</button><div class="inta-start-options"><button data-rally type="button">Score run</button><button data-raid type="button">Raid a ship</button><button data-walk type="button">Fuel run</button><button data-fit-suit type="button" ${!foundry||lost||view==='flat'?'hidden':''}>Flight suit</button></div>${slots.length?`<div class="inta-resume-list" role="group" aria-label="Continue a saved run">${checkpoints}</div>`:''}`;
       chooseWeapon(s.siege.armament);
       return;
     }
@@ -1385,7 +1389,9 @@ function mountPinball(host,options) {
         case 'deck-rip':notice=e.style+' +'+e.score+' · Shield recovered. Charged volleys stored.';break;
         case 'deck-motor':notice='Overdrive for six seconds. Six charged volleys stored for the ball.';break;
         case 'deck-cell':notice=s.deck?.cells.length?'Cell recovered. Follow the fuel signal.':'All three cells secured. Head back to the ball.';break;
-        case 'refuelled':clearControls();announce('Fuel online  /  Nova charged'+(e.repair?'  /  +'+e.repair+' hull':''));notice=e.overload?'Reactor restored. '+e.overload+' overload volleys ready.':'Reactor restored. Back to the ball.';break;
+        case 'refuelled':
+          if(s.fleet.slot==='fuel'&&s.siege.wave===1)storeFleetCheckpoint(localStorage,s);
+          clearControls();announce('Fuel online  /  Nova charged'+(e.repair?'  /  +'+e.repair+' hull':''));notice=e.overload?'Reactor restored. '+e.overload+' overload volleys ready.':'Reactor restored. Back to the ball.';break;
         case 'breach':notice='Shield breached.';break;
         case 'repair-pulse':notice='Solace sent a repair pulse.';break;
         case 'cover-fire':notice='Kestrel flying cover.';break;
@@ -1436,7 +1442,7 @@ function mountPinball(host,options) {
           }
           overlay.innerHTML=`<h4>${won?'Relay secured':s.siege?.failure==='cores'?(s.fleet?'All cores offline':'Relay offline'):s.siege?'Mission ended':'Game over'}</h4><p>${s.score.toLocaleString()} points${s.siege?` · ${s.siege.kills} drones down · Wave ${s.siege.wave}`:''}</p><button class="inta-arcade-primary" type="button" data-restart>Play again</button>`;
           overlay.querySelector('button').focus({preventScroll:true});
-          if(s.fleet&&!s.tour?.league)storeFleetCheckpoint(localStorage,null);
+          if(s.fleet&&!s.tour?.league&&!s.fleet.challenge)storeFleetCheckpoint(localStorage,null,s.fleet.slot);
           notice=won?(s.fleet?'All three ships secured.':'All five waves cleared.'):'Game finished.';break;
         }
       }
@@ -1494,6 +1500,7 @@ function mountPinball(host,options) {
       canvas.focus({preventScroll:true});return;
     }
     if(s.fleet&&!begun&&(button.hasAttribute('data-walk')||button.hasAttribute('data-raid'))){
+      s.fleet.slot=button.hasAttribute('data-walk')?'fuel':'raid';
       resume();
       if(button.hasAttribute('data-raid'))startRaid(s);
       else{s.charge=.72;launch();dismount(s);}
@@ -1525,9 +1532,9 @@ function mountPinball(host,options) {
       notice='Ready to play.';q('[data-notice]').textContent=notice;showMode();syncControllerClock();return;
     }
     if(button.hasAttribute('data-fleet-continue')){
-      const saved=readFleetCheckpoint(localStorage);
+      const saved=readFleetCheckpoint(localStorage,button.dataset.fleetContinue||'fleet');
       if(!saved){menu();return;}
-      fresh();s.tour=createTour(false,saved);
+      fresh();s.tour=createTour(false,saved);s.fleet.slot=saved.slot;
       s.orbitMask=saved.orbitMask;s.siege.flux=saved.flux;s.fleet.index=saved.index;s.fleet.fuel=saved.fuel;s.fleet.captured=saved.captured;s.score=saved.score;s.multiplier=saved.multiplier;s.ballNumber=saved.ball;
       Object.assign(s.siege,{seed:saved.seed,overload:saved.overload,wave:saved.index*2+1,armament:saved.armament,hull:saved.hull,maxHull:saved.maxHull,kills:saved.kills,upgrades:saved.upgrades});
       paintPinballDeck(deck.getContext('2d'),mode,shipFor(s.fleet));updateFleetRoute();resume();return;

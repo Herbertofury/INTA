@@ -561,3 +561,12 @@ body:has(#view-arcade:not([hidden]) [data-arcade-game=pinball]:not([hidden])) #m
   .inta-pinball .inta-score-hall>div button img{width:clamp(48px,16vw,70px)}
   .inta-pinball .inta-score-hall>div button small{font-size:9px;margin-top:4px}
 }
+
+.inta-pinball .inta-game-overlay .inta-resume-list {
+  display:flex;align-items:center;justify-content:center;gap:.32rem;flex-wrap:wrap;max-width:100%;
+}
+.inta-pinball .inta-resume-list button[data-fleet-continue]{
+  min-height:34px;padding:.42rem .72rem;color:#bafcf1;background:#081d31df;
+  border:1px solid #65cabc75;border-radius:1.2rem;font:650 .76rem/1.18 system-ui;
+}
+.inta-pinball .inta-resume-list button[data-fleet-continue]:is(:hover,:focus-visible){border-color:#a9fff4;color:white}

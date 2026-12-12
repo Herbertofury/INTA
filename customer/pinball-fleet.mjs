@@ -134,6 +134,8 @@ function completeVisit(table,success){
   table.events.push({type:success?'tender-cleared':'tender-timeout'});
 }
 const checkpointKey='inta.arcade.relay-fleet.v1';
+export const approachNames=Object.freeze({fleet:'Relay Fleet',fuel:'Fuel run',raid:'Raid a ship'});
+const slotKey=slot=>slot==='fleet'?checkpointKey:slot==='fuel'||slot==='raid'?checkpointKey+'.'+slot:null;
 
 export function fleetCheckpoint(table) {
   const {fleet,siege}=table;
@@ -143,9 +145,11 @@ export function fleetCheckpoint(table) {
     multiplier:table.multiplier,ball:table.ballNumber,kills:siege.kills,flux:siege.flux,orbitMask:table.orbitMask};
 }
 
-export function readFleetCheckpoint(storage) {
+export function readFleetCheckpoint(storage,slot='fleet') {
+  const key=slotKey(slot);
+  if(!key)return null;
   try {
-    const record=JSON.parse(storage.getItem(checkpointKey));
+    const record=JSON.parse(storage.getItem(key));
     if(record?.version!==1||!Number.isInteger(record.index)||!ships[record.index]||
       !['pulse','lance','fan','bank','chain'].includes(record.armament))return null;
     const valid=(value,low,high)=>Number.isFinite(value)&&value>=low&&value<=high;
@@ -159,14 +163,16 @@ export function readFleetCheckpoint(storage) {
     }
     const captured=[0,1].map(i=>Number.isInteger(record.captured?.[i])&&valid(record.captured[i],1,6)?record.captured[i]:0);
     const overload=Number.isInteger(record.overload)&&valid(record.overload,0,72)?record.overload:0;
-    return {...record,...earnedRank(record),captured,overload,fuel:Number.isInteger(record.fuel)?record.fuel&5:0,upgrades,flux:valid(record.flux,0,100)?record.flux:0,orbitMask:[1,2].includes(record.orbitMask)?record.orbitMask:0};
+    return {...record,...earnedRank(record),slot,captured,overload,fuel:Number.isInteger(record.fuel)?record.fuel&5:0,upgrades,flux:valid(record.flux,0,100)?record.flux:0,orbitMask:[1,2].includes(record.orbitMask)?record.orbitMask:0};
   }catch{return null;}
 }
 
-export function storeFleetCheckpoint(storage,table) {
+export function storeFleetCheckpoint(storage,table,slot=table?.fleet?.slot??'fleet') {
+  const key=slotKey(slot);
+  if(!key||table?.tour?.league||table?.fleet?.challenge)return;
   try {
-    if(table)storage.setItem(checkpointKey,JSON.stringify(fleetCheckpoint(table)));
-    else storage.removeItem(checkpointKey);
+    if(table)storage.setItem(key,JSON.stringify(fleetCheckpoint(table)));
+    else storage.removeItem(key);
   }catch{/* The current run still works without storage. */}
 }
 
