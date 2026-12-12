@@ -14,7 +14,7 @@ This helper exports one authenticated memory and power snapshot for a phone that
 .\inta-diagnostic-handoff.exe export 'I:\Approved transfers\visit-01.intadiag' --approve
 ~~~
 
-The Windows producer calls **GlobalMemoryStatusEx** and **GetSystemPowerStatus** locally. Its receipt contains capture and expiry times, field names, byte count and the ciphertext SHA-256. It publishes a new file through no-clobber staging. The mobile picker requests local documents and accepts exactly 87 bytes. The receiver has a bounded, cancellable read and releases its document handle and temporary URI grant. Neither application requests customer credentials or sends a command, file path, application list, device hostname, serial number or network address in the report.
+The Windows producer calls **GlobalMemoryStatusEx** and [**GetSystemPowerStatus**](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getsystempowerstatus) locally. If the power query fails, a valid memory snapshot is still eligible for export; the phone displays the power source as unknown and the battery percentage as unavailable. The producer still refuses missing or invalid memory data and malformed values from a successful power query. Its receipt contains capture and expiry times, field names, byte count and the ciphertext SHA-256. It publishes a new file through no-clobber staging. The mobile picker requests local documents and accepts exactly 87 bytes. The receiver has a bounded, cancellable read and releases its document handle and temporary URI grant. Neither application requests customer credentials or sends a command, file path, application list, device hostname, serial number or network address in the report.
 
 ## Pairing and trust
 

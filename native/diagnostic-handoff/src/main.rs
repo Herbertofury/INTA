@@ -4,8 +4,10 @@ use aes_gcm::{
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+#[cfg(windows)]
+use std::io::BufRead;
 use std::{
-    io::{BufRead, Write},
+    io::Write,
     path::Path,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -125,6 +127,30 @@ fn encrypt(pair: &Pair, at: u64, body: &[u8]) -> Result<Vec<u8>> {
     header.extend_from_slice(&ciphertext);
     Ok(header)
 }
+#[cfg(any(windows, test))]
+fn snapshot_body(
+    total: u64,
+    available: u64,
+    load: u32,
+    power: Option<(u8, u8)>,
+) -> Result<Vec<u8>> {
+    expect(
+        total > 0 && available <= total && load <= 100,
+        "The Windows memory response was incomplete.",
+    )?;
+    // The existing wire format uses 255 for unknown. A failed power probe
+    // must not convert uninitialized output to battery power or 0% charge.
+    let (ac, battery) = power.unwrap_or((255, 255));
+    expect(
+        matches!(ac, 0 | 1 | 255) && (battery <= 100 || battery == 255),
+        "The Windows power response was incomplete.",
+    )?;
+    let mut data = Vec::with_capacity(19);
+    data.extend_from_slice(&total.to_be_bytes());
+    data.extend_from_slice(&available.to_be_bytes());
+    data.extend([load as u8, ac, battery]);
+    Ok(data)
+}
 #[cfg(windows)]
 fn observe() -> Result<Vec<u8>> {
     use windows_sys::Win32::System::{
@@ -135,33 +161,19 @@ fn observe() -> Result<Vec<u8>> {
         dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
         ..Default::default()
     };
-    let mut power = SYSTEM_POWER_STATUS::default();
-    if unsafe { GlobalMemoryStatusEx(&mut mem) } == 0
-        || unsafe { GetSystemPowerStatus(&mut power) } == 0
-    {
+    if unsafe { GlobalMemoryStatusEx(&mut mem) } == 0 {
         return Err(err(
             "unavailable",
             "Windows did not provide this diagnostic snapshot.",
         ));
     }
-    expect(
-        mem.ullTotalPhys > 0 && mem.ullAvailPhys <= mem.ullTotalPhys && mem.dwMemoryLoad <= 100,
-        "The Windows memory response was incomplete.",
-    )?;
-    expect(
-        matches!(power.ACLineStatus, 0 | 1 | 255)
-            && (power.BatteryLifePercent <= 100 || power.BatteryLifePercent == 255),
-        "The Windows power response was incomplete.",
-    )?;
-    let mut data = Vec::new();
-    data.extend_from_slice(&mem.ullTotalPhys.to_be_bytes());
-    data.extend_from_slice(&mem.ullAvailPhys.to_be_bytes());
-    data.extend([
-        mem.dwMemoryLoad as u8,
-        power.ACLineStatus,
-        power.BatteryLifePercent,
-    ]);
-    Ok(data)
+    let mut power = SYSTEM_POWER_STATUS::default();
+    let result = if unsafe { GetSystemPowerStatus(&mut power) } != 0 {
+        Some((power.ACLineStatus, power.BatteryLifePercent))
+    } else {
+        None
+    };
+    snapshot_body(mem.ullTotalPhys, mem.ullAvailPhys, mem.dwMemoryLoad, result)
 }
 #[cfg(not(windows))]
 fn observe() -> Result<Vec<u8>> {
@@ -292,4 +304,58 @@ fn main() {
     };
     println!("{out}");
     std::process::exit(code)
+}
+
+#[cfg(test)]
+mod snapshot_tests {
+    use super::*;
+
+    #[test]
+    fn unavailable_power_preserves_verified_memory() {
+        let report = snapshot_body(8192, 4096, 50, None).unwrap();
+        assert_eq!(report.len(), 19);
+        assert_eq!(&report[..8], &8192u64.to_be_bytes());
+        assert_eq!(&report[8..16], &4096u64.to_be_bytes());
+        assert_eq!(&report[16..], &[50, 255, 255]);
+    }
+
+    #[test]
+    fn known_zero_charge_and_reported_unknown_are_kept_distinct() {
+        for power in [(1, 50), (0, 0), (255, 255), (1, 255)] {
+            let report = snapshot_body(8192, 0, 100, Some(power)).unwrap();
+            assert_eq!(&report[16..], &[100, power.0, power.1]);
+        }
+    }
+
+    #[test]
+    fn incomplete_memory_and_malformed_power_are_still_refused() {
+        assert!(snapshot_body(0, 0, 10, None).is_err());
+        assert!(snapshot_body(1024, 1025, 10, None).is_err());
+        assert!(snapshot_body(1024, 10, 101, None).is_err());
+        assert!(snapshot_body(1024, 10, 50, Some((2, 40))).is_err());
+        assert!(snapshot_body(1024, 10, 50, Some((1, 101))).is_err());
+    }
+
+    #[test]
+    fn unavailable_power_round_trips_in_the_unchanged_v1_envelope() {
+        let at = 1_800_000_000;
+        let pair = Pair::parse("INTA1.1800000000.0102030405060708090a0b0c0d0e0f10", at).unwrap();
+        let body = snapshot_body(8192, 4096, 50, None).unwrap();
+        let sealed = encrypt(&pair, at, &body).unwrap();
+        assert_eq!(sealed.len(), 87);
+        assert_eq!(&sealed[..8], MAGIC);
+        let cipher = Aes128Gcm::new_from_slice(&pair.key[..]).unwrap();
+        let decoded = cipher
+            .decrypt(
+                aes_gcm::Nonce::from_slice(&sealed[32..44]),
+                Payload {
+                    msg: &sealed[44..],
+                    aad: &sealed[..44],
+                },
+            )
+            .unwrap();
+        assert_eq!(&decoded[..8], &at.to_be_bytes());
+        assert_eq!(&decoded[8..], body);
+        assert_eq!(&decoded[24..], &[50, 255, 255]);
+    }
 }
