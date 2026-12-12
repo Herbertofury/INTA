@@ -75,10 +75,10 @@ function beacon(b,x,z,y,t,on,returning){
   }
 }
 
-function effects(b,d,room,motion,t){
+function effects(b,d,room,motion,t,hands,sockets){
   const {bar,glow,piece,pose}=b;
   airborne(b,d,room,t);
-  breakArt(b,d,room,motion);
+  breakArt(b,d,room,motion,hands,sockets);
   for(const o of d.orbs){
     const color=o.friendly?fuel:o.type==='lancer'?amber:coral;
     piece('sphere',o.x,o.z,o.h,.154,.154,.154,color,'light');
@@ -173,9 +173,12 @@ export function createHangar(T,batch,geos,mats,expose,kit,repaint){
       live.piece('plane',e.x,e.z,floorAt(room,e.x,e.z)+.064,e.r*4,1,e.r*4,'#000000','shade');
     }
     if(d.duel?.links)drawRelays(live,d,room,t);
-    effects(live,d,room,motion,t);
     const pilot=kit.attach(scene);
     pilot.pose(d,t,motion,false,back<=.81);
+    const hands=back<=.81?suit.prepare(camera,w/h,d,t,motion):d.execution?pilot.anchors():null;
+    const target=d.execution?.type==='danger'&&
+      (d.execution.remnant||d.drones.find(e=>e.i===d.execution.id));
+    effects(live,d,room,motion,t,hands,target?rig.anchors(target):null);
     if(back>.81&&(d.dash>.81||!d.grounded)){
       const tint=tools[d.weapon].color;
       for(const side of [-1,1]){
@@ -186,7 +189,7 @@ export function createHangar(T,batch,geos,mats,expose,kit,repaint){
     }
     live.piece('plane',d.x,d.z,floorAt(room,d.x,d.z)+.044,1.91,1,1.68,'#000000','shade');
     live.end();expose(scene,camera,true);
-    if(back<=.81)suit.draw(renderer,w/h,d,t,motion);
+    if(back<=.81)suit.draw(renderer,d,t,motion);
     if(!d.review)overlay(hud,d,w,h,project,room,motion);
   }
   return {draw,get danger(){return rig.status;},destroy(){rig.dispose();atrium?.destroy();suit.destroy();live.destroy();}};

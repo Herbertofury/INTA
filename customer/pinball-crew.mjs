@@ -1,6 +1,6 @@
 import {tailor} from './pinball-tailor.mjs';
 import {arm} from './pinball-suit.mjs';
-import {glove} from './pinball-iona.mjs';
+import {grip} from './pinball-grip.mjs';
 import {attachment,skins} from './pinball-gauntlet.mjs';
 import {tools,frames} from './pinball-boarding.mjs';
 
@@ -28,20 +28,22 @@ export function makeSleeve(T,batching,geos,mats,kit){
   const left=new T.Group(),right=new T.Group();gloves.add(left,right);
   gloves.scale.setScalar(.001);scene.add(gloves);
   let gear,version=-1;
+  const hands=[];
   function dress(){
     if(version===kit.revision)return;
-    gear?.dispose();left.clear();right.clear();
+    gear?.dispose();left.clear();right.clear();hands.length=0;
     gear=tailor(T,kit.look.scheme);version=kit.revision;
     for(const a of [-1,1]){
       const node=a<0?left:right;
       const {shoulder,elbow}=arm(gear,node,a);
       node.add(elbow);node.remove(shoulder);
       elbow.position.set(0,231,0);
-      glove(gear,elbow,a,kit.data,a>0);
+      hands.push(grip(T,gear,elbow,a,kit.data));
     }
   }
   function arms(d,t,walking,aspect,swing,steady){
     dress();
+    for(const hand of hands)hand.curl(d.execution);
     const f=d.execution?.progress||0,rip=Math.sin(f*Math.PI),wave=Math.max(0,1-(d.t-d.pulse)*1.95);
     const clash=wave?Math.sin(Math.PI*Math.sqrt(wave)):0;
     const thrust=clash*.81+rip+(d.dash>.81?.28:0);
@@ -78,7 +80,7 @@ export function makeSleeve(T,batching,geos,mats,kit){
     b.pose(shape,x,z,h,r,len,r,color,material,Math.PI/2);
   const hoop=(x,z,h,r,color,finish='light')=>b.pose('ring',x,z,h,r,r,r,color,finish,Math.PI/2);
   return {
-    draw(renderer,aspect,d,t,motion){
+    prepare(camera,aspect,d,t,motion){
       const fire=motion?d.heat:0,walking=Math.min(1,Math.hypot(d.vx,d.vz)*.125);
       const swing=motion?Math.sin(d.step*1.48)*walking:0;
       const zoom=Math.min(1,aspect*1.13);
@@ -87,7 +89,11 @@ export function makeSleeve(T,batching,geos,mats,kit){
       group.rotation.set(.145-.032*steady+.084*fire,(.159-.079*steady)*zoom,-.127*(1-steady)+swing*.067+(motion&&d.dash>.81?.28:0));
       group.scale.setScalar(.715*zoom);
       arms(d,t,walking,aspect,swing,steady);
-      cam.aspect=aspect;cam.updateProjectionMatrix();
+      cam.aspect=aspect;cam.updateProjectionMatrix();cam.updateMatrixWorld();
+      if(d.execution)return hands.map(hand=>hand.anchor(camera,cam));
+    },
+    draw(renderer,d,t,motion){
+      const fire=motion?d.heat:0;
       const {pose,bar}=b,col=tools[d.weapon].color;
       const skin=skins[d.weapon];
       const plates=['#fff4df','#c9ece7','#57587a','#99e4e5'][kit.look.scheme];

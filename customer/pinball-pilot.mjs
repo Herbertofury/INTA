@@ -1,6 +1,7 @@
 import {makeFoils} from './pinball-morpho.mjs';
 import {tailor} from './pinball-tailor.mjs';
-import {helmet,glove} from './pinball-iona.mjs';
+import {helmet} from './pinball-iona.mjs';
+import {grip} from './pinball-grip.mjs';
 import {body,leg,arm} from './pinball-suit.mjs';
 
 const clamp=(a,x,y)=>Math.max(x,Math.min(a,y));
@@ -25,9 +26,9 @@ export function makePilot(T,parent,data,scheme=0,closed=false,medals=0){
   const foils=scheme===3?makeFoils(tailorKit,torso,medals):null;
   const sides=[-1,1].map(a=>{
     const gait=leg(tailorKit,pelvis,a),sleeve=arm(tailorKit,torso,a);
-    sleeve.hand=glove(tailorKit,sleeve.elbow,a,data,a>0);
+    const grasp=grip(T,tailorKit,sleeve.elbow,a,data);
     if(a>0)sleeve.tool=bracer(tailorKit,sleeve.elbow);
-    return {a,...gait,...sleeve};
+    return {a,...gait,...sleeve,...grasp};
   });
   head.scale.setScalar(1.034);
   let oldYaw=0,lag=0,priorTime=-1;
@@ -39,7 +40,7 @@ export function makePilot(T,parent,data,scheme=0,closed=false,medals=0){
     const vault=d.grounded?0:1,dash=d.dash>.75?clamp((d.dash-.75)*8,0,1):0;
     const turn=Math.atan2(Math.sin(yaw-oldYaw),Math.cos(yaw-oldYaw));
     const dt=clamp(t-priorTime,0,.08);
-    lag=motion&&!showcase&&priorTime>=0?clamp(lag*Math.exp(-dt*8)+turn,-.8,.8):0;
+    lag=motion&&!showcase&&!d.execution&&priorTime>=0?clamp(lag*Math.exp(-dt*8)+turn,-.8,.8):0;
     priorTime=t;oldYaw=yaw;
     const forward=clamp((Math.sin(yaw)*d.vx-Math.cos(yaw)*d.vz)/6,-1,1);
     const across=clamp((Math.cos(yaw)*d.vx+Math.sin(yaw)*d.vz)/6,-1,1);
@@ -66,7 +67,8 @@ export function makePilot(T,parent,data,scheme=0,closed=false,medals=0){
         -(j===0?.6*active:0)+.024*Math.sin(t*3-j*.22)+active*Math.sin(q-j*.58)*.07,
         .02,.021*Math.cos(t*2-j*.27)+lag*(.3-f*.22)+stride*.1*Math.sin(q-j*.37));
     }
-    for(const {a,hip,knee,ankle,shoulder,elbow,hand} of sides){
+    for(const {a,hip,knee,ankle,shoulder,elbow,hand,curl} of sides){
+      curl(finish);
       const leap=(a>0?.35:1.04)*vault;
       const rise=Math.max(0,-a*side)*stride;
       const bend=.24+.92*rise+.56*brace+.3*shred+.64*leap;
@@ -93,5 +95,5 @@ export function makePilot(T,parent,data,scheme=0,closed=false,medals=0){
       }
     }
   }
-  return {root,pose,destroy(){parent.remove(root);tailorKit.dispose();}};
+  return {root,pose,anchors:()=>sides.map(v=>v.anchor()),destroy(){parent.remove(root);tailorKit.dispose();}};
 }

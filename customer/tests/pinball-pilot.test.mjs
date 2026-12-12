@@ -68,3 +68,43 @@ test('Morpho has four moving vanes, retracts out of the first-person view and re
   pilot.pose(d,2,true,false,true);assert.equal(span(),0);
   pilot.destroy();assert.equal(disposed,4);
 });
+
+test('tether sockets follow glove deformation and align between forearm and world cameras',async()=>{
+  const {grip}=await import('../pinball-grip.mjs');
+  const {tailor}=await import('../pinball-tailor.mjs');
+  const studio=tailor(T);
+  for(const side of [-1,1]){
+    const parent=new T.Group();
+    parent.scale.setScalar(.001);parent.position.set(.2*side,-.08,-.69);
+    const g=grip(T,studio,parent,side,data);
+    const mesh=g.hand.children[0],geo=mesh.geometry;
+    for(const key of ['position','normal']){
+      const target=geo.morphAttributes[key][0];
+      assert.equal(target.count,geo.attributes[key].count);
+      assert.ok(target.array.every(Number.isFinite));
+      assert.notDeepEqual(target.array,geo.attributes[key].array);
+    }
+    const saved=[];
+    for(const progress of [0,.067,.12,.33,.57,.82,1]){
+      g.curl({progress,route:'feather',hand:side});
+      const weight=mesh.morphTargetInfluences[0];
+      assert.ok(weight>=0&&weight<=1);
+      saved.push(weight);
+    }
+    assert.equal(saved[3],1);
+    assert.equal(saved.at(-1),saved[0]);
+    for(const aspect of [.46,1,1.78,2.16])for(const fov of [63,79,88]){
+      const first=new T.PerspectiveCamera(66,aspect,.015,6);
+      const room=new T.PerspectiveCamera(fov,aspect,.041,175);
+      room.position.set(-3.3,4.1,7.9);
+      room.rotation.set(.31,.91,.13);
+      first.updateMatrixWorld();room.updateMatrixWorld();
+      const [x,z,y]=g.anchor(room,first);
+      const p=new T.Vector3(x,y,z).project(room);
+      const q=new T.Vector3(-side*23,-113,-7);
+      g.hand.localToWorld(q).project(first);
+      assert.ok(Math.hypot(p.x-q.x,p.y-q.y)<1e-10);
+    }
+  }
+  studio.dispose();
+});

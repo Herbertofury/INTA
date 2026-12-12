@@ -190,7 +190,22 @@ export function bindDanger(T,avatar){
       wing('B_03',0,.16*q,.18*drift);
     }
   }
-  return {pose,object:avatar,dispose(){release(avatar);}};
+  const point=new T.Vector3();
+  function sample(name,x=0,y=0,z=0){
+    const node=joints.get(name).node;
+    point.set(x,y,z).applyMatrix4(node.matrixWorld);
+    return [point.x,point.z,point.y];
+  }
+  function anchors(e){
+    avatar.updateMatrixWorld(true);
+    return {
+      core:sample('G_chest',0,.041,.153),
+      hooks:['R','L'].map((side,i)=>e.lost&(1<<i)?
+        sample('GD_shldr_'+side,0,.015,.062):sample(side+'_Wing_01',0,.165,.036)),
+      spars:['R','L'].map(side=>sample(side+'_Wing_02',0,.037,.031))
+    };
+  }
+  return {pose,anchors,object:avatar,dispose(){release(avatar);}};
 }
 export function dangerRig(T,scene){
   const abort=new AbortController();
@@ -205,6 +220,7 @@ export function dangerRig(T,scene){
     if(failed)console.warn('Danger material could not be decoded.',error);
   });
   return {ready,get status(){return loaded?'rigged':failed?'field':'decoding';},begin(){if(loaded)loaded.object.visible=false;},
+    anchors(e){return loaded?.anchors(e);},
     pose(...args){if(!loaded)return false;loaded.pose(...args);return true;},
     dispose(){abort.abort();loaded?.dispose();loaded=null;}};
 }

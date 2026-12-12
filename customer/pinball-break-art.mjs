@@ -18,7 +18,47 @@ function threads(b,from,to,sag,wiggle,tint,thickness){
   }
 }
 
-function tether(b,d,v,motion){
+// Retractable coil. The shuttle and collars share a moving local frame
+// along the line between the glove and the locking socket.
+function tetherLine(b,hand,hook,charge,a,cast,spread,u,motion){
+  const dx=hook[0]-hand[0],dz=hook[1]-hand[1],dy=hook[2]-hand[2];
+  const horizontal=Math.hypot(dx,dz);
+  const theta=Math.atan2(horizontal,dy),azimuth=Math.atan2(dx,dz);
+  const len=Math.hypot(horizontal,dy);
+  if(len<.002||cast<=.01)return;
+  const l=cast*(2-cast);
+  const at=k=>[hand[0]+dx*k,hand[1]+dz*k,hand[2]+dy*k];
+  const sag=.065*(1-spread);
+  const tip=at(l);
+  threads(b,hand,tip,sag,0,'#542432',.026);
+  const wave=motion?a*u*19:0;
+  for(const turn of [-1,1]){
+    let prev=hand;
+    for(let i=1;i<=15;i++){
+      const k=i/15,bow=Math.sin(k*Math.PI),q=k*13+wave;
+      const offset=.023*turn*bow;
+      const p=at(k*l);
+      p[0]+=offset*Math.cos(q)*Math.cos(azimuth);
+      p[1]-=offset*Math.cos(q)*Math.sin(azimuth);
+      p[2]+=offset*Math.sin(q)-bow*sag;
+      b.bar(...prev,...p,.011,.011,turn===1?white:charge,'light');
+      prev=p;
+    }
+  }
+  for(const [k,r,h,tint,material] of [[0,.035,.065,'#433947','metal'],[.035,.041,.014,charge,'light'],
+    [.916,.045,.064,'#29273e','metal'],[.96,.059,.076,'#c77948','metal'],[1,.064,.026,white,'light']]){
+    b.pose('stud',...at(k*l),r,h,r,tint,material,theta,azimuth);
+  }
+  const r=.057+.045*spread;
+  b.pose('ring',...tip,r,.19,r,charge,'light',theta,azimuth);
+  if(motion)for(let i=0;i<3;i++){
+    const k=1-((u*4+i/3)%1),p=at(k*l);
+    p[2]-=sag*Math.sin(Math.PI*k);
+    b.pose('ring',...p,.037,.112,.037,charge,'light',theta,azimuth);
+  }
+}
+
+function tether(b,d,v,motion,hands,sockets){
   const f=d.execution,u=f.progress;
   const nx=Math.cos(d.yaw),nz=Math.sin(d.yaw);
   const right=(x,z,h)=>[d.x+nx*x+nz*z,d.z+nz*x-nx*z,d.y+h];
@@ -26,7 +66,7 @@ function tether(b,d,v,motion){
   const cast=clamp(u/.15,0,1),release=clamp((u-.5)*3,0,1);
   const reverse=f.route==='reversal',shear=f.route==='feather',crush=f.route==='meltdown';
   const charge=reverse?'#2af0ff':shear?'#d6a2ff':crush?hot:shield;
-  const focus=[f.x+f.dx,f.z+f.dz,(v?.h??f.h)];
+  const focus=sockets?.core??[f.x+f.dx,f.z+f.dz,(v?.h??f.h)];
   const reach=Math.hypot(focus[0]-d.x,focus[1]-d.z);
   const dock=right(.177*release+(shear?f.hand*.24*(1-release):0),
     Math.min(1,reach)*(.92-(reverse?.21:.45)*pull),1.406-.34*release+(reverse?.24:0));
@@ -52,9 +92,9 @@ function tether(b,d,v,motion){
       }
     }
     if(shear){
-      const hook=right(f.hand*(1.32+.55*spread),reach+.15,2.16+.58*spread);
+      const hook=sockets?.spars[+(f.hand>0)]??right(f.hand*(1.32+.55*spread),reach+.15,2.16+.58*spread);
       const span=.5-.33*Math.cos(clamp((u-.29)*3.4,0,1)*Math.PI);
-      const v=right(-f.hand*(.24+.17*span),.63,1.19+.37*cast-.31*(1-span));
+      const v=hands?.[+(f.hand<0)]??right(-f.hand*(.24+.17*span),.63,1.19+.37*cast-.31*(1-span));
       threads(b,v,hook,.074*(1-pull),.005,charge,.017*(1-fold));
       threads(b,v,hook,.074*(1-pull),.005,white,.009*(1-fold));
       for(let j=0;j<7;j++){
@@ -81,12 +121,12 @@ function tether(b,d,v,motion){
     b.pose('ring',v.x,v.z,v.h,v.r*(1.26-.47*cast),.6,v.r*(1.26-.47*cast),charge,'light',Math.PI/2,-d.yaw);
     for(const a of [-1,1]){
       const span=crush?(.52-.46*spread):.36+.61*spread;
-      const wing=right(a*span*v.r,reach-v.r*(.25+.17*pull),v.h-d.y+.18*a*spread);
-      const hand=right(a*(.17+.104*spread),.36,1.26+.17*cast-.17*spread);
-      threads(b,hand,wing,.056*(1-spread),0,amber,.037);
-      threads(b,hand,wing,.018*(1-spread),0,white,.015);
+      const index=+(a>0);
+      const wing=sockets?.hooks[index]??right(a*span*v.r,reach-v.r*(.25+.17*pull),v.h-d.y+.18*a*spread);
+      const hand=hands?.[index]??right(a*(.17+.104*spread),.36,1.26+.17*cast-.17*spread);
+      tetherLine(b,hand,wing,charge,a,cast,spread,u,motion);
       if(v.type==='danger'&&!(v.lost&(a<0?1:2))){
-        const tip=right(a*(.22+spread*.95),reach+v.r*.08,v.h-d.y+.42+.19*spread);
+        const tip=sockets?.spars[index]??right(a*(.22+spread*.95),reach+v.r*.08,v.h-d.y+.42+.19*spread);
         threads(b,wing,tip,.074,.018,hot,.024);
         threads(b,hand,tip,.043,.036,white,.011);
         b.piece('gem',...wing,.066,.17,.096,amber,'light');
@@ -176,9 +216,9 @@ function wreck(b,d,f,room,motion){
     }
   }
 }
-export function breakArt(b,d,room,motion){
+export function breakArt(b,d,room,motion,hands,sockets){
   const v=d.drones.find(e=>d.execution?.id===e.i);
-  if(d.execution)tether(b,d,v,motion);
+  if(d.execution)tether(b,d,v,motion,hands,sockets);
   for(const f of d.wrecks)wreck(b,d,f,room,motion);
   if(d.grab!=null){
     const e=d.drones.find(e=>e.i===d.grab);
