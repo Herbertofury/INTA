@@ -104,12 +104,14 @@ enum Action {
     Refresh,
     Copy,
     Note(i32),
+    ToggleReviewedNotes,
 }
 #[derive(Default)]
 struct App {
     search: String,
     note: usize,
     total_notes: usize,
+    reviewed_notes: bool,
     tab: usize,
     hit: Vec<(RECT, Action)>,
     focus: Option<usize>,
@@ -528,7 +530,7 @@ impl App {
                 "",
                 false,
             );
-            if self.tab == 6 {
+            if self.tab == 6 && !self.reviewed_notes {
                 let term = if self.search.is_empty() {
                     "Type to search notes…"
                 } else {
@@ -544,7 +546,7 @@ impl App {
                     false,
                 );
             }
-            let extra = if self.tab == 6 {
+            let extra = if self.tab == 6 && !self.reviewed_notes {
                 if self.note > 0 {
                     self.button(
                         dc,
@@ -573,7 +575,15 @@ impl App {
                     DIM,
                     false,
                 );
-                46
+                self.button(
+                    dc,
+                    rect(x, 196, width.min(242), 34),
+                    Action::ToggleReviewedNotes,
+                    "Reviewed recovery   F8",
+                    "",
+                    false,
+                );
+                88
             } else {
                 0
             };
@@ -842,6 +852,69 @@ mod tests {
         assert!(notes("unmatched_strict_fixture_42").is_empty());
     }
     #[test]
+    #[ignore = "Only run opt-in on an isolated Windows runner, never an owner's normal desktop"]
+    fn reviewed_recovery_round_trip_in_native_controls() {
+        struct Window(HWND);
+        impl Drop for Window {
+            fn drop(&mut self) {
+                unsafe { DestroyWindow(self.0); }
+            }
+        }
+        fn window_text(edit: HWND) -> String {
+            let size = unsafe { GetWindowTextLengthW(edit) };
+            assert!(size >= 0 && size < 100_000);
+            let mut buffer = vec![0; size as usize + 1];
+            let count = unsafe { GetWindowTextW(edit, buffer.as_mut_ptr(), size + 1) };
+            String::from_utf16(&buffer[..count as usize]).unwrap()
+        }
+
+        unsafe {
+            // This does not call main(), volumes(), wpeinit or any device/tool entry.
+            // The normal handlers run on our two disposable, native Windows controls only.
+            let instance = GetModuleHandleW(null());
+            let hwnd = CreateWindowExW(
+                0, wide("STATIC").as_ptr(), wide("INTA reviewed guide fixture").as_ptr(),
+                WS_OVERLAPPEDWINDOW, 0, 0, 1000, 760, null_mut(), null_mut(), instance, null(),
+            );
+            assert!(!hwnd.is_null());
+            let _window = Window(hwnd);
+            let edit = CreateWindowExW(
+                0, wide("EDIT").as_ptr(), null(), WS_CHILD | WS_VSCROLL | ES_READONLY as u32 | ES_MULTILINE as u32,
+                0, 0, 620, 520, hwnd, null_mut(), instance, null(),
+            );
+            assert!(!edit.is_null());
+            STATE.with_borrow_mut(|s| {
+                *s = App { edit: edit as isize, ..App::default() };
+            });
+            ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            ShowWindow(edit, SW_SHOWNA);
+            assert!(GetWindowLongW(edit, GWL_STYLE) as u32 & ES_READONLY as u32 != 0);
+            assert!(key(hwnd, VK_F7));
+            STATE.with_borrow_mut(|s| s.search = "windows".into());
+            show_note(hwnd, 0);
+            assert!(notes("windows").len() > 1);
+            assert!(key(hwnd, VK_RIGHT));
+            let selected = window_text(edit);
+            assert!(selected.contains("Field note 2 of"));
+            assert_eq!(GetFocus(), edit, "the native review control did not receive focus");
+
+            assert!(key(hwnd, VK_F8));
+            let reviewed = window_text(edit);
+            assert!(reviewed.contains("REVISION 3 / current in this bundle"));
+            assert!(reviewed.contains("REVISION 1 / historical"));
+            assert!(reviewed.contains("Work only from a healthy verified copy"));
+            assert!(reviewed.contains("Tool documentation links are not offered"));
+            assert!(reviewed.contains("Nothing starts a tool"));
+            assert!(key(hwnd, VK_ESCAPE));
+            assert_eq!(GetFocus(), edit, "native focus did not return to Field Notes");
+            assert_eq!(window_text(edit), selected);
+            STATE.with_borrow(|s| {
+                assert!(!s.reviewed_notes && s.tab == 6 && s.note == 1 && s.search == "windows");
+            });
+        }
+    }
+
+    #[test]
     fn every_navigation_section_has_a_render_path() {
         assert_eq!(HEAD.len(), NAV.len());
         assert_eq!(DESC.len(), NAV.len());
@@ -854,14 +927,18 @@ mod tests {
     }
 }
 unsafe fn show_note(hw: HWND, change: i32) {
+    show_note_view(hw, Some(change));
+}
+
+unsafe fn show_note_view(hw: HWND, change: Option<i32>) {
     let (edit, body) = STATE.with_borrow_mut(|s| {
         let results = notes(&s.search);
         s.total_notes = results.len();
-        s.note = if change == 0 {
+        s.note = if change == Some(0) {
             0
         } else {
             s.note
-                .saturating_add_signed(change as isize)
+                .saturating_add_signed(change.unwrap_or(0) as isize)
                 .min(results.len().saturating_sub(1))
         };
         let content = match results.get(s.note) {
@@ -897,11 +974,29 @@ unsafe fn act(hw: HWND, a: Action) {
         (s.tab, s.folder.clone(), s.edit as HWND)
     });
     match a {
+        Action::ToggleReviewedNotes if tab == 6 => {
+            let reviewed = STATE.with_borrow_mut(|s| {
+                s.reviewed_notes = !s.reviewed_notes;
+                s.generation += 1;
+                s.report = Some(if s.reviewed_notes { "Reviewed recovery" } else { "Field notes" }.into());
+                s.reviewed_notes
+            });
+            if reviewed {
+                let body = include_str!(concat!(env!("OUT_DIR"), "/reviewed-recovery.txt")).replace('\n', "\r\n");
+                SetWindowTextW(edit, wide(body).as_ptr());
+                SetFocus(edit);
+            } else {
+                show_note_view(hw, None);
+                SetFocus(edit);
+            }
+        }
+        Action::ToggleReviewedNotes => {}
         Action::Note(delta) => show_note(hw, delta),
         Action::Tab(i) => {
             ShowWindow(edit, SW_HIDE);
             STATE.with_borrow_mut(|s| {
                 s.tab = i;
+                s.reviewed_notes = false;
                 s.report = None;
                 s.generation += 1;
             });
@@ -919,6 +1014,9 @@ unsafe fn act(hw: HWND, a: Action) {
             } else if i == 0 {
                 STATE.with_borrow_mut(|s| s.volumes = volumes())
             }
+        }
+        Action::Close if STATE.with_borrow(|s| s.reviewed_notes) => {
+            act(hw, Action::ToggleReviewedNotes);
         }
         Action::Close => {
             ShowWindow(edit, SW_HIDE);
@@ -1074,8 +1172,9 @@ unsafe fn key(hw: HWND, k: u16) -> bool {
     let shift = GetKeyState(VK_SHIFT as i32) < 0;
     let a = match k {
         VK_F1..=VK_F7 => Some(Action::Tab((k - VK_F1) as usize)),
+        VK_F8 if STATE.with_borrow(|s| s.tab == 6) => Some(Action::ToggleReviewedNotes),
         VK_F10 => Some(Action::Console),
-        VK_LEFT | VK_RIGHT if STATE.with_borrow(|s| s.tab == 6) => {
+        VK_LEFT | VK_RIGHT if STATE.with_borrow(|s| s.tab == 6 && !s.reviewed_notes) => {
             Some(Action::Note(if k == VK_LEFT { -1 } else { 1 }))
         }
         VK_ESCAPE => Some(Action::Close),
@@ -1200,7 +1299,7 @@ fn main() {
         SetFocus(hw);
         let mut msg: MSG = std::mem::zeroed();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
-            if msg.message == WM_CHAR && STATE.with_borrow(|s| s.tab == 6) {
+            if msg.message == WM_CHAR && STATE.with_borrow(|s| s.tab == 6 && !s.reviewed_notes) {
                 if let Some(ch) = char::from_u32(msg.wParam as u32) {
                     if ch == '\u{8}' || !ch.is_control() {
                         STATE.with_borrow_mut(|s| {

@@ -1,3 +1,5 @@
+mod reviewed_readback;
+
 fn main() {
     let path = "../../assets/inta-brand/application-64.png";
     println!("cargo:rerun-if-changed={path}");
@@ -43,4 +45,13 @@ fn main() {
     }
     assert!(!entries.is_empty());
     std::fs::write(out.join("notes.txt"), entries.join("\x0c")).unwrap();
+    let release = "../../data/reviewed-fix-preview.json";
+    let digest = "../../data/reviewed-fix-preview.sha256";
+    println!("cargo:rerun-if-changed={release}");
+    println!("cargo:rerun-if-changed={digest}");
+    let catalog = reviewed_readback::render(
+        &std::fs::read(release).expect("Offline reviewed catalog is missing"),
+        std::fs::read_to_string(digest).expect("Offline reviewed catalog pin is missing").trim(),
+    ).expect("Offline reviewed catalog did not match the reviewed contract");
+    std::fs::write(out.join("reviewed-recovery.txt"), catalog).unwrap();
 }

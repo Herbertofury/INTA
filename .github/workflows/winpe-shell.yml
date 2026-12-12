@@ -1,6 +1,12 @@
 name: Check native Windows PE Rescue
 on:
   workflow_dispatch:
+    inputs:
+      reviewed_gui_only:
+        description: Opt-in authored Win32 F7/F8/Esc fixture on this isolated Windows runner
+        required: false
+        type: boolean
+        default: false
   pull_request:
     paths:
       - 'native/rescue-shell/**'
@@ -28,5 +34,16 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify imaging safeguards, inventory, diagnostic parsers and x64 desktop
+        if: inputs.reviewed_gui_only != true
         shell: pwsh
         run: ./native/rescue-shell/verify.ps1 -TargetDir (Join-Path $env:RUNNER_TEMP 'rescue-target')
+      - name: Exercise the reviewed recovery viewer on owned Win32 controls
+        if: github.event_name == 'workflow_dispatch' && inputs.reviewed_gui_only == true
+        shell: pwsh
+        run: |
+          $env:CARGO_TARGET_DIR = Join-Path $env:RUNNER_TEMP 'rescue-gui-proof'
+          Push-Location ./native/rescue-shell
+          try {
+            cargo test --locked reviewed_recovery_round_trip_in_native_controls -- --ignored --nocapture
+            if ($LASTEXITCODE) { throw 'Native reviewed recovery GUI proof failed' }
+          } finally { Pop-Location }
