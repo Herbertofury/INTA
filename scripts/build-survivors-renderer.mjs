@@ -18,6 +18,11 @@ const source = readFileSync(renderer, 'utf8');
 const imports = source.match(/import\s*\{([\s\S]*?)\}\s*from '.\/assets\/cyber-survivors\/renderer-vendor\.mjs'/u);
 if (!imports) throw Error('Could not find the renderer vendor imports.');
 const symbols = imports[1].split(',').map(value => value.trim()).filter(value => value && value !== 'GLTFLoader');
+// The pinball deck and the boarding rooms share the existing Three runtime.
+// Export the underlying renderer's targets and shader classes once.
+for (const name of ['OrthographicCamera', 'WebGLRenderTarget', 'DepthTexture', 'ShaderMaterial', 'NoBlending', 'HalfFloatType']) {
+  if (!symbols.includes(name)) symbols.push(name);
+}
 const { rolldown } = await import(pathToFileURL(join(modules, 'rolldown', 'dist', 'index.mjs')).href);
 const entry = '\0inta-survivors-three';
 const bundle = await rolldown({

@@ -434,3 +434,30 @@ body:has(#view-arcade:not([hidden]) [data-arcade-game=pinball]:not([hidden])) #m
 .inta-pinball .inta-pinball-cabinet[data-on-foot=true] .inta-pinball-scoreboard {background:#081428cb;padding-bottom:.56rem}
 .inta-pinball .inta-orbit-radar{white-space:pre-line;text-align:right}
 .inta-pinball .inta-pinball-cabinet[data-on-foot=true] .inta-pinball-controls button:not(:disabled){opacity:1;background:#223653;color:#e7fdff;border-color:#46808e}
+
+/* The boarding controls belong to the play surface in fullscreen as well. */
+.inta-pinball .inta-deck-actions {
+  position:absolute;z-index:5;left:18px;bottom:78px;display:flex;gap:5px;align-items:center;
+}
+.inta-pinball .inta-deck-actions[hidden],.inta-pinball .inta-deck-actions button[hidden]{display:none}
+.inta-pinball .inta-deck-actions button {
+  touch-action:manipulation;border:1px solid #b7dbe39c;border-radius:6px;
+  font:700 12px/1.1 system-ui;color:#e9f4f9;background:#081d31df;padding:8px 10px;
+  min-height:36px;min-width:51px;cursor:pointer;transition:box-shadow .11s ease,border-color .11s ease;
+}
+.inta-pinball .inta-deck-actions [data-wave]:enabled{color:#09182d;background:#84edda;border-color:#dbfff5}
+.inta-pinball .inta-deck-actions button:disabled{opacity:.8;cursor:default}
+.inta-pinball .inta-deck-actions button:hover:enabled,.inta-pinball .inta-deck-actions button:focus-visible{border-color:white;box-shadow:0 0 0 2px #41ccea}
+.inta-pinball .inta-deck-actions button:active:enabled{transform:translateY(1px)}
+@container (width < 660px) or (height < 425px){
+  .inta-pinball .inta-deck-actions {left:10px;bottom:60px}
+  .inta-pinball .inta-deck-actions button {min-width:46px;padding:6px 8px;font-size:11px}
+}
+@media (pointer:coarse) {
+  .inta-pinball .inta-deck-actions [data-lock]{display:none}
+  .inta-pinball .inta-deck-actions button{min-width:58px;min-height:43px}
+}
+
+.inta-pinball .inta-deck-actions [data-sight][aria-pressed=true] {
+  color:#062331;background:#c1e5ff;border-color:white;box-shadow:0 0 15px #559ed74d
+}

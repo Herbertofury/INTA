@@ -1,11 +1,15 @@
-// A world-space input pilot. It has to touch every fuel cell then the hatch.
-// Move across the open crosswalks to stay clear of both rows of columns.
+// Travel to the upper gallery on the main aisle, then use the fuel
+// crosswalk to reach both wings. The back wall now has structural towers.
+export function deckKey({x,z,cells}){
+  const side=target=>x<target?'d':'a';
+  const walk=target=>z>target?'w':'s';
+  if(cells.length===0)return Math.abs(x)>.58?side(0):walk(10);
+  const high=cells.find(c=>c.x===0);
+  if(high)return Math.abs(x)>.58?side(0):walk(high.z);
+  const target=cells[0];
+  return Math.abs(z-target.z)>.55?walk(target.z):side(target.x);
+}
 export function pilotDeck(deck){
-  const {x,z,cells}=deck;
-  const target=cells.find(c=>c.x===0)??cells[0]??{x:0,z:10};
-  const side=Math.sign(target.x-x);
-  if(Math.abs(x-target.x)>.35&&(target.x===0||Math.abs(z)>5.8)){
-    return {left:side<0,right:side>0,fire:true};
-  }
-  return {forward:z>target.z,backward:z<=target.z,fire:true};
+  const key=deckKey(deck);
+  return {left:key==='a',right:key==='d',forward:key==='w',backward:key==='s',fire:true};
 }

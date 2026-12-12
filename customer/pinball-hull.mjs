@@ -1,5 +1,6 @@
 // Wayfarer class • CNC-cut heat shield, outriggers and engine housings.
 // Geometry is assembled into one indexed surface per vessel, including bevels.
+import {applyEnamel,placard} from './pinball-enamel.mjs';
 import * as T from './assets/cyber-survivors/renderer-vendor.mjs';
 import {surface,radial,stars,word} from './pinball-art.mjs';
 import {cabinetRail,rollovers,bumpers} from './pinball-table.mjs';
@@ -34,7 +35,7 @@ export function armour(ship) {
     }
   }
   polygon([[112,4],[346,4],[470,93],[477,565],[412,675],[68,675],[1,563],[9,104]],-56,-2,edge,13);
-  polygon([[123,6],[344,6],[416,61],[70,61]],-4,3,base,6);
+  polygon([[123,6],[344,6],[408,42],[77,42]],-4,3,base,6);
   for(const d of [-1,1]){
     const X=x=>240+x*d;
     const part=(pts,b,t,m,r)=>polygon(pts.map(([x,y])=>[X(x),y]),b,t,m,r);
@@ -230,9 +231,9 @@ export function dryDock(c,ship,a,p){
     }
   }
   // Stencilled ceramic service tiles, inspection stripes, deck abrasion.
-  c.fillStyle='#1d2934';c.fillRect(142,49,162,32);
-  word(c,(ship?.name||'VANGUARD').toUpperCase(),223,71,17,'#f2eee4',3);
-  c.fillStyle='#29323a';c.fillRect(164,341,118,21);
+  applyEnamel(c,ship?.id,false);
+  placard(c,ship?.id,223,45,(ship?.name||'VANGUARD').toUpperCase(),'',153);
+  c.fillStyle='#091a29dd';c.fillRect(174,341,98,21);
   word(c,({kestrel:'AIR WING',solace:'MED BAY',nightglass:'COMMAND',copperwake:'FOUNDRY'})[ship?.id]||'POWER BUS',223,355,9,'#f6ead8',2);
   const relay=ship?.relay??{x:232,y:387};
   for(const d of [-1,1])for(let n=0;n<3;n++){
@@ -269,7 +270,7 @@ export function dryDock(c,ship,a,p){
     c.fillRect(rng()*480,rng()*680,rng()**6*5+.3,.46);
   }
   const vignette=c.createRadialGradient(230,330,52,230,330,336);
-  vignette.addColorStop(0,'#ffefd319');vignette.addColorStop(.66,'#08133222');vignette.addColorStop(1,'#030910d9');
+  vignette.addColorStop(0,'#ffd9ac08');vignette.addColorStop(.66,'#08133222');vignette.addColorStop(1,'#030910d9');
   c.fillStyle=vignette;c.fillRect(0,0,480,680);
   c.restore();
 }
@@ -316,24 +317,121 @@ export function cosmos(){
   radial(c,40,520,900,'#065778','#05497173','#0000');
   radial(c,1520,395,740,'#632938','#55113242','#0000');
   nebula(c);
+  return c;
+}
+
+// Paint a fresh orbital horizon only on docking. The expensive nebula is
+// retained once. Texture cropping and parallax stay on the GPU.
+const horizons={
+  lantern:{col:'#258fa8',edge:'#89e8fa',aura:'#2a757c',dusk:'#112a51',sun:'#ffa84e',x:-104,y:658,r:336,tilt:-.84,rings:true},
+  copperwake:{col:'#cb4c2b',edge:'#ffd799',aura:'#8c382b',dusk:'#491827',sun:'#ff6322',x:1600,y:597,r:348,tilt:.69,rings:true},
+  nightglass:{col:'#754bc4',edge:'#feabed',aura:'#52248b',dusk:'#27084c',sun:'#a38aff',x:118,y:341,r:195,tilt:-.15,eclipse:true},
+  solace:{col:'#4fc4b2',edge:'#f6fac4',aura:'#0e7564',dusk:'#052c38',sun:'#ffffa3',x:1412,y:580,r:254,tilt:.2},
+  kestrel:{col:'#cf8745',edge:'#ffca75',aura:'#76513b',dusk:'#351c32',sun:'#ffd949',x:-81,y:342,r:443,tilt:-.38}
+};
+
+function sunburst(c,x,y,r,col){
+  c.save();c.translate(x,y);c.globalCompositeOperation='lighter';
+  radial(c,0,0,r*13,col+'b7',col+'31',col+'07','#0000');
+  radial(c,0,0,r*4,'#FFFFE8',col+'99',col+'11','#0000');
+  radial(c,0,0,r*1.45,'#ffffff','#fffde4','#fff9bdaa','#0000');
+  c.scale(1,.022);radial(c,0,0,r*21,'#fffaef',col+'68','#0000');
+  c.restore();
+}
+function annulus(c,r,front,edge,rand){
   c.save();
-  c.translate(1354,245);
-  c.globalCompositeOperation='lighter';
-  radial(c,0,0,157,'#fffdeb','#ff9f4557','#ff644011','#0000');
-  radial(c,0,0,47,'#fffaea','#ff951535','#0000');
-  c.save();c.scale(1,.017);radial(c,0,0,240,'#ffe7ac','#fc916445','#0000');c.restore();
-  c.globalCompositeOperation='source-over';
-  const moon=c.createRadialGradient(-28,-28,2,13,10,65);
-  moon.addColorStop(0,'#040919');moon.addColorStop(.76,'#281831');moon.addColorStop(.95,'#d04f27');moon.addColorStop(1,'#ffdb97');
-  c.beginPath();c.arc(50,40,58,0,full);c.fillStyle=moon;c.fill();c.restore();
-  c.save();c.translate(50,701);c.rotate(-.45);
-  radial(c,0,0,504,'#1692ea','#048cbc9b','#0000');
-  const atmosphere=c.createRadialGradient(-118,148,36,-75,113,482);
-  ['#050915','#070a1a','#0b2a40','#1987a5','#eaefff'].forEach((col,i)=>atmosphere.addColorStop([0,.59,.8,.912,1][i],col));
-  c.beginPath();c.arc(0,0,353,0,full);c.fillStyle=atmosphere;c.fill();c.clip();
-  for(let n=0;n<470;n++){
-    c.strokeStyle=n%3?'#a5d5ff04':'#0212370c';c.lineWidth=2+n%7;
-    c.beginPath();c.arc(-500,2100,1740+n*1.6,4,6);c.stroke();
+  c.scale(1,.284);
+  for(let j=0;j<206;j++){
+    const rad=(1.226+j*.004)*r;
+    if((j>87&&j<99)||(j>139&&j<148))continue;
+    c.strokeStyle=j%3?edge:'#abcee4';c.globalAlpha=(.11+.39*rand())*(j<87?.99:.49);
+    c.lineWidth=rand()*r*.009+.4;c.beginPath();c.arc(0,0,rad,front?0:Math.PI,front?Math.PI:full);
+    c.stroke();
   }
-  c.restore();return c;
+  c.restore();
+}
+function gasGiant(c,p,rand){
+  const {x,y,r,edge,col}=p;c.save();c.translate(x,y);c.rotate(p.tilt);
+  if(p.rings)annulus(c,r,false,edge,rand);
+  radial(c,0,0,r*1.47,p.aura,p.aura+'c9',p.aura+'85','#0000');
+  const flip=x>768?-1:1;
+  if(p.eclipse){
+    for(let i=0;i<240;i++){
+      const q=rand()*full;
+      c.save();c.rotate(q);c.translate(r,0);c.scale(1,.36);
+      radial(c,0,0,rand()*93+9,edge+'48',col+'27','#0000');c.restore();
+    }
+  }
+  c.save();
+  c.beginPath();c.arc(0,0,r,0,full);c.clip();
+  const bands=c.createLinearGradient(0,-r,0,r);
+  bands.addColorStop(0,edge);bands.addColorStop(.25,col);
+  bands.addColorStop(.66,p.dusk);bands.addColorStop(1,p.aura);
+  c.fillStyle=bands;c.fillRect(-r,-r,r*2,r*2);
+  for(let j=0;j<365;j++){
+    const u=j/365,y0=(u-.5)*2.09*r;
+    const wobble=Math.sin(u*55)*.008;
+    c.lineWidth=(.001+rand()**3*.019)*r;
+    c.strokeStyle=j%3?(j%5?'#ffffff12':edge+'4a'):'#1c06383a';
+    c.beginPath();c.moveTo(-r,y0);c.bezierCurveTo(-r*.23,y0+r*(.06+wobble),
+      r*.22,y0+r*(.08-wobble),r,y0);c.stroke();
+  }
+  // The two gradient circles must be nested. Intersecting circles
+  // collapse to the last stop on several canvas renderers.
+  const shade=c.createRadialGradient(-r*.36*flip,r*.2,r*.08,0,0,r);
+  shade.addColorStop(0,'#030817fe');shade.addColorStop(.48,'#050e29db');
+  shade.addColorStop(.85,'#09133463');shade.addColorStop(.98,p.dusk+'08');
+  shade.addColorStop(1,edge+'d4');
+  c.fillStyle=shade;c.fillRect(-r,-r,r*2,r*2);
+  if(!p.eclipse){
+    const scatter=c.createRadialGradient(0,0,r*.932,0,0,r);
+    scatter.addColorStop(0,edge+'00');scatter.addColorStop(.86,edge+'6c');scatter.addColorStop(1,'#fffde5c2');
+    c.fillStyle=scatter;c.fillRect(-r,-r,r*2,r*2);
+    const terminator=c.createRadialGradient(-r*.62*flip,r*.03,r*.28,-r*.53*flip,r*.1,r*1.37);
+    terminator.addColorStop(0,'#03071bfc');terminator.addColorStop(.73,'#050818cf');
+    terminator.addColorStop(.89,'#050b2131');terminator.addColorStop(1,p.col+'19');
+    c.fillStyle=terminator;c.fillRect(-r,-r,r*2,r*2);
+  }
+  if(p.eclipse){
+    const halo=c.createRadialGradient(0,0,r*.75,0,0,r);
+    halo.addColorStop(0,'#080727');halo.addColorStop(.96,'#240b42');halo.addColorStop(1,edge);
+    c.fillStyle=halo;c.fillRect(-r,-r,2*r,2*r);
+  }
+  c.restore();
+  if(p.rings)annulus(c,r,true,edge,rand);
+  if(p.eclipse)sunburst(c,flip*r*.94,-r*.34,20,'#fa4fff');
+  c.restore();
+}
+export function starChart(c,dust,id){
+  let s=72;
+  const rand=()=>((s=(Math.imul(s,1664525)+1013904223)>>>0)/4294967296);
+  const p=horizons[id]||horizons.lantern,mirrored=p.x>768;
+  c.save();
+  if(mirrored){c.translate(1536,0);c.scale(-1,1);}
+  c.drawImage(dust.canvas,0,0);c.restore();
+  c.save();
+  c.fillStyle=p.dusk+'57';c.fillRect(0,0,1536,960);
+  radial(c,p.x,p.y,725,p.aura,p.aura+'88','#0000');
+  const sx=mirrored?129:1397,sy=p.eclipse?603:313;
+  sunburst(c,sx-34,sy-13,17,p.sun);
+  const moon=c.createRadialGradient(18,15,2,7,0,61);
+  moon.addColorStop(0,'#050813');moon.addColorStop(.78,p.dusk);
+  moon.addColorStop(.96,p.col);moon.addColorStop(1,p.edge);
+  c.save();c.translate(sx+29,sy+20);
+  c.beginPath();c.arc(0,0,53,0,full);c.fillStyle=moon;c.fill();c.restore();
+  gasGiant(c,p,rand);
+  // Pairs of navigation lights in a receding debris belt.
+  for(let j=0;j<118;j++){
+    const u=rand(),x=(mirrored?1-u:u)*1536,y=201+u*626+rand()**2*115+Math.cos(u*15)*25;
+    const r=rand()**3*9+.9;
+    c.save();c.translate(x,y);c.rotate(rand()*full);
+    c.beginPath();
+    for(let k=0;k<7;k++){
+      const q=full*k/7,h=(.56+.52*rand())*r;
+      c.lineTo(Math.cos(q)*h*1.3,Math.sin(q)*h);
+    }
+    c.closePath();c.fillStyle='#0b1026';c.fill();
+    c.lineWidth=.65;c.strokeStyle=p.edge+'62';c.stroke();c.restore();
+  }
+  c.restore();
 }

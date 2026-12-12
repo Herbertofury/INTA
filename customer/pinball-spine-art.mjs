@@ -1,9 +1,14 @@
-import {nose,upperRails,switches,crowns,banks,kickers,spinners} from './pinball-spine.mjs';
+import {nose,upperRails,layoutFor,crowns,banks,spinners} from './pinball-spine.mjs';
+import {applyEnamel,placard} from './pinball-enamel.mjs';
+import {skyway} from './pinball-skyways.mjs';
+import {ships} from './pinball-fleet.mjs';
+import {makeOutriggers,lightOutriggers} from './pinball-outriggers.mjs';
 const iron='#344458',navy='#152131',nickel='#9caeb5',amber='#ffac43',pearl='#fff1d8',tau=2*Math.PI;
 
 // Structure follows the same folded hull line as the collision mesh. Each
 // rib joins its opposite number across the centre of the keel.
-export function spineFixture(b,a,p){
+export function spineFixture(b,a,p,id){
+  const {switches,kickers}=layoutFor(id);
   const {bar,ring,disc,piece,glow}=b;
   const box=(...args)=>piece('box',...args);
   for(const [x,y,u,v] of upperRails){
@@ -31,7 +36,12 @@ export function spineFixture(b,a,p){
       if(k===.12||k===.6)glow(xx,yy,17,93,p);
     }
   }
-  box(223,-1041,-5,224,12,51,navy);
+  box(223,-1037,-5,224,12,42,navy);
+  for(const d of [-1,1])for(let j=0;j<9;j++){
+    const x=223+d*(10+j*14);
+    bar(x,-1019,3,x-d*7,-1057+j*2,4,8,9,iron);
+    bar(x,-1017,8,x-d*7,-1047+j*2,8,3,1,j%3?a:nickel,'light');
+  }
   for(const d of [-1,1]){
     for(const y of [-563,-91]){
       const x=223+d*203;
@@ -43,29 +53,13 @@ export function spineFixture(b,a,p){
       }
     }
   }
-  for(const y of [-704,-232]){
-    const w=y===-704?317:437;
-    box(223,y,-.4,w,1,170,'#34465a');
-    for(const d of [-1,1]){
-      for(let n=0;n<6;n++)box(223+d*(w/2-38),y-47+n*18,.4,47,1,6,navy,'metal',d*.26);
-      for(let n=0;n<14;n++)box(223+d*93,y-70+n*10,1,5,1,5,n%3?iron:p,'light');
-    }
-  }
+  makeOutriggers(b,id);
   for(const d of [-1,1]){
-    for(const y of [-369,-885]){
-      const x=223+d*(y===-369?365:273);
-      box(x,y,-27,92,65,235,navy);
-      box(x,y,3,80,12,214,iron);
-      for(let j=0;j<7;j++)box(x,y-74+j*17,16,62,12,10,j%2?iron:nickel,'metal',d*.26);
-      for(const u of [-1,1])box(x+31*u,y,15,5,11,184,u>0?amber:a,'light');
-      disc(x,y+76,24,30,25,navy);ring(x,y+76,37,23,a);
-      disc(x,y+76,39,15,5,nickel,'metal','stud');
-      glow(x,y+128,6,131,a);
-    }
     for(const [y0,y1] of [[-438,-157],[-950,-746]]){
       const x=223+d*(y0===-438?220:145);
       bar(x,y0,1,x,y1,1,3,1,navy);
       for(let y=y0;y<y1;y+=19){
+        if(switches.some(point=>Math.hypot(point.x-x,point.y-y)<point.r+11))continue;
         disc(x,y,1,5,3,navy,'metal','stud');disc(x,y,4,3,2,pearl,'light','stud');
       }
     }
@@ -92,7 +86,9 @@ export function spineFixture(b,a,p){
   }
 }
 export function liveSpine(b,s,a,p,t,label){
-  const {glow,ring,bar,disc,piece}=b,g=s.spine;
+  const {glow,ring,bar,disc,piece}=b,g=s.spine,id=ships[s.fleet.index].id;
+  const {switches}=layoutFor(id);
+  lightOutriggers(b,id,t,s,label);
   for(const [i,[x,y]] of crowns.entries()){
     const lit=g?.crown&(1<<i);
     ring(x,y,3,22,lit?amber:a);disc(x,y,2,20,3,navy);
@@ -132,7 +128,8 @@ export function liveSpine(b,s,a,p,t,label){
 
 // Engraved steel on the two upper decks. One transparent canvas follows the
 // collision outline. No new geometry or textures are built during a rally.
-export function engrave(c,a,p){
+export function engrave(c,a,p,id){
+  const {switches,kickers}=layoutFor(id);
   c.clearRect(0,0,640,1056);
   c.save();
   c.translate(97,1024);c.beginPath();c.moveTo(...nose[0]);for(const point of nose)c.lineTo(...point);
@@ -167,16 +164,29 @@ export function engrave(c,a,p){
       c.fillStyle=k%2?'#c28749':'#182431';c.fillRect(0,-12,5,19);c.restore();
     }
   }
+  applyEnamel(c,id,true);
   for(const {x,y} of switches){
     const wash=c.createRadialGradient(x,y,5,x,y,79);
     wash.addColorStop(0,p);wash.addColorStop(.51,p+'66');wash.addColorStop(1,'#0000');
     c.fillStyle=wash;c.fillRect(x-79,y-79,158,158);
   }
-  c.textAlign='center';c.letterSpacing='2px';
-  for(const [y,name,aim] of [[-770,'CROWN VAULT','LIGHT ALL THREE'],[-336,'DROP BANK','HULL REPAIR'],[-613,'SKY SPIN',''],[-178,'INDUCTION','']]){
-    c.fillStyle='#0c1521bf';c.fillRect(154,y-17,138,aim?40:22);
-    c.font='900 13px Segoe UI';c.fillStyle='#ffefdb';c.fillText(name,223,y);
-    c.fillStyle=a;c.font='700 9px Segoe UI';c.fillText(aim,223,y+15);
+  placard(c,id,id==='copperwake'?201:223,-735,'CROWN VAULT','LIGHT ALL THREE',134);
+  placard(c,id,223,-283,'DROP BANK','HULL REPAIR',126);
+  placard(c,id,223,-642,'SKY SPIN','',100);
+  placard(c,id,223,-178,'INDUCTION','',109);
+  const ramp=skyway(id);
+  for(const d of [-1,1]){
+    const x=223+160*d;
+    c.save();c.translate(x,-275);c.rotate(d*.1);
+    for(let n=0;n<3;n++){
+      c.beginPath();c.moveTo(-11,8*n);c.lineTo(0,8*n-6);c.lineTo(11,8*n);
+      c.lineWidth=3;c.strokeStyle=n===1?ramp.metal:ramp.tint;c.stroke();
+    }
+    c.restore();
+    const [xx,yy]=kickers[d===-1?0:1];
+    c.save();c.translate(xx,yy+32);c.rotate(d*.46);
+    c.font='900 10px "Segoe UI",sans-serif';c.letterSpacing='1.5px';c.textAlign='center';
+    c.fillStyle=ramp.tint;c.fillText(d===-1?'HOLD LEFT':'HOLD RIGHT',0,0);c.restore();
   }
   c.restore();
 }

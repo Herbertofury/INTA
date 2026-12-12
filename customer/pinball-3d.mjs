@@ -1,6 +1,9 @@
+import {sapphire} from './pinball-prism.mjs';
+import {createOptics} from './pinball-optics.mjs';
+import {hardwareGeometry,makeOutriggers,lightOutriggers} from './pinball-outriggers.mjs';
 import {isGate,isLong,longFlippers} from './pinball-spine.mjs';
 import {spineFixture,liveSpine,engrave} from './pinball-spine-art.mjs';
-import {armour,fittings,wake,dryDock,cosmos} from './pinball-hull.mjs';
+import {armour,fittings,wake,dryDock,cosmos,starChart} from './pinball-hull.mjs';
 import * as T from './assets/cyber-survivors/renderer-vendor.mjs';
 import {solidRails,launchGateSegment,flippers,flipperLength,flipperAngle,slingSegments,orbitWires,bumpers,rollovers} from './pinball-table.mjs';
 import {createHangar} from './pinball-hangar.mjs';
@@ -10,11 +13,11 @@ import {surface,radial,printDeck,stars,word} from './pinball-art.mjs';
 const TAU=2*Math.PI;
 const gun='#27304c',ink='#080f24',silver='#b1c7dc',brass='#ed9950',white='#fff8d4',ice='#67faff',hot='#ff357b';
 const palettes={solace:['#87ffc4','#3fc7d7'],kestrel:['#ffde79','#ed6156'],classic:[ice,hot],siege:['#45ffd0','#ff506b'],daily:['#9de8ff','#a06bff'],
-  endless:['#dd99ff','#ff6832'],lantern:['#35efff','#fc4984'],copperwake:['#ffb13e','#dc4540'],nightglass:['#b181ff','#37e7ff']};
+  endless:['#dd99ff','#ff6832'],lantern:['#52ffdf','#ff9e53'],copperwake:['#ffb13e','#dc4540'],nightglass:['#b181ff','#37e7ff']};
 
 // All pieces use table coordinates (x, down-table, elevation). Batch the
 // fixtures once per deck, stream moving pieces into separate instance buffers.
-function batching(scene,geos,materials,stationary=false){
+function batching(scene,geos,materials,stationary=false,metres=false){
   const buckets=new Map(),part=new T.Object3D(),color=new T.Color();
   function push(type,finish,tint){
     const key=type+finish;
@@ -26,7 +29,7 @@ function batching(scene,geos,materials,stationary=false){
     if(b.used===b.size||!b.mesh){
       if(b.mesh){scene.remove(b.mesh);b.mesh.dispose();b.size*=2;}
       const m=b.mesh=new T.InstancedMesh(geos[type],materials[finish],b.size);
-      if(finish==='metal'){m.castShadow=stationary;m.receiveShadow=true;}
+      if(finish==='metal'||finish==='prism'){m.castShadow=stationary;m.receiveShadow=true;}
       m.frustumCulled=false;
       scene.add(m);
       for(let j=0;j<b.used;j++){
@@ -46,9 +49,13 @@ function batching(scene,geos,materials,stationary=false){
   function bar(x,y,z,xx,yy,zz,width,height,tint,finish='metal'){
     const dx=xx-x,dy=yy-y,dz=zz-z;
     part.position.set((x+xx)/2,(z+zz)/2,(y+yy)/2);
-    part.scale.set(width,height,Math.hypot(dx,dy,dz)+.24);
+    part.scale.set(width,height,Math.hypot(dx,dy,dz)+(metres?.003:.24));
     part.rotation.set(-Math.atan2(dz,Math.hypot(dx,dy)),Math.atan2(dx,dy),0,'YXZ');
     push('box',finish,tint);
+  }
+  function pose(type,x,y,z,w,h,d,tint,finish='metal',pitch=0,yaw=0,roll=0){
+    part.position.set(x,z,y);part.scale.set(w,h,d);
+    part.rotation.set(pitch,yaw,roll,'YXZ');push(type,finish,tint);
   }
   function facet(x,y,z,r,twist,roll,tint,finish){
     part.position.set(x,z,y);part.scale.set(r,r,1);
@@ -68,7 +75,7 @@ function batching(scene,geos,materials,stationary=false){
       b.used=0;
     }
   }
-  return {piece,bar,disc,ring,glow,shade,facet,end,destroy(){for(const b of buckets.values())b.mesh.dispose();}};
+  return {piece,bar,disc,ring,glow,shade,facet,pose,end,destroy(){for(const b of buckets.values()){scene.remove(b.mesh);b.mesh.dispose();}buckets.clear();}};
 }
 
 function fixtures(batch,ship,a,p,classic){
@@ -76,7 +83,10 @@ function fixtures(batch,ship,a,p,classic){
   if(classic)piece('box',240,340,-14,468,25,679,ink);
   else fittings(batch,ship,a);
   const extended=ships.includes(ship);
-  if(extended)spineFixture(batch,a,p);
+  if(extended){
+    spineFixture(batch,a,p,ship.id);
+    makeOutriggers(batch,ship.id,false);
+  }
   for(const [x,y,u,v] of solidRails){
     if(extended&&isGate([x,y,u,v]))continue;
     bar(x,y,6,u,v,6,8,12,gun);
@@ -141,7 +151,7 @@ function fixtures(batch,ship,a,p,classic){
       const q=TAU*n/16,dx=Math.cos(q),dy=Math.sin(q);
       piece('box',x+dx*(r-6),y+dy*(r-6),25,4,2,1.85,n%4?color:white,'light',q+.35);
     }
-    glow(x,y,16,118,i===2?'#196c7b':'#890a37');
+    glow(x,y,16,108,i===2?a:p);
   }
   bar(39,664,3,447,664,3,5,7,gun);bar(39,664,7,447,664,7,1,1,a,'light');
   for(let n=0;n<11;n++)piece('box',435,626+n*3.1,5,16,4,1.8,silver,'metal',.18);
@@ -181,6 +191,7 @@ function materials(){
   radial(flare,48,48,48,'#fff','#ffffff72','#ffffff18','#ffffff00');
   radial(contact,32,32,32,'#fff','#ffffffef','#ffffffb0','#ffffff00');
   return {
+    prism:sapphire(T),
     metal:new T.MeshStandardMaterial({metalness:.44,roughness:.29}),
     light:new T.MeshBasicMaterial(),
     glass:new T.MeshBasicMaterial({transparent:true,opacity:.34,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending}),
@@ -210,6 +221,26 @@ function orbSurface(){
 
 export function mountFoundry(canvas,onLost,onRestored){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
+  let optics=null,cinema=false,frames=0;
+  renderer.info.autoReset=false;
+  function lights(on){
+    try{
+      if(on)optics??=createOptics(T,renderer);
+      else {optics?.destroy();optics=null;}
+    }catch(err){console.warn('Packet Pinball lighting',err);}
+    return cinema=!!optics;
+  }
+  const supportsOptics=lights(true);
+  function expose(scene,camera,boarding=false){
+    if(cinema){
+      try{optics.render(scene,camera,boarding);return;}
+      catch(err){
+        renderer.setRenderTarget(null);lights(false);
+        console.warn('Packet Pinball using direct illumination',err);
+      }
+    }
+    renderer.render(scene,camera);
+  }
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(26,480/680,16,8600);
   const field=new T.Group();scene.add(field);
   const cast=new T.Raycaster(),ground=new T.Plane(new T.Vector3(0,1,0),-9),hit=new T.Vector3();
@@ -226,7 +257,7 @@ export function mountFoundry(canvas,onLost,onRestored){
   const rim=new T.DirectionalLight(0x87dfff,1.07);
   rim.position.set(140,90,140);
   scene.add(light,rim,new T.HemisphereLight(0xbcdeff,0x814a9b,.95));
-  const geos={box:new T.BoxGeometry(),can:new T.CylinderGeometry(1,1,1,36),
+  const geos={...hardwareGeometry(T),box:new T.BoxGeometry(),can:new T.CylinderGeometry(1,1,1,36),
     stud:new T.CylinderGeometry(1,1,1,8),plane:new T.PlaneGeometry().rotateX(-Math.PI/2),
     ring:new T.TorusGeometry(1,.05,6,48).rotateX(-Math.PI/2),
     sphere:new T.IcosahedronGeometry(1,4)};
@@ -235,7 +266,7 @@ export function mountFoundry(canvas,onLost,onRestored){
   const fixed=batching(field,geos,mats,true),moving=batching(scene,geos,mats);
   const hull=new T.Mesh(new T.BufferGeometry(),new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.44,metalness:.57}));
   hull.castShadow=hull.receiveShadow=true;field.add(hull);
-  const background=cosmos();
+  const dust=cosmos(),background=surface(1536,960);
   scene.background=makeTexture(background);
   const art=surface(480,680,2),map=makeTexture(art);
   const plate=new T.Mesh(geos.plane,new T.MeshStandardMaterial({map,roughness:.48,metalness:.21,alphaTest:.5}));
@@ -248,7 +279,7 @@ export function mountFoundry(canvas,onLost,onRestored){
   scene.add(...echoes);
   const chrome=orbSurface(),ball=new T.Mesh(geos.sphere,chrome);scene.add(ball);
   const hud=surface(480,680,2);
-  let width=0,height=0,dpr=2,track=340,prevTime=-1;
+  let width=0,height=0,dpr=2,track=340,pan=0,prevTime=-1;
   hud.canvas.className='inta-orbit-hud';hud.canvas.setAttribute('aria-hidden','true');
   canvas.after(hud.canvas);
   let previous='',a=ice,p=hot,cam='',angle=0;
@@ -261,7 +292,10 @@ export function mountFoundry(canvas,onLost,onRestored){
   landingSkin.map=makeTexture(landingArt);
   const receivingPlate=new T.Mesh(geos.plane,landingSkin);
   receivingPlate.scale.copy(plate.scale);receivingPlate.position.copy(plate.position);
-  arrival.add(receivingHull,receivingPlate);
+  const receivingInlay=inlay.clone();receivingInlay.material=inlay.material.clone();
+  const landingEtch=surface(640,1056,1.5);
+  receivingInlay.material.map=makeTexture(landingEtch);
+  arrival.add(receivingHull,receivingPlate,receivingInlay);
   let waitingId=null;
   arrival.visible=false;
   function prepareDestination(next){
@@ -272,6 +306,11 @@ export function mountFoundry(canvas,onLost,onRestored){
     const [primary,secondary]=palettes[next.id];
     dryDock(landingArt,next,primary,secondary);
     landingSkin.map.needsUpdate=true;
+    receivingInlay.visible=ships.includes(next);
+    if(receivingInlay.visible){
+      engrave(landingEtch,primary,secondary,next.id);
+      receivingInlay.material.map.needsUpdate=true;
+    }
     fixtures(landing,next,primary,secondary,false);
   }
   // Each optional dock is assembled only on first approach. Reuse the
@@ -322,6 +361,8 @@ export function mountFoundry(canvas,onLost,onRestored){
       renderer.setSize(Math.round(w*ratio),Math.round(h*ratio),false);
       camera.aspect=aspect;
     }
+    const sky=scene.background,sx=Math.min(1,aspect/1.6)*.962,sy=Math.min(1,1.6/aspect)*.962;
+    sky.repeat.set(sx,sy);
     const wide=aspect>1.06;
     const flight=!!s.fleet?.flight;
     const long=isLong(s)&&!flight,overview=long&&(view==='table'||view==='top'||!motion);
@@ -330,6 +371,7 @@ export function mountFoundry(canvas,onLost,onRestored){
     const elapsed=s.t-prevTime;
     const k=elapsed<0||view!==cam||!motion||prevTime<0||flight||resize||overview?1:1-Math.exp(-elapsed*(long?12:10));
     track+=(target-track)*k;
+    sky.offset.set(.5*(1-sx),(1-sy)*(.5+(motion?Math.max(-.2,Math.min(.2,track/4300)):0)));
     prevTime=s.t;
     angle=flight?.32:view==='top'?.0001:overview?.4:view==='low'?.78:.565;
     const wideHeight=flight?798:follow?Math.max(475,675/aspect):693;
@@ -340,7 +382,9 @@ export function mountFoundry(canvas,onLost,onRestored){
     camera.fov+=(want-camera.fov)*(cam!==view||flight||!follow||resize?1:k*.57);
     cam=view;camera.updateProjectionMatrix();
     const z=track+Math.sin(angle)*(overview?255:wide?88:60);
-    const cx=long?223:240;
+    const lead=follow&&s.orbit?.ramp?(s.orbit.side?1:-1)*Math.min(1,Math.sin(s.orbit.u*Math.PI)*1.48)*154:0;
+    pan+=(lead-pan)*k;
+    const cx=long?223+pan:240;
     camera.position.set(cx,Math.cos(angle)*dist,z+Math.sin(angle)*dist);
     camera.lookAt(cx,0,z);camera.updateMatrixWorld();
   }
@@ -487,9 +531,9 @@ export function mountFoundry(canvas,onLost,onRestored){
     }
   }
   function draw(s,mode,view,motion,aim){
-    fit(view,s,motion);
+    frames++;renderer.info.reset();fit(view,s,motion);
     if(s.deck){
-      hangar??=createHangar(T,batching,geos,mats,scene.background,fighter);
+      hangar??=createHangar(T,batching,geos,mats,expose);
       hud.clearRect(0,0,width,height);
       hangar.draw(renderer,hud,s.deck,width,height,motion);
       return;
@@ -497,12 +541,13 @@ export function mountFoundry(canvas,onLost,onRestored){
     const ship=shipFor(s.fleet),key=ship?.id||mode;
     if(key!==previous){
       previous=key;[a,p]=palettes[key];
+      starChart(background,dust,key);scene.background.needsUpdate=true;
+      rim.color.set(({nightglass:'#b69aff',copperwake:'#ff9162',solace:'#83ffdc',kestrel:'#ffb864'})[key]??'#78edff');
       hull.geometry.dispose();hull.visible=mode!=='classic';
       inlay.visible=isLong(s);
-      if(inlay.visible){engrave(etch,a,p);inlay.material.map.needsUpdate=true;}
+      if(inlay.visible){engrave(etch,a,p,key);inlay.material.map.needsUpdate=true;}
       if(hull.visible){
         hull.geometry=armour(ship);
-        if(key==='lantern'){a='#36f5e0';p='#ff6041';}
         dryDock(art,ship,a,p);
       }else printDeck(art,ship,mode,a,p);
       map.needsUpdate=true;fixtures(fixed,ship,a,p,!hull.visible);
@@ -528,7 +573,7 @@ export function mountFoundry(canvas,onLost,onRestored){
       word(hud,'FOCUS  '+Math.ceil(s.focus*100)+'%',width/2,height-25,12,ice);
     }
     if(arrival.visible){
-      transit(s,t,motion);moving.end();renderer.render(scene,camera);return;
+      transit(s,t,motion);moving.end();expose(scene,camera);return;
     }
     const {bar,piece,disc,ring,glow,shade}=moving;
     if(hull.visible)wake(moving,ship,a,t);
@@ -565,7 +610,10 @@ export function mountFoundry(canvas,onLost,onRestored){
         ring(target.x,target.y,4,16,white);glow(target.x,target.y,6,74,'#ffb03c');
       }
     }
-    if(isLong(s))liveSpine(moving,s,a,p,t,label);
+    if(isLong(s)){
+      liveSpine(moving,s,a,p,t,label);
+      lightOutriggers(moving,key,t,s,label,false);
+    }
     for(const flipper of isLong(s)?longFlippers:flippers){
       const {x,y,side}=flipper,q=flipperAngle(flipper,s[side]);
       const dx=Math.cos(q),dy=Math.sin(q),ex=x+dx*flipperLength,ey=y+dy*flipperLength;
@@ -638,7 +686,7 @@ export function mountFoundry(canvas,onLost,onRestored){
       hud.globalAlpha=1-age/.53;
       label('+'+f.points,f.x,f.y-age*54,39,13,white);hud.globalAlpha=1;
     }
-    moving.end();renderer.render(scene,camera);
+    moving.end();expose(scene,camera);
   }
 
   function combat(s,ship,aim,t){
@@ -729,13 +777,14 @@ export function mountFoundry(canvas,onLost,onRestored){
   const lost=e=>{e.preventDefault();onLost();};
   canvas.addEventListener('webglcontextlost',lost);
   canvas.addEventListener('webglcontextrestored',onRestored);
-  return {draw,aimPoint,visible(show){canvas.hidden=hud.canvas.hidden=!show;},
-    stats(){return {...renderer.info.render};},
+  return {draw,aimPoint,lights,supportsOptics,get cinematic(){return cinema;},visible(show){canvas.hidden=hud.canvas.hidden=!show;},
+    stats(){return {...renderer.info.render,frame:frames,cinema};},
     destroy(){
       canvas.removeEventListener('webglcontextlost',lost);
       canvas.removeEventListener('webglcontextrestored',onRestored);
-      hangar?.destroy();
+      hangar?.destroy();optics?.destroy();
       for(const dock of tendersInView)dock.dispose();
+      receivingInlay.material.map.dispose();receivingInlay.material.dispose();
       fixed.destroy();moving.destroy();landing.destroy();receivingHull.geometry.dispose();landingSkin.map.dispose();landingSkin.dispose();
       for(const g of Object.values(geos))g.dispose();
       light.shadow.dispose();

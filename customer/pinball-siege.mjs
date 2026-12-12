@@ -1,3 +1,4 @@
+import {PINBALL} from './pinball-table.mjs';
 import {dismount} from './pinball-boarding.mjs';
 import {shipFor,ships} from './pinball-fleet.mjs';
 
@@ -34,7 +35,7 @@ export const siegeUpgrades = Object.freeze({
 export function createSiege(seed = 18332) {
   return {seed:seed>>>0, wave:1, stage:'combat', hull:100, maxHull:100, spawned:0, nextSpawn:.6, cooldown:0, safeUntil:0,
     sequence:0, kills:0, shots:0, elapsed:0, enemies:[], bolts:[], warnings:[], choices:[], upgrades:{},
-    flux:0,novaAt:null,novaOrigin:null,arcs:[]};
+    flux:0,overload:0,novaAt:null,novaOrigin:null,arcs:[]};
 }
 
 export function createDailySiege(now = Date.now()) {
@@ -214,6 +215,14 @@ function support(table,time,relay){
     table.events.push({type:'cover-fire'});
   }
 }
+function rescueTarget(ship,visit,ball){
+  // Aim through the gap between the slings before seeking the next pad.
+  // Pulling directly toward the pad from underneath a sling traps the ball.
+  const pad=ship.bumpers[visit.hits%ship.bumpers.length];
+  if(ball.y<=366)return pad;
+  const bend=Math.min(1,(ball.y-366)/107);
+  return {x:pad.x+(223-pad.x)*bend,y:pad.y+(347-pad.y)*bend};
+}
 export function stepSiege(table,dt,input) {
   const siege=table.siege;
   const sortie=siege.stage==='sortie',departing=siege.stage==='departing';
@@ -223,6 +232,18 @@ export function stepSiege(table,dt,input) {
   const {ball}=table;
   const time=siege.elapsed+=dt;
   if(siege.arcs.length)siege.arcs=siege.arcs.filter(a=>a.until>table.t);
+  // Solace's rescue coils pull only while firing in the active playfield.
+  // Counter gravity and damp transverse drift. The ball still has to make
+  // real bumper contacts before the tender will follow the player home.
+  if(sortie&&table.fleet.visit.id===0&&!table.inShooter&&!table.orbit&&input.fire&&!input.aim&&table.t>=table.tiltUntil){
+    const target=rescueTarget(ship,table.fleet.visit,ball);
+    const x=target.x-ball.x,y=target.y-ball.y;
+    const range=Math.hypot(x,y)||1;
+    const pull=Math.min(1,315/range);
+    const accel=310*pull+Math.max(0,ball.y-380),loss=Math.exp(-dt*(.44+.87*pull));
+    ball.vx=ball.vx*loss+dt*accel*x/range;
+    ball.vy=ball.vy*loss+dt*(accel*y/range-PINBALL.gravity*.66);
+  }
   if(input.nova&&!siege.heldNova&&siege.flux>=100&&!departing&&!table.inShooter&&table.t>=table.tiltUntil)nova(table);
   siege.heldNova=!!input.nova;
   const total=Math.min(18,4+siege.wave*2);
@@ -257,8 +278,8 @@ export function stepSiege(table,dt,input) {
   if (input.fire && time>=siege.cooldown && !table.inShooter && table.t>=table.tiltUntil) {
     let aim=input.aim;
     if(!aim&&sortie&&table.fleet.visit.id===0){
-      const target=ship.bumpers[table.fleet.visit.hits%3];
-      aim={x:ball.x*2-target.x,y:ball.y*2-target.y};
+      const target=rescueTarget(ship,table.fleet.visit,ball);
+      aim={x:ball.x*2-target.x+.15*ball.vx,y:ball.y*2-target.y+.15*ball.vy};
     }
     if(!aim&&departing)aim={x:2*ball.x-ship.gate.x,y:2*ball.y-ship.gate.y};
     if(!aim){
@@ -270,11 +291,15 @@ export function stepSiege(table,dt,input) {
     }
     if(aim){
       const angle=Math.atan2(aim.y-ball.y,aim.x-ball.x);
-      const boost=siege.upgrades.capacitor??0;
+      // Spend one charge per offensive burst. Navigation recoil, tender
+      // contracts and stray shots at an empty table preserve the reward.
+      const solar=siege.overload>0&&!departing&&!sortie&&siege.enemies.some(e=>e.hp>0);
+      if(solar)siege.overload--;
+      const boost=(siege.upgrades.capacitor??0)+(table.t<table.spine?.heatUntil?1:0)+(solar?2:0);
       const weapon=armaments[siege.armament]??armaments.pulse;
       const recoil=weapon.recoil+35*(siege.upgrades.vector??0);
       const spread=siege.armament==='fan'?(siege.upgrades.split?[-.36,-.18,0,.18,.36]:[-.25,0,.25]):siege.upgrades.split?[0,siege.shots%2?-.21:.21]:[0];
-      for (const offset of spread) launchBolt(siege,ball.x,ball.y,angle+offset,weapon.speed+boost*85,weapon.damage+boost,false,weapon);
+      for (const offset of spread) launchBolt(siege,ball.x,ball.y,angle+offset,weapon.speed+boost*85,weapon.damage+boost,false,solar?{...weapon,color:'#ffe375',pierce:1+(weapon.pierce||0)}:weapon);
       if(!table.orbit){
         ball.vx-=Math.cos(angle)*recoil;
         ball.vy-=Math.sin(angle)*recoil;

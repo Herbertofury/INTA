@@ -1,6 +1,7 @@
 // Run against the real arcade route. Drive the cabinet with input events and
 // its public test clock. Never assign a score, an upgrade or a ship position.
 import assert from 'node:assert/strict';
+import {deckKey} from '../customer/tests/deck-pilot.mjs';
 import {mkdir} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 const {chromium}=process.env.INTA_PLAYWRIGHT_MODULE ?
@@ -62,11 +63,8 @@ try{
       await shot('foot-'+s.siege.wave);
       await page.keyboard.press('v');
       let held=new Set();
-      for(let j=0;j<240&&s.deck;j++){
-        const {cells,x,z}=s.deck;
-        const target=cells.find(c=>c.x===0)??cells[0]??{x:0,z:10};
-        const horizontal=Math.abs(target.x-x)>.53&&(target.x===0||Math.abs(z)>5.7);
-        const key=horizontal?(target.x<x?'a':'d'):(target.z>z?'s':'w');
+      for(let j=0;j<470&&s.deck;j++){
+        const key=deckKey(s.deck);
         for(const old of held)if(key!==old)await page.keyboard.up(old);
         held=new Set([key]);
         await page.keyboard.down(key);await page.keyboard.down('x');
