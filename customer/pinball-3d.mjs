@@ -12,6 +12,7 @@ import * as T from './assets/cyber-survivors/renderer-vendor.mjs';
 import {solidRails,launchGateSegment,flippers,flipperLength,flipperAngle,slingSegments,orbitWires,bumpers,rollovers} from './pinball-table.mjs';
 import {crewKit} from './pinball-locker.mjs';
 import {createBench} from './pinball-refit-art.mjs';
+import {createInsignia} from './pinball-insignia.mjs';
 import {createPortArt} from './pinball-port-art.mjs';
 import {createHangar} from './pinball-hangar.mjs';
 import {shipFor,ships,destination,tenders,routeId,lanes,slipstream,ringOffset} from './pinball-fleet.mjs';
@@ -404,7 +405,7 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
     camera.position.set(cx,Math.cos(angle)*dist,z+Math.sin(angle)*dist);
     camera.lookAt(cx,0,z);camera.updateMatrixWorld();
   }
-  let hangar,portArt,bench;
+  let hangar,portArt,bench,insignia;
   function transit(s,t,motion){
     const {index,flight,visit}=s.fleet;
     const {origin,lane,aiming,power}=flight;
@@ -558,6 +559,11 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
       portArt??=createPortArt(T,batching,geos,mats,dust,makeTexture);
       portArt.draw(s.station,width,height,expose);
       return;
+    }
+    if(s.debrief){
+      hud.clearRect(0,0,width,height);
+      insignia??=createInsignia(T,batching,geos,mats,dust,makeTexture,chrome);
+      insignia.draw(s.debrief,width,height,expose);return;
     }
     if(s.locker){
       hud.clearRect(0,0,width,height);
@@ -852,7 +858,7 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
     destroy(){
       canvas.removeEventListener('webglcontextlost',lost);
       canvas.removeEventListener('webglcontextrestored',onRestored);
-      bench?.destroy();portArt?.destroy();hangar?.destroy();kit.destroy();optics?.destroy();
+      bench?.destroy();portArt?.destroy();insignia?.destroy();hangar?.destroy();kit.destroy();optics?.destroy();
       for(const dock of tendersInView)dock?.dispose();
       receivingInlay.material.map.dispose();receivingInlay.material.dispose();
       fixed.destroy();moving.destroy();landing.destroy();receivingHull.geometry.dispose();landingSkin.map.dispose();landingSkin.dispose();

@@ -76,6 +76,9 @@ try{
     for(const key of ['wave','kills','hull','overload','upgrades'])assert.deepEqual(s.siege[key],record[key],key);
     for(const key of ['captured','index','fuel','armament'])assert.deepEqual(s.fleet[key],record[key],key);
     assert.deepEqual(s.siege.cores.map(c=>c.hp),record.coreHp);
+    for(const k of ['tricks','boarding','link','style','capsules','completions','best'])
+      assert.deepEqual(s.tour[k],record.counters[k],'redock '+k);
+    assert.ok(s.banked>=s.score);
     reloads.push(wave);
     console.log('Redocked',s.fleet.ship,wave,s.score,record.overload,record.coreHp);
   }
@@ -183,6 +186,46 @@ try{
   assert.equal(result.fleet.captured.length,2);
   assert.ok(result.fleet.captured.every(n=>n>0));
   assert.equal(result.fleet.fuel,5);
+  assert.equal(result.view,'track');
+  assert.equal(result.result.stats.boarding.wave,6);
+  assert.equal(result.result.stats.boarding.sorties,2);
+  assert.equal(result.result.place,1);
+  assert.equal(result.banked,result.score);
+  await page.waitForTimeout(500);
+  await shot('report-home','.inta-pinball-screen');
+  for(const pageNo of [1,2,3]){
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await $('[data-page-no="'+pageNo+'"]').getAttribute('aria-pressed'),'true');
+    await shot('report-'+pageNo,'.inta-pinball-screen');
+  }
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await $('[data-page-no="0"]').getAttribute('aria-pressed'),'true');
+  if(process.env.INTA_PINBALL_REPORT==='1'){
+    for(const [width,height] of [[320,690],[390,844],[844,390],[680,510],[1024,740],[1400,1030]]){
+      await page.setViewportSize({width,height});
+      await page.waitForTimeout(145);
+      for(let i=0;i<4;i++){
+        await $('[data-page-no="'+i+'"]').click();
+        const layout=await $('.inta-results').evaluate(root=>[root,...root.querySelectorAll('button,.inta-results-stack,.inta-results-readout,.inta-results-score')].map(el=>({
+          tag:el.className||el.nodeName,clipX:el.scrollWidth-el.clientWidth,clipY:el.scrollHeight-el.clientHeight
+        })));
+        console.log('Report',width,i,JSON.stringify(layout.filter(el=>el.clipY>2||el.clipX>2)));
+        await shot('report-'+width+'-'+i,'.inta-pinball-screen');
+        assert.ok(layout.every(el=>el.clipY<=2&&el.clipX<=2),'Clipped report at '+width+', page '+i);
+      }
+    }
+    await $('[data-station]').click();
+    assert.equal((await state()).station.earned,result.score);
+    await $('[data-install="drive"]').click();
+    await $('[data-port-exit]').click();
+    assert.equal((await state()).result.stats.shots,result.siege.shots);
+    await $('[data-again]').click();
+    const again=await state();
+    assert.equal(again.fit.drive,1);assert.equal(again.fleet.armament,'chain');
+    assert.equal(again.siege.wave,1);assert.equal(again.fleet.index,0);
+    assert.equal(again.running,true);assert.ok(!again.result);
+    await page.keyboard.press('p');
+  }
 
   if(process.env.INTA_PINBALL_SHIPYARD==='1'){
     await $('[data-station]').click();

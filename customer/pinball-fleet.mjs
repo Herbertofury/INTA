@@ -1,6 +1,7 @@
 import {createTour,earnedRank} from './pinball-scoring.mjs';
+import {packCounters,unpackCounters} from './pinball-flight-log.mjs';
 import {syncCores} from './pinball-reactors.mjs';
-import {flightTicket,postScore} from './pinball-station.mjs';
+import {flightTicket,postScore,readStation} from './pinball-station.mjs';
 import {bumpers,rollovers,shooter} from './pinball-table.mjs';
 
 export const ships = [
@@ -159,7 +160,7 @@ export function fleetCheckpoint(table) {
   const coreHp=syncCores(copy,ships[fleet.index])?.map(c=>c.hp);
   return {version:1,index:fleet.index,captured:fleet.captured??[0,0],fuel:fleet.fuel??0,armament:siege.armament,seed:siege.seed,
     score:table.score,wave:siege.wave,coreHp,ticket:flightTicket(table),hull:siege.hull,maxHull:siege.maxHull,upgrades:siege.upgrades,overload:siege.overload||0,
-    rank:table.tour?.rank,points:table.tour?.points,
+    rank:table.tour?.rank,points:table.tour?.points,counters:packCounters(table),
     multiplier:table.multiplier,ball:table.ballNumber,kills:siege.kills,flux:siege.flux,orbitMask:table.orbitMask};
 }
 
@@ -207,14 +208,23 @@ export function restoreFleetCheckpoint(table,saved){
   Object.assign(table,{score:saved.score,multiplier:saved.multiplier,ballNumber:saved.ball,orbitMask:saved.orbitMask});
   Object.assign(table.siege,{seed:saved.seed,flux:saved.flux,overload:saved.overload,wave:saved.wave,
     armament:saved.armament,hull:saved.hull,maxHull:saved.maxHull,kills:saved.kills,upgrades:{...saved.upgrades}});
+  unpackCounters(table,saved);
   const cells=syncCores(table,ships[saved.index]);
   if(saved.coreHp)cells.forEach((c,i)=>{c.hp=saved.coreHp[i];});
 }
 
-export function storeFleetCheckpoint(storage,table,slot=table?.fleet?.slot??'fleet') {
+export function storeFleetCheckpoint(storage,table,slot=table?.fleet?.slot??'fleet',owner=table?.log?.id) {
   const key=slotKey(slot);
   if(!key||table?.tour?.league||table?.fleet?.challenge)return;
   try {
+    // An older tab finishing a voyage cannot write over the pilot's next
+    // flight or clear its newer dock. Unticketed legacy saves still work.
+    if(owner){
+      const current=readStation(storage).logs[slot];
+      if(current&&owner!==current.id)return;
+      const last=readFleetCheckpoint(storage,slot);
+      if(table&&last?.ticket?.id===owner&&last.score>table.score)return;
+    }
     if(table){
       postScore(storage,table);
       storage.setItem(key,JSON.stringify(fleetCheckpoint(table)));

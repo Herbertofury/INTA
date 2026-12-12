@@ -13,7 +13,7 @@ const errors=[];
 async function run(width,height,touch,index){
   const page=await browser.newPage({viewport:{width,height},isMobile:touch,hasTouch:touch});
   page.setDefaultTimeout(8500);
-  page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,220));});
+  page.on('console',m=>{if(m.type()==='error'||m.text().includes('3D view interrupted'))errors.push(m.text().slice(0,220));});
   page.on('pageerror',e=>errors.push(e.message));
   const on=()=>page.waitForSelector('.inta-pinball-cabinet[data-view=track][data-engine=rapier]');
   const btn=s=>page.locator(s).first();
@@ -58,7 +58,20 @@ async function run(width,height,touch,index){
   }
   assert.equal(s.phase,'over');assert.equal(s.ballNumber,3);
   assert.ok(s.score>0);assert.equal(await save(),old);
+  assert.equal(s.view,'track',errors.join(' '));
+  assert.equal(s.result.place,1);
+  assert.equal(s.result.slot,'score'+index);
+  assert.equal(s.banked,s.score);
+  await page.waitForTimeout(505);
   await shot('end');
+  for(let j=1;j<3;j++){
+    await click('[data-page-no="'+j+'"]');
+    assert.equal(await btn('[data-page-no="'+j+'"]').getAttribute('aria-pressed'),'true');
+    await shot(j===1?'tricks':'scores');
+  }
+  await click('[data-station]');assert.ok((await state()).station.earned>=s.score);
+  await click('[data-port-exit]');
+  assert.equal(await btn('[data-page-no="2"]').getAttribute('aria-pressed'),'true');
   await click('[data-rally]');
   assert.ok((await btn('[data-score-ship="'+index+'"] small').innerText()).toLowerCase().includes('best'));
   await click('[data-score-back]');

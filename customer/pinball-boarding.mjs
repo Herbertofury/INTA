@@ -1,4 +1,5 @@
 import {wingman} from './pinball-companion.mjs';
+import {dockSortie} from './pinball-flight-log.mjs';
 import {settleDuel,wardHit,linkUp,stepLinks} from './pinball-duel.mjs';
 import {dangerFrame,dangerStep,dangerTargets,sever,disrupt} from './pinball-danger.mjs';
 import {grabTarget,salvage} from './pinball-salvage.mjs';
@@ -458,6 +459,7 @@ function stepEncounter(s,dt,k){
     d.cells.splice(i,1);takeCell(s,d,room,cell);
   }
   if(!d.cells.length&&distance(d,hatch)<1.55&&d.y<2){
+    dockSortie(s,d);
     s.deck=null;s.siege.flux=100;s.saveUntil=s.t+8;
     s.fleet.fuel=(s.fleet.fuel||0)|(1<<s.fleet.index);
     const repair=d.guard*15+(d.falls===0?5:0);

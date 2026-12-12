@@ -89,7 +89,10 @@ export function readStation(storage){
   }
   for(const key of slots){
     const log=data.logs?.[key];
-    if(validId(log?.id))port.logs[key]={id:log.id,high:safe(log.high)};
+    if(validId(log?.id)){
+      const high=safe(log.high);
+      port.logs[key]={id:log.id,high,prior:Math.min(high,safe(log.prior))};
+    }
   }
   if(port.levels.drive&&data.pull===true)port.pull=true;
   if(port.levels.nova&&data.routes?.[0]===2)port.routes[0]=2;
@@ -139,10 +142,12 @@ export function boardFlight(storage,s,saved){
   // starts at the old score so restoring history cannot mint points.
   const eligible=!returning||!entry||entry.id===id;
   if(eligible&&entry?.id!==id){
-    port.logs[slot]={id,high:saved?safe(saved.score):0};
+    const prior=saved?safe(saved.score):0;
+    port.logs[slot]={id,high:prior,prior};
     store(storage,port);
   }
-  s.log={id,slot,eligible,posted:0,goals:port.goals};
+  const posted=eligible&&entry?.id===id?entry.high-entry.prior:0;
+  s.log={id,slot,eligible,posted,goals:port.goals};
   if(s.fleet.challenge||s.tour?.league)return;
   const fit=s.fit={};
   for(const m of modules){
@@ -172,7 +177,7 @@ export function postScore(storage,s,objective){
   if(goal)port.goals[objective]=true;
   saved.high+=delta;port.earned+=delta;
   if(!Number.isSafeInteger(port.earned)||!store(storage,port))return 0;
-  log.posted+=delta;
+  log.posted=saved.high-saved.prior;
   log.goals=port.goals;
   return delta;
 }

@@ -16,6 +16,8 @@ function award(s,id){
   const chain=prior&&prior.id!==id&&s.t-prior.t<3.6?Math.min(5,prior.chain+1):1;
   const points=base*chain*s.multiplier*(s.t<s.overdriveUntil?2:1);
   const stunt=t.stunt={id,name,chain,t:s.t,points};
+  const hits=t.tricks??={};
+  hits[id]=(hits[id]||0)+1;
   t.style=(t.style||0)+points;t.link=Math.max(chain,t.link||0);
   s.score+=points;
   s.events.push({type:'trick',name,points,chain});

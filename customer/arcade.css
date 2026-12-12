@@ -978,3 +978,121 @@ body:has(#view-arcade:not([hidden]) [data-arcade-game=pinball]:not([hidden])) #m
   .inta-pinball .inta-pinball-cabinet[data-duel-screen=refit] .inta-game-overlay{overflow-y:auto}
   .inta-refit{min-height:362px}
 }
+
+/* Flight log. The medal, field of stars and reflective ball share the table renderer. */
+.inta-results{
+  --a:#7af9ea;--metal:#acd0ff;position:absolute;inset:0;overflow:visible;isolation:isolate;
+  color:#eff7ff;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:4cqh;
+  padding:5cqh max(5.6cqw,(100cqw - 1350px)/2);text-align:left;box-sizing:border-box;
+  background:linear-gradient(165deg,#000a23de 0%,transparent 27% 54%,#02091ed9 97%),linear-gradient(90deg,transparent 32%,#030b1eb5 61%);
+  font:500 clamp(12px,min(1.42cqw,2.38cqh),20px)/1.32 'Segoe UI',sans-serif;font-variant-numeric:tabular-nums;
+}
+.inta-results[data-place="1"]{--metal:#ffda8e}
+.inta-results[data-place="2"]{--metal:#d7efff}
+.inta-results[data-place="3"]{--metal:#ffb28f}
+.inta-results *{box-sizing:border-box}
+.inta-results :is(header,nav,footer){
+  position:static;display:flex;align-items:center;gap:.84em;border:0;box-shadow:none;
+  padding:0;margin:0;background:none;color:inherit;text-align:left;line-height:1.15;max-width:none;
+}
+.inta-results header{justify-content:space-between}
+.inta-results header>div,.inta-results-grid,.inta-results-score,.inta-results-readout{min-width:0;min-height:0}
+.inta-results small{font-weight:700;font-size:max(10px,.82em);line-height:1.24;letter-spacing:.165em;text-transform:uppercase;color:var(--a)}
+.inta-pinball .inta-game-overlay .inta-results h4{font:850 clamp(18px,min(4.35cqw,6.65cqh),70px)/1.15 'Segoe UI',sans-serif;letter-spacing:-.035em;text-align:left;margin:.08em 0 0}
+.inta-results-grid{display:grid;grid-template-columns:44% minmax(0,1fr);gap:4cqw}
+.inta-results-score{display:grid;grid-template-rows:minmax(0,1fr) auto;gap:1.6cqh;text-align:center}
+.inta-results-medal{position:relative;min-width:0;min-height:0}
+.inta-results-medal img{display:none;width:100%;height:100%;object-fit:contain}
+[data-view=flat] .inta-results{background:radial-gradient(ellipse at 20% 32%,#184767,#030a21 60%)}
+[data-view=flat] .inta-results-medal img{display:block}
+.inta-results-score small{color:var(--metal);letter-spacing:.21em;text-shadow:0 1px 7px #050920}
+.inta-results-score strong{font:800 clamp(28px,min(6.35cqw,10cqh),115px)/1.15 'Segoe UI',sans-serif;letter-spacing:-.045em;display:block;color:white;text-shadow:0 2px 10px #010616a8}
+.inta-results-score span{color:var(--a);font-weight:650}
+.inta-results-readout{align-self:center;display:grid;grid-template-rows:auto minmax(0,1fr);max-height:100%;padding:1.7em 2em;
+  border-radius:18px;background:linear-gradient(148deg,#102341cf,#071329da);border:1px solid #a0cfff40;box-shadow:0 16px 42px #03071d52}
+.inta-results nav{border-bottom:1px solid #9dbff436;gap:0}
+.inta-pinball .inta-game-overlay .inta-results nav button{
+  font:inherit;font-weight:600;flex:auto;min-width:0;min-height:38px;letter-spacing:.015em;
+  padding:.65em .55em;color:#a7bfdc;box-shadow:none;background:transparent;border:0;border-bottom:3px solid transparent;border-radius:0
+}
+.inta-pinball .inta-game-overlay .inta-results nav button:is([aria-pressed=true],:hover){color:var(--a);border-color:currentColor;background:#25476152}
+.inta-results-stack{display:flex;flex-direction:column;min-height:0;overflow:auto;scrollbar-width:thin}
+.inta-results dl,.inta-results ol{margin:0;list-style:none;padding:1.6em 0;display:grid;gap:1.27em .77em;
+  grid-template-columns:repeat(2,minmax(0,1fr));min-height:min(32cqh,18.7em);align-content:space-between}
+.inta-results dt{font-weight:550;color:#b8c9e0;font-size:.91em}
+.inta-results dd{margin:.07em 0 0;color:white;font-size:1.62em;line-height:1.08;font-weight:720}
+.inta-results .inta-results-tricks dt{font-size:1.05em;color:white;font-weight:700}
+.inta-results-tricks i{color:var(--a);font-style:normal;margin-inline-start:.24em}
+.inta-results .inta-results-tricks dd{font-size:.82em;color:#c0d0e6;font-weight:480;line-height:1.27;margin-top:.26em}
+.inta-results ol{grid-template-columns:100%;align-content:start}
+.inta-results li{display:grid;grid-template-columns:1.8em 1.2fr 1fr auto;gap:.55em;align-items:center;font-size:.9em;min-height:3.2em;color:#c9e1ff}
+.inta-results li strong{color:#f9fbff;font-weight:680}
+.inta-results li[aria-current] :is(b,strong){color:var(--metal)}
+.inta-results-note{padding-top:.9em;border-top:1px solid #9dbff436;color:var(--a);font-weight:550;font-size:.9em;margin-top:auto}
+.inta-results footer{justify-content:flex-end}
+.inta-results footer>span{margin-inline-end:auto;font-size:.82em;color:#c2d1e7}
+.inta-pinball .inta-game-overlay .inta-results footer button{
+  background:#09152dbd;color:#f4f9ff;border:1px solid #83a8cd70;padding:.84em 1.4em;min-height:38px;
+  font:inherit;font-weight:600;border-radius:2em;white-space:nowrap;
+}
+.inta-pinball .inta-game-overlay .inta-results footer button:hover{background:#1d3451}
+.inta-pinball .inta-game-overlay .inta-results footer button[data-again]{background:var(--a);color:#061c29;min-width:10em;font-weight:750}
+.inta-pinball .inta-game-overlay .inta-results footer button[data-again]:hover{background:#d0fff4}
+@container duel (height < 540px) or (width < 880px){
+  .inta-results{padding:3.55cqh 4cqw;gap:2.7cqh}
+  .inta-results-grid{grid-template-columns:40% minmax(0,1fr);gap:3.7cqw}
+  .inta-results-readout{padding:.8em 1.34em;border-radius:14px}
+  .inta-results :is(dl,ol){gap:.73em;padding:1em 0;min-height:min(35cqh,16em)}
+  .inta-results li{min-height:2.55em}
+  .inta-results-note{padding-top:.65em}
+  .inta-results dd{font-size:1.35em}
+}
+@container duel (width < 640px) or (aspect-ratio < 1/1){
+  .inta-results{padding:2.65cqh 4.5cqw;gap:2.45cqh;font-size:clamp(12px,2.97cqw,16px);
+    background:linear-gradient(#061128e6 0%,transparent 19% 28%,#020817d4 52%)}
+  .inta-results-grid{grid-template-columns:100%;grid-template-rows:minmax(0,1fr) auto;gap:2.5cqh}
+  .inta-results-score{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:100%;gap:4cqw;text-align:left;align-items:center}
+  .inta-results-medal{height:100%}
+  .inta-results-score strong{font-size:min(8.25cqw,5.4cqh)}
+  .inta-results-score small,.inta-results header small{font-size:9px;letter-spacing:.14em}
+  .inta-results-score span{font-size:.9em;letter-spacing:-.02em}
+  .inta-pinball .inta-game-overlay .inta-results h4{font-size:clamp(17px,5.7cqw,29px)}
+  .inta-results header{gap:.28em}
+  .inta-pinball .inta-game-overlay .inta-results button[data-station]{
+    font-size:max(10px,.9em);line-height:1.2;padding:.53em 1.15em;display:grid;
+    grid-template-columns:auto 1fr;gap:.12em .5em;text-align:left;border-radius:25px;
+  }
+  .inta-results .inta-port-invite span{padding:0;border:0}
+  .inta-results .inta-port-invite svg{grid-row:span 2}
+  .inta-results footer>span{display:none}
+  .inta-results footer{justify-content:space-evenly;gap:1.8cqw}
+  .inta-pinball .inta-game-overlay .inta-results footer button,
+  .inta-pinball .inta-game-overlay .inta-results footer button[data-again]{padding:.65em .75em;min-width:0;flex:auto}
+  .inta-results-readout{padding:.9em 1.1em}
+  .inta-results :is(ol,dl){min-height:min(31cqh,15em);gap:.68em;padding:.9em 0}
+  .inta-results-stack{overflow:visible}
+  .inta-results .inta-results-tricks dd{font-size:max(10.5px,.91em)}
+}
+@container duel (height < 426px) and (width >= 640px){
+  .inta-results{padding:2.4cqh 4cqw;gap:2.5cqh;font-size:11px}
+  .inta-results-readout{padding:.45em 1.25em}
+  .inta-results :is(ol,dl){gap:.5em;padding:.7em 0}
+  .inta-results dd{font-size:1.27em}
+  .inta-pinball .inta-game-overlay .inta-results nav button{min-height:31px;padding:.43em}
+  .inta-results :is(.inta-results-tricks dd,li){font-size:10px}
+  .inta-results-note{font-size:10px;padding-top:.43em}
+}
+@container duel (height < 488px) and (width < 640px){
+  .inta-results{font-size:11px;gap:1.75cqh}
+  .inta-results-readout{padding:.36em .88em}
+  .inta-results :is(ol,dl){gap:.48em;padding:.74em 0}
+  .inta-results dd{font-size:1.27em}
+  .inta-pinball .inta-game-overlay .inta-results nav button{min-height:32px;padding:.52em}
+  .inta-results-note{font-size:10px;padding-top:.5em}
+  .inta-results .inta-results-tricks dd{font-size:10.5px}
+  .inta-results .inta-results-tricks dt{font-size:1em}
+  .inta-results .inta-results-tricks{gap:.45em .75em}
+}
+.inta-pinball .inta-pinball-cabinet[data-duel-screen=report] .inta-game-overlay{overflow-y:auto}
+@container duel (width < 640px){.inta-results{min-height:405px}}
+@container duel (width >= 640px){.inta-results{min-height:295px}}
