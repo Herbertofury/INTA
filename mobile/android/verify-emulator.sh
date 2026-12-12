@@ -165,6 +165,11 @@ printf '%s\n' "Disposable-signing in-place proof: exact preview.3 source $prior_
 for stage in optics timeline-record timeline-reopen start resume verify-completed draft draft-verify invoice invoice-verify handoff diagnostic-import jobs-create jobs-switch jobs-return interrupted-billing interrupted-billing-reopen interrupted-billing-normal; do
   run_stage "$stage"
 done
+"$adb" -s "$serial" shell cmd connectivity airplane-mode enable
+"$adb" -s "$serial" shell svc wifi disable
+run_stage news-offline
+"$adb" -s "$serial" shell svc wifi enable
+"$adb" -s "$serial" shell cmd connectivity airplane-mode disable
 "$adb" -s "$serial" shell am start -W -n com.inta.mobile/.JobActivity
 sleep 1
 "$adb" -s "$serial" exec-out screencap -p > "$out/inta-job-completed.png"

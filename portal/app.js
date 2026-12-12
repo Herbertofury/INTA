@@ -1099,7 +1099,7 @@
     const related = jobs.filter(job => array(job.tools).includes(tool.id));
     const access = accessInfo(tool);
     const references = [{ title: `${tool.name} · official website`, url: tool.homepage }, { title: 'Documentation & usage', url: tool.docsUrl }, { title: 'Source or upstream reference', url: tool.sourceUrl }].filter((source, i, values) => source.url && values.findIndex(value => value.url === source.url) === i);
-    return `<a class="back-link" href="${esc(back?.href || '#tools')}">${icon('back')}${back ? 'Back to results' : 'All tools'}</a><header class="detail-header"><div class="detail-tool-title"><div><div class="page-eyebrow">${esc(categoryLabel(tool.category))}</div><h1>${toolName(tool, 'detail-brand-link')}</h1></div></div><p class="summary">${esc(tool.summary)}</p><div class="detail-meta">${tierPill(tool.tier)}${array(tool.platforms).map(platform => `<span class="pill">${esc(platform)}</span>`).join('')}<span class="pill">${esc(modeLabel(tool.mode))}</span></div><div class="detail-actions">${accessActions(tool, 'detail-access')}${external(tool.docsUrl, `${icon('book')}Documentation`, 'button ghost')}<button class="button ghost" data-save="${esc(tool.id)}" aria-pressed="${favorites.has(tool.id)}">${icon('bookmark')}<span>${favorites.has(tool.id) ? 'Saved to your toolkit' : 'Save to your toolkit'}</span></button></div></header><div class="detail-layout"><div class="detail-main">${access.note ? `<p class="access-note">${formatted(access.note)}</p>` : ''}<div class="callout">${icon('compass')}<div><h3>When to reach for it</h3><p>${formatted(tool.bestFor || tool.summary)}</p></div></div><div class="tool-info-grid"><section class="info-block"><span class="small-label">Platforms</span><p>${esc(array(tool.platforms).join(' · '))}</p></section><section class="info-block"><span class="small-label">How you use it</span><p>${esc(modeLabel(tool.mode) || 'See official documentation')}</p></section><section class="info-block"><span class="small-label">Availability &amp; pricing</span><p>${formatted(tool.pricing || 'See the official source for current terms.')}</p></section><section class="info-block"><span class="small-label">Recommendation</span><p>${esc(tierLabel(tool.tier))}${tool.tier === 'evaluate' ? ' · Validate it against your own workflow before relying on it.' : tool.tier === 'specialist' ? ' · Best for a specific diagnostic or recovery need.' : ' · A practical starting point for routine service work.'}</p></section></div>${tool.cautions ? `<div class="callout warning">${icon('info')}<div><h3>Before you use it</h3><p>${formatted(tool.cautions)}</p></div></div>` : ''}${array(tool.tags).length ? `<div class="detail-tags">${array(tool.tags).map(tag => `<span class="pill">${esc(tag)}</span>`).join('')}</div>` : ''}${onlineDetail(tool.id)}${cliEvidence(tool)}${toolEvidence(tool)}${selectionNotes(quickByTool.get(tool.id) || [], 'Used in these jobs')}<h2 class="block-heading">${icon('book')}Go to the source</h2>${sourceList(references)}<p class="sources-note">Source review: ${esc(dateLabel(tool.reviewedAt || reviewDate, true))}. Official pages and acquisition links are checked separately. File versions and availability can change after review.</p>${array(tool.provenance).length ? `<h2 class="block-heading">${icon('layers')}Why it is in the toolkit</h2><ul class="bullet-list">${array(tool.provenance).map(item => `<li>${safeUrl(item) ? external(item, `${esc(item)} ${icon('external')}`) : formatted(item)}</li>`).join('')}</ul>` : ''}</div><aside class="detail-aside"><section class="aside-card"><h3>${external(`${repo}/wiki/Tool-Selection`, 'Tool selection')}</h3><p>Compare diagnostic roles, supported systems, required access, and operating requirements before choosing a tool for the job.</p></section>${related.length ? `<section class="aside-card"><h3>Use it in a playbook</h3><div class="aside-tools">${related.map(job => `<a href="#job/${encodeURIComponent(job.id)}"><span class="aside-link-icon">${icon(jobIcon(job))}</span><span>${esc(job.title)}</span>${icon('arrow')}</a>`).join('')}</div></section>` : ''}<section class="aside-card"><h3>Contribute a correction</h3><p>Bring the official source and a short explanation of what it improves to the INTA repository.</p>${external(`${repo}/issues/new`, `Suggest an update ${icon('arrow')}`, 'button text')}</section></aside></div>`;
+    return `<a class="back-link" href="${esc(back?.href || '#tools')}">${icon('back')}${back ? 'Back to results' : 'All tools'}</a><header class="detail-header"><div class="detail-tool-title"><div><div class="page-eyebrow">${esc(categoryLabel(tool.category))}</div><h1>${toolName(tool, 'detail-brand-link')}</h1></div></div><p class="summary">${esc(tool.summary)}</p><div class="detail-meta">${tierPill(tool.tier)}${array(tool.platforms).map(platform => `<span class="pill">${esc(platform)}</span>`).join('')}<span class="pill">${esc(modeLabel(tool.mode))}</span></div><div class="detail-actions">${accessActions(tool, 'detail-access')}${external(tool.docsUrl, `${icon('book')}Documentation`, 'button ghost')}<button class="button ghost" data-save="${esc(tool.id)}" aria-pressed="${favorites.has(tool.id)}">${icon('bookmark')}<span>${favorites.has(tool.id) ? 'Saved to your toolkit' : 'Save to your toolkit'}</span></button></div></header><div class="detail-layout"><div class="detail-main">${access.note ? `<p class="access-note">${formatted(access.note)}</p>` : ''}<div class="callout">${icon('compass')}<div><h3>When to reach for it</h3><p>${formatted(tool.bestFor || tool.summary)}</p></div></div><div class="tool-info-grid"><section class="info-block"><span class="small-label">Platforms</span><p>${esc(array(tool.platforms).join(' · '))}</p></section><section class="info-block"><span class="small-label">How you use it</span><p>${esc(modeLabel(tool.mode) || 'See official documentation')}</p></section><section class="info-block"><span class="small-label">Availability &amp; pricing</span><p>${formatted(tool.pricing || 'See the official source for current terms.')}</p></section><section class="info-block"><span class="small-label">Recommendation</span><p>${esc(tierLabel(tool.tier))}${tool.tier === 'evaluate' ? ' · Validate it against your own workflow before relying on it.' : tool.tier === 'specialist' ? ' · Best for a specific diagnostic or recovery need.' : ' · A practical starting point for routine service work.'}</p></section></div>${tool.cautions ? `<div class="callout warning">${icon('info')}<div><h3>Before you use it</h3><p>${formatted(tool.cautions)}</p></div></div>` : ''}${array(tool.tags).length ? `<div class="detail-tags">${array(tool.tags).map(tag => `<span class="pill">${esc(tag)}</span>`).join('')}</div>` : ''}${onlineDetail(tool.id)}${cliEvidence(tool)}${toolEvidence(tool)}${selectionNotes(quickByTool.get(tool.id) || [], 'Used in these jobs')}<h2 class="block-heading">${icon('book')}Go to the source</h2>${sourceList(references)}${tool.evidenceStatus ? `<p class="sources-note"><strong>Verification</strong> ${esc(tool.evidenceStatus)}</p>` : ''}<p class="sources-note">Source review: ${esc(dateLabel(tool.reviewedAt || reviewDate, true))}. Official pages and acquisition links are checked separately. File versions and availability can change after review.</p>${array(tool.provenance).length ? `<h2 class="block-heading">${icon('layers')}Why it is in the toolkit</h2><ul class="bullet-list">${array(tool.provenance).map(item => `<li>${safeUrl(item) ? external(item, `${esc(item)} ${icon('external')}`) : formatted(item)}</li>`).join('')}</ul>` : ''}</div><aside class="detail-aside"><section class="aside-card"><h3>${external(`${repo}/wiki/Tool-Selection`, 'Tool selection')}</h3><p>Compare diagnostic roles, supported systems, required access, and operating requirements before choosing a tool for the job.</p></section>${related.length ? `<section class="aside-card"><h3>Use it in a playbook</h3><div class="aside-tools">${related.map(job => `<a href="#job/${encodeURIComponent(job.id)}"><span class="aside-link-icon">${icon(jobIcon(job))}</span><span>${esc(job.title)}</span>${icon('arrow')}</a>`).join('')}</div></section>` : ''}<section class="aside-card"><h3>Contribute a correction</h3><p>Bring the official source and a short explanation of what it improves to the INTA repository.</p>${external(`${repo}/issues/new`, `Suggest an update ${icon('arrow')}`, 'button text')}</section></aside></div>`;
   }
   const projectResources = [
     { icon: 'layers', title: 'The INTA wiki', body: 'Browse the complete technician field guide on GitHub. Read a procedure, follow its sources, or propose an improvement.', label: 'Open the wiki', url: `${repo}/wiki` },
@@ -1472,108 +1472,25 @@
     community: ['Community & social', 'Professional discussion and public accounts; not official alerts'],
     status: ['Service health', 'Publisher status and service incident pages']
   };
-  function newsDigestPage(catalog) {
-    const digest = data.newsDigest;
-    if (!digest) return '';
-    const known = new Map(catalog.sources.map(s => [s.id,s]));
-    const items = [...digest.items].sort((a,b)=>b.date.localeCompare(a.date));
-    const states = new Map(digest.sources.map(row => [row.id, row]));
-    // Older schema-1 snapshots omit origin. The fixed editorial-only source
-    // was already part of the original seed contract.
-    const editorial = row => row?.origin === 'editorial' || (row?.origin == null && row?.id === 'windows-health');
-    const feeds = digest.sources.filter(row => !editorial(row));
-    const active = feeds.filter(row => row.status === 'ok').length;
-    const unavailable = feeds.filter(row => row.status === 'unavailable').map(row => known.get(row.id)?.name).filter(Boolean);
-    const provenance = row => editorial(row) ? 'editorial' : row?.status === 'unavailable' ? 'retained' : 'feed';
-    const counts = {feed: 0, retained: 0, editorial: 0};
-    for (const item of items) counts[provenance(states.get(item.sourceId))]++;
-    const timeLabel = value => `<time datetime="${esc(value)}">${esc(value.slice(0,16).replace('T',' '))} UTC</time>`;
-    const sourceLabel = (row, origin) => {
-      if (origin === 'editorial') return 'Editorial selection';
-      const checked = row?.lastSuccessfulCheckAt;
-      const label = origin === 'retained' ? 'Retained · feed unavailable' : 'Publisher feed';
-      return label + ' · ' + (checked ? 'Last successful check ' + timeLabel(checked) : 'Last successful check unknown');
-    };
-    const age = Date.now()-Date.parse(digest.generatedAt);
-    const stale = Number.isFinite(age) && age>72*60*60*1000;
-    const categories = [...new Set(items.map(item => known.get(item.sourceId)?.category))].filter(Boolean);
-    return `<section id="news-digest" aria-labelledby="news-digest-title"><h2 id="news-digest-title">Publisher digest</h2>
-      <p class="news-muted">Snapshot ${timeLabel(digest.generatedAt)} · ${active} of ${feeds.length} publisher feeds available · ${counts.retained} retained · ${counts.editorial} editorial.${stale?' Snapshot may be stale.':''}${unavailable.length?` Unavailable at refresh: ${esc(unavailable.join(', '))}.`:''} Media loads only when you ask. ${external('https://herbertofury.github.io/INTA/news-digest.json','Shared feed JSON')}</p>
-      <div class="news-controls"><label>Digest category<select id="news-digest-category"><option value="">All categories</option>${categories.map(id=>`<option value="${esc(id)}">${esc(newsGroups[id][0])}</option>`).join('')}</select></label><label class="news-saved"><input id="news-media-only" type="checkbox"> With media only</label></div>
-      <p id="news-digest-count" aria-live="polite"></p><div class="news-grid">${items.map(item=>{
-        const source=known.get(item.sourceId);
-        const row=states.get(item.sourceId), origin=provenance(row);
-        return `<article class="news-brief news-story" data-freshness="${origin}" data-digest-id="${esc(item.id)}" data-digest-category="${esc(source.category)}" data-has-media="${item.media.length>0}">
-          <span>${external(source.url,esc(source.name))} · ${esc(newsGroups[source.category][0])} · <time datetime="${esc(item.date)}">${esc(dateLabel(item.date,true))}</time></span>
-          <h3>${external(item.url,esc(item.title))}</h3>
-          <p class="news-source-freshness">${sourceLabel(row,origin)}</p>
-          ${item.media.map((m,i)=>`<div class="news-media"><button type="button" class="button" data-media-index="${i}" aria-label="${m.kind==='image'?'Show image':m.kind==='audio'?'Load audio':'Load video'} for ${esc(item.title)}">${m.kind==='image'?'Show image':m.kind==='audio'?'Load audio':'Load video'}</button></div>`).join('')}
-        </article>`;
-      }).join('')}</div></section>`;
-  }
-  function bindNewsDigest() {
-    const section=$('#news-digest');
-    if (!section) return;
-    const items=new Map(data.newsDigest.items.map(item=>[item.id,item]));
-    const cards=Array.from(section.querySelectorAll('.news-story'));
-    const category=$('#news-digest-category'), onlyMedia=$('#news-media-only');
-    const filter=()=>{
-      let count=0;
-      for(const card of cards) {
-        card.hidden=!!(category.value && card.dataset.digestCategory !== category.value) ||
-          (onlyMedia.checked && card.dataset.hasMedia!=='true');
-        if(!card.hidden)count++;
-      }
-      $('#news-digest-count').textContent=count ? `${count} of ${cards.length} items` : 'No items match these filters.';
-    };
-    category.addEventListener('change',filter);
-    onlyMedia.addEventListener('change',filter);
-    section.addEventListener('click',event=>{
-      const button=event.target.closest('[data-media-index]');
-      if(!button)return;
-      const item=items.get(button.closest('[data-digest-id]')?.dataset.digestId);
-      const media=item?.media[Number(button.dataset.mediaIndex)];
-      if(!media || !registryUrl(media.url))return;
-      const shell=button.closest('.news-media');
-      const fallback=document.createElement('a');
-      fallback.href=media.url; fallback.target='_blank';fallback.rel='noopener noreferrer'; fallback.textContent='Open original media';
-      let element;
-      if(media.kind==='embed') {
-        const source=new URL(media.url);
-        const id=source.hostname==='youtu.be'?source.pathname.slice(1):source.pathname.startsWith('/embed/')?source.pathname.split('/')[2]:source.searchParams.get('v');
-        if(!['youtu.be','youtube.com','www.youtube.com','www.youtube-nocookie.com'].includes(source.hostname) || !/^[A-Za-z0-9_-]{11}$/.test(id || ''))return;
-        element=document.createElement('iframe'); element.title=item.title;element.allowFullscreen=true;
-        element.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation');
-        element.referrerPolicy='strict-origin-when-cross-origin';
-        element.src='https://www.youtube-nocookie.com/embed/'+id;
-      } else if(media.kind==='image') {
-        element=document.createElement('img'); element.alt='Publisher image for '+item.title;
-        element.referrerPolicy='no-referrer'; element.decoding='async';element.src=media.url;
-      } else if(media.kind==='video' || media.kind==='audio') {
-        element=document.createElement(media.kind);element.controls=true;element.preload='none';element.src=media.url;
-      } else return;
-      element.addEventListener('error',()=>element.remove(),{once:true});
-      shell.replaceChildren(element,fallback);
-      fallback.focus();
-    });
-    filter();
-  }
+  let newsReader;
   function newsPage() {
     const catalog = data.news;
     const briefing = (catalog.briefing || []).map(item => {
       const src = catalog.sources.find(s => s.id === item.sourceId);
       return `<article class="news-brief"><span>${brandLink(brandFor({name: src.name, url: src.url}), src.name)} · <time datetime="${esc(item.date)}">${esc(dateLabel(item.date,true))}</time></span><h3>${external(item.url,esc(item.title))}</h3><p>${esc(item.description)}</p></article>`;
     }).join('');
-    return heading('Technician intelligence', 'Technician News', 'Find official alerts first, then compare vendor updates, reporting, and community perspectives.', false)
+    return '<div id="news-reader"></div>'
       + `<div class="news-banner"><div><strong>Start with the source</strong><p>Look up the affected version in a vendor bulletin before changing a customer system. Treat social and reporting links as leads.</p></div><span>Catalog reviewed <time datetime="${esc(catalog.reviewedAt)}">${esc(dateLabel(catalog.reviewedAt,true))}</time></span></div>`
-      + newsDigestPage(catalog)
       + (briefing ? `<section aria-labelledby="news-brief-title"><h2 id="news-brief-title">Selected briefing</h2><p class="news-muted">Dated editorial snapshot, not a live feed. Open the publisher for the latest changes.</p><div class="news-grid">${briefing}</div></section>` : '')
       + `<section aria-labelledby="news-sources-title"><h2 id="news-sources-title">Source directory</h2><p class="news-muted">The directory works offline. Open publisher pages for current updates; saved sources are local to this browser.</p><div class="news-controls"><label>Search sources<input id="news-search" type="search" placeholder="CISA, Microsoft, NIST…"></label><label>Category<select id="news-category"><option value="">All categories</option>${Object.entries(newsGroups).map(([id,[label]])=>`<option value="${id}">${esc(label)}</option>`).join('')}</select></label><label class="news-saved"><input id="news-saved" type="checkbox"> Saved only</label></div><p id="news-count" aria-live="polite"></p><div id="news-directory"></div></section>`;
   }
   function bindNews() {
     const search = $('#news-search');
     if (!search) return;
-    bindNewsDigest();
+    newsReader = window.INTANewsReader.mount($('#news-reader'), {
+      catalog: data.news, digest: data.newsDigest,
+      digestUrl: location.protocol === 'file:' ? null : new URL('news-digest.json', location.href).href
+    });
     const directory = $('#news-directory');
     const category = $('#news-category');
     const onlySaved = $('#news-saved');
@@ -1632,6 +1549,8 @@
   }
   function render() {
     const route = parseRoute();
+    newsReader?.destroy();
+    newsReader = null;
     if (route.raw !== lastRoute) window.INTATrainingAudio?.stop();
     window.INTASurvivors?.unmount();
     const names = { home: 'Technician home', online: 'Online tools', checklist: 'Technician checklist', 'cyber-survivors': 'Cyber Survivors', 'defense-circuit': 'Defense Circuit', 'packet-duel': 'Packet Duel', news: 'Technician News', 'command-center': 'Command Center', updates: 'Updates & Maintenance', services: 'Service map', tools: 'Tool library', playbooks: 'Job playbooks', saved: 'Saved tools', resources: 'Resources & wiki', knowledge: 'Knowledge desk', job: 'Job playbooks', tool: 'Tool library' };

@@ -382,7 +382,16 @@ def build_app():
         else:
             root.destroy()
 
+    def windows_profiles():
+        entry = getattr(globals().get('__loader__'), 'archive', None) or __file__
+        try:
+            options = {'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {'start_new_session': True}
+            subprocess.Popen([sys.executable, str(Path(entry).resolve()), '--winpe'], **options)
+        except OSError as error:
+            messagebox.showerror('Windows PE boot profiles', str(error))
+
     actions = [
+        ("Windows PE boot profiles", "Prepare INTA WinPE, Hiren’s BootCD PE 2.0.0, or both with Ventoy.", "Open boot profiles", windows_profiles),
         ("INTA Rescue Recovery", "Download the stable offline Recovery image and check its SHA-256.", "Download Recovery", download_stable),
         ("Historical Rescue", "Download the historical image selected by the bundled Rescue channel.", "Historical download", download),
         ("Ventoy", "Check the selected ISO against its adjacent SHA256SUMS and copy it to an existing Ventoy volume.", "Copy checked ISO", ventoy),
@@ -416,4 +425,16 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    if sys.argv[1:2] == ['--winpe']:
+        del sys.argv[1]
+        if getattr(globals().get('__loader__'), 'archive', None):
+            from media.inta_boot_media import cli
+            cli()
+        else:
+            import runpy
+            entry = Path(__file__).resolve().parents[1] / 'native/workbench/media/inta-media.py'
+            sys.path.insert(0, str(entry.parent))
+            runpy.run_path(str(entry), run_name='__main__')
+    else:
+        main()

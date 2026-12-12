@@ -6,16 +6,19 @@ import android.accessibilityservice.AccessibilityServiceInfo;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.content.pm.PackageManager;
 import android.graphics.Rect;
+import android.net.TrafficStats;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Process;
 import android.os.SystemClock;
 import android.provider.MediaStore;
+import android.security.NetworkSecurityPolicy;
 import android.view.View;
 import android.view.MotionEvent;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.webkit.WebView;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.Spinner;
@@ -39,15 +42,19 @@ public final class OfflineJobAcceptance extends Instrumentation {
     @Override public void onStart() {
         Bundle result = new Bundle();
         try {
+            int uid = Process.myUid();
+            long sentBefore = TrafficStats.getUidTxBytes(uid), receivedBefore = TrafficStats.getUidRxBytes(uid);
+            require(sentBefore >= 0 && receivedBefore >= 0, "test guest cannot verify app traffic");
             if ("interrupted-billing".equals(stage)) seedInterruptedBilling();
             Activity activity = startActivitySync(new Intent()
                 .setClassName(getTargetContext(), "diagnostic-import".equals(stage)
                     ? "com.inta.mobile.DiagnosticHandoffActivity" : stage.startsWith("draft")
                     ? "com.inta.mobile.RepairDraftActivity" : "com.inta.mobile.JobActivity")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            require(getTargetContext().checkSelfPermission("android.permission.INTERNET")
-                == PackageManager.PERMISSION_DENIED, "unexpected network access");
-            if ("diagnostic-import".equals(stage)) {
+            require(!NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted(), "cleartext disabled policy not applied");
+            if ("news-offline".equals(stage)) {
+                verifyOfflineNews(activity);
+            } else if ("diagnostic-import".equals(stage)) {
                 verifyDiagnosticImport(activity);
             } else if ("timeline-record".equals(stage)) {
                 find(activity, "Offline · No live connection to the PC", false);
@@ -189,12 +196,51 @@ public final class OfflineJobAcceptance extends Instrumentation {
             } else {
                 throw new IllegalArgumentException("unknown acceptance stage");
             }
+            require(TrafficStats.getUidTxBytes(uid) == sentBefore && TrafficStats.getUidRxBytes(uid) == receivedBefore,
+                "the offline workflow transferred network data");
             result.putString("stream", "\nINTA_ANDROID_ACCEPTANCE_OK " + stage + "\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {
             result.putString("stream", "\nINTA_ANDROID_ACCEPTANCE_FAILED " + stage + " " + failure + "\n");
             finish(Activity.RESULT_CANCELED, result);
         }
+    }
+
+    private void verifyOfflineNews(Activity workspace) {
+        ActivityMonitor monitor = addMonitor("com.inta.mobile.NewsActivity", null, false);
+        press(workspace, "Open INTA News");
+        Activity news = waitForMonitorWithTimeout(monitor, 7000);
+        require(news != null, "the News entry did not open the reader");
+        AtomicReference<WebView> reader = new AtomicReference<>();
+        runOnMainSync(() -> reader.set(findWebView(news.getWindow().getDecorView())));
+        require(reader.get() != null, "News WebView missing");
+        AtomicReference<String> state = new AtomicReference<>();
+        for (int attempt = 0; attempt < 35; attempt++) {
+            runOnMainSync(() -> reader.get().evaluateJavascript(
+                "Boolean(document.querySelector('.nr-story h3') && document.querySelector('[data-nr-edition]').dateTime && "
+                    + "document.querySelector('[data-nr-freshness]').textContent === 'Offline edition')", state::set));
+            if ("true".equals(state.get())) return;
+            SystemClock.sleep(200);
+        }
+        AtomicReference<String> detail = new AtomicReference<>();
+        runOnMainSync(() -> reader.get().evaluateJavascript(
+            "JSON.stringify({online:navigator.onLine,visible:!document.hidden,stories:document.querySelectorAll('.nr-story').length,"
+            + "edition:document.querySelector('[data-nr-edition]')?.dateTime,status:document.querySelector('[data-nr-freshness]')?.textContent,"
+            + "reader:typeof window.INTANewsReader})", detail::set));
+        for (int i = 0; i < 20 && detail.get() == null; i++) SystemClock.sleep(50);
+        throw new AssertionError("The dated bundled News edition did not render offline " + detail.get());
+    }
+
+    private WebView findWebView(View root) {
+        if (root instanceof WebView) return (WebView) root;
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int child = 0; child < group.getChildCount(); child++) {
+                WebView found = findWebView(group.getChildAt(child));
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     private void verifyHandoff(Activity activity) throws Exception {

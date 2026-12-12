@@ -1554,11 +1554,12 @@ def build_outputs() -> dict[str, str]:
     template = (ROOT / "portal/index.template.html").read_text(encoding="utf-8")
     replacements = {
         "{{STYLES}}": "\n".join((ROOT / "portal" / name).read_text(encoding="utf-8")
-                                  for name in ("styles.css", "rogue-game.css", "card-game.css", "cyber-survivors.css")),
+                                  for name in ("styles.css", "rogue-game.css", "card-game.css", "cyber-survivors.css", "news-reader.css")),
         "{{ARCADE}}": "\n;\n".join((ROOT / "portal" / name).read_text(encoding="utf-8")
                                  for name in ("training-audio.js", "threat-catalog.js", "rogue-game.js", "card-game.js", "cyber-survivors.js")),
         "{{DATA}}": "window.INTA_DATA = " + safe_json + ";",
-        "{{APP}}": (ROOT / "portal/app.js").read_text(encoding="utf-8"),
+        "{{APP}}": "\n;\n".join((ROOT / "portal" / name).read_text(encoding="utf-8")
+                                for name in ("news-reader.js", "app.js")),
         "{{FAVICON}}": "data:image/x-icon;base64," + base64.b64encode((ROOT / "native/workbench/desktop/inta.ico").read_bytes()).decode("ascii"),
         "{{APPLICATION_MARK}}": "data:image/png;base64," + base64.b64encode((ROOT / "assets/inta-brand/application-64.png").read_bytes()).decode("ascii"),
         "{{HERITAGE}}": "data:image/png;base64," + base64.b64encode((ROOT / "assets/inta-brand/heritage-192.png").read_bytes()).decode("ascii"),

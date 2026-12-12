@@ -41,6 +41,10 @@ class Source(NamedTuple):
     byte_limit: int = FEED_BYTES
 
 SOURCES = (
+    Source("windows-experience", "https://blogs.windows.com/windowsexperience/feed/", frozenset({"blogs.windows.com"}),
+           ("/windowsexperience/",), frozenset({"blogs.windows.com"})),
+    Source("chrome-releases", "https://chromereleases.googleblog.com/feeds/posts/default?redirect=false&max-results=16",
+           frozenset({"chromereleases.googleblog.com"})),
     Source("bleeping", "https://www.bleepingcomputer.com/feed/", frozenset({"www.bleepingcomputer.com"}),
            ("/news/",), frozenset({"www.bleepstatic.com"})),
     Source("krebs", "https://krebsonsecurity.com/feed/", frozenset({"krebsonsecurity.com"}),

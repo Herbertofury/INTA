@@ -61,3 +61,51 @@ fn all_source_fields_survive_ingestion() {
         assert_eq!(serde_json::from_slice::<Value>(&out.stdout).unwrap(), *job);
     }
 }
+
+#[cfg(windows)]
+#[test]
+fn directory_survives_cli_restarts_without_opening_a_session() {
+    let state = tempfile::tempdir().unwrap();
+    let run = |args: &[&str]| -> Value {
+        let output = cli(&state, args);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice(&output.stdout).unwrap()
+    };
+    let saved = run(&[
+        "remote",
+        "save",
+        "new",
+        "-",
+        "Sales team",
+        "Example",
+        "rdp",
+        "192.0.2.4",
+        "chrome",
+        "access",
+        "--approve",
+    ]);
+    let id = saved["id"].as_str().unwrap();
+    let rev = saved["revision"].as_str().unwrap();
+    let directory = run(&["remote", "list"]);
+    assert_eq!(directory["computers"][0], saved);
+    assert_eq!(
+        run(&["remote", "plan", id, rev, "rdp"])["arguments"],
+        "/v:192.0.2.4 /prompt"
+    );
+    assert!(
+        !cli(&state, &["remote", "connect", id, rev, "rdp"])
+            .status
+            .success()
+    );
+    run(&["remote", "remove", id, rev, "--approve"]);
+    assert!(
+        run(&["remote", "list"])["computers"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+}

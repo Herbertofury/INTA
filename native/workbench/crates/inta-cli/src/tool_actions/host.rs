@@ -33,7 +33,7 @@ pub(super) fn windows() -> Result<PathBuf> {
     ensure!(n > 0 && n < b.len(), "Windows folder unavailable");
     Ok(OsString::from_wide(&b[..n]).into())
 }
-fn known(id: &windows_sys::core::GUID) -> Option<PathBuf> {
+pub(super) fn known(id: &windows_sys::core::GUID) -> Option<PathBuf> {
     let mut p = ptr::null_mut();
     if unsafe { SHGetKnownFolderPath(id, 0, ptr::null_mut(), &mut p) } != 0 || p.is_null() {
         return None;
@@ -451,7 +451,7 @@ pub(super) fn arguments(input: &str) -> Result<Vec<OsString>> {
     }
     Ok(args)
 }
-fn independent_console(path: &Path, args: &str, cwd: &Path) -> Result<Value> {
+pub(super) fn independent_console(path: &Path, args: &str, cwd: &Path) -> Result<Value> {
     use windows_sys::Win32::{
         Foundation::CloseHandle,
         System::Threading::{

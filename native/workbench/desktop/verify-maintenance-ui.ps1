@@ -66,6 +66,34 @@ try {
             [Windows.Automation.AutomationElement]::NameProperty, $Name)
         $Root.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
     }
+    function Confirm-Selection([scriptblock]$FindRow, [string]$Name) {
+        # WPF can replace an item peer while the results or navigation list is
+        # being populated. Reacquire by identity, including after the action.
+        $timeout = [DateTime]::UtcNow.AddSeconds(8)
+        $reason = 'No selected item'
+        do {
+            try {
+                $item = & $FindRow
+                if ($null -ne $item) {
+                    $pattern = [Windows.Automation.SelectionItemPattern]::Pattern
+                    $choice = $item.GetCurrentPattern($pattern)
+                    if (!$choice.Current.IsSelected) {
+                        $scroll = $null
+                        if ($item.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$scroll)) {
+                            $scroll.ScrollIntoView()
+                        }
+                        $choice.Select()
+                    }
+                    $selected = & $FindRow
+                    if ($selected -and $selected.GetCurrentPattern($pattern).Current.IsSelected) { return }
+                }
+            } catch [System.Management.Automation.MethodInvocationException] {
+                $reason = $_.Exception.GetBaseException().Message
+            }
+            Start-Sleep -Milliseconds 150
+        } while ([DateTime]::UtcNow -lt $timeout)
+        throw "Failed to select '$Name' in the installed application. $reason"
+    }
     function Open-Route([string]$Name) {
         $nav = Wait-Until { Find-Name 'Workspace navigation' } 'Missing accessible navigation.'
         $nameCondition = [Windows.Automation.PropertyCondition]::new(
@@ -77,9 +105,10 @@ try {
                 [Windows.Automation.AndCondition]::new($nameCondition, $rowCondition))
         } ('Missing route: ' + $Name)
         if (-not $row.Current.IsKeyboardFocusable) { throw ('Not keyboard focusable: ' + $Name) }
-        $select = $row.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern)
-        $select.Select()
-        $null = Wait-Until { $select.Current.IsSelected } ('Selected state missing: ' + $Name)
+        Confirm-Selection {
+            $nav.FindFirst([Windows.Automation.TreeScope]::Descendants,
+                [Windows.Automation.AndCondition]::new($nameCondition, $rowCondition))
+        } $Name
     }
     function Select-TaskbarBookmark {
         $rows = Wait-Until { Find-Name 'Workspace results' } 'System Optimization results were unavailable.'
@@ -89,7 +118,7 @@ try {
         $row = Wait-Until {
             $rows.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
         } 'The Taskbar End task card was unavailable.'
-        $row.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+        Confirm-Selection { $rows.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition) } 'Taskbar End task'
     }
     $routes = [ordered]@{
         'Deep Cleanup'='Review cache files'; 'Large File Cleanup'='Largest files from folder analysis'
@@ -143,7 +172,7 @@ try {
     $imageChoice = Wait-Until {
         $reportList.FindFirst([Windows.Automation.TreeScope]::Descendants, $imageRowCondition)
     } 'Missing manual image structure reviewer.'
-    $imageChoice.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    Confirm-Selection { $reportList.FindFirst([Windows.Automation.TreeScope]::Descendants, $imageRowCondition) } 'Manual image structure review'
     $imageBox = Wait-Until { Find-Name 'Paste CLI Anything image structure report' } 'Missing CLI Anything image report input.'
     $imageReview = Wait-Until { Find-Name 'Review image structure' } 'Missing image report review action.'
     $png = '{"operation":"forensics-image-structure","status":"ready","readOnly":true,"schema":1,' +

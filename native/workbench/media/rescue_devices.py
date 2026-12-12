@@ -2,12 +2,39 @@
 import json
 import os
 from contextlib import contextmanager
+from importlib import resources
 from pathlib import Path
 import subprocess
 import sys
 
 
+def _native_windows_volumes(command):
+    output = subprocess.run(command, capture_output=True, timeout=40,
+                            creationflags=subprocess.CREATE_NO_WINDOW)
+    if output.returncode != 0:
+        raise ValueError(output.stderr.decode("utf-8", errors="replace").strip()
+                         or "The native Windows storage query failed.")
+    return json.loads(output.stdout)
+
+
 def windows_volumes():
+    # Installed Desktop launches the media pane with its verified sibling core.
+    core = os.environ.get("INTA_MEDIA_CORE")
+    if core and not __package__:
+        expected = Path(__file__).resolve().parents[1] / "inta.exe"
+        if not expected.is_file() or Path(core).absolute() != expected:
+            raise ValueError("The installed INTA core is missing or redirected. Repair the installation.")
+        return _native_windows_volumes([str(expected), "rescue", "volumes"])
+    if __package__:
+        helper = resources.files(__package__).joinpath("inta-ventoy-volumes.exe")
+        if helper.is_file():
+            # Execute only the packaged helper. as_file cleans its extracted
+            # copy, and no Windows process is created until the caller asks.
+            with resources.as_file(helper) as executable:
+                return _native_windows_volumes([str(executable)])
+
+    # Compatibility for earlier Windows artifacts and source runs. The packaged
+    # Rust probe above never starts a child shell.
     script = """
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
@@ -35,7 +62,8 @@ ConvertTo-Json -InputObject $rows -Compress -Depth 3
     # Resolve the system executable outside the process search path.
     executable = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
     output = subprocess.run([str(executable), "-NoLogo", "-NoProfile", "-NonInteractive",
-                             "-Command", script], capture_output=True, check=True, timeout=40)
+                             "-Command", script], capture_output=True, check=True, timeout=40,
+                            creationflags=subprocess.CREATE_NO_WINDOW)
     return json.loads(output.stdout.decode("utf-8-sig"))
 
 

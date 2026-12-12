@@ -14,6 +14,8 @@ mod host;
 #[cfg(windows)]
 mod managed;
 #[cfg(windows)]
+pub(crate) mod remote;
+#[cfg(windows)]
 pub(crate) fn hold_local_directories(path: &Path, create: bool) -> Result<Vec<File>> {
     host::dirs(path, create)
 }

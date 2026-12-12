@@ -157,6 +157,14 @@
       "description": "Windows rollout, lifecycle and known issue guidance for real repair jobs."
     },
     {
+      "id": "windows-experience",
+      "name": "Windows Experience Blog",
+      "category": "vendor",
+      "url": "https://blogs.windows.com/windowsexperience/",
+      "feed": "https://blogs.windows.com/windowsexperience/feed/",
+      "description": "Microsoft's Windows announcements, accessibility improvements, and PC updates."
+    },
+    {
       "id": "ms-defender",
       "name": "Microsoft Security Blog",
       "category": "vendor",
@@ -175,6 +183,7 @@
       "name": "Chrome Releases",
       "category": "vendor",
       "url": "https://chromereleases.googleblog.com/",
+      "feed": "https://chromereleases.googleblog.com/feeds/posts/default?redirect=false&max-results=16",
       "description": "First-party Chrome release channels and security fix announcements."
     },
     {

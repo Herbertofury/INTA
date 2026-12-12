@@ -1,0 +1,261 @@
+baseline	group	tool	version	catalog_id	status	use	target	evidence	reference
+Hiren-2.0.0	Accessibility	Narrator	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Accessibility	NVDA Screen Reader	2024.4.1.34550	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Accessibility	On-Screen Keyboard	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Backup & Imaging	AOMEI Backupper	8.5.1	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Backup & Imaging	Lazesoft Recovery Suite	4.7.1.1	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Backup & Imaging	Macrium Reflect	8.1.8325	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Backup & Imaging	Runtime DriveImage XML	2.6.0	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Boot Tools	BOOTICE	2015.2.16	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Boot Tools	EasyBCD	2.4.0.237	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Boot Tools	WinNTSetup	5.4.1	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Browsers	Google Chrome	158.0.8127.108	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Browsers	Mozilla Firefox ESR	153.8.0.1178	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Burning & USB	CDBurnerXP	4.5.8.7128	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Burning & USB	ImageUSB	1.5.1004	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Burning & USB	Rufus	4.16.2445	rufus	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Data Recovery	DMDE	4.2.4.818	dmde	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Data Recovery	PhotoRec	7.2.0	photorec	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Data Recovery	Puran Data Recovery	1.2.0	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Data Recovery	Puran File Recovery	1.2.0	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Data Recovery	ReclaiMe Free RAID Recovery	4.0.1.3	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Data Recovery	Recuva	1.55.0.133	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Data Recovery	TestDisk	7.2.0	testdisk	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Data Recovery	Unstoppable Copier	5.2.0	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	File Tools	7-Zip	26.6.0	7zip	vendor-files-verified	private-stage-see-licenses	7zip/7zFM.exe	SHA256SUMS	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	File Tools	Attribute Changer	1130.2024.10.15	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	File Tools	Everything	1.4.1.1032	everything	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	File Tools	HxD	2.5.0	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	File Tools	Notepad	unspecified	unmapped	in-image	private-adk	Windows/System32/notepad.exe	WIM-file-only	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	File Tools	Notepad++	8.9.9.1	notepadplusplus	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	File Tools	Total Commander	11.50.0	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	File Tools	TreeSize Free	4.8.1.610	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	File Tools	WinMerge	2.16.60.2	winmerge	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Hard Disk Tools	CheckDisk GUI	3.2.12	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Hard Disk Tools	CrystalDiskInfo	9.9.5	crystaldiskinfo	vendor-files-verified	private-stage-see-licenses	CrystalDiskInfo/DiskInfo64.exe	SHA256SUMS	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Hard Disk Tools	CrystalDiskMark	9.0.3	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Hard Disk Tools	Defraggler	2.22.33.995	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Hard Disk Tools	HD Tune	2.5.5	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Hard Disk Tools	HDD Low Level Format Tool	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Hard Disk Tools	HDDScan	4.1.0.29	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Hard Disk Tools	ImDisk RAM Disk	9.0.1	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Hard Disk Tools	ImDisk Virtual Disk Driver	2.1.1.59	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Hard Disk Tools	Victoria	5.3.7	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Network	Network Manager	0.59.0.11	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Network	PuTTY	0.85.0	putty	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Network	TCPView	4.19.0	tcpview	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Network	WinSCP	6.3.7.15131	winscp	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Network	Wireless Network Watcher	2.4.5	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Office & Documents	FreeOffice PlanMaker	2024.11.29.1222	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Office & Documents	FreeOffice Presentations	2024.11.29.1222	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Office & Documents	FreeOffice TextMaker	2024.11.29.1222	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Office & Documents	IrfanView	4.62.0	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Office & Documents	MPC-HC	2.8.6	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Office & Documents	SumatraPDF	3.6.1	sumatrapdf	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Partition Tools	AOMEI Partition Assistant	11.0.0	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Partition Tools	Disk Management	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Partition Tools	DiskGenius	6.3.0.1909	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Partition Tools	DiskPart	unspecified	unmapped	in-image	private-adk	Windows/System32/diskpart.exe	WIM-file-only	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Partition Tools	Macrorit Partition Expert	9.0.4	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Passwords & Keys	BitLocker Unlock	unspecified	unmapped	partial	private-adk	Windows/System32/manage-bde.exe -status	status-only	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Passwords & Keys	NTPWEdit	unspecified	unmapped	owner-recovery-only	no-import	official-account-recovery	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Passwords & Keys	ShowKeyPlus	1.0.7060.34368	unmapped	owner-recovery-only	no-import	official-account-recovery	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Passwords & Keys	Windows Login Unlocker	2.1.0.6357	unmapped	owner-recovery-only	no-import	official-account-recovery	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Registry	Registry Backup	4.0.0	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Registry	Registry Editor	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Registry	Regshot	2.0.1.70	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Remote Control	AeroAdmin	3.7.8	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Remote Control	AnyDesk	9.8.5	anydesk	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Remote Control	Remote Desktop Connection	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Remote Control	RustDesk	1.5.3	rustdesk	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Security	Eraser	6.2.0.2994	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Security	ESET Online Scanner	10.34.13	eset-online-scanner	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Security	McAfee Stinger	26.11.49.1	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Security	VeraCrypt	1.26.19	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Settings	Control Panel	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Settings	Display Settings	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Settings	Region & Keyboard	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	Settings	Volume	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	System Information	AquaKeyTest	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	System Information	CPU-Z	3.0.2.1	cpu-z	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	System Information	GPU-Z	2.64.0	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	System Information	Hardware Report	unspecified	unmapped	partial	inta-private	inta-diagnostics.exe hardware	hardware-report-only	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	System Information	HeavyLoad	4.0.0.400	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	System Information	HWiNFO	8.23.5695	hwinfo	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	System Information	Monitor Test	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	System Information	System Information	unspecified	unmapped	partial	inta-private	inta-diagnostics.exe hardware	hardware-report-only	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	System Tools	Autoruns	14.30.0	autoruns	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	System Tools	BlueScreenView	1.5.5	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	System Tools	Calculator	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	System Tools	Command Prompt	unspecified	unmapped	in-image	private-adk	Windows/System32/cmd.exe	WIM-file-only	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	System Tools	Computer Management	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	System Tools	Device Manager	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	System Tools	Dism++	10.1.1002.1	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	System Tools	Driver Backup	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	System Tools	DriverStore Explorer	1.0.75	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	System Tools	PowerShell ISE	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	System Tools	Process Explorer	17.21.0	process-explorer	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	System Tools	Process Monitor	4.13.0	procmon	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	System Tools	RAMMap	1.63.0	rammap	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	System Tools	Services	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	System Tools	Snipping Tool	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	System Tools	Task Manager	unspecified	unmapped	in-image	private-adk	Windows/System32/taskmgr.exe	WIM-file-only	https://www.hirensbootcd.org/download/
+Hiren-2.0.0	System Tools	Windows PowerShell	unspecified	unmapped	in-image	private-adk	Windows/System32/WindowsPowerShell/v1.0/powershell.exe	WIM-file-only	https://www.hirensbootcd.org/download/
+MediCat-21.12	antivirus	Malwarebytes	unspecified	malwarebytes	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/antivirus/malwarebytes/
+MediCat-21.12	backup-and-recovery	AOMEI Backupper	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/backup-and-recovery/aomei-backupper/
+MediCat-21.12	backup-and-recovery	Acronis Cyber Backup	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/backup-and-recovery/acronis-cyber-backup/
+MediCat-21.12	backup-and-recovery	Acronis True Image	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/backup-and-recovery/acronis-true-image/
+MediCat-21.12	backup-and-recovery	EaseUS Data Recovery Wizard	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/backup-and-recovery/easeus-data-recovery-wizard/
+MediCat-21.12	backup-and-recovery	EaseUS Todo Backup	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/backup-and-recovery/easeus-todo-backup/
+MediCat-21.12	backup-and-recovery	Elcomsoft System Recovery	unspecified	unmapped	owner-recovery-only	no-import	official-account-recovery	no-guest-proof	https://docs.medicat.dev/usb/tools/backup-and-recovery/elcomsoft-system-recovery/
+MediCat-21.12	backup-and-recovery	Macrium Reflect	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/backup-and-recovery/macrium-reflect/
+MediCat-21.12	backup-and-recovery	MiniTool Power Data Recovery	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/backup-and-recovery/minitool-power-data-recovery/
+MediCat-21.12	backup-and-recovery	MiniTool ShadowMaker	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/backup-and-recovery/minitool-shadowmaker/
+MediCat-21.12	backup-and-recovery	Rescuezilla	unspecified	rescuezilla	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/backup-and-recovery/rescuezilla/
+MediCat-21.12	backup-and-recovery	Symantec Ghost	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/backup-and-recovery/symantec-ghost/
+MediCat-21.12	boot-repair	Boot Repair Disk	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/boot-repair/boot-repair-disk/
+MediCat-21.12	boot-repair	BootIt Bare Metal	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/boot-repair/bootit-bare-metal/
+MediCat-21.12	boot-repair	EasyUEFI	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/boot-repair/easyuefi/
+MediCat-21.12	boot-repair	Rescatux	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/boot-repair/rescatux/
+MediCat-21.12	boot-repair	Super GRUB2 Disk	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/boot-repair/super-grub2-disk/
+MediCat-21.12	diagnostic-tools	HDAT2	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/diagnostic-tools/hdat2/
+MediCat-21.12	diagnostic-tools	MemTest86	unspecified	memtest86	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/diagnostic-tools/memtest86/
+MediCat-21.12	diagnostic-tools	MemTest86+	unspecified	memtest86plus	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/diagnostic-tools/memtest86plus/
+MediCat-21.12	diagnostic-tools	Spinrite	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/diagnostic-tools/spinrite/
+MediCat-21.12	diagnostic-tools	Ultimate BootCD	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/diagnostic-tools/ultimate-bootcd/
+MediCat-21.12	portable-apps	3DPinballPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	7-ZipPortable	unspecified	7zip	vendor-files-verified	private-stage-see-licenses	7zip/7zFM.exe	SHA256SUMS	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	AbiWordPortableTest	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	AIDA64Portable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	AnyDesk	unspecified	anydesk	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	Auslogics.Disk.Defrag.Pro.9.5.0.2.Portable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	Auslogics.Driver.Updater.1.24.0.1.Portable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	AutorunsPortable	unspecified	autoruns	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	batexpert	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	belanaEtcher	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	BleachBitPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	BlueScreen View	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	BurnAware	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	CCleanerPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	CDInfo	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	ClassicShutdown	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	CommandPromptPortable	unspecified	unmapped	in-image	private-adk	Windows/System32/cmd.exe	WIM-file-only	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	CommonFiles	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	Convert	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	CPU-ZPortable	unspecified	cpu-z	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	CrystalDiskInfoPortable	unspecified	crystaldiskinfo	vendor-files-verified	private-stage-see-licenses	CrystalDiskInfo/DiskInfo64.exe	SHA256SUMS	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	CrystalDiskMarkPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	DDU v18.0.3.3	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	Dead Pixel Tester	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	DeepL Pro v2.4.0	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	Defraggler	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	DiscordPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	disk2vhd32	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	dotNETInspectorPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	Dr.Web CureIt!	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	Driver Booster	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	Driver Talent Pro 6.5.60.172	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	DTaskManagerPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	DUMoPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	EaseUS Todo PCTrans Professional 11.5 (Build 20200603)	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	Easy Translator	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	Error Lookup	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	Explorer++Portable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	FAT32 Formatter	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	FreeTube 0.13.2	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	GPU-ZPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	HDDExpert	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	HDHackerPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	HijackThisPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	HWiNFOPortable	unspecified	hwinfo	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	HxD Hex Editor	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	IObitUnlockerPortable	unspecified	unmapped	owner-recovery-only	no-import	official-account-recovery	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	IrfanViewPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	IsoBurner	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	JkDefragPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	KasperskyTDSSKillerPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	KiTTYPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	KoboDeluxePortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	LightscreenPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	Macrorit NTFS to FAT	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	Macrorit Partition Expert 5.6.1 Technician Edition (x64)	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	Malware.Hunter.Pro.1.111.0.703.Portable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	McAfeeStingerPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	MD5 Hasher	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	MediaCreationTool	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	MediaCreationTool Win8.1	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	Mines-PerfectPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	Notepad++Portable	unspecified	notepadplusplus	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	NTFS Permission Tool	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	On-ScreenKeyboardPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	ONLYOFFICEPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	openvpn-portable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	Other	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	PaintDotNetPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	PandaCloudCleaner	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	PCI-ZPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	PngOptimizerPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	PNotesPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	PowerISO 7.9	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	ProcessExplorerPortable	unspecified	process-explorer	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	ProcessHackerPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	PuTTYPortable	unspecified	putty	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	Q-DirPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	qBittorrentPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	QuickSolitairePortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	R-Drive	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	RAMExpert	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	RAMMapPortable	unspecified	rammap	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	Ransomware Decryption Tools	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	RapidCRCUnicodePortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	RecoverKeysPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	RecuvaPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	RegAlyzerPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	RegistryLoaderPE	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	RegistryManager	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	RegistryWorkshop	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	RegOwnershipEx	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	RegShot2	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	RegshotPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	RS RAID Retrieve	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	RufusPortable	unspecified	rufus	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	SDFormatter	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	SnappyDriverInstaller	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	SpeccyPro	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	SSD Fresh Plus 2021 v10.02.28	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	SSD Life	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	SSD-ZPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	SudokuPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	SumatraPDFPortable	unspecified	sumatrapdf	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	SUMoPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	SUPERAntiSpywarePortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	SystemExplorerPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	Telegram Desktop 2.8.1	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	TileWorldPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	TorBrowser	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	UltraDefragPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	UltraISOPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	Unstoppablecopier	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	UUID-GUIDGeneratorPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	VeraCryptPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	VHD2Disk	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	VHD_manager_v1.4	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	VHD_Tool++(v0.6.0.5)-01	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	Victoria536	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	VMMapPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	WabbitemuPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	WhatChangedPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	WinDirStatPortable	unspecified	windirstat	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	Windows ISO Downloader	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	WindowsErrorLookupToolPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	WinNc	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	WinSCPPortable	unspecified	winscp	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	WinToHDD	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	WinToUSB	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	WinUSB	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	Wireless Key View	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	WiresharkPortable	unspecified	wireshark	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	WiseDiskCleanerPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	WiseRegistryCleanerPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	XNResourceEditorPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/
+MediCat-21.12	portable-apps	XnViewPortable	unspecified	unmapped	open	review-required	unassigned	no-guest-proof	https://docs.medicat.dev/usb/tools/portable-apps/list-of-portapps/

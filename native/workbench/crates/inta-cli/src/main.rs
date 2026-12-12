@@ -5,7 +5,9 @@ mod cleanup;
 mod db;
 mod health;
 mod inspect;
+mod knowledge;
 mod linux_tools;
+mod news;
 mod scenario;
 #[cfg(windows)]
 mod startup;
@@ -23,6 +25,12 @@ use std::{env, path::Path};
 const HELP: &str = "INTA technician CLI. Results are JSON.
   capabilities | tools search QUERY | tools inspect ID | forge verify FILE
   ai ask MODEL MODEL_DIGEST QUESTION | ai run-plan SCENARIO PLAN_SHA256 --approve
+  knowledge search QUESTION
+  news snapshot | news search QUERY | news refresh | news rescue-edition
+  remote list | remote plan ID REVISION PROVIDER (Windows)
+  remote save ID|new REVISION|- NAME GROUP PROVIDER TARGET [PROVIDER TARGET ...] --approve
+  remote remove ID REVISION --approve | remote connect ID REVISION PROVIDER --approve
+  rescue volumes (Windows; read-only USB discovery)
   ai forge MODEL MODEL_DIGEST REQUEST NEW_ABSOLUTE_RECIPE.json --approve
   catalog [query] | record tool|job|method ID
   tool actions [ID] | tool install|launch ID --approve | tool bind ID FILE.exe --approve
@@ -92,6 +100,8 @@ fn action(c: &Connection, args: &[String]) -> Result<Value> {
         }
         ["toolbox", args @ ..] => toolbox::command(c, args),
         ["tool", args @ ..] => tool_actions::command(c, args),
+        #[cfg(windows)]
+        ["remote", args @ ..] => tool_actions::remote::command(c, args),
         ["linux-session", verb, id, "--approve"] => {
             audited(c, "linux/session", || linux_tools::session(verb, id))
         }
@@ -175,7 +185,27 @@ fn main() {
         println!("{HELP}");
         return;
     }
-    let value = if args == ["build-info"] {
+    #[cfg(windows)]
+    if args == ["rescue", "volumes"] {
+        match inta_ventoy_volumes::candidates() {
+            Ok(devices) => println!("{}", json!(devices)),
+            Err(error) => {
+                eprintln!("INTA: {error:#}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
+    let value = if let [k, commands @ ..] = args.as_slice()
+        && k == "news"
+    {
+        news::command(commands)
+    } else if let [k, op, words @ ..] = args.as_slice()
+        && k == "knowledge"
+        && op == "search"
+    {
+        knowledge::search(&words.join(" "))
+    } else if args == ["build-info"] {
         build_info()
     } else if args == ["version"] || args == ["--version"] {
         let mut capabilities = vec!["vm", "tool-actions"];

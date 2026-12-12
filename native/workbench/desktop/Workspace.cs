@@ -41,7 +41,7 @@ namespace Inta.Desktop
     internal sealed partial class Workspace
     {
         private static readonly string[] Sections = {
-            "Directory", "Tools", "Playbooks", "Methods", "Diagnostics", "Scenarios",
+            "Directory", "News", "Remote PCs", "Tools", "Playbooks", "Methods", "Diagnostics", "Scenarios",
             "Managed toolbox", "Rescue media", "Virtual machines", "Local AI", "Activity"
         };
         private static readonly string[] BrushKeys = { "Canvas", "Rail", "Surface", "Hover", "Select", "Border", "Muted", "Text", "Accent" };
@@ -114,6 +114,12 @@ namespace Inta.Desktop
                 debounce.Stop(); debounce.Start();
             };
             ConfigureMaintenanceSearch();
+            window.Activated += delegate { RefreshVisibleNews(false); };
+            window.Deactivated += delegate {
+                if (newsRefresh == null) return;
+                Cancel(ref newsRefresh);
+                if (section == "News") UpdateNewsEdition();
+            };
             Find<Button>("Clear").Click += delegate {
                 if (MaintenanceIdentityFor(section) != null) ClearMaintenanceFilters();
                 else { search.Clear(); search.Focus(); }
@@ -124,7 +130,11 @@ namespace Inta.Desktop
             window.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
                 if (e.Key == Key.K && Keyboard.Modifiers == ModifierKeys.Control && !changingSetting)
                 {
-                    if (MaintenanceIdentityFor(section) != null) { maintenanceSearch.Focus(); maintenanceSearch.SelectAll(); }
+                    if (section == "News" && newsSearch != null) { newsSearch.Focus(); newsSearch.SelectAll(); }
+                    else if (section == "Remote PCs") {
+                        if (remoteSearch != null) { remoteSearch.Focus(); remoteSearch.SelectAll(); }
+                    }
+                    else if (MaintenanceIdentityFor(section) != null) { maintenanceSearch.Focus(); maintenanceSearch.SelectAll(); }
                     else {
                         if (!IsCatalog || section != "Directory") navigation.SelectedItem = "Directory";
                         search.Focus(); search.SelectAll();
@@ -137,7 +147,7 @@ namespace Inta.Desktop
             window.Closing += delegate(object sender, System.ComponentModel.CancelEventArgs e) {
                 if (changingSetting || activeExports > 0) { e.Cancel = true; Status("Finishing the current operation. Close the window once it completes."); }
                 else {
-                    debounce.Stop(); Cancel(ref pageRequest); Cancel(ref detailRequest);
+                    debounce.Stop(); Cancel(ref pageRequest); Cancel(ref detailRequest); Cancel(ref newsRefresh);
                     if (maintenanceSelectionChanged)
                     {
                         var active = MaintenanceIdentityFor(section);
@@ -181,7 +191,7 @@ namespace Inta.Desktop
         }
 
         private T Find<T>(string name) where T : class { return (T)window.FindName(name); }
-        private bool IsCatalog { get { int index = Array.IndexOf(Sections, section); return index >= 0 && index <= 3; } }
+        private bool IsCatalog { get { return section == "Directory" || section == "Tools" || section == "Playbooks" || section == "Methods"; } }
         private void Status(string message) { status.Text = message; status.ToolTip = message; }
         private void ApplyTheme(bool useLight)
         {
@@ -295,7 +305,7 @@ namespace Inta.Desktop
 
         private async void RefreshPage()
         {
-            Cancel(ref pageRequest); Cancel(ref detailRequest);
+            Cancel(ref pageRequest); Cancel(ref detailRequest); Cancel(ref newsRefresh);
             pageRequest = new CancellationTokenSource();
             CancellationToken token = pageRequest.Token;
             initializing = true; entries.ItemsSource = null; initializing = false;
@@ -304,6 +314,7 @@ namespace Inta.Desktop
             count.Text = ""; Status("Loading\u2026");
             var maintenance = MaintenanceIdentityFor(section);
             SetMaintenanceSearch(maintenance);
+            Find<FrameworkElement>("WorkspaceSearchBar").Visibility = section == "News" || section == "Remote PCs" ? Visibility.Collapsed : Visibility.Visible;
             Split(IsCatalog || maintenance != null || section == "Diagnostics" || section == "Scenarios" || section == "Managed toolbox");
             try
             {
@@ -321,6 +332,8 @@ namespace Inta.Desktop
                         Status("Search complete.");
                     }
                 }
+                else if (section == "News") await LoadNewsPage(token);
+                else if (section == "Remote PCs") await LoadRemotePage(token);
                 else if (maintenance != null) await LoadMaintenancePage(maintenance, token);
                 else await LoadOperationPage(token);
             }

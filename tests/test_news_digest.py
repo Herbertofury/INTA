@@ -5,8 +5,8 @@ from test_hub import ROOT, build
 
 class NewsDigestTest(unittest.TestCase):
     def setUp(self):
-        self.news=json.loads((ROOT/'data/news-sources.json').read_text())
-        self.snapshot=json.loads((ROOT/'data/news-digest.json').read_text())
+        self.news=json.loads((ROOT/'data/news-sources.json').read_text(encoding="utf-8"))
+        self.snapshot=json.loads((ROOT/'data/news-digest.json').read_text(encoding="utf-8"))
 
     def test_contract_and_separate_native_artifact(self):
         build.validate_news_digest(self.snapshot,self.news)
@@ -18,13 +18,13 @@ class NewsDigestTest(unittest.TestCase):
         obj=copy.deepcopy(self.snapshot)
         by_id={row["id"]:row for row in obj["sources"]}
         by_id["windows-health"]["origin"]="editorial"
-        by_id["github-status"].update(origin="feed",lastSuccessfulCheckAt=obj["generatedAt"])
-        by_id["bleeping"].update(origin="feed",lastSuccessfulCheckAt="2026-11-26T19:00:00Z")
+        by_id["github-status"].update(origin="feed",status="ok",lastSuccessfulCheckAt=obj["generatedAt"])
+        by_id["bleeping"].update(origin="feed",status="unavailable",lastSuccessfulCheckAt="2026-11-26T19:00:00Z")
         build.validate_news_digest(obj,self.news)
         bad=[("windows-health","lastSuccessfulCheckAt",obj["generatedAt"]),
              ("github-status","origin","editorial"),
              ("github-status","lastSuccessfulCheckAt","2026-11-25T19:00:00Z"),
-             ("bleeping","lastSuccessfulCheckAt","2026-11-29T05:00:00Z"),
+             ("bleeping","lastSuccessfulCheckAt","2099-11-29T05:00:00Z"),
              ("bleeping","lastSuccessfulCheckAt","2026-11-26T19:00:00+00:00"),
              ("bleeping","lastSuccessfulCheckAt",None)]
         for ident,key,value in bad:

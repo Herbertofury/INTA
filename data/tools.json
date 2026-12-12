@@ -2231,7 +2231,7 @@
     "id": "hirens-bootcd-pe",
     "name": "Hiren's BootCD PE",
     "category": "boot",
-    "summary": "Windows PE recovery environment containing a broad collection of technician utilities.",
+    "summary": "Bootable Windows 11 PE x64 toolkit for offline diagnosis, imaging, and file recovery.",
     "bestFor": "A familiar Windows-oriented offline bench toolkit.",
     "platforms": [
       "Bootable PC"
@@ -2240,9 +2240,9 @@
     "pricing": "Free distribution; bundled tools have individual terms",
     "homepage": "https://www.hirensbootcd.org/",
     "downloadUrl": "https://www.hirensbootcd.org/download/",
-    "docsUrl": "https://www.hirensbootcd.org/howtos/",
-    "sourceUrl": "https://www.hirensbootcd.org/howtos/",
-    "reviewedAt": "2026-11-26",
+    "docsUrl": "https://www.hirensbootcd.org/usb-booting/",
+    "sourceUrl": "https://www.hirensbootcd.org/download/",
+    "reviewedAt": "2026-12-10",
     "tier": "core",
     "tags": [
       "winpe",
@@ -2253,8 +2253,8 @@
     "provenance": [
       "Official project or vendor documentation"
     ],
-    "evidenceStatus": "Documentation reviewed; not an INTA runtime certification",
-    "cautions": "The official bundle contains older tool versions. Treat its ISO and each included application as separate freshness checks."
+    "evidenceStatus": "Version 2.0.0 matched the publisher SHA-256 and reached the desktop in isolated BIOS and UEFI virtual machines. Physical USB, Secure Boot, and individual included utilities require separate checks.",
+    "cautions": "Check the publisher SHA-256 before use. The ISO contains tools with separate versions and license terms."
   },
   {
     "id": "microsoft-windows11-media",

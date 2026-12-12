@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/inta-cli", "toolbox", "vm-lab"]
+members = ["crates/inta-cli", "toolbox", "ventoy-volumes", "vm-lab"]
 resolver = "2"
 
 [profile.release]
