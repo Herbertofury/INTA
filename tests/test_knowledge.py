@@ -104,6 +104,27 @@ class OrganizedKnowledge(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'unknown or duplicate'):
             health.validate_field_notes(invalid, self.jobs, self.tools)
 
+    def test_research_queue_rejects_non_integer_priorities(self):
+        for value in (True, False, 1.0, 2.0, "2", None, 0, 4):
+            with self.subTest(priority=value), self.assertRaisesRegex(ValueError, "research priority"):
+                self.queue["items"][0]["priority"] = value
+                self.validate()
+
+    def test_research_queue_requires_a_list_of_distinct_source_urls(self):
+        url = "https://example.org/docs"
+        for value in ({url: True}, url, [url, url], [url, {"url": url}], [], None):
+            with self.subTest(sources=value), self.assertRaisesRegex(ValueError, "official research starting sources"):
+                self.queue["items"][0]["sourceUrls"] = value
+                self.validate()
+
+    def test_research_queue_preserves_source_order_and_numeric_priorities(self):
+        urls = ["https://example.org/second", "https://example.org/first"]
+        self.queue["items"][0].update(priority=1, sourceUrls=urls.copy())
+        self.queue["items"][1].update(priority=3)
+        report = self.report("2026-12-12")
+        self.assertEqual([item["priority"] for item in report["researchQueue"]], [1, 3])
+        self.assertEqual(report["researchQueue"][0]["sourceUrls"], urls)
+
     def test_research_cannot_neglect_a_category_or_claim_unpublished_completion(self):
         self.queue['items'].pop()
         with self.assertRaisesRegex(ValueError, 'every category'):
