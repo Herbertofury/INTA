@@ -1,14 +1,16 @@
-import {blocked,clamp,floorAt,groundY,obstacle} from './pinball-rooms.mjs';
+import {finishSide,blocked,clamp,floorAt,groundY,obstacle} from './pinball-rooms.mjs';
 
 // An intact scout fits in the suit's tractor. Large frames require a
 // broken shield, damage or a wave stun. Vertical reach matters on galleries.
 export const breaks={
+  danger:{name:'Wingbreaker',reward:4800,time:1.34},
   skate:{name:'Rotor wrench',reward:350,time:.67},
   sentinel:{name:'Split casing',reward:600,time:.79},
   lancer:{name:'Wing shear',reward:850,time:.81},
   warden:{name:'Crown crush',reward:1700,time:1.04}
 };
 export function available(d,e){
+  if(e.type==='danger'&&e.elite)return e.hp>0&&(e.cracked||e.parried||e.lost===3||e.lost&&e.stun>d.t);
   return e.hp>0&&(e.type==='skate'||e.hp<=e.max*.5||e.stun>d.t||e.cracked);
 }
 export function grabTarget(d,room){
@@ -38,9 +40,9 @@ function begin(s,d,room,e){
   const delta=Math.atan2(x,-z)-d.yaw;
   d.execution={time:d.t,progress:0,type:e.type,id:e.i,score:0,spent:false,
     x:d.x,z:d.z,dx:x,dz:z,h:e.h,range:reach,
-    ratio:Math.max(0,1-(.64+e.r)/reach),yaw:d.yaw,turn:Math.atan2(Math.sin(delta),Math.cos(delta)),pitch:d.pitch};
+    side:finishSide(room,d,Math.atan2(x,-z)),ratio:Math.max(0,1-(.64+e.r)/reach),yaw:d.yaw,turn:Math.atan2(Math.sin(delta),Math.cos(delta)),pitch:d.pitch};
   const end=d.t+breaks[e.type].time;
-  e.stun=end;e.aim=null;e.breakAt=null;
+  e.stun=end;e.aim=null;e.breakAt=null;e.swoop=null;
   d.vx=d.vz=d.heat=d.zoom=0;
   d.safe=Math.max(d.safe,end+.25);d.grab=null;
   s.events.push({type:'deck-grab'});
@@ -75,11 +77,12 @@ export function salvage(s,d,room,k,dt,hit){
     e.angle=Math.atan2(d.x-e.x,d.z-e.z);
     e.h=f.h+(d.y+1.49-f.h)*lunge*.67;
     if(t>=.48){
+      if(e.type==='danger')f.remnant={...e};
       hit(s,d,e,e.hp,'#ff9d66','salvage');
       f.spent=true;d.finishes++;
       d.drones.splice(d.drones.indexOf(e),1);
       d.shield=Math.min(100,d.shield+24);d.dash=0;d.cool=0;
-      d.overdrive=d.t+4;d.reclaimed+=e.type==='warden'?4:2;
+      d.overdrive=d.t+4;d.reclaimed+=e.type==='danger'?8:e.type==='warden'?4:2;
       f.score=profile.reward*s.multiplier*d.streak;s.score+=f.score;
       d.lastBreak={x:e.x,y:e.h,z:e.z,r:e.r,time:d.t,yaw:d.yaw,name:profile.name,score:f.score,type:e.type};
       d.wrecks.push({...d.lastBreak,floor:floorAt(room,e.x,e.z),seed:e.i});

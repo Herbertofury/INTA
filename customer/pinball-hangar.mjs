@@ -1,6 +1,7 @@
+import {dangerRig,dangerArt} from './pinball-danger-model.mjs';
 import {breakArt,salvageHUD} from './pinball-break-art.mjs';
 import {tracer,debris,airborne} from './pinball-discharge.mjs';
-import {eyePose,goal,roomFor,obstacle,hatch,floorAt,clamp} from './pinball-rooms.mjs';
+import {finishPose,eyePose,goal,roomFor,obstacle,hatch,floorAt,clamp} from './pinball-rooms.mjs';
 import {plotDeck,tools} from './pinball-boarding.mjs';
 import {word} from './pinball-art.mjs';
 import {buildAtrium} from './pinball-atrium.mjs';
@@ -65,6 +66,7 @@ export function createHangar(T,batch,geos,mats,expose,kit){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.041,175);
   scene.background=new T.Color('#071529');
   const live=batch(scene,geos,mats,false,true);
+  const rig=dangerRig(T,scene);
   const suit=makeSleeve(T,batch,geos,mats,kit);
   const point=new T.Vector3();
   let atrium,room;
@@ -76,17 +78,17 @@ export function createHangar(T,batch,geos,mats,expose,kit){
     }
     const t=motion?d.t:0,s=Math.sin(d.yaw),c=Math.cos(d.yaw);
     const at=(x,z,y)=>[d.x+x*c+z*s,d.z+x*s-z*c,d.y+y];
-    const cam=eyePose(room,d),back=cam.back;
+    const cam=finishPose(room,d,eyePose(room,d),motion),back=cam.back;
     const bob=motion&&d.grounded?.019*(1-d.zoom)*Math.sin(d.step*2):0;
     const landing=motion?Math.max(0,.14-d.t+d.landAt):0;
     camera.position.set(cam.x,cam.h+bob-landing*.49,cam.z);
     const kick=motion&&d.heat>.5?(d.heat-.5)*.014:0;
     const momentum=motion&&d.execution?Math.sin(d.execution.progress*Math.PI):0;
-    const fov=(w<h?88:71)-momentum*8+(motion?7*clamp((d.dash-.76)*6,0,1):0)-d.zoom*21;
+    const fov=(w<h?88:71)-momentum*(back>0?3:8)+(motion?7*clamp((d.dash-.76)*6,0,1):0)-d.zoom*21;
     if(camera.fov!==fov||camera.aspect!==w/h){
       camera.fov=fov;camera.aspect=w/h;camera.updateProjectionMatrix();
     }
-    camera.lookAt(cam.x+9*s,cam.h+Math.tan(cam.pitch+kick)*9,cam.z-9*c);
+    camera.lookAt(cam.x+9*Math.sin(cam.yaw??d.yaw),cam.h+Math.tan(cam.pitch+kick)*9,cam.z-9*Math.cos(cam.yaw??d.yaw));
     camera.updateMatrixWorld();
     const project=(x,z,y)=>{
       point.set(x,y,z).project(camera);
@@ -96,8 +98,11 @@ export function createHangar(T,batch,geos,mats,expose,kit){
     atrium.draw(live,d,t);
     beacon(live,0,10,0,t,!!d.cells.length,{hidden:Math.hypot(d.x,d.z-10)<1.37});
     for(const b of d.cells)beacon(live,b.x,b.z,b.y,t,true,false);
+    rig.begin();
+    if(d.execution?.remnant)dangerArt(live,rig,d.execution.remnant,d,room,t,motion,d.execution.progress,floorAt);
     for(const e of d.drones){
-      moth(live,e,d,t);
+      if(e.type==='danger')dangerArt(live,rig,e,d,room,t,motion,d.execution?.id===e.i?d.execution.progress:0,floorAt);
+      else moth(live,e,d,t);
       live.piece('plane',e.x,e.z,floorAt(room,e.x,e.z)+.064,e.r*4,1,e.r*4,'#000000','shade');
     }
     effects(live,d,room,motion,t);
@@ -116,7 +121,7 @@ export function createHangar(T,batch,geos,mats,expose,kit){
     if(back<=.81)suit.draw(renderer,w/h,d,t,motion);
     overlay(hud,d,w,h,project,room,motion);
   }
-  return {draw,destroy(){atrium?.destroy();suit.destroy();live.destroy();}};
+  return {draw,get danger(){return rig.status;},destroy(){rig.dispose();atrium?.destroy();suit.destroy();live.destroy();}};
 }
 
 function overlay(ctx,d,w,h,project,room,motion){
@@ -126,6 +131,11 @@ function overlay(ctx,d,w,h,project,room,motion){
   const vignette=ctx.createRadialGradient(px,py,.27*h,px,py,Math.hypot(px,py));
   vignette.addColorStop(0,'#01061800');vignette.addColorStop(.55,'#01061813');vignette.addColorStop(1,'#00051387');
   ctx.fillStyle=vignette;ctx.fillRect(0,0,w,h);
+  if(d.execution){
+    salvageHUD(ctx,d,w,h,motion,word);
+    ctx.restore();
+    return;
+  }
   const line=(x,z,u,v,color,width=1)=>{
     ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(x,z);ctx.lineTo(u,v);ctx.lineWidth=width;ctx.stroke();
   };
@@ -146,13 +156,22 @@ function overlay(ctx,d,w,h,project,room,motion){
   for(const e of d.drones){
     const v=project(e.x,e.z,e.h+1.13*e.r+.34);
     if(!v||v[1]<57)continue;
-    const [x,y]=v,W=e.type==='warden'?66:33;
+    const [x,y]=v,W=e.type==='danger'?89:e.type==='warden'?66:33;
     if(obstacle(room,d.x,d.z,d.y+1.55,e.x-d.x,e.z-d.z,e.h-d.y-1.55,1).t<.997)continue;
     ctx.fillStyle=ink;ctx.fillRect(x-W*.5-2,y-2,W+4,7);
     ctx.fillStyle=e.aim?amber:coral;ctx.fillRect(x-W*.5,y,W*e.hp/e.max,3);
     if(e.type==='warden'){
       ctx.fillStyle=ink;ctx.fillRect(x-35,y-16,70,16);
       word(ctx,e.breakAt?'CHARGING':'WARDEN',x,y-5,10,e.breakAt?amber:white,1);
+    }
+    if(e.type==='danger'){
+      ctx.fillStyle=ink;ctx.fillRect(x-46.5,y-16,93,16);
+      const sign=e.stun>d.t?'STAGGER':e.aim?.strike?'EVADE':e.aim?'VOLLEY':e.cracked?'EXPOSED':'DANGER';
+      word(ctx,sign,x,y-5,10,e.aim?amber:white,1);
+      for(const side of [-1,1]){
+        ctx.fillStyle=(e.lost&(side<0?1:2))?'#4b4c58':fuel;
+        ctx.fillRect(x+side*37-4,y-10,8,2);
+      }
     }
     if(e.aim)line(x-W*.5,y+6,x-W*.5+W*(1-(e.aim.end-d.t)/e.aim.duration),y+6,amber,2);
   }
@@ -165,7 +184,7 @@ function overlay(ctx,d,w,h,project,room,motion){
   }
   const charge=d.drones.some(e=>e.breakAt);
   const danger=d.breakers.some(q=>!q.passed&&Math.hypot(d.x-q.x,d.z-q.z)<q.r+10);
-  if(d.grab!=null||d.execution||d.t-d.lastBreak?.time<1.38){
+  if(d.grab!=null||d.t-d.lastBreak?.time<1.38){
     salvageHUD(ctx,d,w,h,motion,word);
   }else if(charge||danger){
     const z=py+38;

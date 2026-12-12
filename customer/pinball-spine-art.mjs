@@ -1,3 +1,4 @@
+import {buildMeridian,turnMeridian,engraveMeridian} from './pinball-meridian-art.mjs';
 import {nose,upperRails,layoutFor,crowns,banks,spinners} from './pinball-spine.mjs';
 import {applyEnamel,placard} from './pinball-enamel.mjs';
 import {skyway} from './pinball-skyways.mjs';
@@ -36,12 +37,6 @@ export function spineFixture(b,a,p,id){
       if(k===.12||k===.6)glow(xx,yy,17,93,p);
     }
   }
-  box(223,-1037,-5,224,12,42,navy);
-  for(const d of [-1,1])for(let j=0;j<9;j++){
-    const x=223+d*(10+j*14);
-    bar(x,-1019,3,x-d*7,-1057+j*2,4,8,9,iron);
-    bar(x,-1017,8,x-d*7,-1047+j*2,8,3,1,j%3?a:nickel,'light');
-  }
   for(const d of [-1,1]){
     for(const y of [-563,-91]){
       const x=223+d*203;
@@ -53,6 +48,7 @@ export function spineFixture(b,a,p,id){
       }
     }
   }
+  buildMeridian(b,id);
   makeOutriggers(b,id);
   for(const d of [-1,1]){
     for(const [y0,y1] of [[-438,-157],[-950,-746]]){
@@ -88,6 +84,7 @@ export function spineFixture(b,a,p,id){
 export function liveSpine(b,s,a,p,t,label){
   const {glow,ring,bar,disc,piece}=b,g=s.spine,id=ships[s.fleet.index].id;
   const {switches}=layoutFor(id);
+  turnMeridian(b,s,id,t,label);
   lightOutriggers(b,id,t,s,label);
   for(const [i,[x,y]] of crowns.entries()){
     const lit=g?.crown&(1<<i);
@@ -130,13 +127,13 @@ export function liveSpine(b,s,a,p,t,label){
 // collision outline. No new geometry or textures are built during a rally.
 export function engrave(c,a,p,id){
   const {switches,kickers}=layoutFor(id);
-  c.clearRect(0,0,640,1056);
+  c.clearRect(0,0,640,1824);
   c.save();
-  c.translate(97,1024);c.beginPath();c.moveTo(...nose[0]);for(const point of nose)c.lineTo(...point);
+  c.translate(97,1792);c.beginPath();c.moveTo(...nose[0]);for(const point of nose)c.lineTo(...point);
   c.closePath();c.clip();
-  c.fillStyle='#0b1422';c.fillRect(-97,-1024,640,1056);
-  for(let j=0;j<11;j++)for(let i=-2;i<=2;i++){
-    c.save();c.translate(223+i*132,-981+j*99);
+  c.fillStyle='#0b1422';c.fillRect(-97,-1792,640,1824);
+  for(let j=0;j<19;j++)for(let i=-2;i<=2;i++){
+    c.save();c.translate(223+i*132,-1773+j*99);
     const g=c.createLinearGradient(0,-49,0,49);
     g.addColorStop(0,'#536472');g.addColorStop(.1,'#43535e');g.addColorStop(1,i%2?'#1b2736':'#2a3847');
     c.fillStyle=g;c.beginPath();c.moveTo(-65,-33);c.lineTo(-49,-49);c.lineTo(49,-49);c.lineTo(65,-33);c.lineTo(65,32);
@@ -165,6 +162,7 @@ export function engrave(c,a,p,id){
     }
   }
   applyEnamel(c,id,true);
+  engraveMeridian(c,id);
   for(const {x,y} of switches){
     const wash=c.createRadialGradient(x,y,5,x,y,79);
     wash.addColorStop(0,p);wash.addColorStop(.51,p+'66');wash.addColorStop(1,'#0000');

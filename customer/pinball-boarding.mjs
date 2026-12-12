@@ -1,3 +1,4 @@
+import {dangerFrame,dangerStep,dangerTargets,sever,disrupt} from './pinball-danger.mjs';
 import {grabTarget,salvage} from './pinball-salvage.mjs';
 // The cabinet stays frozen from dismount through re-entry. World coordinates
 // are in metres. This solver also drives the top-down accessibility view.
@@ -11,6 +12,7 @@ export const tools={
   chain:{name:'Storm link',color:'#94bcff',period:.18,hit:3}
 };
 export const frames={
+  danger:dangerFrame,
   skate:{hp:5,r:.54,pace:3.7,gap:2.9,h:1.58,tint:'#ff5c45'},
   sentinel:{hp:8,r:.72,pace:2.1,gap:3.4,h:2,tint:'#ff3874'},
   lancer:{hp:6,r:.58,pace:1.87,gap:3.7,h:3.12,tint:'#ffa941'},
@@ -34,6 +36,11 @@ export function dismount(table){
   // charge is single-use and follows the diver back into table combat.
   d.motors=room.springs.map(([x,z])=>({x,z,h:floorAt(room,x,z)+4.42}));
   spawn(d,room,room.patrols);
+  spawn(d,room,[['danger',d.late?-1.17:1.08,d.late?-3.15:-1.32]]);
+  const danger=d.drones.at(-1);
+  danger.fire=d.late?2.68:3.5;
+  danger.h+=.61;danger.arrival=d.t+1.85;danger.elite=d.late;
+  if(d.late)danger.hp=danger.max=64;
   table.events.push({type:'dismount'});
 }
 function spawn(d,room,group){
@@ -58,6 +65,7 @@ function hit(s,d,e,amount,color,style){
   d.lastStyle=style;
   mark(d,e,amount,color,e.hp<=0);
   if(e.hp>0){
+    if(e.type==='danger')disrupt(s,d,e,style);
     if(e.type==='warden'&&!e.cracked&&e.hp<=Math.ceil(e.max*.65)){
       e.cracked=true;e.breakAt=d.t+1.14;e.aim=null;e.fire=e.breakAt+.52;
       s.events.push({type:'deck-wind'});
@@ -67,8 +75,12 @@ function hit(s,d,e,amount,color,style){
   d.streak=d.t-d.lastKill<2.25?Math.min(8,d.streak+1):1;
   d.lastKill=d.t;d.kills++;
   d.charge=Math.min(100,d.charge+17);
+  if(e.type==='danger'){
+    d.guard++;d.dangerWon=true;d.bonus++;d.shield=Math.min(100,d.shield+18);
+    s.events.push({type:'deck-flight'});
+  }
   if(e.type==='warden'){d.guard++;d.shield=Math.min(100,d.shield+30);}
-  const reward=(e.type==='warden'?1200:150)*d.streak*s.multiplier;
+  const reward=(e.type==='danger'?3200:e.type==='warden'?1200:150)*d.streak*s.multiplier;
   if(style!=='salvage')d.blasts.push({x:e.x,z:e.z,h:e.h,r:e.r,time:d.t,c:frames[e.type].tint,score:reward});
   s.score+=reward;
   s.events.push({type:'deck-kill'});
@@ -112,15 +124,21 @@ function shoot(s,d,k,room){
     // Ricochets use the actual surface normal and get one extra point per bank.
     for(let n=0;n<5;n++){
       const wall=obstacle(room,x,z,h,dx,dz,dy,reach);
-      let t=wall.t,victim,perfect=false;
+      let t=wall.t,victim,perfect=false,wing=0;
       for(const e of d.drones){
         if(e.hp<=0||pass.has(e.i))continue;
-        const u=e.x-x,v=e.z-z,w=e.h-h,along=u*dx+v*dz+w*dy;
-        if(along<0)continue;
-        const radial=(e.r+Math.min(.21,along*.009))**2-(u*u+v*v+w*w-along*along);
-        if(radial<0)continue;
-        const at=Math.max(.001,along-Math.sqrt(radial));
-        if(at<t){t=at;victim=e;perfect=!auto&&off===0&&(u*u+v*v+w*w-along*along)<(e.r*.41)**2;}
+        const parts=e.type==='danger'?dangerTargets(e):[e];
+        for(const part of parts){
+          const u=part.x-x,v=part.z-z,w=part.h-h,along=u*dx+v*dz+w*dy;
+          if(along<0)continue;
+          const radial=(part.r+Math.min(.21,along*.009))**2-(u*u+v*v+w*w-along*along);
+          if(radial<0)continue;
+          const at=Math.max(.001,along-Math.sqrt(radial));
+          if(at<t){
+            t=at;victim=e;wing=part.sign||0;
+            perfect=!auto&&off===0&&(part===e||part.core)&&(u*u+v*v+w*w-along*along)<(part.r*.41)**2;
+          }
+        }
       }
       const u=x+t*dx,v=z+t*dz,w=h+t*dy;
       trace(d,x+(n?0:.22*Math.cos(d.yaw)),z+(n?0:.22*Math.sin(d.yaw)),h-(n?0:.21),u,v,w,color,d.weapon,!victim&&t===reach);
@@ -133,6 +151,7 @@ function shoot(s,d,k,room){
           s.events.push({type:'deck-core'});
         }
         const amount=spec.hit+(d.weapon==='bank'?n:0)+(gear.capacitor||0);
+        if(wing)sever(s,d,victim,wing,amount);
         hit(s,d,victim,amount+(perfect?Math.ceil(spec.hit*.66):0),perfect?'#ffdc7c':color,d.weapon);
         if(links){
           for(let i=0;i<2;i++){
@@ -158,7 +177,7 @@ function pulse(s,d,room){
   for(const e of d.drones){
     if(distance(d,e)>12||!sight(room,d.x,d.z,d.y+1.35,e.x,e.z,e.h))continue;
     hit(s,d,e,6,'#a1fffa','pulse');
-    e.stun=d.t+.85;e.aim=null;e.breakAt=null;e.fire=Math.max(e.fire,d.t+1.3);
+    e.stun=d.t+.85;e.aim=null;e.swoop=null;e.breakAt=null;e.fire=Math.max(e.fire,d.t+1.3);
   }
   s.events.push({type:'deck-wave'});
 }
@@ -217,9 +236,10 @@ function patrol(s,d,e,room,dt){
   const range=distance(d,e)||.01;
   const ex=(d.x-e.x)/range,ez=(d.z-e.z)/range;
   if(d.dash>.81&&range<e.r+1.13&&Math.abs(e.h-d.y-1)<2){
-    hit(s,d,e,7,'#ffcb4f','dash');e.stun=d.t+.45;e.aim=null;e.breakAt=null;
+    hit(s,d,e,7,'#ffcb4f','dash');e.stun=Math.max(e.stun,d.t+(kind==='danger'?1.02:.45));e.aim=null;e.breakAt=null;e.swoop=null;
     return;
   }
+  if(kind==='danger'){dangerStep(s,d,e,room,dt,damage);return;}
   e.angle=Math.atan2(ex,ez);
   if(big&&e.breakAt){
     if(d.t>=e.breakAt){
@@ -345,6 +365,7 @@ export function stepDeck(s,dt,k){
     const e=d.drones[i];
     patrol(s,d,e,room,dt);
     if(e.hp<=0)d.drones.splice(i,1);
+    if(d.respawn>0)return;
   }
   for(let i=d.orbs.length-1;i>=0;i--){
     const o=d.orbs[i];

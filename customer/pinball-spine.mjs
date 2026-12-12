@@ -1,3 +1,5 @@
+import {planMeridian} from './pinball-meridian-art.mjs';
+import {highRails,highPairs,highLogic} from './pinball-meridian.mjs';
 import {skyway,rampEnter} from './pinball-skyways.mjs';
 import {ships} from './pinball-fleet.mjs';
 import {solidRails,flippers} from './pinball-table.mjs';
@@ -8,7 +10,7 @@ export const isLong=s=>!!s.fleet&&!s.fleet.visit;
 export const isGate=edge=>edge[1]===32&&edge[3]===32;
 export const nose=[
   [141,32],[141,-18],[4,-97],[-72,-182],[-86,-252],[-86,-388],[-65,-450],
-  [10,-512],[64,-550],[10,-620],[-12,-700],[-12,-875],[23,-956],[115,-1016],[331,-1016],
+  [10,-512],[64,-550],[10,-620],[-12,-700],[-12,-875],[23,-956],...highRails,
   [423,-956],[458,-875],[458,-700],[436,-620],[382,-550],[436,-512],[511,-450],[532,-388],
   [532,-252],[518,-182],[442,-97],[303,-18],[303,32]
 ];
@@ -17,6 +19,9 @@ export const longRails=solidRails.filter(edge=>!isGate(edge)).concat(upperRails)
 export const longFlippers=[...flippers];
 for(const y of [-76,-553]){
   for(const f of flippers)longFlippers.push({...f,y});
+}
+for(const [x,y] of highPairs){
+  for(const f of flippers)longFlippers.push({...f,x:f.side==='left'?x:446-x,y});
 }
 export const switches=[
   {x:16,y:-266,r:30},{x:430,y:-266,r:30},{x:109,y:-390,r:25},{x:337,y:-390,r:25},
@@ -33,17 +38,17 @@ const decks={
   lantern:{switches,kickers},
   copperwake:{switches:[
     {x:4,y:-242,r:22},{x:452,y:-278,r:26},{x:160,y:-360,r:28},
-    {x:322,y:-423,r:33},{x:181,y:-457,r:22},{x:18,y:-834,r:22},
+    {x:322,y:-423,r:33},{x:181,y:-457,r:22},{x:53,y:-834,r:22},
     {x:302,y:-739,r:25},{x:250,y:-897,r:34},{x:404,y:-873,r:20}
   ],kickers:[[76,-195],[370,-195],[82,-675],[387,-691]]},
   nightglass:{switches:[
     {x:4,y:-269,r:29},{x:442,y:-269,r:29},{x:117,y:-422,r:31},
     {x:329,y:-422,r:31},{x:223,y:-908,r:27},{x:52,y:-867,r:22},
-    {x:394,y:-867,r:22},{x:203,y:-774,r:26},{x:277,y:-798,r:19}
+    {x:394,y:-867,r:22},{x:223,y:-818,r:26},{x:287,y:-729,r:19}
   ],kickers:[[76,-195],[370,-195],[91,-713],[355,-713]]}
 };
 export const layoutFor=id=>decks[id]||decks.lantern;
-export function laneLogic(s,b,oldY,hit){
+export function laneLogic(s,b,oldY,hit,dt=1/240){
   const game=s.spine??={bank:0,crown:0,cool:[],spin:[0,0],lastJackpot:-9,until:0};
   const id=ships[s.fleet.index].id;
   const {switches,kickers}=layoutFor(id);
@@ -58,6 +63,10 @@ export function laneLogic(s,b,oldY,hit){
     s.events.push({type:'spine-in'});
   }
   if(b.y>22)return;
+  if(b.y< -810){
+    highLogic(s,id,b,oldY,hit,dt);
+    if(b.y< -1016)return;
+  }
   if(b===s.ball&&rampEnter(s,id,oldY))return;
   // Pops and scoops share a capacitor. Without a closing flipper or a
   // triggered coil to replenish it, consecutive impacts lose kick and
@@ -136,6 +145,7 @@ export function drawExtension(ctx,s){
   const {switches,kickers}=layoutFor(id);
   ctx.save();ctx.beginPath();ctx.moveTo(...nose[0]);for(const p of nose)ctx.lineTo(...p);
   ctx.fillStyle='#182341';ctx.fill();ctx.lineWidth=6;ctx.strokeStyle='#6aeee0';ctx.stroke();
+  ctx.save();ctx.clip();planMeridian(ctx,s,id);ctx.restore();
   function disc(x,y,r,c){
     ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=c;ctx.fill();
   }

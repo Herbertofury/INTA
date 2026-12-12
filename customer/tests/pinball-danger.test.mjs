@@ -1,0 +1,111 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {gunzipSync} from 'node:zlib';
+import {createPinballState} from '../arcade.js';
+import {createSiege} from '../pinball-siege.mjs';
+import {dismount,stepDeck} from '../pinball-boarding.mjs';
+import {atWing} from '../pinball-danger.mjs';
+import {grabTarget} from '../pinball-salvage.mjs';
+import {roomFor,blocked,finishSide,finishPose,eyePose} from '../pinball-rooms.mjs';
+
+function room(index=0){
+  const s=createPinballState();
+  s.siege=createSiege(77);s.fleet={index};dismount(s);
+  const d=s.deck,e=d.drones.find(o=>o.type==='danger');
+  d.drones=[e];d.x=e.x=0;d.z=7;e.z=1;e.h=2.35;e.angle=0;
+  return {s,d,e,r:roomFor(d)};
+}
+function play(s,frames,k={}){for(let i=0;i<frames;i++)stepDeck(s,1/120,k);}
+function fire(s,e,sign){
+  const d=s.deck,p=atWing(e,sign);
+  d.yaw=Math.atan2(p.x-d.x,d.z-p.z);
+  d.pitch=Math.atan2(p.h-1.55-d.y,Math.hypot(p.x-d.x,p.z-d.z));
+  play(s,1,{manual:true,fire:true});play(s,16);
+}
+test('scoped hits at a wing joint shear it, interrupt the attack and suppress only that side of the volley',()=>{
+  const {s,d,e}=room();
+  e.fire=0;
+  for(let i=0;i<4&&!e.lost;i++)fire(s,e,-1);
+  assert.equal(e.lost,1);assert.equal(e.aim,null);assert.ok(e.stun>d.t);
+  assert.equal(s.events.filter(v=>v.type==='deck-shear').length,1);
+  e.stun=0;e.aim={x:d.x,z:d.z,h:1.2,end:d.t,duration:.9};
+  play(s,1);
+  assert.equal(d.orbs.length,2);
+  assert.ok(d.orbs.every(v=>v.type==='danger'&&v.source===e.i));
+});
+test('readable winding, physical dive, damage, and emergency pulse interrupt',()=>{
+  for(const action of ['hit','pulse','dodge']){
+    const {s,d,e}=room();
+    d.safe=0;e.fire=0;e.volley=1;
+    play(s,37);
+    assert.ok(e.aim?.strike);assert.equal(d.shield,100);
+    if(action==='pulse'){
+      play(s,1,{tapWave:true});assert.equal(e.aim,null);assert.ok(e.stun>d.t);
+    }
+    if(action==='dodge')play(s,55,{right:true});
+    play(s,185);
+    assert.equal(!!e.swoop,false);
+    if(action==='hit')assert.equal(d.shield,81);
+    else assert.equal(d.shield,100);
+    if(action==='dodge')assert.ok(s.events.some(v=>v.type==='deck-dodge'));
+  }
+});
+test('the Nightglass guard resists a fresh Wave, but a physically reflected dart can open Wingbreaker',()=>{
+  const {s,d,e,r}=room(2);
+  e.z=4.2;e.h=1.83;play(s,1,{tapWave:true});
+  assert.equal(grabTarget(d,r),null);
+  d.orbs.push({x:d.x,z:d.z-.45,h:1.41,vx:0,vz:14,vy:0,dmg:14,source:e.i,expires:d.t+3});
+  play(s,1,{tapDash:true});play(s,9);
+  assert.equal(d.parries,1);assert.ok(e.parried&&e.stun>d.t);
+  assert.equal(grabTarget(d,r),e);
+  play(s,1,{tapRip:true});play(s,94);
+  assert.ok(d.execution.remnant);
+  assert.equal(d.finishes,1);assert.equal(d.guard,1);assert.equal(d.bonus,1);assert.equal(d.reclaimed,8);
+  play(s,72);
+  assert.equal(d.execution,null);assert.ok(d.dangerWon);assert.equal(d.kills,1);
+});
+test('cinematic arc clears columns, leaves first person in the helmet, and respects motion reduction',()=>{
+  for(const index of [0,2]){
+    const {d,r}=room(index);
+    for(const yaw of [0,1.5,-2.4]){
+      d.yaw=yaw;
+      d.execution={type:'danger',x:d.x,z:d.z,dx:Math.sin(yaw)*1.7,dz:-Math.cos(yaw)*1.7,side:finishSide(r,d,yaw)};
+      for(const camera of ['first','third']){
+        d.camera=camera;
+        for(let j=0;j<=24;j++){
+          d.execution.progress=j/24;
+          const v=eyePose(r,d),p=finishPose(r,d,v,true);
+          assert.ok(!blocked(r,p.x,p.z,.24,p.h));
+          if(camera==='first')assert.deepEqual(v,p);
+          const still=finishPose(r,d,v,false);
+          assert.equal(still.yaw??yaw,yaw);
+        }
+      }
+    }
+  }
+});
+test('danger.bin carries a full articulated glTF with the provided body, eyes and wing textures',()=>{
+  const data=gunzipSync(readFileSync(new URL('../assets/pinball/danger.bin',import.meta.url)));
+  assert.equal(data.toString('ascii',0,4),'glTF');
+  assert.equal(data.readUInt32LE(8),data.length);
+  const len=data.readUInt32LE(12);
+  const glb=JSON.parse(data.toString('utf8',20,20+len));
+  assert.deepEqual(glb.meshes.map(m=>m.name),['Hull','Iris','Inlay','Vanes']);
+  assert.ok(glb.skins[0].joints.length>=50);
+  for(const name of ['G_chest','L_Wing_Base','R_Wing_B_03','GD_head','GD_hand_L','G_calf_R']){
+    assert.ok(glb.nodes.some(n=>n.name===name),name);
+  }
+  assert.equal(glb.images.length,3);
+  for(const image of glb.images){
+    const offset=len+28+glb.bufferViews[image.bufferView].byteOffset;
+    assert.equal(data.toString('ascii',offset+8,offset+12),'WEBP');
+  }
+  for(const m of glb.meshes){
+    const acc=glb.accessors[m.primitives[0].attributes.WEIGHTS_0];
+    const start=28+len+glb.bufferViews[acc.bufferView].byteOffset;
+    for(let i=start;i<start+acc.count*4;i+=4){
+      assert.equal(data[i]+data[i+1]+data[i+2]+data[i+3],255);
+    }
+  }
+});

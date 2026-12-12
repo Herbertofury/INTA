@@ -254,7 +254,7 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
   // A single cached depth pass per hull. No shadow renders in steady play.
   renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;
   light.castShadow=true;light.shadow.mapSize.set(1536,1536);
-  Object.assign(light.shadow.camera,{left:-690,right:1250,top:1470,bottom:-640,near:5,far:2100});
+  Object.assign(light.shadow.camera,{left:-690,right:1250,top:2010,bottom:-772,near:5,far:3200});
   light.shadow.camera.updateProjectionMatrix();
   light.shadow.bias=-.001;light.shadow.normalBias=.75;
   const rim=new T.DirectionalLight(0x87dfff,1.07);
@@ -275,9 +275,9 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
   const plate=new T.Mesh(geos.plane,new T.MeshStandardMaterial({map,roughness:.48,metalness:.21,alphaTest:.5}));
   plate.receiveShadow=true;
   plate.scale.set(480,1,680);plate.position.set(240,0,340);field.add(plate);
-  const etch=surface(640,1056,1.5);
+  const etch=surface(640,1824,1.5);
   const inlay=new T.Mesh(geos.plane,new T.MeshStandardMaterial({map:makeTexture(etch),alphaTest:.5,roughness:.54,metalness:.27}));
-  inlay.scale.set(640,1,1056);inlay.position.set(223,.15,-496);inlay.receiveShadow=true;field.add(inlay);
+  inlay.scale.set(640,1,1824);inlay.position.set(223,.15,-880);inlay.receiveShadow=true;field.add(inlay);
   const echoes=[0,1].map(()=>new T.Mesh(geos.sphere,new T.MeshStandardMaterial({color:0xffc052,metalness:.35,emissive:0x914206})));
   scene.add(...echoes);
   const chrome=orbSurface(),ball=new T.Mesh(geos.sphere,chrome);scene.add(ball);
@@ -296,7 +296,7 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
   const receivingPlate=new T.Mesh(geos.plane,landingSkin);
   receivingPlate.scale.copy(plate.scale);receivingPlate.position.copy(plate.position);
   const receivingInlay=inlay.clone();receivingInlay.material=inlay.material.clone();
-  const landingEtch=surface(640,1056,1.5);
+  const landingEtch=surface(640,1824,1.5);
   receivingInlay.material.map=makeTexture(landingEtch);
   arrival.add(receivingHull,receivingPlate,receivingInlay);
   let waitingId=null;
@@ -370,7 +370,7 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
     const flight=!!s.fleet?.flight;
     const long=isLong(s)&&!flight,overview=long&&(view==='table'||view==='top'||!motion);
     const follow=motion&&(view==='track'&&wide||long&&!overview)&&s.phase==='playing';
-    const target=overview?-173:follow?Math.max(long?-812:163,Math.min(wide?489:330,s.ball.y+s.ball.vy*.083)):340;
+    const target=overview?-561:follow?Math.max(long?-1570:163,Math.min(wide?489:330,s.ball.y+s.ball.vy*.083)):340;
     const elapsed=s.t-prevTime;
     const k=elapsed<0||view!==cam||!motion||prevTime<0||flight||resize||overview?1:1-Math.exp(-elapsed*(long?12:10));
     track+=(target-track)*k;
@@ -379,8 +379,8 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
     angle=flight?.32:view==='top'?.0001:overview?.4:view==='low'?.78:.565;
     const wideHeight=flight?798:follow?Math.max(475,675/aspect):693;
     const upstairs=long?Math.max(0,Math.min(1,(250-track)/330)):0;
-    const span=overview?Math.max(1840,904/aspect):wide?Math.max(wideHeight,upstairs*824/aspect):Math.max(702,(526+210*upstairs)/aspect);
-    const dist=overview?2820:wide?1030:1630;
+    const span=overview?Math.max(2630,957/aspect):wide?Math.max(wideHeight,upstairs*824/aspect):Math.max(702,(526+210*upstairs)/aspect);
+    const dist=overview?4060:wide?1030:1630;
     const want=360/Math.PI*Math.atan(span/2/dist);
     camera.fov+=(want-camera.fov)*(cam!==view||flight||!follow||resize?1:k*.57);
     cam=view;camera.updateProjectionMatrix();
@@ -791,7 +791,7 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
   canvas.addEventListener('webglcontextlost',lost);
   canvas.addEventListener('webglcontextrestored',onRestored);
   return {draw,aimPoint,kit,lights,supportsOptics,get cinematic(){return cinema;},visible(show){canvas.hidden=hud.canvas.hidden=!show;},
-    stats(){return {...renderer.info.render,frame:frames,cinema};},
+    stats(){return {...renderer.info.render,frame:frames,cinema,danger:hangar?.danger};},
     destroy(){
       canvas.removeEventListener('webglcontextlost',lost);
       canvas.removeEventListener('webglcontextrestored',onRestored);

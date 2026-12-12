@@ -42,14 +42,14 @@ for(const type of Object.keys(breaks))test(type+' gives one reward across camera
   assert.equal(d.kills,1);assert.equal(d.finishes,1);
   assert.equal(d.wrecks.length,1);
   assert.equal(d.execution,null);
-  assert.equal(d.shield,type==='warden'?97:67);assert.equal(d.dash,0);
-  assert.equal(s.score,(type==='warden'?1200:150)+breaks[type].reward);
-  const n=type==='warden'?4:2;
+  assert.equal(d.shield,type==='danger'?85:type==='warden'?97:67);assert.equal(d.dash,0);
+  assert.equal(s.score,(type==='danger'?3200:type==='warden'?1200:150)+breaks[type].reward);
+  const n=type==='danger'?8:type==='warden'?4:2;
   assert.equal(d.reclaimed,n);
   assert.equal(s.events.filter(e=>e.type==='deck-rip').length,1);
   Object.assign(d,{cells:[],x:hatch.x,z:hatch.z});
   stepDeck(s,1/120,{});
-  assert.equal(s.deck,null);assert.equal(s.siege.overload,n);
+  assert.equal(s.deck,null);assert.equal(s.siege.overload,type==='danger'?14:n);
 });
 test('a failed attempt consumes no charge, a real attack opens a heavy frame',()=>{
   const {s,d,e}=duel('sentinel');

@@ -1,3 +1,4 @@
+import {bowEdge} from './pinball-meridian.mjs';
 import {readyRounds,spendRound,syncCores,targetCore,boarderContact,breach} from './pinball-reactors.mjs';
 import {PINBALL} from './pinball-table.mjs';
 import {dismount} from './pinball-boarding.mjs';
@@ -70,7 +71,7 @@ function drone(siege) {
 }
 
 function launchBolt(siege,x,y,angle,speed,damage,hostile=false,weapon) {
-  siege.bolts.push({x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,damage,hostile,life:1.35,
+  siege.bolts.push({x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,damage,hostile,life:!hostile&&y<0?Math.max(1.35,(760-y)/speed):1.35,
     pierce:weapon?.pierce??0,color:weapon?.color,hit:0,banks:weapon?.banks??0,links:weapon?.links??0});
 }
 
@@ -316,7 +317,8 @@ export function stepSiege(table,dt,input) {
       const boost=(siege.upgrades.capacitor??0)+(table.t<table.spine?.heatUntil?1:0)+(solar?2:0);
       const weapon=armaments[siege.armament]??armaments.pulse;
       const recoil=weapon.recoil+35*(siege.upgrades.vector??0);
-      const spread=siege.armament==='fan'?(siege.upgrades.split?[-.36,-.18,0,.18,.36]:[-.25,0,.25]):siege.upgrades.split?[0,siege.shots%2?-.21:.21]:[0];
+      const prism=table.spine?.high?.phaseUntil>table.t;
+      const spread=siege.armament==='fan'?(prism||siege.upgrades.split?[-.36,-.18,0,.18,.36]:[-.25,0,.25]):prism?[-.135,0,.135]:siege.upgrades.split?[0,siege.shots%2?-.21:.21]:[0];
       if(!drive)for (const offset of spread) launchBolt(siege,ball.x,ball.y,angle+offset,weapon.speed+boost*85,weapon.damage+boost,false,solar?{...weapon,color:'#ffe375',pierce:1+(weapon.pierce||0)}:weapon);
       if(!table.orbit){
         ball.vx-=Math.cos(angle)*recoil;
@@ -409,7 +411,7 @@ export function stepSiege(table,dt,input) {
       }
     }
     const high=table.fleet&&!table.fleet.visit&&bolt.y<32;
-    if (bolt.life<=0 || bolt.x<(high?-86:28) || bolt.x>(high?532:452) || bolt.y<(high?-1016:30) || bolt.y>665) siege.bolts.splice(index,1);
+    if (bolt.life<=0 || bolt.x<(high?-86:28) || bolt.x>(high?532:452) || bolt.y<(high?bowEdge:30) || bolt.y>665) siege.bolts.splice(index,1);
   }
   siege.enemies=siege.enemies.filter(enemy=>enemy.hp>0);
   if (siege.hull<=0) { siege.hull=0; endSiege(table,false); }

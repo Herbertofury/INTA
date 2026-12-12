@@ -118,6 +118,31 @@ export function goal(deck){
 
 // Physics and rendering share the camera transform. In chase view aim along
 // the reticle first, then verify the separate line from the suit to that point.
+// Choose the open side of the encounter at grab time. A close wall can
+// shorten a camera sweep but cannot reverse it partway through a pull.
+export function finishSide(room,d,angle){
+  const s=Math.sin(angle),c=Math.cos(angle);
+  const space=side=>obstacle(room,d.x,d.z,d.y+1.38,side*c-.25*s,side*s+.25*c,.24,3.8,.32).t;
+  return space(1)>space(-1)?1:-1;
+}
+export function finishPose(room,d,base,motion){
+  if(!base.back||!d.execution)return base;
+  const f=d.execution,t=f.progress;
+  const s=Math.sin(d.yaw),c=Math.cos(d.yaw);
+  const q=clamp(Math.min(t/.29,(1-t)/.29),0,1);
+  const w=q*q*(3-2*q),side=motion?w*.97*f.side:0;
+  const yaw=d.yaw+side;
+  const sx=Math.sin(yaw),cz=Math.cos(yaw);
+  const up=.395-(motion?.25:0)*w;
+  const aim=Math.min(1.05,.45*Math.hypot(f.x+f.dx-d.x,f.z+f.dz-d.z))*w;
+  const x=d.x+aim*s,z=d.z-aim*c,y=d.y+1.55+(f.type==='danger'?.05:-.22)*w;
+  const length=base.back+((f.type==='danger'?3.58:3.16)-base.back)*w;
+  const limit=obstacle(room,x,z,y,-sx,cz,up,length+.11,.273).t;
+  const back=Math.min(length,limit-.11);
+  if(back<1.31)return base;
+  return {x:x-sx*back,z:z+cz*back,h:y+back*up,back,
+    pitch:base.pitch*(1-w)-Math.atan(up)*w,yaw};
+}
 export function eyePose(room,d){
   const sx=Math.sin(d.yaw),cz=Math.cos(d.yaw),eye=d.y+1.55;
   const reach=d.camera==='third'?3.32*(1-.43*(d.zoom||0)):0;

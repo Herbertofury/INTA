@@ -2,7 +2,7 @@ import {clamp,floorAt} from './pinball-rooms.mjs';
 import {breaks} from './pinball-salvage.mjs';
 
 const shield='#ffb860',hot='#ff6744',amber='#ff9b36',white='#fffbd5',wire='#521426';
-const plating={skate:'#ef512c',sentinel:'#f7e7c9',lancer:'#e4a850',warden:'#9f76d3'};
+const plating={danger:'#3694c1',skate:'#ef512c',sentinel:'#f7e7c9',lancer:'#e4a850',warden:'#9f76d3'};
 const ichor=['#8f0024','#cf132c','#7e071f','#da1022','#5f071f'];
 const tau=2*Math.PI;
 const unit=(n)=>((Math.sin(n*41.27+8.92)*4108.164%1)+1)%1;
@@ -35,13 +35,18 @@ function tether(b,d,v,motion){
       const hand=right(a*(.17+.104*spread),.36,1.26+.17*cast-.17*spread);
       threads(b,hand,wing,.056*(1-spread),0,amber,.037);
       threads(b,hand,wing,.018*(1-spread),0,white,.015);
-      b.pose('shell',...wing,.29*v.r,.56*v.r,.43*v.r,plating[v.type],'metal',.12,-d.yaw,-a*spread*.68);
+      if(v.type==='danger'){
+        const tip=right(a*(.22+spread*.95),reach+v.r*.08,v.h-d.y+.42+.19*spread);
+        threads(b,wing,tip,.074,.018,hot,.024);
+        threads(b,hand,tip,.043,.036,white,.011);
+        b.piece('gem',...wing,.066,.17,.096,amber,'light');
+      }else b.pose('shell',...wing,.29*v.r,.56*v.r,.43*v.r,plating[v.type],'metal',.12,-d.yaw,-a*spread*.68);
       threads(b,center,wing,.27*(1-pull),.05,wire,.034);
       threads(b,center,wing,.15,.044,hot,.019);
     }
   }
   if(u>.24&&u<.82){
-    const r=(.074+.075*spread)*(1-release);
+    const r=(.066+.059*spread)*(1-release);
     b.piece('gem',...center,r,r*1.73,r,'#fe3150','prism');
     b.pose('ring',...center,r*1.25,r*.56,r*1.25,white,'light',1.31,-d.yaw,motion?u*5:0);
     b.pose('plane',...center,r*6,1,r*6,'#ff513a','bloom',Math.PI/2,-d.yaw);
@@ -55,17 +60,26 @@ function wreck(b,d,f,room,motion){
   const at=(u,v,h)=>[x+c*u+s*v,z+s*u-c*v,h];
   const burst=motion?Math.min(1,t*1.2):1,stage=Math.min(t,1.35);
   for(const k of [-1,1]){
-    const wide=f.type==='lancer'?2.75:f.type==='warden'?1.76:1.22;
+    const wide=f.type==='danger'?2.38:f.type==='lancer'?2.75:f.type==='warden'?1.76:1.22;
     const u=k*r*(.69+wide*burst),v=.28+r*burst*(k===1?1.1:.49);
-    const p=at(u,v,0),floor=floorAt(room,p[0],p[1]);
+    const p=at(u,v+(f.type==='danger'?.68:0),0),floor=floorAt(room,p[0],p[1]);
     const alt=motion?Math.max(floor+.15*r,y+(3.6+k)*stage-9.8*stage*stage):floor+.15*r;
     const transit=alt>floor+.16*r;
     const tilt=transit?k*(.49+stage*6):.04;
     const turn=-a+burst*k*.84;
     p[2]=alt;
     if(Math.abs(p[0])>room.width||p[1]<room.front||p[1]>room.back)continue;
-    b.pose('shell',...p,r*.85*fade,r*.3*fade,r*wide*fade,plating[f.type],'metal',tilt,turn,tilt*.87);
-    b.pose('shell',p[0],p[1],alt+.046,r*.61*fade,r*.36*fade,r*.76*fade,'#152334','metal',tilt,turn,tilt*.93);
+    if(f.type==='danger'){
+      // Iridescent vanes detach in curved sections instead of drone shells.
+      for(let j=0;j<5;j++){
+        const v=turn+j*.27,spread=(j-2)*.26;
+        const wx=p[0]+Math.sin(v)*spread,wz=p[1]+Math.cos(v)*spread;
+        const wy=alt+.028*j;
+        b.pose('gem',wx,wz,wy,.24*fade,.092*fade,(.8-j*.083)*fade,'#162b4a','metal',tilt,v,tilt*.41);
+        b.pose('gem',wx,wz,wy+.017,.195*fade,.1*fade,(.73-j*.081)*fade,j%2?'#7456bc':'#2cb0c6','metal',tilt,v,tilt*.41);
+      }
+    }else b.pose('shell',...p,r*.85*fade,r*.3*fade,r*wide*fade,plating[f.type],'metal',tilt,turn,tilt*.87);
+    if(f.type!=='danger')b.pose('shell',p[0],p[1],alt+.046,r*.61*fade,r*.36*fade,r*.76*fade,'#152334','metal',tilt,turn,tilt*.93);
     b.pose('stud',p[0],p[1],alt+.081,r*.22*fade,r*.46*fade,r*.22*fade,'#826a63','metal',tilt,turn);
     for(let j=0;j<4;j++){
       const v=at(u-k*(.45+j*.12)*r,.4+j*.14,Math.max(floor+.023,alt-.56-.32*Math.sin(stage*12+j)));
@@ -84,7 +98,7 @@ function wreck(b,d,f,room,motion){
       b.bar(...flare(rad),...flare(rad+.35*k),.015*k,.019*k,j%3?amber:white,'light');
     }
   }
-  const count=f.type==='warden'?74:50;
+  const count=f.type==='danger'?94:f.type==='warden'?74:50;
   for(let j=0;j<count;j++){
     const seed=f.seed*81+j,m=unit(seed),v=unit(seed+310),a=unit(seed+19)*tau;
     const speed=(1.2+m*6)*r,up=v*7.4-1.8;
@@ -143,9 +157,9 @@ export function salvageHUD(ctx,d,w,h,motion,word){
     ctx.restore();
   }
   const message=d.execution&&!d.execution.spent?breaks[d.execution.type].name.toUpperCase():
-    t<1.38?f.name.toUpperCase()+'    +'+f.score:e?'R   /   RIP CORE':null;
+    t<1.38?f.name.toUpperCase()+'    +'+f.score:e?.type==='danger'?'R   /   WINGBREAKER':e?'R   /   RIP CORE':null;
   if(!message)return;
-  const x=w*.5,y=h*.5+(w<520?-49:Math.min(85,h*.16));
+  const x=w*.5,y=d.execution?h-(h>430?91:48):h*.5+(w<520?-49:Math.min(85,h*.16));
   const size=w<570?11:14;
   ctx.fillStyle='#150f1ae6';ctx.fillRect(x-101,y-18,202,28);
   ctx.fillStyle=shield;ctx.fillRect(x-101,y+9,202*(d.execution?d.execution.progress:1),2);
