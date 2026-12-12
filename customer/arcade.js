@@ -925,6 +925,9 @@ function mountPinball(host,options) {
   function syncView(){
     const in3d=!!foundry&&view!=='flat'&&!lost;
     if(!in3d&&locked)releaseLook();
+    if(!in3d&&s.locker)closeLocker();
+    const fitting=q('[data-fit-suit]');
+    if(fitting)fitting.hidden=!in3d;
     lookButton.hidden=!in3d||!canvas.requestPointerLock;
     sightButton.hidden=!in3d;
     cabinet.dataset.view=in3d?view:'flat';
@@ -941,7 +944,7 @@ function mountPinball(host,options) {
     loading=true;
     import('./pinball-3d.mjs').then(({mountFoundry})=>{
       if(destroyed)return;
-      foundry=mountFoundry(rendererCanvas,()=>{lost=true;syncView();paint();},()=>{lost=false;syncView();paint();});
+      foundry=mountFoundry(rendererCanvas,()=>{lost=true;syncView();paint();},()=>{lost=false;syncView();paint();},()=>{if(!destroyed&&s.locker){updateLocker();paint();}});
       try{if(localStorage.getItem('inta.arcade.optics')==='off')foundry.lights(false);}catch{}
       syncView();paint();
     }).catch(err=>{
@@ -1111,7 +1114,7 @@ function mountPinball(host,options) {
     begun=false;
   }
   function resume(){
-    if(destroyed||s.siege?.stage==='draft')return;
+    if(destroyed||s.locker||s.siege?.stage==='draft')return;
     if(s.phase==='over'||(!begun&&s.siege?.day&&s.siege.day!==new Date().toISOString().slice(0,10)))fresh();
     if(!begun){begun=true;options.react?.('start',{mode});if(s.fleet)storeFleetCheckpoint(localStorage,s);}
     q('[data-arsenal]').hidden=true;
@@ -1148,6 +1151,39 @@ function mountPinball(host,options) {
     overlay.innerHTML=`<h4>Wave ${s.siege.wave} cleared</h4><p>Choose an upgrade for the next wave.</p><div class="inta-siege-draft">${s.siege.choices.map(key=>`<button type="button" data-upgrade="${key}"><svg aria-hidden="true" viewBox="0 0 32 32" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none"><path d="${emblems[key]}"/></svg><small>${key==='repair'?'Instant':'Rank 0'+((s.siege.upgrades[key]??0)+1)}</small><strong>${siegeUpgrades[key].name}</strong><span>${siegeUpgrades[key].description}</span></button>`).join('')}</div>`;
     overlay.querySelector('button')?.focus({preventScroll:true});
   }
+  let drag=null;
+  function updateLocker(){
+    if(!s.locker||!foundry)return;
+    const {look,status}=foundry.kit;
+    for(const b of overlay.querySelectorAll('[data-flight-color]'))b.setAttribute('aria-pressed',String(+b.dataset.flightColor===look.scheme));
+    q('[data-face-toggle]').setAttribute('aria-pressed',String(look.closed));
+    q('[data-face-toggle]').disabled=status!=='ready';
+    q('[data-face-toggle]').textContent=status==='sealed'?'Visor offline':look.closed?'Open visor':'Seal helmet';
+    q('[data-fit-closeup]').textContent=s.locker.close?'Full suit':'Portrait';
+    q('[data-fit-heading]').textContent=status==='loading'?'Fitting suit':status==='sealed'?'Flight helmet':'Iona Vale';
+    q('[data-fit-angle]').value=String(Math.round(s.locker.angle*180/Math.PI));
+  }
+  function openLocker(){
+    if(!s.fleet||begun||!foundry||lost||view==='flat')return;
+    s.locker={close:false,angle:-.42};
+    cabinet.dataset.locker='open';
+    overlay.innerHTML=`<section class="inta-flight-locker" aria-label="Flight suit">
+      <div class="inta-flight-title"><small>FLIGHT CREW &nbsp; / &nbsp; 01</small><h4 data-fit-heading>Iona Vale</h4></div>
+      <button type="button" data-fit-finish>Done</button>
+      <label class="inta-flight-rotate">Rotate<input data-fit-angle type="range" min="-180" max="180" value="-24" aria-label="View angle in degrees"></label>
+      <div class="inta-flight-kit"><div role="group" aria-label="Suit finish">
+      ${['Sunrise','Tidal','Eclipse'].map((name,i)=>`<button type="button" data-flight-color="${i}"><i></i>${name}</button>`).join('')}
+      </div><div><button type="button" data-fit-closeup>Portrait</button><button type="button" data-face-toggle>Seal helmet</button></div></div>
+    </section>`;
+    q('[data-fit-angle]').addEventListener('input',e=>{
+      s.locker.angle=(+e.target.value)*Math.PI/180;paint();
+    },opts);
+    updateLocker();paint();q('[data-fit-finish]')?.focus({preventScroll:true});
+  }
+  function closeLocker(){
+    drag=null;delete s.locker;delete cabinet.dataset.locker;
+    menu();paint();q('[data-fit-suit]')?.focus({preventScroll:true});
+  }
   function menu(){
     overlay.hidden=false;
     if(s.siege?.stage==='draft'){draft();return;}
@@ -1155,7 +1191,7 @@ function mountPinball(host,options) {
     q('[data-arsenal]').hidden=!s.fleet||begun;
     if(s.fleet&&!begun){
       const saved=readFleetCheckpoint(localStorage);
-      overlay.innerHTML=`<button class="inta-arcade-primary" data-fleet-deploy="pulse" type="button">Launch fleet run</button><div class="inta-start-options"><button data-raid type="button">Raid a ship</button><button data-walk type="button">Fuel run</button></div>${saved?`<button data-fleet-continue type="button">Resume at ${ships[saved.index].name}</button>`:''}`;
+      overlay.innerHTML=`<button class="inta-arcade-primary" data-fleet-deploy="pulse" type="button">Launch fleet run</button><div class="inta-start-options"><button data-raid type="button">Raid a ship</button><button data-walk type="button">Fuel run</button><button data-fit-suit type="button" ${!foundry||lost||view==='flat'?'hidden':''}>Flight suit</button></div>${saved?`<button data-fleet-continue type="button">Resume at ${ships[saved.index].name}</button>`:''}`;
       chooseWeapon(s.siege.armament);
       return;
     }
@@ -1281,6 +1317,17 @@ function mountPinball(host,options) {
   function launch(){if(!running)return;options.audio.unlock();if(launchPinball(s)){events();updateScore();}}
   function click(e){
     const button=e.target.closest('button');if(!button||!host.contains(button))return;
+    if(button.hasAttribute('data-fit-suit')){openLocker();return;}
+    if(s.locker){
+      if(button.hasAttribute('data-fit-finish')){closeLocker();return;}
+      const kit=foundry.kit;
+      if(button.hasAttribute('data-fit-closeup'))s.locker.close=!s.locker.close;
+      else if(button.hasAttribute('data-face-toggle'))kit.change(kit.look.scheme,!kit.look.closed);
+      else if(button.hasAttribute('data-flight-color'))kit.change(+button.dataset.flightColor,kit.look.closed);
+      else if(button.dataset.mode||button.dataset.view)closeLocker();
+      else if(!button.hasAttribute('data-optics')&&!button.hasAttribute('data-soundtrack')&&!button.hasAttribute('data-fullscreen'))return;
+      if(s.locker){updateLocker();paint();}
+    }
     if(button===novaButton&&s.deck){flipCamera();return;}
     if(s.deck&&running&&actions.contains(button)){
       if(button===lookButton)toggleLook();
@@ -1428,6 +1475,10 @@ function mountPinball(host,options) {
   }
   const keyActions={arrowleft:'left',a:'left',arrowright:'right',d:'right',' ':'charge',x:'fire',c:'nova',p:'pause',shift:'nudge'};
   function key(e){
+    if(s.locker&&host.contains(document.activeElement)){
+      if(e.type==='keydown'&&e.key==='Escape'){e.preventDefault();closeLocker();}
+      return;
+    }
     if(e.type==='keydown'&&e.key==='Escape'&&expanded){expanded=false;syncFullscreen();return;}
     if(!host.contains(document.activeElement))return;
     const focused=e.target.dataset||{};
@@ -1474,6 +1525,19 @@ function mountPinball(host,options) {
     return u<.35?-1:u>.65?1:0;
   }
   function pointer(e){
+    if(s.locker){
+      if(e.type==='pointerdown'&&overlay.contains(e.target)&&!e.target.closest('button,label,input')){
+        drag={id:e.pointerId,x:e.clientX};
+        overlay.setPointerCapture?.(e.pointerId);
+      }else if(drag?.id===e.pointerId){
+        if(e.type==='pointermove'){
+          const turn=s.locker.angle+(drag.x-e.clientX)*.013;
+          s.locker.angle=Math.atan2(Math.sin(turn),Math.cos(turn));drag.x=e.clientX;
+          updateLocker();paint();
+        }else drag=null;
+      }
+      return;
+    }
     if(e.type==='pointermove'){
       const origin=pads.get(e.pointerId);
       if(origin&&s.deck){
@@ -1558,7 +1622,8 @@ function mountPinball(host,options) {
   function destroy(){if(destroyed)return;stop();clock.destroy();destroyed=true;subscriptions.abort();observer.disconnect();physics?.destroy();foundry?.destroy();}
   loadArt(['vpe-flipper','vpe-pop-bumper']);
   fresh();showMode();syncView();initGraphics();
-  return{destroy,pause(){if(expanded){expanded=false;syncFullscreen();}pause();},refreshCharacter:paint,advance,inspect:()=>({coords:s.deck?'metres (+x right, +y up, -z forward)':isLong(s)?'Starship x -86 to 532, y -1016 to 652, +y down':'480 × 680 • origin upper left • +x right • +y down',spine:s.spine,view:cabinet.dataset.view,engine:cabinet.dataset.engine,render:foundry?.stats(),orbit:s.orbit,orbitMask:s.orbitMask,flux:s.siege?.flux,focus:s.focus,slowed:s.slowed,echoes:s.echoes.length,left:s.left,right:s.right,phase:s.phase,running,ball:{...s.ball},ballNumber:s.ballNumber,inShooter:s.inShooter,score:s.score,
+  return{destroy,pause(){if(expanded){expanded=false;syncFullscreen();}pause();},refreshCharacter:paint,advance,inspect:()=>({
+    locker:s.locker&&{...s.locker,...foundry.kit.look,status:foundry.kit.status},coords:s.deck?'metres (+x right, +y up, -z forward)':isLong(s)?'Starship x -86 to 532, y -1016 to 652, +y down':'480 × 680 • origin upper left • +x right • +y down',spine:s.spine,view:cabinet.dataset.view,engine:cabinet.dataset.engine,render:foundry?.stats(),orbit:s.orbit,orbitMask:s.orbitMask,flux:s.siege?.flux,focus:s.focus,slowed:s.slowed,echoes:s.echoes.length,left:s.left,right:s.right,phase:s.phase,running,ball:{...s.ball},ballNumber:s.ballNumber,inShooter:s.inShooter,score:s.score,
     mode,multiplier:s.multiplier,charge:s.charge,chargeHits:s.chargeHits,overdrive:s.t<s.overdriveUntil,
     deck:s.deck&&{room:roomFor(s.deck).name,x:s.deck.x,y:s.deck.y,z:s.deck.z,yaw:s.deck.yaw,pitch:s.deck.pitch,
       view:s.deck.camera,overdrive:s.deck.overdrive-s.deck.t,bonus:s.deck.bonus,breakers:s.deck.breakers.length,drones:s.deck.drones.length,cells:s.deck.cells,hp:s.deck.shield,weapon:s.deck.weapon,

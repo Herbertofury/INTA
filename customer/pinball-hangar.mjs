@@ -3,7 +3,7 @@ import {eyePose,goal,roomFor,obstacle,hatch,floorAt,clamp} from './pinball-rooms
 import {plotDeck,tools} from './pinball-boarding.mjs';
 import {word} from './pinball-art.mjs';
 import {buildAtrium} from './pinball-atrium.mjs';
-import {diver,moth,makeSleeve,rounded} from './pinball-crew.mjs';
+import {moth,makeSleeve,rounded} from './pinball-crew.mjs';
 
 const tau=2*Math.PI,iron='#304258',dark='#08172a',white='#fffbed',fuel='#5bffd1',amber='#ffc661',coral='#ff4464';
 
@@ -57,13 +57,13 @@ function effects(b,d,room,motion,t){
   for(const l of d.traces)tracer(b,l,d,motion,t);
 }
 
-export function createHangar(T,batch,geos,mats,expose){
+export function createHangar(T,batch,geos,mats,expose,kit){
   geos.shell??=rounded(T);
   geos.spark??=new T.IcosahedronGeometry(1,1);
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.041,175);
   scene.background=new T.Color('#071529');
   const live=batch(scene,geos,mats,false,true);
-  const suit=makeSleeve(T,batch,geos,mats);
+  const suit=makeSleeve(T,batch,geos,mats,kit);
   const point=new T.Vector3();
   let atrium,room;
   function draw(renderer,hud,d,w,h,motion){
@@ -98,7 +98,16 @@ export function createHangar(T,batch,geos,mats,expose){
       live.piece('plane',e.x,e.z,floorAt(room,e.x,e.z)+.064,e.r*4,1,e.r*4,'#000000','shade');
     }
     effects(live,d,room,motion,t);
-    if(back>.81)diver(live,d,at,t,motion);
+    const pilot=kit.attach(scene);
+    pilot.pose(d,t,motion,false,back<=.81);
+    if(back>.81&&(d.dash>.81||!d.grounded)){
+      const tint=tools[d.weapon].color;
+      for(const side of [-1,1]){
+        const x=side*.125,h=d.dash>.81?.72:.88;
+        live.bar(...at(x,-.125,1.11),...at(x,-.24,h),.046,.046,tint,'light');
+        live.glow(...at(x,-.16,1.01),.41,tint);
+      }
+    }
     live.piece('plane',d.x,d.z,floorAt(room,d.x,d.z)+.044,1.91,1,1.68,'#000000','shade');
     live.end();expose(scene,camera,true);
     if(back<=.81)suit.draw(renderer,w/h,d,t,motion);

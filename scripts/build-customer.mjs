@@ -101,6 +101,7 @@ function publicSourcePath(route) {
   if (privateSourcePath(route) || /^assets\/mascots\/(?:dot|saeko)\/map\.png$/u.test(route)) return false;
   const extension = extname(route).toLowerCase();
   if (!route.includes('/')) return route !== 'worker.mjs' && TOP_EXTENSIONS.has(extension);
+  if (route === 'assets/pinball/iona.bin') return true;
   if (COMPANION_RUNTIME.has(route)) return true;
   if (EMULATOR_RUNTIME.has(route)) return true;
   if (/^assets\/cyber-survivors\/(?:(?:rapier|renderer-vendor)\.mjs|(?:chimney_detailed|structure_closed|machine_barrelLarge|turret_single|barrel|corridor-wide|craft_cargoA|gate-door-window|machine_generatorLarge|machine_wireless|meteor_detailed|satelliteDish_detailed)\.glb)$/u.test(route)) return true;

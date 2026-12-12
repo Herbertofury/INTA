@@ -1,3 +1,6 @@
+import {tailor} from './pinball-tailor.mjs';
+import {arm} from './pinball-suit.mjs';
+import {glove} from './pinball-iona.mjs';
 import {attachment,skins} from './pinball-gauntlet.mjs';
 import {tools,frames} from './pinball-boarding.mjs';
 
@@ -18,9 +21,40 @@ export function rounded(T){
 }
 // A wrist-mounted field coil. Draw in its own depth pass to prevent the
 // foreground from clipping when the player is pressed against a wall.
-export function makeSleeve(T,batching,geos,mats){
+export function makeSleeve(T,batching,geos,mats,kit){
   const scene=new T.Scene(),cam=new T.PerspectiveCamera(66,1,.015,6);
   const group=new T.Group();scene.add(group);
+  const gloves=new T.Group();
+  const left=new T.Group(),right=new T.Group();gloves.add(left,right);
+  gloves.scale.setScalar(.001);scene.add(gloves);
+  let gear,version=-1;
+  function dress(){
+    if(version===kit.revision)return;
+    gear?.dispose();left.clear();right.clear();
+    gear=tailor(T,kit.look.scheme);version=kit.revision;
+    for(const a of [-1,1]){
+      const node=a<0?left:right;
+      const {shoulder,elbow}=arm(gear,node,a);
+      node.add(elbow);node.remove(shoulder);
+      elbow.position.set(0,231,0);
+      glove(gear,elbow,a,kit.data,a>0);
+    }
+  }
+  function arms(d,t,walking,aspect,swing,steady){
+    dress();
+    const f=d.execution?.progress||0,rip=Math.sin(f*Math.PI),wave=Math.max(0,1-(d.t-d.pulse)*1.95);
+    const clash=wave?Math.sin(Math.PI*Math.sqrt(wave)):0;
+    const thrust=clash*.81+rip+(d.dash>.81?.28:0);
+    const heave=walking*(1-steady);
+    const v=Math.min(1,1.09*aspect);
+    gloves.scale.setScalar(.001*v);
+    left.position.set(-238+67*thrust+9*swing-58*rip,-446+217*thrust+101*heave+52*swing-90*steady,-493-58*clash-39*heave+58*swing);
+    left.rotation.set(1.67+.22*heave+.09*swing+.25*thrust,.72-.21*thrust,-.49-.41*thrust,'YXZ');
+    right.position.set(258-147*rip,-378+219*rip,-439-94*rip);
+    right.rotation.set(1.48+.39*rip,-.38-.18*rip,.174+.57*rip,'YXZ');
+    right.visible=f>0;
+    if(rip){group.position.y-=.7*Math.min(1,rip*1.86);group.rotation.x-=.42*rip;}
+  }
   const b=batching(group,geos,mats,false,true);
   const key=new T.DirectionalLight(0xffeedc,2.33),edge=new T.DirectionalLight(0x79dfff,1.82);
   key.position.set(-1,2,.45);edge.position.set(1,1,-2);
@@ -38,9 +72,11 @@ export function makeSleeve(T,batching,geos,mats){
       group.position.set((.358-.136*steady)*zoom+swing*.014,-.295+.024*steady-.025*fire-.011*Math.abs(swing)-.185*land-(motion?.007*Math.sin(t*2.7):0),-.293+.048*fire+.034*steady);
       group.rotation.set(.145-.032*steady+.084*fire,(.159-.079*steady)*zoom,-.127*(1-steady)+swing*.067+(motion&&d.dash>.81?.28:0));
       group.scale.setScalar(.715*zoom);
+      arms(d,t,walking,aspect,swing,steady);
       cam.aspect=aspect;cam.updateProjectionMatrix();
       const {pose,bar}=b,col=tools[d.weapon].color;
       const skin=skins[d.weapon];
+      const plates=['#fff4df','#c9ece7','#57587a'][kit.look.scheme];
       // Gauntlet, fabric cuff and lapped forearm armour.
       pose('shell',.045,.014,-.108,.224,.198,.518,onyx,'metal',-.23,-.27,-.1);
       for(let i=0;i<6;i++){
@@ -50,7 +86,7 @@ export function makeSleeve(T,batching,geos,mats){
       for(let i=0;i<4;i++){
         const z=-.333+i*.05;
         shell(-.127,z,-.065,.056,.091,.046,iron);
-        shell(-.149,z,-.043,.028,.042,.037,i===3?rust:pearl);
+        shell(-.149,z,-.043,.028,.042,.037,i===3?rust:plates);
       }
       // Insulator vanes, ceramic shroud, capacitor ribs and coils.
       axial(0,-.36,.033,.114,.52,onyx,'metal','can');
@@ -63,14 +99,14 @@ export function makeSleeve(T,batching,geos,mats){
         const phase=tau*i/6;
         axial(.08*Math.cos(phase),-.081,.033+.08*Math.sin(phase),.009,.018,silver);
       }
-      shell(0,-.312,.162,.15,.07,.36,pearl);
+      shell(0,-.312,.162,.15,.07,.36,plates);
       shell(0,-.334,.199,.094,.017,.266,onyx);
       for(let i=0;i<10;i++){
         shell(0,-.233-i*.022,.209,.065,.006,.012,i<=d.charge*.095?col:iron,'light');
       }
       for(const a of [-1,1]){
         pose('shell',a*.119,-.34,.066,.071,.156,.39,skin,'metal',.069,0,a*-.16);
-        pose('shell',a*.112,-.285,.115,.082,.083,.223,pearl,'metal',.13,0,a*-.3);
+        pose('shell',a*.112,-.285,.115,.082,.083,.223,plates,'metal',.13,0,a*-.3);
         shell(a*.147,-.365,.052,.025,.056,.267,onyx);
         shell(a*.163,-.365,.052,.008,.017,.212,col,'light');
         for(let n=0;n<4;n++)pose('shell',a*.14,-.44+n*.028,.132,.054,.01,.012,iron,'metal',0,.36*a,a*-.3);
@@ -81,55 +117,8 @@ export function makeSleeve(T,batching,geos,mats){
       edge.color.set(col);edge.intensity=1.35+fire*2;
       renderer.autoClear=false;
       try{renderer.clearDepth();renderer.render(scene,cam);}finally{renderer.autoClear=true;}
-    },destroy(){b.destroy();}
+    },destroy(){gear?.dispose();b.destroy();}
   };
-}
-
-export function diver(b,d,at,t,motion){
-  const col=tools[d.weapon].color;
-  const {bar,pose,ring,disc}=b;
-  const plate=(x,z,h,w,v,r,tint,finish='metal')=>
-    pose('shell',...at(x,z,h),w,v,r,tint,finish,0,-d.yaw);
-  const step=motion?Math.min(1,Math.hypot(d.vx,d.vz)/6):0;
-  const speed=step*Math.sin(d.step*1.71);
-  const hip=d.grounded?.83+Math.abs(speed)*.037:.85;
-  for(const side of [-1,1]){
-    const lead=d.grounded?speed*side*.37:side*.18;
-    const lift=d.grounded?Math.max(0,side*Math.cos(d.step*1.71))*.23*step:side>0?.24:.1;
-    const knee=at(.169*side,.16+lead*.49,.45+lift),ankle=at(.184*side,lead,.15+lift);
-    bar(...at(.14*side,0,hip),...knee,.231,.216,iron);
-    bar(...knee,...ankle,.187,.198,pearl);
-    plate(side*.17,.18+lead*.45,.435+lift,.198,.159,.179,rust);
-    plate(.179*side,lead+.03,.132+lift,.21,.21,.36,onyx);
-    plate(.179*side,lead-.143,.166+lift,.135,.047,.044,col,'light');
-    const elbow=at(side*.362,-.053,hip+.17);
-    bar(...at(side*.276,.04,hip+.49),...elbow,.183,.162,iron);
-    bar(...elbow,...at(side*.19,.39,hip+.318),.146,.17,silver);
-    plate(.326*side,.04,hip+.47,.223,.24,.252,pearl);
-    plate(.399*side,.04,hip+.47,.099,.13,.26,rust);
-  }
-  plate(0,0,hip+.169,.501,.531,.38,iron);
-  plate(0,0,hip+.38,.583,.351,.45,pearl);
-  plate(0,-.205,hip+.31,.442,.491,.212,onyx);
-  plate(0,-.32,hip+.3,.293,.366,.072,rust);
-  plate(0,-.364,hip+.32,.218,.19,.036,iron);
-  for(let k=0;k<4;k++)plate(0,-.383,hip+.264+k*.04,.157,.02,.016,col,'light');
-  for(const side of [-1,1]){
-    const x=.226*side;
-    disc(...at(x,-.246,hip+.3),.082,.48,iron);
-    disc(...at(x,-.246,hip+.3),.085,.29,pearl);
-    ring(...at(x,-.246,hip+.21),.082,col);
-    if(d.dash>.81||!d.grounded)bar(...at(x,-.246,hip+.1),...at(x,-.38,hip-.26),.052,.067,col,'light');
-  }
-  ring(...at(0,.046,hip+.559),.226,col);
-  b.piece('sphere',...at(0,.03,hip+.785),.255,.255,.25,pearl);
-  plate(0,.131,hip+.769,.521,.185,.353,onyx);
-  for(const a of [-1,1]){
-    plate(.243*a,0,hip+.781,.082,.161,.159,rust);
-    plate(.17*a,-.164,hip+.761,.086,.088,.052,col,'light');
-  }
-  plate(.19,.423,hip+.46,.195,.193,.69,iron);
-  plate(.19,.655,hip+.535,.115,.039,.348,col,'light');
 }
 
 export function moth(b,e,d,t){

@@ -7,6 +7,7 @@ import {spineFixture,liveSpine,engrave} from './pinball-spine-art.mjs';
 import {armour,fittings,wake,dryDock,cosmos,starChart} from './pinball-hull.mjs';
 import * as T from './assets/cyber-survivors/renderer-vendor.mjs';
 import {solidRails,launchGateSegment,flippers,flipperLength,flipperAngle,slingSegments,orbitWires,bumpers,rollovers} from './pinball-table.mjs';
+import {crewKit} from './pinball-locker.mjs';
 import {createHangar} from './pinball-hangar.mjs';
 import {shipFor,ships,destination,tenders,lanes,slipstream,ringOffset} from './pinball-fleet.mjs';
 import {surface,radial,printDeck,stars,word} from './pinball-art.mjs';
@@ -220,7 +221,8 @@ function orbSurface(){
   return m;
 }
 
-export function mountFoundry(canvas,onLost,onRestored){
+export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
+  const kit=crewKit(T,repaint);
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
   let optics=null,cinema=false,frames=0;
   renderer.info.autoReset=false;
@@ -533,8 +535,13 @@ export function mountFoundry(canvas,onLost,onRestored){
   }
   function draw(s,mode,view,motion,aim){
     frames++;renderer.info.reset();fit(view,s,motion);
+    if(s.locker){
+      hud.clearRect(0,0,width,height);
+      kit.draw(s.locker,width,height,expose,hud);
+      return;
+    }
     if(s.deck){
-      hangar??=createHangar(T,batching,geos,mats,expose);
+      hangar??=createHangar(T,batching,geos,mats,expose,kit);
       hud.clearRect(0,0,width,height);
       hangar.draw(renderer,hud,s.deck,width,height,motion);
       return;
@@ -783,12 +790,12 @@ export function mountFoundry(canvas,onLost,onRestored){
   const lost=e=>{e.preventDefault();onLost();};
   canvas.addEventListener('webglcontextlost',lost);
   canvas.addEventListener('webglcontextrestored',onRestored);
-  return {draw,aimPoint,lights,supportsOptics,get cinematic(){return cinema;},visible(show){canvas.hidden=hud.canvas.hidden=!show;},
+  return {draw,aimPoint,kit,lights,supportsOptics,get cinematic(){return cinema;},visible(show){canvas.hidden=hud.canvas.hidden=!show;},
     stats(){return {...renderer.info.render,frame:frames,cinema};},
     destroy(){
       canvas.removeEventListener('webglcontextlost',lost);
       canvas.removeEventListener('webglcontextrestored',onRestored);
-      hangar?.destroy();optics?.destroy();
+      hangar?.destroy();kit.destroy();optics?.destroy();
       for(const dock of tendersInView)dock.dispose();
       receivingInlay.material.map.dispose();receivingInlay.material.dispose();
       fixed.destroy();moving.destroy();landing.destroy();receivingHull.geometry.dispose();landingSkin.map.dispose();landingSkin.dispose();

@@ -101,7 +101,7 @@ export function flatWells(ctx,s,t){
 
 export function chambers(ctx,s,w,h,motion){
   const g=s.siege;
-  if(!g||s.phase==='over'||s.phase==='flight'||s.deck||g.stage==='draft')return;
+  if(!g||s.phase==='ready'&&!s.t||s.phase==='over'||s.phase==='flight'||s.deck||g.stage==='draft')return;
   const defensive=g.cores&&!s.fleet?.visit,drive=s.fleet?.departure||s.fleet?.visit?.id===0;
   const large=w>=710, scale=large?1:Math.min(.94,w/398),base=large?17:9;
   const weapon=armaments[g.armament]||armaments.pulse;

@@ -461,3 +461,44 @@ body:has(#view-arcade:not([hidden]) [data-arcade-game=pinball]:not([hidden])) #m
 .inta-pinball .inta-deck-actions [data-sight][aria-pressed=true] {
   color:#062331;background:#c1e5ff;border-color:white;box-shadow:0 0 15px #559ed74d
 }
+
+/* Flight suits share the cabinet. The viewport itself is the turntable. */
+.inta-pinball-cabinet[data-locker] :is(.inta-pinball-scoreboard,.inta-orbit-radar,.inta-orbit-toast) {visibility:hidden}
+.inta-pinball-cabinet[data-locker] .inta-pinball-controls button:not([data-fullscreen]) {visibility:hidden}
+.inta-pinball .inta-pinball-cabinet[data-locker] .inta-game-overlay {
+  position:absolute;inset:0;max-width:none;width:100%;height:100%;padding:0;background:none;
+  border:none;box-shadow:none;touch-action:none;cursor:grab;overflow:hidden;backdrop-filter:none;-webkit-backdrop-filter:none
+}
+.inta-pinball .inta-pinball-cabinet[data-locker] .inta-game-overlay:active {cursor:grabbing}
+.inta-flight-locker {position:absolute;inset:0;user-select:none;text-align:left;color:#eefcf6}
+.inta-flight-title {position:absolute;top:4%;left:4%;pointer-events:none}
+.inta-flight-title small {font:700 clamp(9px,.96vw,13px) ui-monospace,monospace;letter-spacing:.16em;color:#7de9db}
+.inta-pinball .inta-flight-title h4 {color:#fffbec;text-shadow:1px 3px 7px #040d19;font:850 clamp(19px,3vw,37px)/1.15 system-ui;letter-spacing:-.04em;margin:.14em 0}
+.inta-pinball .inta-flight-locker button {
+  min-height:37px;padding:8px 14px;color:#edfdfc;background:#0a1a2af7;border:1px solid #5c7e8c;
+  border-radius:7px;font:600 13px system-ui;letter-spacing:0;white-space:nowrap
+}
+.inta-pinball .inta-flight-locker [data-fit-finish] {position:absolute;top:3.6%;right:3.2%;color:#06202a;background:#8bffdd;padding-inline:20px}
+.inta-pinball .inta-flight-locker button:is([aria-pressed=true],:focus-visible,:hover) {border-color:#8affec;box-shadow:0 0 16px #73ffe64f}
+.inta-pinball .inta-flight-locker button[aria-pressed=true] {background:#194150;color:#fcfffc}
+.inta-flight-kit,.inta-flight-kit>div,.inta-flight-rotate {display:flex;align-items:center;justify-content:center;gap:7px}
+.inta-flight-kit,.inta-flight-rotate {position:absolute;bottom:12px;left:0;width:100%;flex-wrap:wrap}
+.inta-flight-rotate {bottom:56px;gap:12px;font:700 11px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.13em;text-shadow:0 1px 4px #000}
+.inta-flight-rotate input {width:154px;min-height:22px;accent-color:#88efd5;cursor:ew-resize}
+.inta-flight-kit button i {display:inline-block;width:11px;height:11px;vertical-align:-1px;border-radius:50%;background:#fb5637;margin-right:6px;border:1px solid #ffffff61}
+.inta-flight-kit [data-flight-color="1"] i{background:#209caa}
+.inta-flight-kit [data-flight-color="2"] i{background:#dc347f}
+.inta-pinball .inta-game-overlay .inta-start-options{flex-wrap:wrap;justify-content:center}
+@media(max-width:760px){
+  .inta-flight-kit{gap:4px;bottom:8px}
+  .inta-flight-kit>div {gap:4px}
+  .inta-pinball .inta-flight-locker button {padding:7px 9px;font-size:12px;min-height:34px}
+  .inta-flight-rotate{bottom:47px}
+}
+@media(max-width:570px) {
+  .inta-flight-kit{flex-direction:column}
+  .inta-flight-rotate{bottom:84px}
+  .inta-flight-title small{font-size:8px}
+  .inta-pinball .inta-game-overlay .inta-start-options {gap:4px}
+  .inta-pinball .inta-game-overlay .inta-start-options button{padding:8px;font-size:12px}
+}

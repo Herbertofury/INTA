@@ -1,0 +1,24 @@
+Iona Vale · Packet Pinball
+
+The external surface in iona.bin is adapted from Blender Studio and community
+contributors' Human Base Meshes v1.4.1, dedicated to the public domain under
+CC0. See the README inside the .blend file and the Blender asset inventory.
+https://projects.blender.org/blender/blender/commit/4c4293010c2e21122b54681cd22556b727efbb11
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Source
+https://download.blender.org/demo/asset-bundles/human-base-meshes/human-base-meshes-bundle-v1.4.1.zip
+ZIP SHA-256 811f43accbb31a88266d932f8f5563b2d13586fca0ba2693aad1f5fe582b3515
+human_base_meshes_bundle.blend SHA-256 3c121505651140ceb4d69fd1d8923f7788ffadd81672f5be14845a5f2c75c137
+
+Reproduction
+node scripts/build-pinball-pilot.mjs <path-to-blend> <path-to-blender>
+Converted in Blender 5.2.0 LTS with factory settings and script auto-execution
+disabled. The converter extracts the head above 1.413 m at subdivision level 1,
+two eye surfaces and the realistic hand base. It converts coordinates to Y up,
+quantizes at 0.008 mm and emits four indexed sections. Mirrors and pose variants
+share those sections. The original authoring file is not needed in the browser.
+iona.bin SHA-256 c5a79c67f45b81b700554be83afd337c441f0700bcc0d3924fdcf5d9e57d853a
+
+Original INTA features include the flight suit, mechanical assemblies, tailored
+sculpt, hair, face shading, glove layers, crew insignia and animation rig.
