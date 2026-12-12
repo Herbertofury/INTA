@@ -48,13 +48,29 @@ async function run(width,height,touch,index){
   assert.ok(s.tour.league&&s.tour.scoring&&s.tour.remaining===null);
   assert.equal(s.fleet.index,index);assert.equal(s.siege.enemies,0);
   assert.equal(await btn('[data-next-wave]').isVisible(),false);
-  const stages=new Set([s.phase]);
-  for(let i=0;i<50&&s.phase!=='over';i++){
+  const stages=new Set([s.phase]),trail=[];
+  // Rank rewards and rail contracts can earn further saves. Watch the
+  // actual flight rather than treating three balls as three launches.
+  let lastLaunch=0;
+  for(let i=0;i<120&&s.phase!=='over';i++){
     if(s.phase==='ready'){
+      lastLaunch=i;
       await page.keyboard.down('Space');await step(1400);await page.keyboard.up('Space');
     }
     s=await step(3980);stages.add(s.phase);
+    trail.push([i,s.ballNumber,s.phase,s.score,s.echoes,s.ball.x,s.ball.y,s.ball.vx,s.ball.vy,s.orbit]);
     assert.equal(s.siege.enemies,0);
+    if(s.phase==='playing'){
+      assert.ok(i-lastLaunch<20,'no return on unattended launch '+JSON.stringify(trail.slice(-6)));
+      const prev=trail.at(-2);
+      if(prev?.[2]==='playing'){
+        assert.ok(Math.hypot(s.ball.x-prev[5],s.ball.y-prev[6])>.01,'ball stalled '+JSON.stringify(trail.slice(-2)));
+      }
+    }
+  }
+  if(s.phase!=='over'){
+    console.log('No-input travel',JSON.stringify(trail));
+    await shot('timeout');
   }
   assert.equal(s.phase,'over');assert.equal(s.ballNumber,3);
   assert.ok(s.score>0);assert.equal(await save(),old);

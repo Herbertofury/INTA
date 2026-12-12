@@ -374,6 +374,23 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
     }
     const sky=scene.background,sx=Math.min(1,aspect/1.6)*.962,sy=Math.min(1,1.6/aspect)*.962;
     sky.repeat.set(sx,sy);
+    if(s.bridge){
+      const portrait=aspect<1.22;
+      const span=portrait?Math.max(626,665/aspect):Math.max(730,930/aspect);
+      const tilt=view==='top'?.01:view==='low'?.91:.71;
+      const azimuth=view==='top'?0:-.34;
+      const dist=1220;
+      camera.fov=360/Math.PI*Math.atan(span/2/dist);
+      camera.position.set(223+Math.sin(azimuth)*Math.sin(tilt)*dist,Math.cos(tilt)*dist,
+        361+Math.cos(azimuth)*Math.sin(tilt)*dist);
+      camera.lookAt(223,0,361);
+      camera.setViewOffset(w,h,w*(portrait?-.245:-.173),h*(portrait?.17:.077),w,h);
+      camera.updateMatrixWorld();
+      sky.offset.set((1-sx)*.88,(1-sy)*.69);
+      prevTime=-1;cam='';track=340;pan=0;
+      return;
+    }
+    if(camera.view?.enabled)camera.clearViewOffset();
     const wide=aspect>1.06;
     const flight=!!s.fleet?.flight;
     const long=isLong(s)&&!flight,overview=long&&(view==='table'||view==='top'||!motion);
@@ -723,7 +740,8 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
       hud.globalAlpha=1-age/.53;
       label('+'+f.points,f.x,f.y-age*54,39,13,white);hud.globalAlpha=1;
     }
-    if(g)compass(hud,s,aim,motion,project,width,height);
+    if(s.bridge)hud.clearRect(0,0,width,height);
+    else if(g)compass(hud,s,aim,motion,project,width,height);
     moving.end();expose(scene,camera);
   }
 

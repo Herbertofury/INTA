@@ -21,3 +21,10 @@ https://kenney.nl/assets/space-kit
 
 Kenney, Sci-fi Sounds (CC0 1.0). The launch and docking effects are adapted from this pack. See sci-fi-sounds-LICENSE.txt.
 https://kenney.nl/assets/sci-fi-sounds
+
+Oxanium ExtraBold (Latin) for the Packet Pinball title and instruments
+Copyright 2019 The Oxanium Project Authors (https://github.com/sevmeyer/oxanium)
+SIL Open Font License 1.1. See Oxanium-OFL.txt.
+Source https://registry.npmjs.org/@fontsource/oxanium/-/oxanium-5.3.1.tgz
+Archive verified against npm SHA-512. Unmodified files/oxanium-latin-800-normal.woff2.
+SHA-256 acb6db05b7b56c2d3b081f3cc1b2844ddadedd523fb1df921680372c685c52e0

@@ -1,6 +1,7 @@
 import {gameSaves} from './pinball-saves.mjs';
 import {logFlight} from './pinball-flight-log.mjs';
 import {debrief} from './pinball-debrief.mjs';
+import {bridge,updateKit} from './pinball-bridge.mjs';
 import {captureFinish,startReview} from './pinball-replay.mjs';
 import {batContact,checkClimb,clearStreak,recoilRam,stuntPanel} from './pinball-kinetics.mjs';
 import {chronicle,compass} from './pinball-gyro.mjs';
@@ -966,7 +967,7 @@ function mountPinball(host,options) {
     <div class="inta-pinball-modes" role="group" aria-label="Pinball mode">${Object.entries(PINBALL_MODES).map(([id,choice])=>`<button type="button" data-mode="${id}" aria-pressed="${id===mode}">${choice.tab}</button>`).join('')}</div>
     <ol class="inta-fleet-route" data-fleet-route aria-label="Fleet route" hidden></ol>
     <div class="inta-pinball-layout"><div class="inta-pinball-cabinet"><div class="inta-pinball-scoreboard"><div><span>SCORE</span><strong data-score>000000</strong></div><div><span data-ball-label>BALL</span><strong data-ball>1 / 3</strong></div><div><span data-boost-label>BOOST</span><strong data-boost>1×</strong></div></div><div class="inta-pinball-screen"><canvas width="480" height="680" tabindex="0" aria-label="Packet Pinball playfield">Use the flipper buttons and Launch to play Packet Pinball.</canvas><div class="inta-game-overlay" data-overlay></div><button class="inta-next-wave" type="button" data-next-wave hidden title="Enter or D-pad up">Fight now</button></div><div class="inta-pinball-controls"><button type="button" data-hold="left" title="Left arrow or A">Left flipper</button><button type="button" data-launch title="Hold Space and release to launch">Launch</button><button type="button" data-hold="fire" hidden title="Hold X to use automatic aim">Fire</button><button type="button" data-hold="right" title="Right arrow or D">Right flipper</button></div></div>
-    <aside class="inta-pinball-aside"><div class="inta-orbit-views" role="group" aria-label="Camera"><button type="button" data-view="track">Chase</button><button type="button" data-view="table">Wide</button><button type="button" data-view="low">Low angle</button><button type="button" data-view="top">Overhead</button><button type="button" data-view="flat">2D</button><button type="button" data-optics hidden aria-pressed="false" title="Toggle luminous highlights and contact shadows">Studio lighting</button></div><div class="inta-orbit-arsenal" data-arsenal hidden><strong>Choose your starting weapon</strong><div role="group" aria-label="Starting weapon">${Object.entries(armaments).map(([id,weapon])=>`<button type="button" data-weapon="${id}">${weapon.name}</button>`).join('')}</div><p data-weapon-description></p></div><h4 data-guide-title>Classic table</h4><ol data-guide></ol><p data-gamepad-guide hidden>Use the shoulder buttons to flip. Hold and release the bottom face button to launch. The left face button fires, the right stick aims, and Start pauses. Use the D-pad and bottom face button to choose upgrades.</p><div class="inta-arcade-inline-controls"><button type="button" data-pause disabled>Pause</button><button type="button" data-nudge disabled title="Three quick nudges cause a tilt">Nudge</button><button type="button" data-restart>New game</button><button type="button" data-fullscreen>Fullscreen</button></div><p class="inta-game-status" role="status" data-notice>${notice}</p></aside></div></section>`;
+    <aside class="inta-pinball-aside"><div class="inta-orbit-views" role="group" aria-label="Camera"><button type="button" data-view="track">Chase</button><button type="button" data-view="table">Wide</button><button type="button" data-view="low">Low angle</button><button type="button" data-view="top">Overhead</button><button type="button" data-view="flat">2D</button><button type="button" data-optics hidden aria-pressed="false" title="Toggle luminous highlights and contact shadows">Studio lighting</button></div><h4 data-guide-title>Classic table</h4><ol data-guide></ol><p data-gamepad-guide hidden>Use the shoulder buttons to flip. Hold and release the bottom face button to launch. The left face button fires, the right stick aims, and Start pauses. Use the D-pad and bottom face button to choose upgrades.</p><div class="inta-arcade-inline-controls"><button type="button" data-pause disabled>Pause</button><button type="button" data-nudge disabled title="Three quick nudges cause a tilt">Nudge</button><button type="button" data-restart>New game</button><button type="button" data-fullscreen>Fullscreen</button></div><p class="inta-game-status" role="status" data-notice>${notice}</p></aside></div></section>`;
   const q=selector=>host.querySelector(selector),canvas=q('canvas'),ctx=canvas.getContext('2d'),overlay=q('[data-overlay]');
   const clock=createFrameLoop(loop);
   const takes=new WeakMap();
@@ -997,6 +998,16 @@ function mountPinball(host,options) {
   const deckControls=document.createElement('div');
   deckControls.className='inta-orbit-toolbar';
   deckControls.append(q('.inta-pinball-modes'),q('.inta-orbit-views'));
+  // Preserve full, accessible names even on narrow cabinets.
+  const shortNames={classic:'Classic',siege:'Siege',daily:'Daily',endless:'Endless',fleet:'Fleet',
+    track:'Chase',table:'Wide',low:'Low',top:'Top',flat:'2D',studio:'Studio'};
+  for(const b of deckControls.querySelectorAll('button')){
+    const title=b.textContent;
+    const id=b.dataset.mode||b.dataset.view||'studio';
+    b.setAttribute('aria-label',title);
+    if(!b.title)b.title=title;
+    b.innerHTML='<span>'+title+'</span><span aria-hidden="true">'+shortNames[id]+'</span>';
+  }
   section.prepend(deckControls);
   const guide=q('[data-guide]'),details=document.createElement('details');
   details.innerHTML='<summary>Flight manual &amp; controls</summary>';
@@ -1129,10 +1140,15 @@ function mountPinball(host,options) {
   }).catch(err=>console.warn('Packet Pinball using fixed-step JS',err));
   function chooseWeapon(id){
     s.siege.armament=id;
-    for(const b of host.querySelectorAll('[data-weapon]'))b.setAttribute('aria-pressed',String(b.dataset.weapon===id));
-    q('[data-weapon-description]').textContent=armaments[id].description;
+    updateKit(overlay,s,gameSaves);
     const deploy=q('[data-fleet-deploy]');
     if(deploy)deploy.dataset.fleetDeploy=id;
+  }
+  function cycleWeapon(delta){
+    const list=Object.keys(armaments);
+    const id=list[(list.indexOf(s.siege.armament)+list.length+delta)%list.length];
+    chooseWeapon(id);
+    if(document.activeElement?.dataset.weapon)q('[data-weapon="'+id+'"]').focus({preventScroll:true});
   }
   function loadArt(names,extension='png'){
     for(const name of names){
@@ -1156,9 +1172,14 @@ function mountPinball(host,options) {
     })[kind]).join(' or ');
     return (t.paid?c.gift+' online':c.name)+'\n'+(t.paid?'+'+t.bonus.toLocaleString()+' pts':progress);
   }
+  function leaveBridge(){
+    if(!s.bridge)return;
+    delete cabinet.dataset.duelScreen;delete s.bridge;
+  }
   function selectScoreShip(){
-    if(report){closeReport();paint();}
-    q('[data-arsenal]').hidden=true;
+    leaveBridge();
+    if(report)closeReport();
+    paint();
     overlay.hidden=false;
     overlay.innerHTML=`<section class="inta-score-hall" aria-label="Score run">
       <header><span>Score run</span><button data-score-back type="button">Back</button></header>
@@ -1360,6 +1381,7 @@ function mountPinball(host,options) {
     if(!redraw)return;
     const invitation=q('[data-station]');
     if(invitation)invitation.outerHTML=portButton(gameSaves,s);
+    if(s.bridge)updateKit(overlay,s,gameSaves);
     syncView();paint();syncControllerClock();
     q('[data-station]')?.focus({preventScroll:true});
   }
@@ -1420,11 +1442,12 @@ function mountPinball(host,options) {
   function resume(){
     if(destroyed||port||review||s.locker||s.deck?.duel?.preview||s.deck?.duel?.result||s.siege?.stage==='draft')return;
     if(s.phase==='over'||(!begun&&s.siege?.day&&s.siege.day!==new Date().toISOString().slice(0,10)))fresh();
+    leaveBridge();
     if(!begun){
       begun=true;options.react?.('start',{mode});boardFlight(gameSaves,s);
       if(s.fleet&&!s.fleet.challenge&&!s.fleet.slot&&!s.tour?.league)storeFleetCheckpoint(gameSaves,s);
     }
-    q('[data-arsenal]').hidden=true;
+
     running=true;overlay.hidden=true;updateScore();options.audio.unlock();clock.start();canvas.focus({preventScroll:true});
   }
   function saveHigh(){
@@ -1485,6 +1508,7 @@ function mountPinball(host,options) {
   }
   function openLocker(){
     if(!s.fleet||begun||!foundry||lost||view==='flat')return;
+    leaveBridge();
     foundry.kit.upgrade(medals);
     s.locker={close:false,angle:-.42};
     cabinet.dataset.locker='open';
@@ -1589,21 +1613,20 @@ function mountPinball(host,options) {
     overlay.hidden=false;
     delete cabinet.dataset.duelScreen;
     if(s.deck?.duel){
-      q('[data-arsenal]').hidden=true;
       if(s.deck.duel.preview){duelCard();return;}
       if(s.deck.duel.result){duelResult();return;}
     }
     if(s.siege?.stage==='draft'){draft();return;}
     if(s.result){showReport();return;}
     const {title,guide,start}=PINBALL_MODES[mode];
-    q('[data-arsenal]').hidden=!s.fleet||begun;
     if(s.fleet&&!begun){
       const slots=Object.keys(approachNames).map(slot=>readFleetCheckpoint(gameSaves,slot)).filter(Boolean);
       const checkpoints=slots.map(({index,slot,score,wave})=>{
         const label=slot==='fleet'?'Resume':approachNames[slot];
         return `<button type="button" data-fleet-continue="${slot}" title="${score.toLocaleString()} points">${label} at ${ships[index].name}${wave%2?'':' · Wave '+wave}</button>`;
       }).join('');
-      overlay.innerHTML=`<button class="inta-arcade-primary" data-fleet-deploy="pulse" type="button">Launch fleet run</button><div class="inta-start-options"><button data-rally type="button">Score run</button><button data-raid type="button">Raid a ship</button><button data-walk type="button">Fuel run</button><button data-duel type="button">Duel Danger</button><button data-fit-suit type="button" ${!foundry||lost||view==='flat'?'hidden':''}>Flight suit</button>${portButton(gameSaves,s)}</div>${slots.length?`<div class="inta-resume-list" role="group" aria-label="Continue a saved run">${checkpoints}</div>`:''}`;
+      s.bridge=true;cabinet.dataset.duelScreen='bridge';
+      overlay.innerHTML=bridge(s,gameSaves,checkpoints,!!foundry&&!lost&&view!=='flat');
       chooseWeapon(s.siege.armament);
       return;
     }
@@ -1981,6 +2004,7 @@ function mountPinball(host,options) {
         if(bumper){
           if(port){port.selectWing(s.station.wing+bumper);return;}
           if(report){report.next(bumper);return;}
+          if(s.bridge){cycleWeapon(bumper);return;}
           const rotate=q('.inta-danger-spin input,[data-fit-angle]');
           if(rotate){
             rotate.value=String(((+rotate.value+bumper*15+540)%360)-180);
@@ -2074,6 +2098,12 @@ function mountPinball(host,options) {
       else if(e.key.toLowerCase()==='f'){e.preventDefault();toggleFullscreen();}
       else if(e.key.toLowerCase()==='p'){e.preventDefault();review.play();}
       return;
+    }
+    if(s.bridge&&host.contains(document.activeElement)&&e.type==='keydown'&&!e.repeat){
+      if(['ArrowLeft','ArrowRight'].includes(e.key)){
+        e.preventDefault();cycleWeapon(e.key==='ArrowLeft'?-1:1);return;
+      }
+      if(e.key.toLowerCase()==='f'){e.preventDefault();toggleFullscreen();return;}
     }
     if(report&&host.contains(document.activeElement)&&e.type==='keydown'&&!e.repeat){
       if(['ArrowLeft','ArrowRight'].includes(e.key)){
