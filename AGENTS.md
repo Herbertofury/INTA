@@ -84,12 +84,12 @@ reference links, but label unqualified tools and hide their automated
 actions until their required operations pass. Desktop, Mobile and agents
 share the same capability list; no generated command text runs remotely.
 
-For the INTA CLI harness, test the real subprocess contract: one JSON result
+For the <a href="https://herbertofury.github.io/INTA/" title="Open INTA official download or service page" aria-label="Open INTA official download or service page" data-inta-brand="app-inta"><img src="https://raw.githubusercontent.com/Herbertofury/INTA/main/assets/brand-icons/70ad9f0981b05341142b.png" alt="INTA official page" width="18" height="18" valign="middle" /></a> [INTA](https://herbertofury.github.io/INTA/) CLI harness, test the real subprocess contract: one JSON result
 and the documented exit code on valid requests and refusals, no rejected
 argument values in either stream, and a separate human-readable help path. A wrapper
 test does not qualify a native backend or expand its approved scope.
 
-For changed Rust components, use the applicable [OhMyRust review
+For changed Rust components, use the applicable <a href="https://github.com/" title="Open GitHub official download or service page" aria-label="Open GitHub official download or service page" data-inta-brand="app-github"><img src="https://raw.githubusercontent.com/Herbertofury/INTA/main/assets/brand-icons/99f4edb33272b70febb8.png" alt="GitHub official page" width="18" height="18" valign="middle" /></a> [OhMyRust review
 guidance](https://github.com/agnogad/ohmyrust/blob/0b252c59fd1a447b57bc8d80824c3019a5ae9c75/skills/ohmyrust/SKILL.md)
 with the existing locked workspace and its own format, lint and test gates.
 Use Fast Anything for a measured bottleneck, Shrink Anything for a proven
