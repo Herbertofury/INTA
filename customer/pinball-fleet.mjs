@@ -1,4 +1,5 @@
-import {earnedRank} from './pinball-scoring.mjs';
+import {createTour,earnedRank} from './pinball-scoring.mjs';
+import {syncCores} from './pinball-reactors.mjs';
 import {bumpers,rollovers,shooter} from './pinball-table.mjs';
 
 export const ships = [
@@ -139,8 +140,13 @@ const slotKey=slot=>slot==='fleet'?checkpointKey:slot==='fuel'||slot==='raid'?ch
 
 export function fleetCheckpoint(table) {
   const {fleet,siege}=table;
+  // The hatch, landing and upgrade events can all repair a relay before
+  // its next physics tick. Project that repair without changing live cells
+  // or consuming their restart events in the middle of an event dispatch.
+  const copy={fleet,events:[],siege:{...siege,cores:siege.cores?.map(c=>({...c}))}};
+  const coreHp=syncCores(copy,ships[fleet.index])?.map(c=>c.hp);
   return {version:1,index:fleet.index,captured:fleet.captured??[0,0],fuel:fleet.fuel??0,armament:siege.armament,seed:siege.seed,
-    score:table.score,hull:siege.hull,maxHull:siege.maxHull,upgrades:siege.upgrades,overload:siege.overload||0,
+    score:table.score,wave:siege.wave,coreHp,hull:siege.hull,maxHull:siege.maxHull,upgrades:siege.upgrades,overload:siege.overload||0,
     rank:table.tour?.rank,points:table.tour?.points,
     multiplier:table.multiplier,ball:table.ballNumber,kills:siege.kills,flux:siege.flux,orbitMask:table.orbitMask};
 }
@@ -162,9 +168,33 @@ export function readFleetCheckpoint(storage,slot='fleet') {
       if(Number.isInteger(amount)&&valid(amount,1,name==='split'?1:3))upgrades[name]=amount;
     }
     const captured=[0,1].map(i=>Number.isInteger(record.captured?.[i])&&valid(record.captured[i],1,6)?record.captured[i]:0);
-    const overload=Number.isInteger(record.overload)&&valid(record.overload,0,72)?record.overload:0;
-    return {...record,...earnedRank(record),slot,captured,overload,fuel:Number.isInteger(record.fuel)?record.fuel&5:0,upgrades,flux:valid(record.flux,0,100)?record.flux:0,orbitMask:[1,2].includes(record.orbitMask)?record.orbitMask:0};
+    // The cheapest award is six volleys for a 450-point spring core.
+    // Keep the old allowance and permit legitimately stacked rewards.
+    const allowance=Math.max(72,Math.floor(record.score/75));
+    const overload=Number.isSafeInteger(record.overload)&&valid(record.overload,0,allowance)?record.overload:0;
+    const fuel=Number.isInteger(record.fuel)?record.fuel&5:0;
+    // Older checkpoints only recorded the ship. A missing or invalid
+    // wave cannot skip a fuel mission or take the player to another ship.
+    const first=record.index*2+1,ready=record.index===1||fuel&(1<<record.index);
+    const wave=record.wave===first+1&&ready?first+1:first;
+    const cells=record.coreHp;
+    const coreHp=Array.isArray(cells)&&cells.length===3&&
+      cells.every((hp,i)=>valid(hp,0,record.maxHull*(i===2?.5:.25)))&&
+      Math.abs(cells[0]+cells[1]+cells[2]-record.hull)<1e-6?cells:null;
+    return {...record,...earnedRank(record),slot,captured,overload,fuel,wave,coreHp,upgrades,flux:valid(record.flux,0,100)?record.flux:0,orbitMask:[1,2].includes(record.orbitMask)?record.orbitMask:0};
   }catch{return null;}
+}
+
+// Apply a validated dock record to a fresh cabinet. Physical motion, held
+// inputs, active enemies and temporary deck effects never cross the dock.
+export function restoreFleetCheckpoint(table,saved){
+  table.tour=createTour(false,saved);
+  Object.assign(table.fleet,{slot:saved.slot,index:saved.index,fuel:saved.fuel,captured:[...saved.captured]});
+  Object.assign(table,{score:saved.score,multiplier:saved.multiplier,ballNumber:saved.ball,orbitMask:saved.orbitMask});
+  Object.assign(table.siege,{seed:saved.seed,flux:saved.flux,overload:saved.overload,wave:saved.wave,
+    armament:saved.armament,hull:saved.hull,maxHull:saved.maxHull,kills:saved.kills,upgrades:{...saved.upgrades}});
+  const cells=syncCores(table,ships[saved.index]);
+  if(saved.coreHp)cells.forEach((c,i)=>{c.hp=saved.coreHp[i];});
 }
 
 export function storeFleetCheckpoint(storage,table,slot=table?.fleet?.slot??'fleet') {

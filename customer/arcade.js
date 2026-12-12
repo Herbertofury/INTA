@@ -15,7 +15,7 @@ import {roomFor} from './pinball-rooms.mjs';
 import {stepDeck,dismount,mapDeck} from './pinball-boarding.mjs';
 import {armaments,supportRank,chooseSiegeUpgrade,createDailySiege,createEndlessSiege,createSiege,siegeUpgrades,stepSiege} from './pinball-siege.mjs';
 import {orbitWires,enterOrbit,advanceOrbit} from './pinball-table.mjs';
-import {approachNames,destination,startRaid,steerLauncher,lanes,slipstream,ringOffset,readFleetCheckpoint,shipFor,ships,stepFleet,storeFleetCheckpoint} from './pinball-fleet.mjs';
+import {approachNames,destination,startRaid,steerLauncher,lanes,slipstream,ringOffset,readFleetCheckpoint,restoreFleetCheckpoint,shipFor,ships,stepFleet,storeFleetCheckpoint} from './pinball-fleet.mjs';
 import {PINBALL,bumpers,cabinetRail,circuit,drain,flipperAngle,flipperLength,flipperRubber,flippers,laneGuides,laneHeads,launchGate,launchGateSegment,rollovers,shooter,shooterRail,slingFaces,slingSegments,solidRails} from './pinball-table.mjs';
 /* INTA customer arcade. Original pinball, with thin adapters over the shared
  * Cyber Survivors and Packet Duel engines. No game starts before Play.
@@ -1493,9 +1493,9 @@ function mountPinball(host,options) {
     q('[data-arsenal]').hidden=!s.fleet||begun;
     if(s.fleet&&!begun){
       const slots=Object.keys(approachNames).map(slot=>readFleetCheckpoint(gameSaves,slot)).filter(Boolean);
-      const checkpoints=slots.map(({index,slot,score})=>{
+      const checkpoints=slots.map(({index,slot,score,wave})=>{
         const label=slot==='fleet'?'Resume':approachNames[slot];
-        return `<button type="button" data-fleet-continue="${slot}" title="${score.toLocaleString()} points">${label} at ${ships[index].name}</button>`;
+        return `<button type="button" data-fleet-continue="${slot}" title="${score.toLocaleString()} points">${label} at ${ships[index].name}${wave%2?'':' · Wave '+wave}</button>`;
       }).join('');
       overlay.innerHTML=`<button class="inta-arcade-primary" data-fleet-deploy="pulse" type="button">Launch fleet run</button><div class="inta-start-options"><button data-rally type="button">Score run</button><button data-raid type="button">Raid a ship</button><button data-walk type="button">Fuel run</button><button data-duel type="button">Duel Danger</button><button data-fit-suit type="button" ${!foundry||lost||view==='flat'?'hidden':''}>Flight suit</button></div>${slots.length?`<div class="inta-resume-list" role="group" aria-label="Continue a saved run">${checkpoints}</div>`:''}`;
       chooseWeapon(s.siege.armament);
@@ -1594,7 +1594,7 @@ function mountPinball(host,options) {
         case 'deck-motor':notice=s.deck?.duel?'Overdrive for six seconds.':'Overdrive for six seconds. Six charged volleys stored for the ball.';break;
         case 'deck-cell':notice=s.deck?.cells.length?'Cell recovered. Follow the fuel signal.':'All three cells secured. Head back to the ball.';break;
         case 'refuelled':
-          if(s.fleet.slot==='fuel'&&s.siege.wave===1)storeFleetCheckpoint(gameSaves,s);
+          storeFleetCheckpoint(gameSaves,s);
           clearControls();announce('Fuel online  /  Nova charged'+(e.repair?'  /  +'+e.repair+' hull':''));notice=e.overload?'Reactor restored. '+e.overload+' overload volleys ready.':'Reactor restored. Back to the ball.';break;
         case 'breach':notice='Shield breached.';break;
         case 'repair-pulse':notice='Solace sent a repair pulse.';break;
@@ -1755,9 +1755,7 @@ function mountPinball(host,options) {
     if(button.hasAttribute('data-fleet-continue')){
       const saved=readFleetCheckpoint(gameSaves,button.dataset.fleetContinue||'fleet');
       if(!saved){menu();return;}
-      fresh();s.tour=createTour(false,saved);s.fleet.slot=saved.slot;
-      s.orbitMask=saved.orbitMask;s.siege.flux=saved.flux;s.fleet.index=saved.index;s.fleet.fuel=saved.fuel;s.fleet.captured=saved.captured;s.score=saved.score;s.multiplier=saved.multiplier;s.ballNumber=saved.ball;
-      Object.assign(s.siege,{seed:saved.seed,overload:saved.overload,wave:saved.index*2+1,armament:saved.armament,hull:saved.hull,maxHull:saved.maxHull,kills:saved.kills,upgrades:saved.upgrades});
+      fresh();restoreFleetCheckpoint(s,saved);
       paintPinballDeck(deck.getContext('2d'),mode,shipFor(s.fleet));updateFleetRoute();resume();return;
     }
     if(button.dataset.fleetDeploy&&s.fleet){
@@ -1765,6 +1763,7 @@ function mountPinball(host,options) {
     }
     if(button.dataset.upgrade&&chooseSiegeUpgrade(s,button.dataset.upgrade)){
       events();
+      if(s.fleet&&!s.deck&&!s.fleet.departure)storeFleetCheckpoint(gameSaves,s);
       if(s.fleet?.departure){notice='Transfer cannon armed. Hold Fire to steer toward it.';q('[data-notice]').textContent=notice;}
       options.audio.play('upgrade');resume();return;
     }

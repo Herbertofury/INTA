@@ -25,7 +25,7 @@ try{
   await $('[data-weapon=chain]').click();
   await $('[data-fleet-deploy]').click();
   console.log('Started');
-  await page.evaluate(()=>{
+  const loadPilot=()=>page.evaluate(()=>{
     const keys=new Set();
     function toggle(key,v){
       if(v===keys.has(key))return;
@@ -59,7 +59,27 @@ try{
       return JSON.parse(window.render_game_to_text());
     };
   });
-  const marked=new Set(),commanders=new Set();
+  await loadPilot();
+  const marked=new Set(),commanders=new Set(),reloads=[];
+  async function redock(wave){
+    const record=await page.evaluate(()=>JSON.parse(localStorage.getItem('inta.arcade.relay-fleet.v1')));
+    assert.equal(record.wave,wave);
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.waitForSelector('.inta-pinball-cabinet[data-view=track][data-engine=rapier]');
+    await loadPilot();
+    const button=$('[data-fleet-continue="fleet"]');
+    assert.ok((await button.innerText()).includes('Wave '+wave));
+    await button.click();
+    const s=await state();
+    assert.ok(!s.deck);
+    assert.equal(s.score,record.score);
+    for(const key of ['wave','kills','hull','overload','upgrades'])assert.deepEqual(s.siege[key],record[key],key);
+    for(const key of ['captured','index','fuel','armament'])assert.deepEqual(s.fleet[key],record[key],key);
+    assert.deepEqual(s.siege.cores.map(c=>c.hp),record.coreHp);
+    reloads.push(wave);
+    console.log('Redocked',s.fleet.ship,wave,s.score,record.overload,record.coreHp);
+  }
+  const verifyDocks=process.env.INTA_PINBALL_REDOCK==='1';
   for(let i=0;i<900;i++){
     let s=await page.evaluate(()=>window.pilot());
     const command=s.siege.commander;
@@ -90,6 +110,7 @@ try{
       await page.keyboard.up('x');await page.evaluate(()=>window.clearHeld());
       assert.ok(!s.deck);
       console.log('Fuel returned',s.fleet.fuel);
+      if(verifyDocks)await redock(s.siege.wave);
       continue;
     }
     if(s.fleet.aiming){
@@ -120,6 +141,7 @@ try{
         const key=['capacitor','feed','escort','shield','shatter'].find(k=>s.siege.choices.includes(k))??s.siege.choices[0];
         await page.evaluate(()=>window.clearHeld());
         await $('[data-upgrade='+key+']').click();
+        if(verifyDocks&&s.siege.wave===3)await redock(4);
       }else break;
     }
   }
@@ -128,6 +150,7 @@ try{
   assert.equal(result.siege.stage,'victory');
   assert.equal(result.siege.wave,6);
   assert.deepEqual([...commanders],[2,4,6]);
+  if(verifyDocks)assert.deepEqual(reloads,[2,4,6]);
   assert.equal(result.fleet.captured.length,2);
   assert.ok(result.fleet.captured.every(n=>n>0));
   assert.equal(result.fleet.fuel,5);
