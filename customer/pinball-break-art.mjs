@@ -251,8 +251,10 @@ export function salvageHUD(ctx,d,w,h,motion,word){
     }
     ctx.restore();
   }
+  const input=d.device==='pad'?'RB':d.device==='touch'?'TAP':'R';
+  const label=e?.type==='danger'?profileOf({type:'danger',route:breakRoute(d,e)}).name.toUpperCase():'RIP CORE';
   const message=d.execution&&!d.execution.spent?profileOf(d.execution).name.toUpperCase():
-    t<1.38?f.name.toUpperCase()+'    +'+f.score:e?.type==='danger'?'R   /   '+profileOf({type:'danger',route:breakRoute(d,e)}).name.toUpperCase():e?'R   /   RIP CORE':null;
+    t<1.38?f.name.toUpperCase()+'    +'+f.score:e?input+'   /   '+label:null;
   if(!message)return;
   const x=w*.5,y=d.execution?h-(h>430?91:48):h*.5+(w<520?-49:Math.min(85,h*.16));
   const size=w<570?11:14;

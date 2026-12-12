@@ -34,7 +34,8 @@ export function startReview({take,overlay,view,motion,render,wake,canvas}){
   const bar='<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16"><path d="M4 3v18l15-9z" fill="currentColor"/></svg>';
   const pause='<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16"><path d="M5 3h5v18H5zm9 0h5v18h-5z" fill="currentColor"/></svg>';
   overlay.innerHTML=`<section class="inta-finish-film" aria-label="Finisher replay">
-    <div class="inta-film-title"><strong data-reel-title></strong><span>Replay</span></div>
+    <div class="inta-film-title"><strong data-reel-title></strong><span>Replay</span>
+      <small data-reel-pad hidden>← → Frame · LB / RB Skip · Y View · X Speed · B Done</small></div>
     <button type="button" data-reel-close>Done</button>
     <div class="inta-film-deck">
       <div class="inta-film-progress"><input aria-label="Replay position" type="range" min="0" max="${take.length}" step="1" data-reel-time>
@@ -108,11 +109,13 @@ export function startReview({take,overlay,view,motion,render,wake,canvas}){
   }
   range.oninput=()=>seek(+range.value);
   player.onclick=play;angle.onclick=toggle;
-  speed.onclick=()=>{rate=rate===.5?1:rate===1?.25:.5;sync();};
+  const changeRate=()=>{rate=rate===.5?1:rate===1?.25:.5;sync();};
+  speed.onclick=changeRate;
+  const prompt=device=>{get('pad').hidden=device!=='pad';};
   get('save').onclick=save;
   sync();
   // Render the first frame after the caller has installed this player.
   const init=()=>{sample();player.focus({preventScroll:true});wake();};
-  return {init,play,halt,seek,toggle,tickAt,get deck(){return deck;},get active(){return active;},
+  return {init,play,halt,seek,toggle,tickAt,prompt,changeRate,get deck(){return deck;},get active(){return active;},
     status:()=>({frame:shown,length:take.length,rate,view,playing:active})};
 }

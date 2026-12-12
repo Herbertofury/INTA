@@ -2,12 +2,19 @@ import {roomFor} from './pinball-rooms.mjs';
 // Duel mode uses the campaign encounter and its fixed-step clock. Only
 // outcomes reach durable storage, never a live deck or a fleet save.
 export const duelMoves=[
-  ['Wingbreaker','Stun with Wave, then close in and rip the core.'],
-  ['Last feather','Shoot through one wing, then grab the exposed core.'],
-  ['Meltdown','Break both wings before the final grab.'],
-  ['Reversal','Dash through a dart. Rip the core while she’s stunned.']
+  ['Wingbreaker',({wave,grab,elite})=>elite?'Drop the guard, clear both links, hit 28 HP and '+grab+'.':
+    'Stun with '+wave+', move in close and '+grab+'.'],
+  ['Last feather',({aim,grab})=>aim+' to cut one wing. Move close and '+grab+'.'],
+  ['Meltdown',({aim,grab})=>aim+' to cut both wings. Move close and '+grab+'.'],
+  ['Reversal',({dash,grab})=>dash+' through an incoming dart. Close in and '+grab+'.']
 ];
 export const duelKey='inta.arcade.danger.v1';
+export function techniqueHint(i,device,elite=false){
+  const [aim,wave,dash,rip]=device==='pad'?['Hold LT + RT','LB','Press A','RB']:
+    device==='touch'?['Aim on the right','Wave','Dash','Rip core']:['Hold Z + X','C','Press Space','R'];
+  const grab=device==='touch'?'tap '+rip:'press '+rip;
+  return duelMoves[i][1]({aim,wave,dash,grab,elite});
+}
 export function prepareDuel(d){
   const danger=d.drones.find(e=>e.type==='danger');
   d.drones=[danger];d.cells=[];

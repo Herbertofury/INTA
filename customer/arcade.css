@@ -672,10 +672,11 @@ body:has(#view-arcade:not([hidden]) [data-arcade-game=pinball]:not([hidden])) #m
 .inta-pinball .inta-danger-result .inta-reel-tools button{margin:0;min-width:0}
 .inta-pinball .inta-game-overlay [data-finish-film]{color:#fff1de;background:#502434;border:1px solid #cc7e74}
 .inta-pinball .inta-game-overlay [data-finish-film][hidden]{display:none}
-.inta-finish-film{position:absolute;inset:0;color:#edffff;background:linear-gradient(#07102588,transparent 17%,transparent 71%,#030c24c2);user-select:none}
+.inta-finish-film{position:absolute;inset:0;color:#edffff;background:radial-gradient(ellipse 59% 33% at 0 0,#010b1cd9,transparent),linear-gradient(#07102588,transparent 17%,transparent 71%,#030c24c2);user-select:none}
 .inta-film-title{position:absolute;top:4%;left:3%;text-align:left;text-shadow:0 2px 7px #060a1d}
 .inta-film-title strong{display:block;font:830 italic clamp(17px,5.4cqh,38px)/1.05 system-ui;letter-spacing:-.035em}
 .inta-film-title span{color:#fce3a1;text-transform:uppercase;letter-spacing:.22em;font:730 11px ui-monospace,monospace}
+.inta-film-title [data-reel-pad]:not([hidden]){display:block;max-width:68cqw;color:#fff;background:#031225dc;border-radius:6px;margin-top:4px;padding:4px 7px;font:650 12px/1.45 system-ui}
 .inta-pinball .inta-finish-film button{
   padding:7px 14px;background:#0a172df2;border:1px solid #718ead;color:#f3fffc;
   font:650 14px system-ui;border-radius:9px;display:inline-flex;gap:5px;align-items:center;justify-content:center;
@@ -691,6 +692,7 @@ body:has(#view-arcade:not([hidden]) [data-arcade-game=pinball]:not([hidden])) #m
 .inta-film-progress output{font:700 12px ui-monospace,monospace;color:#c6fffa;white-space:nowrap;min-width:6ch}
 .inta-film-bar button{flex:auto}
 .inta-pinball .inta-finish-film [data-reel-play]{background:#8dfadf;color:#071429;min-width:99px}
+.inta-pinball .inta-finish-film button[data-reel-play]:is(:focus-visible,:hover){background:#c5fff2;color:#071429}
 .inta-pinball .inta-finish-film [data-reel-note]{position:absolute;top:5%;right:calc(3% + 85px);font-size:.82rem;color:#fff}
 @container duel (max-width:520px){
   .inta-reel-tools {gap:5px}

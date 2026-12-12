@@ -321,7 +321,11 @@ function overlay(ctx,d,w,h,project,room,motion){
     plate(px-82,h-49,164,30);word(ctx,txt,px,h-30,11,amber,.6);
   }else if(!compact&&d.t<5.6){
     plate(px-192,h-49,384,30);
-    word(ctx,d.drones[0]?.ward?'BREAK GUARD   /   C WAVE, DASH OR CUT A WING':'WASD MOVE   /   SPACE DASH   /   SHIFT JUMP   /   C WAVE',px,h-30,10,white,.65);
+    const hint=d.device==='pad'?'STICKS MOVE + AIM   /   A DASH   /   B JUMP   /   LB WAVE':
+      d.device==='touch'?'DRAG LEFT TO MOVE   /   DRAG RIGHT TO AIM + FIRE':
+      'WASD MOVE   /   SPACE DASH   /   SHIFT JUMP   /   C WAVE';
+    const guard=d.device==='pad'?'LB WAVE':d.device==='touch'?'TAP WAVE':'C WAVE';
+    word(ctx,d.drones[0]?.ward?'BREAK GUARD   /   '+guard+', DASH OR CUT A WING':hint,px,h-30,10,white,.65);
   }
   ctx.restore();
 }

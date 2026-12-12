@@ -1,7 +1,7 @@
 import {gameSaves} from './pinball-saves.mjs';
 import {captureFinish,startReview} from './pinball-replay.mjs';
 import {playFoil} from './pinball-acoustics.mjs';
-import {awardFoil,readMedals,duelMoves,prepareDuel,readDuels,saveDuel} from './pinball-duel.mjs';
+import {awardFoil,readMedals,duelMoves,prepareDuel,readDuels,saveDuel,techniqueHint} from './pinball-duel.mjs';
 import {commandPanel,flatCommand} from './pinball-command-panel.mjs';
 import {flatChips,trackScore} from './pinball-reel.mjs';
 import {cards,capsuleShot,createTour,openTour,recordNames,sendWave,shotPaid} from './pinball-scoring.mjs';
@@ -916,7 +916,8 @@ function paintFleetFlight(ctx,fleet,art,motion){
 
 function mountPinball(host,options) {
   let s=createPinballState(),mode='fleet',running=false,last=0,acc=0,scoreStamp=0,destroyed=false,begun=false;
-  let gamepadIndex=null,gamepadButtons=0,gamepadCharge=false,expanded=false;
+  let gamepadIndex=null,gamepadButtons=0,gamepadCharge=false,padConsumed=0,expanded=false;
+  let device=window.matchMedia('(pointer:coarse)').matches?'touch':'keys';
   const keys=new Set(),pointerHolds=new Map(),sessions=new Map();
   let settings=options.settings,notice='Ready to play.';
   const art={};
@@ -1166,6 +1167,7 @@ function mountPinball(host,options) {
     actions.hidden=!deck||!running;
     if(!deck&&locked)releaseLook();
     if(deck){
+      deck.device=device;
       sightButton.setAttribute('aria-pressed',String(!!controls.sight));
       ripButton.hidden=deck.grab==null;
       waveButton.disabled=deck.charge<100;
@@ -1287,7 +1289,7 @@ function mountPinball(host,options) {
     cabinet.dataset.duelScreen='film';
     review=startReview({take,overlay,view:s.deck.camera,motion:settings.motion!==false,
       render:paint,canvas:rendererCanvas,wake:syncControllerClock});
-    review.init();
+    review.prompt(device);review.init();
   }
   function closeReview(redraw=true){
     if(!review)return;
@@ -1437,12 +1439,25 @@ function mountPinball(host,options) {
   }
   function duelTip(i){
     for(const b of overlay.querySelectorAll('[data-technique]'))b.setAttribute('aria-pressed',String(+b.dataset.technique===i));
-    q('[data-tech-tip]').textContent=duelMoves[i][1];
+    q('[data-tech-tip]').textContent=techniqueHint(i,device,s.deck.late);
+  }
+  function inputFrom(kind){
+    if(kind===device)return;
+    device=kind;
+    if(!s?.deck)return;
+    if(review){review.prompt(kind);return;}
+    s.deck.device=kind;
+    if(s.deck.duel?.preview){
+      const selected=q('[data-technique][aria-pressed="true"]');
+      if(selected)duelTip(+selected.dataset.technique);
+    }
   }
   function startDuel(){
     delete cabinet.dataset.duelScreen;
     s.deck.duel.preview=false;resume();
-    notice='Defeat Danger before time runs out. Fire with X, use C for Wave and R to rip her core.';
+    notice=device==='pad'?'X fires, LB triggers Wave and RB grabs an exposed core. Y switches views.':
+      device==='touch'?'Drag left to move. Drag right to aim and fire. Tap Wave, get close and tap Rip core.':
+      'Defeat Danger before time runs out. Fire with X, use C for Wave and R to rip her core.';
     q('[data-notice]').textContent=notice;paint();
   }
   function duelResult(){
@@ -1791,7 +1806,7 @@ function mountPinball(host,options) {
   }
   function controllerConnection(e){
     if(e.type==='gamepadconnected'&&e.gamepad.mapping==='standard'&&gamepadIndex===null)gamepadIndex=e.gamepad.index;
-    if(e.type==='gamepaddisconnected'&&e.gamepad.index===gamepadIndex){controls.stickX=controls.stickZ=controls.tilt=0;gamepadIndex=null;gamepadButtons=0;gamepadCharge=false;refreshInput(0,null);}
+    if(e.type==='gamepaddisconnected'&&e.gamepad.index===gamepadIndex){controls.stickX=controls.stickZ=controls.tilt=0;gamepadIndex=null;gamepadButtons=padConsumed=0;gamepadCharge=false;refreshInput(0,null);}
     q('[data-gamepad-guide]').hidden=gamepadIndex===null;
     syncControllerClock();
   }
@@ -1800,18 +1815,51 @@ function mountPinball(host,options) {
     let pad;
     try{pad=navigator.getGamepads()?.[gamepadIndex];}catch{return;}
     if(!pad?.connected)return;
-    const buttons=pad.buttons.reduce((mask,button,index)=>mask|(button.pressed?1<<index:0),0);
+    const raw=pad.buttons.reduce((mask,button,index)=>mask|(button.pressed?1<<index:0),0);
+    // Selecting Start or Resume must never spend the pilot's dash. Only
+    // allow a button used by a menu to reach play after physical release.
+    padConsumed&=raw;
+    const buttons=raw&~padConsumed;
     const pressed=buttons&~gamepadButtons;
     gamepadButtons=buttons;
+    if(device!=='pad'&&(pressed||pad.axes.some(x=>Math.abs(x)>.22)))inputFrom('pad');
     if(!running){
-      const choices=[...overlay.querySelectorAll('button')];
-      if(overlay.hidden||!choices.length)return;
-      const focus=choices.indexOf(document.activeElement);
-      if(pressed&(PINBALL_PAD.up|PINBALL_PAD.down)){
-        const direction=pressed&PINBALL_PAD.up?-1:1;
-        choices[(focus+direction+choices.length)%choices.length].focus({preventScroll:true});
+      if(!pressed||overlay.hidden)return;
+      const left=pressed&(1<<14),right=pressed&(1<<15);
+      const delta=Number(!!right)-Number(!!left);
+      const bumper=Number(!!(pressed&32))-Number(!!(pressed&16));
+      if(review){
+        if(pressed&2){closeReview();return;}
+        if(pressed&8){review.toggle();return;}
+        if(pressed&PINBALL_PAD.start){review.play();return;}
+        if(pressed&4){review.changeRate();return;}
+        if(delta||bumper){review.seek(review.status().frame+delta+12*bumper);return;}
+      }else{
+        if(pressed&2){
+          const back=q('[data-duel-exit],[data-fit-finish],[data-score-back]');
+          if(back){back.click();return;}
+        }
+        if(bumper){
+          const rotate=q('.inta-danger-spin input,[data-fit-angle]');
+          if(rotate){
+            rotate.value=String(((+rotate.value+bumper*15+540)%360)-180);
+            rotate.dispatchEvent(new Event('input'));return;
+          }
+        }
       }
-      if(pressed&(PINBALL_PAD.action|PINBALL_PAD.start)) (choices.find(button=>button===document.activeElement)||choices[0]).click();
+      const choices=[...overlay.querySelectorAll('button:enabled')].filter(b=>!b.hidden&&b.getClientRects().length);
+      if(!choices.length)return;
+      const focus=choices.indexOf(document.activeElement);
+      if(delta||pressed&(PINBALL_PAD.up|PINBALL_PAD.down)){
+        const direction=delta||(pressed&PINBALL_PAD.up?-1:1);
+        const origin=focus<0&&direction<0?0:focus;
+        choices[(origin+direction+choices.length)%choices.length].focus({preventScroll:true});
+      }
+      if(pressed&(PINBALL_PAD.action|PINBALL_PAD.start)){
+        padConsumed|=raw;
+        gamepadButtons=0;
+        (choices.find(button=>button===document.activeElement)||choices[0]).click();
+      }
       return;
     }
     if(pressed&PINBALL_PAD.start){pause();return;}
@@ -1820,7 +1868,9 @@ function mountPinball(host,options) {
       if(pressed&8)flipCamera();
       refreshInput(buttons,null);
       const axis=i=>Math.abs(pad.axes[i]||0)>.17?pad.axes[i]:0;
-      controls.stickX=axis(0);controls.stickZ=-axis(1);
+      if(!pads.size||![...pads.values()].some(p=>p.kind==='walk')){
+        controls.stickX=axis(0);controls.stickZ=-axis(1);
+      }
       controls.turn+=axis(2);controls.tilt-=axis(3);
       controls.charge=!!(buttons&PINBALL_PAD.action)||keys.has('charge')||[...pointerHolds.values()].includes('charge');
       controls.jump||=!!(buttons&2);
@@ -1848,6 +1898,7 @@ function mountPinball(host,options) {
   }
   const keyActions={arrowleft:'left',a:'left',arrowright:'right',d:'right',' ':'charge',x:'fire',c:'nova',p:'pause',shift:'nudge'};
   function key(e){
+    if(e.type==='keydown'&&!e.repeat&&host.contains(document.activeElement))inputFrom('keys');
     if(review&&host.contains(document.activeElement)){
       if(e.type!=='keydown'||e.repeat)return;
       if(e.key==='Escape'){e.preventDefault();closeReview();}
@@ -1911,6 +1962,7 @@ function mountPinball(host,options) {
     return u<.35?-1:u>.65?1:0;
   }
   function pointer(e){
+    if(e.type==='pointerdown')inputFrom(e.pointerType==='touch'?'touch':'keys');
     if(s.locker){
       if(e.type==='pointerdown'&&overlay.contains(e.target)&&!e.target.closest('button,label,input')){
         drag={id:e.pointerId,x:e.clientX};
@@ -2011,7 +2063,7 @@ function mountPinball(host,options) {
   return{destroy,pause(){if(expanded){expanded=false;syncFullscreen();}pause();},refreshCharacter:paint,advance,inspect:()=>({
     review:review?.status(),locker:s.locker&&{...s.locker,...foundry.kit.look,status:foundry.kit.status},coords:s.deck?'metres (+x right, +y up, -z forward)':isLong(s)?'Starship x -86 to 532, y -1774 to 652, +y down':'480 × 680 • origin upper left • +x right • +y down',spine:s.spine,view:cabinet.dataset.view,engine:cabinet.dataset.engine,render:foundry?.stats(),orbit:s.orbit,orbitMask:s.orbitMask,flux:s.siege?.flux,focus:s.focus,slowed:s.slowed,echoes:s.echoes.length,left:s.left,right:s.right,phase:s.phase,running,ball:{...s.ball},ballNumber:s.ballNumber,inShooter:s.inShooter,score:s.score,
     mode,tour:s.tour,multiplier:s.multiplier,charge:s.charge,chargeHits:s.chargeHits,overdrive:s.t<s.overdriveUntil,
-    deck:s.deck&&{room:roomFor(s.deck).name,x:s.deck.x,y:s.deck.y,z:s.deck.z,yaw:s.deck.yaw,pitch:s.deck.pitch,
+    device,deck:s.deck&&{room:roomFor(s.deck).name,x:s.deck.x,y:s.deck.y,z:s.deck.z,yaw:s.deck.yaw,pitch:s.deck.pitch,
       time:s.deck.t,grab:s.deck.grab,finisher:s.deck.execution?.type,technique:s.deck.execution?.route,execution:s.deck.execution?.progress,finishes:s.deck.finishes,reclaimed:s.deck.reclaimed,
       view:s.deck.camera,duel:s.deck.duel,overdrive:s.deck.overdrive-s.deck.t,bonus:s.deck.bonus,breakers:s.deck.breakers.length,drones:s.deck.drones.length,cells:s.deck.cells,hp:s.deck.shield,weapon:s.deck.weapon,
       charge:s.deck.charge,shots:s.deck.shots,zoom:s.deck.zoom,critical:s.deck.critical,parries:s.deck.parries,kills:s.deck.kills,dash:s.deck.dash,grounded:s.deck.grounded,locked,

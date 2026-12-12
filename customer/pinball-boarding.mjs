@@ -484,7 +484,8 @@ export function mapDeck(ctx,d){
   ctx.textAlign='center';
   ctx.font='bold 25px system-ui';ctx.fillStyle='#b9eeff';ctx.fillText(roomFor(d).title,240,71);
   ctx.font='bold 16px system-ui';ctx.fillStyle='#f1fcff';
-  ctx.fillText(d.execution?'Pulling the core':d.grab!=null?'R · Rip core':d.drones[0]?.links?'Cross gold rings or return darts':d.drones[0]?.ward?'Use Wave or dash into the guard':d.duel?'Defeat Danger   /   '+Math.max(0,Math.ceil(d.duel.limit-d.t))+' s':d.cells.length?'Collect the green fuel cells':'Return to the orange hatch',240,608);
+  const rip=d.device==='pad'?'RB · Rip core':d.device==='touch'?'Tap Rip core':'R · Rip core';
+  ctx.fillText(d.execution?'Pulling the core':d.grab!=null?rip:d.drones[0]?.links?'Cross gold rings or return darts':d.drones[0]?.ward?'Use Wave or dash into the guard':d.duel?'Defeat Danger   /   '+Math.max(0,Math.ceil(d.duel.limit-d.t))+' s':d.cells.length?'Collect the green fuel cells':'Return to the orange hatch',240,608);
   ctx.fillText('WASD or drag left to move  ·  X to fire',240,638);
   ctx.restore();
 }
