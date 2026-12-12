@@ -73,6 +73,12 @@ try{
   await press(3);assert.equal((await state()).review.view,'third');
   await press(2);assert.equal((await state()).review.rate,1);
   await cabinet.screenshot({path:dir+'pad-film.png'});
+  await push([],[0,0,.67,-.44],115);
+  await push([],[0,-.84,0,0],64);await push();
+  const lens=(await state()).review;
+  assert.equal(lens.view,'orbit');
+  assert.ok(lens.lens.rise<.165&&lens.lens.angle<0&&lens.lens.span<1);
+  await press(3);assert.equal((await state()).review.view,'first');
   await press(1);
   const closed=await state();
   assert.equal(closed.review,undefined);assert.equal(closed.score,earned.score);

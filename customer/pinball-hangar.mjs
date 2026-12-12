@@ -1,4 +1,5 @@
 import {nearestLink} from './pinball-duel.mjs';
+import {lensPose} from './pinball-director.mjs';
 import {dangerRig,dangerArt} from './pinball-danger-model.mjs';
 import {breakArt,salvageHUD} from './pinball-break-art.mjs';
 import {tracer,debris,airborne} from './pinball-discharge.mjs';
@@ -90,7 +91,7 @@ function effects(b,d,room,motion,t,hands,sockets){
   for(const r of d.rings){
     const m=(d.t-r.time)/.52;
     const radius=r.r*(1-(1-m)**2);
-    if(r.surge){
+    if(r.surge||r.r>=3){
       // Dynamic blast radii can be wider than the camera pullback.
       // Ground the expanding wave so it never passes through the lens.
       const floor=floorAt(room,r.x,r.z)+.057;
@@ -145,13 +146,14 @@ export function createHangar(T,batch,geos,mats,expose,kit,repaint){
     }
     const t=motion?d.t:0,s=Math.sin(d.yaw),c=Math.cos(d.yaw);
     const at=(x,z,y)=>[d.x+x*c+z*s,d.z+x*s-z*c,d.y+y];
-    const cam=finishPose(room,d,eyePose(room,d),motion),back=cam.back;
-    const bob=motion&&d.grounded?.019*(1-d.zoom)*Math.sin(d.step*2):0;
-    const landing=motion?Math.max(0,.14-d.t+d.landAt):0;
+    const lens=d.review&&d.lens&&lensPose(room,d,w/h);
+    const cam=lens||finishPose(room,d,eyePose(room,d),motion),back=cam.back;
+    const bob=!lens&&motion&&d.grounded?.019*(1-d.zoom)*Math.sin(d.step*2):0;
+    const landing=!lens&&motion?Math.max(0,.14-d.t+d.landAt):0;
     camera.position.set(cam.x,cam.h+bob-landing*.49,cam.z);
-    const kick=motion&&d.heat>.5?(d.heat-.5)*.014:0;
+    const kick=!lens&&motion&&d.heat>.5?(d.heat-.5)*.014:0;
     const momentum=motion&&d.execution?Math.sin(d.execution.progress*Math.PI):0;
-    const fov=(w<h?88:71)-momentum*(back>0?3:8)+(motion?7*clamp((d.dash-.76)*6,0,1):0)-d.zoom*21;
+    const fov=lens?.fov??((w<h?88:71)-momentum*(back>0?3:8)+(motion?7*clamp((d.dash-.76)*6,0,1):0)-d.zoom*21);
     if(camera.fov!==fov||camera.aspect!==w/h){
       camera.fov=fov;camera.aspect=w/h;camera.updateProjectionMatrix();
     }

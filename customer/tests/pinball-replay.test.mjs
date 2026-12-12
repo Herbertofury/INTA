@@ -4,6 +4,8 @@ import {createPinballState} from '../arcade.js';
 import {createSiege} from '../pinball-siege.mjs';
 import {dismount,stepDeck} from '../pinball-boarding.mjs';
 import {captureFinish} from '../pinball-replay.mjs';
+import {lensPose} from '../pinball-director.mjs';
+import {blocked,roomFor,floorAt} from '../pinball-rooms.mjs';
 
 function contact(lost,parried){
   const s=createPinballState();
@@ -18,6 +20,27 @@ function contact(lost,parried){
   assert.equal(d.execution.progress,0);
   return s;
 }
+
+test('orbit lens stays inside both decks at the doors, under galleries and beside full-height columns',()=>{
+  const s=contact(0,false);
+  const d=captureFinish(s).review().seek(51,'third');
+  for(const late of [true,false]){
+    const room=roomFor({late});
+    for(const [x,z] of [[0,7],[0,room.back-.46],[room.width-1.1,-9],[0,room.front+2.4],
+      [room.towers[0][0]+room.towers[0][2]+.5,room.towers[0][1]]]){
+      const h=floorAt(room,x,z);
+      Object.assign(d,{x,z,y:h});Object.assign(d.execution,{x,z,dx:0,dz:-1.56,h:h+1.65});
+      for(const aspect of [.5,1.6])for(const rise of [-.27,.18,1.02])for(let i=0;i<36;i++){
+        d.lens={angle:Math.PI*i/18,rise,span:.88};
+        const cam=lensPose(room,d,aspect);
+        assert.ok(cam,JSON.stringify({x,z,i,late,aspect,rise}));
+        assert.ok(cam.h>floorAt(room,cam.x,cam.z)+.21);
+        assert.ok(!blocked(room,cam.x,cam.z,.17,cam.h-.16));
+        assert.ok(cam.back>.81&&cam.fov>=21&&cam.fov<=92);
+      }
+    }
+  }
+});
 
 for(const [name,lost,parried] of [['Wingbreaker',0,false],['Last feather',1,false],
   ['Last feather',2,false],['Meltdown',3,false],['Reversal',0,true]]){

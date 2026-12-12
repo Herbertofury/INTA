@@ -136,6 +136,27 @@ async function run(width,height,touch){
     await photo.saveAs(dir+photo.suggestedFilename());
     assert.equal(await photo.failure(),null);
   }
+  await btn('[data-reel-time]').fill('54');
+  await click('[data-reel-orbit]');
+  assert.equal((await state()).review.view,'orbit');
+  await shot('orbit');
+  if(!touch){
+    const frame=await btn('.inta-finish-film').boundingBox();
+    await page.mouse.move(frame.x+frame.width*.6,frame.y+frame.height*.45);
+    await page.mouse.down();
+    await page.mouse.move(frame.x+frame.width*.85,frame.y+frame.height*.54,{steps:9});
+    await page.mouse.up();
+    const moved=await state();assert.ok(Math.abs(moved.review.lens.angle)>.7);
+    assert.ok(moved.review.lens.rise>.21);
+    await page.keyboard.press('=');
+    assert.ok((await state()).review.lens.span<1);
+    await shot('directed');
+    await page.keyboard.press('0');
+    assert.equal((await state()).review.lens.angle,0);
+    await page.keyboard.press('w');assert.ok((await state()).review.lens.rise>.2);
+  }
+  await click('[data-reel-reset]');
+  assert.deepEqual((await state()).review.lens,{angle:0,rise:.165,span:1});
   await btn('[data-reel-time]').fill('21');
   await click('[data-reel-speed]');assert.equal((await state()).review.rate,1);
   await click('[data-reel-play]');

@@ -1823,6 +1823,7 @@ function mountPinball(host,options) {
     gamepadButtons=buttons;
     if(device!=='pad'&&(pressed||pad.axes.some(x=>Math.abs(x)>.22)))inputFrom('pad');
     if(!running){
+      if(review&&!overlay.hidden)review.pad(pad,performance.now());
       if(!pressed||overlay.hidden)return;
       const left=pressed&(1<<14),right=pressed&(1<<15);
       const delta=Number(!!right)-Number(!!left);
@@ -1899,6 +1900,7 @@ function mountPinball(host,options) {
   function key(e){
     if(e.type==='keydown'&&!e.repeat&&host.contains(document.activeElement))inputFrom('keys');
     if(review&&host.contains(document.activeElement)){
+      if(review.key(e)){e.preventDefault();return;}
       if(e.type!=='keydown'||e.repeat)return;
       if(e.key==='Escape'){e.preventDefault();closeReview();}
       else if(e.key.toLowerCase()==='v'){e.preventDefault();review.toggle();}

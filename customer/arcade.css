@@ -682,7 +682,15 @@ body:has(#view-arcade:not([hidden]) [data-arcade-game=pinball]:not([hidden])) #m
   font:650 14px system-ui;border-radius:9px;display:inline-flex;gap:5px;align-items:center;justify-content:center;
   min-height:35px;touch-action:manipulation
 }
-.inta-pinball .inta-finish-film [data-reel-close]{position:absolute;right:3%;top:4%}
+.inta-pinball .inta-finish-film{touch-action:none;cursor:grab}
+.inta-pinball .inta-finish-film:active{cursor:grabbing}
+.inta-pinball .inta-finish-film :is(.inta-film-deck,.inta-film-actions){cursor:auto}
+.inta-film-title{pointer-events:none}
+.inta-film-actions{position:absolute;right:3%;top:4%;display:flex;gap:6px}
+.inta-pinball .inta-finish-film [data-reel-orbit][aria-pressed="true"]{background:#ffe7ac;color:#071429;border-color:#fff4da}
+.inta-finish-film [data-reel-lens]:not([hidden]){display:flex;align-items:center;justify-content:center;gap:9px;padding-top:3px}
+.inta-finish-film [data-reel-tip]{font:600 12px/1.24 system-ui;color:#f1edf8}
+.inta-pinball .inta-finish-film [data-reel-reset]{min-height:26px;font-size:12px;padding:3px 10px}
 .inta-pinball .inta-finish-film button:is(:focus-visible,:hover){border-color:#b7feee;background:#213858}
 .inta-film-deck{position:absolute;bottom:4%;width:min(94%,550px);left:50%;transform:translateX(-50%);
   padding:5px 10px 11px;background:#07132ae6;box-shadow:0 8px 32px #03102380;border:1px solid #58769f7d;border-radius:15px}
@@ -693,7 +701,7 @@ body:has(#view-arcade:not([hidden]) [data-arcade-game=pinball]:not([hidden])) #m
 .inta-film-bar button{flex:auto}
 .inta-pinball .inta-finish-film [data-reel-play]{background:#8dfadf;color:#071429;min-width:99px}
 .inta-pinball .inta-finish-film button[data-reel-play]:is(:focus-visible,:hover){background:#c5fff2;color:#071429}
-.inta-pinball .inta-finish-film [data-reel-note]{position:absolute;top:5%;right:calc(3% + 85px);font-size:.82rem;color:#fff}
+.inta-pinball .inta-finish-film [data-reel-note]{position:absolute;top:5%;right:calc(3% + 166px);font-size:.82rem;color:#fff;pointer-events:none}
 @container duel (max-width:520px){
   .inta-reel-tools {gap:5px}
   .inta-pinball .inta-danger-result .inta-reel-tools button{font-size:11px;padding-inline:6px}
@@ -705,6 +713,8 @@ body:has(#view-arcade:not([hidden]) [data-arcade-game=pinball]:not([hidden])) #m
 }
 @container duel (max-height:385px){
   .inta-film-deck{display:flex;gap:10px;align-items:center;width:96%;max-width:880px;bottom:2%;padding:5px}
+  .inta-finish-film [data-reel-lens]:not([hidden]){position:absolute;bottom:106%;right:0;border-radius:8px;background:#07132ae6;padding:3px 6px}
+  .inta-finish-film [data-reel-tip]{font-size:10px}
   .inta-film-progress{flex:auto;margin:0}.inta-film-bar{gap:5px}
   .inta-pinball .inta-finish-film button{font-size:12px;min-height:30px;padding:.36em .6em}
   .inta-pinball .inta-finish-film [data-reel-play]{min-width:82px}
