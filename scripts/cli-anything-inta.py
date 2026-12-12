@@ -512,8 +512,17 @@ def robocopy_metadata_preview(source, destination, expected_sha):
             "contentCompared": False}
 
 
+class InvalidArguments(Exception):
+    """Do not forward argparse's message: it can contain caller-supplied values."""
+
+
+class JsonArgumentParser(argparse.ArgumentParser):
+    def error(self, _message):
+        raise InvalidArguments
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = JsonArgumentParser(description=__doc__)
     parser.add_argument("--json", action="store_true", help="output a machine-readable JSON result (also the default)")
     sub = parser.add_subparsers(dest="operation", required=True)
     power = sub.add_parser("power-plans", help="read only: list Windows power plans and their active selection")
@@ -548,7 +557,13 @@ def main(argv=None):
     forensics.add_argument("--work-dir", type=pathlib.Path, help="Windows: trusted empty local work directory")
     forensics.add_argument("--case-dir", type=pathlib.Path, help="Linux: absolute trusted case directory; --file is relative")
     forensics.add_argument("--perl-library", type=pathlib.Path, help="Linux: independently reviewed package library")
-    args = parser.parse_args(argv)
+    arguments = argparse.Namespace()
+    try:
+        args = parser.parse_args(argv, namespace=arguments)
+    except InvalidArguments:
+        print(json.dumps({"operation": getattr(arguments, "operation", None),
+                          "status": "refused", "reason": "invalid-arguments"}))
+        return 2
     try:
         if args.operation == "forensics-image-structure":
             if sys.platform.startswith("linux"):
