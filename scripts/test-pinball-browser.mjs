@@ -54,14 +54,25 @@ try{
         if(y>525&&y<630&&vy>0&&Math.abs(p-223)<36&&frame%17===0){toggle('Shift',true);toggle('Shift',false);}
         window.advanceTime(s.phase==='flight'?80:66.667);
         frame++;
-        if(s.phase==='flight'||s.fleet.departure||s.siege.wave===6&&s.siege.enemies>0&&frame%12===0)break;
+        if(s.phase==='flight'||s.fleet.departure||s.siege.commander&&frame%4===0||s.siege.wave===6&&s.siege.enemies>0&&frame%12===0)break;
       }
       return JSON.parse(window.render_game_to_text());
     };
   });
-  const marked=new Set();
+  const marked=new Set(),commanders=new Set();
   for(let i=0;i<900;i++){
     let s=await page.evaluate(()=>window.pilot());
+    const command=s.siege.commander;
+    if(command){
+      commanders.add(s.siege.wave);
+      const stage=command.exposed?'opening':'wings';
+      const frame='duel-'+s.siege.wave+'-'+stage;
+      if(!marked.has(frame)&&(command.exposed||command.age>1.53)){
+        marked.add(frame);
+        console.log(frame,command.hp,command.parts.map(p=>p.hp),s.ball.y);
+        await shot(frame);
+      }
+    }
     if(s.deck){
       console.log('Foot mission at',s.siege.wave);
       await shot('foot-'+s.siege.wave);
@@ -116,6 +127,7 @@ try{
   console.log('Final',result);
   assert.equal(result.siege.stage,'victory');
   assert.equal(result.siege.wave,6);
+  assert.deepEqual([...commanders],[2,4,6]);
   assert.equal(result.fleet.captured.length,2);
   assert.ok(result.fleet.captured.every(n=>n>0));
   assert.equal(result.fleet.fuel,5);

@@ -1,3 +1,4 @@
+import {commission,flyCommand,commandContact,crackCommand,pickPod} from './pinball-command.mjs';
 import {launchNova,runTour} from './pinball-scoring.mjs';
 import {bowEdge} from './pinball-meridian.mjs';
 import {readyRounds,spendRound,syncCores,targetCore,boarderContact,breach} from './pinball-reactors.mjs';
@@ -58,10 +59,10 @@ function rand(siege) {
   return siege.seed / 4294967296;
 }
 
-function drone(siege) {
+function drone(siege,command=false) {
   const index = siege.spawned++;
   const wave = siege.wave;
-  const bossWave=siege.armament?wave===6:wave%maxWave===0;
+  const bossWave=command||(siege.armament?wave===6:wave%maxWave===0);
   const type = bossWave && index === 0 ? 'carrier' : wave >= 3 && index%4 === 3 ? 'rammer' :
     wave >= 2 && index%3 === 1 ? 'gunner' : 'scout';
   const stats = kinds[type];
@@ -82,7 +83,7 @@ function intersects(ax,ay,bx,by,x,y,radius) {
   return Math.hypot(x-ax-dx*along,y-ay-dy*along)<radius;
 }
 
-function damageDrone(table,enemy,damage) {
+function damageDrone(table,enemy,damage,part) {
   const siege=table.siege;
   if (enemy.hp<=0) return;
   if(enemy.latched){
@@ -93,6 +94,7 @@ function damageDrone(table,enemy,damage) {
     }
     enemy.latched=false;enemy.bite=0;
   }
+  if(enemy.parts)damage=crackCommand(table,enemy,damage,part);
   enemy.hp-=damage;
   enemy.stagger=.11;
   if (enemy.hp>0) {
@@ -269,7 +271,9 @@ export function stepSiege(table,dt,input) {
   if (!scoring&&!departing&&!sortie&&time>=siege.nextSpawn && siege.spawned<total) {
     const count=table.fleet?Math.min(total-siege.spawned,3+table.fleet.index):1;
     for(let i=0;i<count;i++){
-      const enemy=drone(siege);
+      const command=!!table.fleet&&siege.wave%2===0&&siege.spawned===0;
+      const enemy=drone(siege,command);
+      if(command)commission(table,enemy);
       if(table.fleet&&enemy.type!=='carrier'){
         const offset=(i+.5)/count;
         enemy.x=54+offset*342;
@@ -308,7 +312,7 @@ export function stepSiege(table,dt,input) {
       let nearest=Infinity;
       for(const enemy of siege.enemies){
         const distance=((enemy.x-ball.x)**2+(enemy.y-ball.y)**2)*(enemy.latched?.24:1);
-        if(enemy.hp>0&&distance<nearest){nearest=distance;aim=enemy;}
+        if(enemy.hp>0&&distance<nearest){nearest=distance;aim=enemy.parts?pickPod(enemy,ball):enemy;}
       }
     }
     const drive=departing||sortie&&table.fleet.visit.id===0;
@@ -343,7 +347,8 @@ export function stepSiege(table,dt,input) {
     const core=targetCore(siege,enemy,targetRelay);
     const direction=Math.atan2(core.y-enemy.y,core.x-enemy.x);
     const speed=kinds[enemy.type].speed+Math.min(15,siege.wave)*2;
-    if(enemy.clamp){
+    if(enemy.parts)flyCommand(table,enemy,dt);
+    else if(enemy.clamp){
       enemy.x=enemy.anchorX+Math.sin(enemy.age*1.7+enemy.phase)*38;
       enemy.y=enemy.anchorY+Math.cos(enemy.age*1.7+enemy.phase)*21;
     }else{
@@ -354,32 +359,41 @@ export function stepSiege(table,dt,input) {
       boarderContact(table,enemy,core,time);
       if(enemy.hp<=0)continue;
     }
-    if ((carrier || enemy.type==='gunner') && time>enemy.nextFire && enemy.y>65) {
+    if (!enemy.parts&&(carrier || enemy.type==='gunner') && time>enemy.nextFire && enemy.y>65) {
       const angle=Math.atan2(ball.y-enemy.y,ball.x-enemy.x);
       const fan=carrier ? (phase<.45 ? [-.43,-.22,0,.22,.43] : [-.29,0,.29]) : [0];
       for (const offset of fan) siege.warnings.push({x:enemy.x,y:enemy.y,angle:angle+offset,until:time+.5,damage:carrier?10:5});
       enemy.nextFire=time+(carrier&&phase<.45?1.65:2.75)-enemy.bossTier*.09;
     }
-    const dx=ball.x-enemy.x,dy=ball.y-enemy.y,d=Math.hypot(dx,dy);
     for(const echo of table.echoes){
-      if(time<=enemy.ramAt||Math.hypot(echo.x-enemy.x,echo.y-enemy.y)>enemy.radius+9)continue;
-      damageDrone(table,enemy,3+(siege.upgrades.impact??0));
+      if(time<=enemy.ramAt)continue;
+      const pod=commandContact(enemy,echo.x,echo.y,echo.x,echo.y,9);
+      if(!pod)continue;
+      damageDrone(table,enemy,3+(siege.upgrades.impact??0),pod);
       enemy.ramAt=time+.23;
     }
-    if (!table.orbit&&!table.inShooter&&time>enemy.ramAt && d<enemy.radius+9 && d>.001) {
+    if(!table.orbit&&!table.inShooter&&time>enemy.ramAt&&enemy.hp>0){
+      const pod=commandContact(enemy,ball.x,ball.y,ball.x,ball.y,9);
+      if(!pod)continue;
+      const dx=ball.x-pod.x,dy=ball.y-pod.y,d=Math.hypot(dx,dy);
+      if(d<=.001)continue;
       enemy.ramAt=time+.23;
       const speed=Math.hypot(ball.vx,ball.vy);
       const nx=dx/d,ny=dy/d,toward=ball.vx*nx+ball.vy*ny;
       if (toward<0) { ball.vx-=1.65*toward*nx; ball.vy-=1.65*toward*ny; }
-      ball.x=enemy.x+nx*(enemy.radius+9.2);
-      ball.y=enemy.y+ny*(enemy.radius+9.2);
-      if (speed>95) damageDrone(table,enemy,Math.ceil(speed*(1+(siege.upgrades.impact??0)*.4)/245));
+      ball.x=pod.x+nx*(pod.radius+9.2);
+      ball.y=pod.y+ny*(pod.radius+9.2);
+      if(speed>95)damageDrone(table,enemy,Math.ceil(speed*(1+(siege.upgrades.impact??0)*.4)/245),pod);
     }
   }
   for (let index=siege.warnings.length-1;index>=0;index--) {
     const warning=siege.warnings[index];
     if (time<warning.until) continue;
-    launchBolt(siege,warning.x,warning.y,warning.angle,225,warning.damage,true);
+    launchBolt(siege,warning.x,warning.y,warning.angle,warning.speed??225,warning.damage,true);
+    if(warning.origin){
+      const bolt=siege.bolts.at(-1);
+      bolt.color=warning.tint;bolt.command=true;bolt.life=2.16;
+    }
     siege.warnings.splice(index,1);
   }
   for (let index=siege.bolts.length-1;index>=0;index--) {
@@ -406,9 +420,17 @@ export function stepSiege(table,dt,input) {
         bolt.banks--;bolt.damage++;
         table.events.push({type:'bank',x:bolt.x,y:bolt.y});
       }
-      const target=siege.enemies.find(enemy=>enemy.id!==bolt.hit&&enemy.hp>0&&intersects(ax,ay,bolt.x,bolt.y,enemy.x,enemy.y,enemy.radius+2));
-      if (target) {
-        damageDrone(table,target,bolt.damage);
+      let target,part;
+      for(const enemy of siege.enemies){
+        if(enemy.id===bolt.hit||enemy.hp<=0)continue;
+        if(enemy.parts){
+          part=commandContact(enemy,ax,ay,bolt.x,bolt.y);
+          if(!part)continue;
+        }else if(!intersects(ax,ay,bolt.x,bolt.y,enemy.x,enemy.y,enemy.radius+2))continue;
+        target=enemy;break;
+      }
+      if(target){
+        damageDrone(table,target,bolt.damage,part);
         if(bolt.links)arcChain(table,target,bolt);
         if(bolt.pierce>0){bolt.hit=target.id;bolt.pierce--;}
         else bolt.life=0;

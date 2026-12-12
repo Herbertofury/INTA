@@ -1,3 +1,5 @@
+import {commandGeometry,commandShip,commandWreck} from './pinball-command-art.mjs';
+import {commandPanel,revealBall} from './pinball-command-panel.mjs';
 import {railChips,trackScore} from './pinball-reel.mjs';
 import {wells,coils,chambers} from './pinball-reactor-art.mjs';
 import {sapphire} from './pinball-prism.mjs';
@@ -261,7 +263,7 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
   const rim=new T.DirectionalLight(0x87dfff,1.07);
   rim.position.set(140,90,140);
   scene.add(light,rim,new T.HemisphereLight(0xbcdeff,0x814a9b,.95));
-  const geos={...hardwareGeometry(T),box:new T.BoxGeometry(),can:new T.CylinderGeometry(1,1,1,36),
+  const geos={...hardwareGeometry(T),...commandGeometry(T),box:new T.BoxGeometry(),can:new T.CylinderGeometry(1,1,1,36),
     stud:new T.CylinderGeometry(1,1,1,8),plane:new T.PlaneGeometry().rotateX(-Math.PI/2),
     ring:new T.TorusGeometry(1,.05,6,48).rotateX(-Math.PI/2),
     sphere:new T.IcosahedronGeometry(1,4)};
@@ -371,14 +373,20 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
     const flight=!!s.fleet?.flight;
     const long=isLong(s)&&!flight,overview=long&&(view==='table'||view==='top'||!motion);
     const follow=motion&&(view==='track'&&wide||long&&!overview)&&s.phase==='playing';
-    const target=overview?-561:follow?Math.max(long?-1570:163,Math.min(wide?489:330,s.ball.y+s.ball.vy*.083)):340;
+    // Bias an active duel toward the space between both subjects. The
+    // lead stays bounded, even when the ball flies across several decks.
+    const flagship=follow&&s.siege?.enemies.find(e=>e.parts);
+    const gap=flagship?flagship.y-s.ball.y:0;
+    const duel=flagship?Math.min(1,flagship.age*1.52)*Math.max(0,Math.min(1,(814-Math.abs(gap))/365)):0;
+    const focus=duel*Math.max(-123,Math.min(91,.42*gap-35));
+    const target=overview?-561:follow?Math.max(long?-1570:163,Math.min(wide?489:330,s.ball.y+s.ball.vy*.083+focus)):340;
     const elapsed=s.t-prevTime;
     const k=elapsed<0||view!==cam||!motion||prevTime<0||flight||resize||overview?1:1-Math.exp(-elapsed*(long?12:10));
     track+=(target-track)*k;
     sky.offset.set(.5*(1-sx),(1-sy)*(.5+(motion?Math.max(-.2,Math.min(.2,track/4300)):0)));
     prevTime=s.t;
     angle=flight?.32:view==='top'?.0001:overview?.4:view==='low'?.78:.565;
-    const wideHeight=flight?798:follow?Math.max(475,675/aspect):693;
+    const wideHeight=flight?798:follow?Math.max(475+duel*(69+Math.min(216,Math.abs(gap)*.49)),675/aspect):693;
     const upstairs=long?Math.max(0,Math.min(1,(250-track)/330)):0;
     const span=overview?Math.max(2630,957/aspect):wide?Math.max(wideHeight,upstairs*824/aspect):Math.max(702,(526+210*upstairs)/aspect);
     const dist=overview?4060:wide?1030:1630;
@@ -654,9 +662,11 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
       glow(435,625,10,48,a);
     }
     if(g){
-      combat(s,ship,aim,t);coils(moving,s,t);
+      combat(s,ship,aim,t,motion);coils(moving,s,t);
       chambers(hud,s,width,height,motion);
+      revealBall(hud,s,project);
       trackScore(hud,s,width,height);
+      commandPanel(hud,s,width,height);
     }
     if(hull.visible){
       for(const side of [-1,1]){
@@ -703,8 +713,8 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
     moving.end();expose(scene,camera);
   }
 
-  function combat(s,ship,aim,t){
-    const g=s.siege,{bar,ring,disc,glow,shade}=moving;
+  function combat(s,ship,aim,t,motion){
+    const g=s.siege,{bar,ring,disc,glow,shade,piece}=moving;
     const {x,y}=ship?.relay??{x:232,y:387};
     if(!wells(moving,s,t)){
       disc(x,y,1.5,23,3,gun,'metal','stud');ring(x,y,4,19,a);
@@ -740,7 +750,9 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
       const dx=aim.x-s.ball.x,dy=aim.y-s.ball.y,count=Math.floor(Math.hypot(dx,dy)/14);
       for(let n=1;n<count;n++)disc(s.ball.x+dx*n/count,s.ball.y+dy*n/count,24,1.5,1,a,'light','stud');
     }
+    commandWreck(moving,s,motion);
     for(const e of g.enemies){
+      if(e.parts){commandShip(moving,e,g,t,motion);continue;}
       const main=e.stagger>0?white:e.type==='carrier'?'#ffa44b':e.type==='gunner'?'#dc77ff':'#ff3861';
       shade(e.x,e.y,e.radius*3.1);
       if(e.clamp){
@@ -763,7 +775,7 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
       bar(e.x-width/2,e.y-e.radius-3,51,e.x+width/2,e.y-e.radius-3,51,3,1,ink);
       bar(e.x-width/2,e.y-e.radius-3,52,e.x+width*(e.hp/e.maxHp-.5),e.y-e.radius-3,52,2,1,main,'light');
     }
-    const boss=g.enemies.find(e=>e.type==='carrier');
+    const boss=g.enemies.find(e=>e.type==='carrier'&&!e.parts);
     if(boss){
       const w=Math.min(width*.36,228),x=width-w-18,y=height-31;
       hud.fillStyle='#030b1de0';hud.fillRect(x-6,y-6,w+12,34);
@@ -773,13 +785,21 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
     }
     for(const w of g.warnings){
       const {x,y,angle}=w;
-      for(let j=0;j<9;j++){
+      for(let j=0;j<(w.origin?18:9);j++){
         const l=15+j*15,dx=Math.cos(angle),dy=Math.sin(angle);
-        bar(x+dx*l,y+dy*l,24,x+dx*(l+7),y+dy*(l+7),24,1.6,2,hot,'light');
+        bar(x+dx*l,y+dy*l,24,x+dx*(l+7),y+dy*(l+7),24,1.6,2,w.tint||hot,'light');
       }
     }
     for(const bolt of g.bolts){
-      const c=bolt.hostile?'#ff3d55':bolt.color||a;
+      const c=bolt.hostile?bolt.color||'#ff3d55':bolt.color||a;
+      if(bolt.command){
+        const theta=Math.atan2(bolt.vy,bolt.vx)-Math.PI*.5;
+        piece('shard',bolt.x,bolt.y,28,8,8,24,c,'light',theta+Math.PI);
+        piece('shard',bolt.x,bolt.y,31,4,4,17,white,'light',theta+Math.PI);
+        ring(bolt.x,bolt.y,28,7,c,'glass');
+        glow(bolt.x,bolt.y,28,49,c);
+        continue;
+      }
       const scale=14/Math.hypot(bolt.vx,bolt.vy);
       bar(bolt.x,bolt.y,21,bolt.x-bolt.vx*scale,bolt.y-bolt.vy*scale,20,3,3,c,'light');
       disc(bolt.x,bolt.y,23,3,2,white,'light','stud');glow(bolt.x,bolt.y,24,39,c);

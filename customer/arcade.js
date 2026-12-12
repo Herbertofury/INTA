@@ -1,3 +1,4 @@
+import {commandPanel,flatCommand} from './pinball-command-panel.mjs';
 import {flatChips,trackScore} from './pinball-reel.mjs';
 import {cards,capsuleShot,createTour,openTour,recordNames,sendWave,shotPaid} from './pinball-scoring.mjs';
 import {machines,lampStatus,bowEdge} from './pinball-meridian.mjs';
@@ -437,6 +438,7 @@ function audioSystem() {
   function score(s) {
     if(!enabled||context?.state!=='running'||s.phase==='ready')return;
     const now=context.currentTime,threat=s.deck?.drones.length??s.siege?.enemies.length??0;
+    const commander=!s.deck&&s.siege?.enemies.find(e=>e.parts);
     if(nextBeat<now)nextBeat=now;
     while(nextBeat<now+.085){
       const root=440*2**((bass[(beat>>4)%4]+(s.fleet?.index??0)*2-69)/12);
@@ -446,7 +448,11 @@ function audioSystem() {
       const pitch=root*4*2**(semitone/12);
       if(beat%2||threat>=3||s.phase==='flight')note(nextBeat,pitch,pitch*.995,.22,.014,'triangle');
       if(threat>1&&beat%4===2)note(nextBeat,760,205,.066,.012);
-      beat++;nextBeat+=s.slowed?.25:s.phase==='flight'?.088:threat>=3?.115:.135;
+      if(commander&&beat%4===3){
+        note(nextBeat,root*2,root*2.005,.31,.034,'triangle');
+        note(nextBeat,commander.exposed?181:113,38,.18,.07);
+      }
+      beat++;nextBeat+=s.slowed?.25:s.phase==='flight'?.088:commander?.exposed?.091:commander?.105:threat>=3?.115:.135;
     }
   }
   // Short layered synth voices leave the score audible. No active audio
@@ -455,6 +461,27 @@ function audioSystem() {
     pulse:[714,115,.12,'sine'],lance:[1510,77,.34,'triangle'],
     fan:[299,59,.17,'triangle'],bank:[1050,250,.13,'sine'],chain:[1250,143,.17,'triangle']
   };
+  const shipCues={
+    command:[.107,[73,110,220,218,147]],
+    'command-pulse':[.145,[220,330,440]],'pod-break':[.047,[1210,673,262,98]],
+    'command-open':[.089,[330,392,494,659]],'command-down':[.078,[330,493,660,988,1318]],
+    contract:[.083,[392,494,587,784]],'pilot-rank':[.052,[440,554,660]],
+    'rail-bank':[.06,[660,881,1109]],'dual-bank':[.074,[523,659,784,1046,1318]]
+  };
+  function shipAudio(type){
+    const at=context.currentTime;
+    if(type==='capsule'){
+      const pitch=620+((beat%6)*44);
+      note(at,pitch,pitch*1.52,.16,.037);return;
+    }
+    const [gap,tones]=shipCues[type];
+    const falling=type==='pod-break'||type==='command-down';
+    for(let i=0;i<tones.length;i++){
+      const tone=tones[i];
+      note(at+i*gap,tone,tone*(falling?.65:1.024),.43,.043,'triangle');
+    }
+    if(falling||type==='command')note(at,198,32,.57,.125);
+  }
   function suitAudio(type){
     const at=context.currentTime,id=type.slice(5);
     if(coils[id]){
@@ -534,7 +561,7 @@ function audioSystem() {
     score,
     set(value){enabled=!!value;if(!enabled&&context?.state==='running')context.suspend().catch(()=>{});},
     unlock(){if(!enabled)return;try{context??=new (window.AudioContext||window.webkitAudioContext)();if(context.state==='suspended')context.resume().catch(()=>{});}catch{}},
-    play(type){if(!enabled||context?.state!=='running')return;if(type?.startsWith('deck-')){suitAudio(type);return;}if(samples[type]){playSample(samples[type],type);return;}const oscillator=context.createOscillator(),gain=context.createGain(),now=context.currentTime;const frequencies={capsule:817,'rail-bank':1553,'dual-bank':2020,contract:1370,'pilot-rank':1760,defend:215,machine:1584,'machine-hit':1053,lock:510,'lock-pair':1421,'high-entry':986,star:1689,constellation:1900,reload:1380,empty:138,'drive-pulse':342,'core-offline':96,'core-online':1320,skyway:1700,'prism-split':1250,spinner:1190,'spine-in':670,vault:1760,'drop-bank':880,slipstream:1550,'tender-cleared':1980,'cannon-ready':520,'orbit-pair':1480,'multiball':1760,bank:810,'siege-hit':230,skill:1230,target:940,circuit:1260,launch:180,flip:120,drain:120,over:100,save:880,sling:420,gate:680,hit:520,upgrade:1000,'siege-victory':1250,'siege-wave':980};const frequency=frequencies[type];if(!frequency)return;oscillator.type='triangle';oscillator.frequency.setValueAtTime(frequency,now);oscillator.frequency.exponentialRampToValueAtTime(Math.max(60,frequency*.65),now+.12);gain.gain.setValueAtTime(.055,now);gain.gain.exponentialRampToValueAtTime(.001,now+.15);oscillator.connect(gain);gain.connect(context.destination);oscillator.start(now);oscillator.stop(now+.17);},
+    play(type){if(!enabled||context?.state!=='running')return;if(type?.startsWith('deck-')){suitAudio(type);return;}if(shipCues[type]||type==='capsule'){shipAudio(type);return;}if(samples[type]){playSample(samples[type],type);return;}const oscillator=context.createOscillator(),gain=context.createGain(),now=context.currentTime;const frequencies={capsule:817,'rail-bank':1553,'dual-bank':2020,contract:1370,'pilot-rank':1760,defend:215,machine:1584,'machine-hit':1053,lock:510,'lock-pair':1421,'high-entry':986,star:1689,constellation:1900,reload:1380,empty:138,'drive-pulse':342,'core-offline':96,'core-online':1320,skyway:1700,'prism-split':1250,spinner:1190,'spine-in':670,vault:1760,'drop-bank':880,slipstream:1550,'tender-cleared':1980,'cannon-ready':520,'orbit-pair':1480,'multiball':1760,bank:810,'siege-hit':230,skill:1230,target:940,circuit:1260,launch:180,flip:120,drain:120,over:100,save:880,sling:420,gate:680,hit:520,upgrade:1000,'siege-victory':1250,'siege-wave':980};const frequency=frequencies[type];if(!frequency)return;oscillator.type='triangle';oscillator.frequency.setValueAtTime(frequency,now);oscillator.frequency.exponentialRampToValueAtTime(Math.max(60,frequency*.65),now+.12);gain.gain.setValueAtTime(.055,now);gain.gain.exponentialRampToValueAtTime(.001,now+.15);oscillator.connect(gain);gain.connect(context.destination);oscillator.start(now);oscillator.stop(now+.17);},
     stop(){if(context?.state==='running')context.suspend().catch(()=>{});},
     destroy(){context?.close().catch(()=>{});context=null;}
   };
@@ -621,6 +648,7 @@ function paintSiege(ctx,s,art,aim,motion) {
     ctx.fillStyle=siege.hull>32?'#7fe4b5':'#ff886a';ctx.fillRect(relayX-58,relayY+33,116*siege.hull/siege.maxHull,4);
   }
   for(const enemy of siege.enemies){
+    if(enemy.parts){flatCommand(ctx,enemy);continue;}
     const size=enemy.radius*2;
     if(enemy.stagger)circle(ctx,enemy.x,enemy.y,enemy.radius+5,'#ffcf7873');
     circle(ctx,enemy.x,enemy.y,enemy.radius+2,'#12152c','#ab75c657',1);
@@ -1173,7 +1201,7 @@ function mountPinball(host,options) {
     ctx.restore();
     if(s.fleet?.flight)return;
     chambers(ctx,s,480,680,settings.motion!==false);
-    trackScore(ctx,s,480,680);
+    trackScore(ctx,s,480,680);commandPanel(ctx,s,480,680);
     if(!isLong(s)||s.ball.y>280)options.character?.draw(ctx,350,470,64,s.t*1000,s.phase==='over'?(s.siege?.stage==='victory'?'celebrate':'recover'):s.phase==='ready'?'think':'idle',settings.motion!==false);
   }
   function clearControls(){
@@ -1325,6 +1353,10 @@ function mountPinball(host,options) {
     for(const e of s.events.splice(0)){
       options.audio.play(e.type);
       switch(e.type){
+        case 'command':notice=e.name+' inbound. Break the two engine pods to interrupt their attacks.';announce(e.name+'   /   Hit the engines');break;
+        case 'pod-break':notice=(e.side<0?'Left':'Right')+' engine down. Firing sequence stopped.';announce('Engine offline   +'+e.points);break;
+        case 'command-open':notice=e.name+' vulnerable. Ram the exposed core.';announce('Core exposed');break;
+        case 'command-down':notice=e.name+' disabled.';announce(e.name+' down');break;
         case 'survey':notice='Score freely before the next wave. Earn bonuses by completing the lit route.';break;
         case 'contract':announce(cards[e.card].name+'   /   +'+e.points+'   /   '+cards[e.card].gift);break;
         case 'rail-bank':announce('Rail cleared   /   +'+e.points);break;
@@ -1763,7 +1795,7 @@ function mountPinball(host,options) {
     siege:s.siege&&{stage:s.siege.stage,wave:s.siege.wave,day:s.siege.day,endless:s.siege.endless,hull:s.siege.hull,kills:s.siege.kills,shots:s.siege.shots,
       rounds:s.siege.rounds,capacity:capacity(s.siege),reloads:s.siege.reloads||0,overload:s.siege.overload,
       failure:s.siege.failure,cores:s.siege.cores?.map(({hp,max})=>({hp,max})),latched:s.siege.enemies.filter(e=>e.latched).map(e=>e.target),
-      enemies:s.siege.enemies.length,bolts:s.siege.bolts.length,choices:[...s.siege.choices],upgrades:{...s.siege.upgrades}}}),
+      commander:s.siege.enemies.find(e=>e.parts),enemies:s.siege.enemies.length,bolts:s.siege.bolts.length,choices:[...s.siege.choices],upgrades:{...s.siege.upgrades}}}),
     setSettings(value){settings=value;if(!settings.motion)s.trail=[];if(settings.games===false)pause();paint();}};
 }
 
