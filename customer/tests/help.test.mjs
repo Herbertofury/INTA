@@ -37,6 +37,34 @@ test('manufacturer hints do not choose between ambiguous models or override corr
   state=updateHelpState(state,{issue:'My Brother printer is offline'});assert.deepEqual(state.guide.printer.manufacturers.map(m=>m.id),['brother']);assert.deepEqual(state.outcomes,{});
   state=updateHelpState(state,{category:'wifi',issue:'Wi-Fi drops'});assert.equal(state.context.model,'');assert.equal(state.guide.printer,undefined);
 });
+test('a named printer brand correction drops old device details and checks from the contact draft',()=>{
+  const prior=recordHelpOutcome(createHelpState({
+    issue:'My HP 9015e printer is offline on Windows 11',part:'HP printer',connection:'usb',
+  }),'solved');
+  for(const issue of ['My Canon printer is offline on Windows 11','My printer is a Brother and it is offline.']){
+    for(const intent of ['message','schedule']){
+      const request=helpDraftRequest(prior,issue,intent);
+      assert.equal(request.issue,issue);assert.equal(request.intent,intent);assert.equal(request.os,'windows11');
+      assert.equal(request.model,'');assert.equal(request.part,'');assert.equal(request.connection,'unknown');
+      assert.equal(request.resolved,false);assert.deepEqual(request.attemptedSteps,[]);
+      assert.doesNotMatch(request.summary,/9015e|Selected part|Connection:|Checks:|reported resolved/);
+    }
+  }
+  const continuing=helpDraftRequest(prior,'My HP printer has paper now.');
+  const family=helpDraftRequest(prior,'My brother noticed the printer is offline too.');
+  for(const request of [continuing,family]){
+    assert.equal(request.model,'HP OfficeJet Pro 9015e');assert.equal(request.connection,'usb');
+    assert.equal(request.resolved,true);assert.equal(request.attemptedSteps.length,1);
+  }
+  assert.equal(prior.context.model,'HP OfficeJet Pro 9015e');assert.equal(prior.context.connection,'usb');
+  assert.equal(prior.resolved,true);assert.equal(Object.keys(prior.outcomes).length,1);
+});
+test('a brand-only correction also drops checks when the old printer model was unconfirmed',()=>{
+  const prior=recordHelpOutcome(createHelpState('My Epson printer is offline'),'still');
+  assert.equal(prior.context.model,'');
+  const request=helpDraftRequest(prior,'My Canon printer is offline');
+  assert.equal(request.model,'');assert.equal(request.resolved,false);assert.deepEqual(request.attemptedSteps,[]);
+});
 test('printer steps follow selected OS and never offer Windows paths to a Mac',()=>{
   const win=buildHelpGuide({category:'printer',model:'HP 9015e',os:'windows11'});const mac=buildHelpGuide({category:'printer',model:'HP 9015e',os:'macos'});
   assert.match(win.steps.find(s=>s.id==='printer-queue').instructions.join(' '),/Bluetooth & devices/);

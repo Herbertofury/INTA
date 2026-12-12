@@ -306,12 +306,28 @@ export function helpRequestContext(state,intent='message'){
   const summary=[c.issue||`Help with ${state.guide.title}`,c.part?`Selected part: ${c.part}`:'',c.model?`Model: ${c.model}`:'',c.os!=='unknown'?`Device: ${osLabel(c)}`:'',c.browser!=='unknown'?`Browser: ${HELP_BROWSERS.find(b=>b.id===c.browser)?.label}`:'',c.connection!=='unknown'?`Connection: ${c.connection}`:'',c.app?`App: ${c.app}`:'',c.buildSummary?`Virtual build notes (not detected hardware): ${c.buildSummary}`:'',attemptedSteps.length?'Checks:\n'+attemptedSteps.map(x=>`• ${x.title}: ${status[x.outcome]}`).join('\n'):''].filter(Boolean).join('\n');
   return {...c,service:state.guide.service,intent:intent==='schedule'?'schedule':'message',attemptedSteps,resolved:state.resolved,summary};
 }
+function changedPrinterMaker(printer,issue){
+  const makers=printer?.manufacturers;
+  if(makers?.length!==1)return false;
+  const hint=printerMention(issue), id=hint.manufacturer?.id;
+  if(!id||id===makers[0].id)return false;
+  if(hint.model)return true;
+  // Require a device phrase: “my brother said…” alone is not a printer correction.
+  const device='(?:printer|scanner|all[- ]in[- ]one)';
+  return new RegExp('\\b(?:'+id+'\\s+'+device+'|'+device+'\\s+is\\s+(?:an?\\s+)?'+id+')\\b','iu').test(issue);
+}
 /** A visitor can contact INTA before pressing Find my next step again. */
 export function helpDraftRequest(state,draft,intent='message'){
   const issue=clean(draft);
   if(issue===state.context.issue)return helpRequestContext(state,intent);
   const inferred=normalizeHelpContext({issue}),prior=state.context;
   const category=inferred.category==='other'?prior.category:inferred.category;
+  if(category==='printer'&&changedPrinterMaker(state.guide.printer,issue)){
+    const context={...prior,issue,category,model:inferred.model,part:'',connection:'unknown',
+      os:inferred.os==='unknown'?prior.os:inferred.os,
+      browser:inferred.browser==='unknown'?prior.browser:inferred.browser};
+    return helpRequestContext(createHelpState(context),intent);
+  }
   const changedCategory=category!==prior.category;
   const ambiguousPrinter=category==='printer'&&printerMention(issue).ambiguous;
   const model=changedCategory||ambiguousPrinter?inferred.model:inferred.model||prior.model;
