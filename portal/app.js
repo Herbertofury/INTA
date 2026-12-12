@@ -1625,6 +1625,30 @@
     const anchor = path.startsWith('discipline-') || ['quick-start-heading', 'directory-heading', 'home-playbooks-heading'].includes(path) ? path : '';
     return { name: anchor ? 'home' : name, id, quickId, params: new URLSearchParams(query), raw, anchor };
   }
+  function routeJumpTarget(route) {
+    const byId = id => document.getElementById(id);
+    const section = route.params.get('section');
+    if (route.anchor) return byId(route.anchor);
+    if (route.name === 'online') {
+      const tool = route.params.get('tool');
+      return onlineByTool.has(tool) ? byId(`online-service-${tool}`) : null;
+    }
+    if (route.name === 'services') {
+      const area = route.params.get('area');
+      return area ? byId(`service-${area}`) : null;
+    }
+    if (route.name === 'resources' && section === 'find-inta') return byId('find-inta');
+    if (route.name === 'job') {
+      return (section && byId(`job-${section}`)) || (route.quickId && byId(`quick-${route.quickId}`));
+    }
+    return null;
+  }
+  function focusRouteJump(route, destination) {
+    const heading = route.anchor ? destination : destination.querySelector('h2[tabindex],h3[tabindex]');
+    if (route.anchor && heading.tabIndex < 0) heading.tabIndex = -1;
+    heading?.focus({ preventScroll: true });
+    destination.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }
   function closeNavigation() {
     $('#sidebar').classList.remove('is-open');
     $('#mobile-menu').setAttribute('aria-expanded', 'false');
@@ -1673,39 +1697,16 @@
     if (!["cyber-survivors","defense-circuit","packet-duel"].includes(route.name)) linkifyProse(app);
     updateCounts();
     closeNavigation(); closeSearch();
-    const homeAnchor = route.anchor && document.getElementById(route.anchor);
-    if (homeAnchor) {
-      if (homeAnchor.tabIndex < 0) homeAnchor.tabIndex = -1;
-      homeAnchor.focus({ preventScroll: true });
-      homeAnchor.scrollIntoView({ block: 'start', behavior: 'instant' });
-    }
-    else if (lastRoute !== route.raw) window.scrollTo({ top: 0, behavior: 'instant' });
-    const serviceTarget = route.name === 'services' && document.getElementById(`service-${route.params.get('area')}`);
-    const section = route.name === 'job' && route.params.get('section');
-    const sectionTarget = route.name === 'resources' && route.params.get('section') === 'find-inta'
-      ? document.getElementById('find-inta') : section && document.getElementById(`job-${section}`);
-    const selectedAnswer = route.quickId && document.getElementById(`quick-${route.quickId}`);
-    const onlineTarget = route.name === 'online' && onlineByTool.has(route.params.get('tool'))
-      && document.getElementById(`online-service-${route.params.get('tool')}`);
+    const jumpTarget = routeJumpTarget(route);
+    if (!jumpTarget && lastRoute !== route.raw) window.scrollTo({ top: 0, behavior: 'instant' });
     const libraryBackTarget = ['tools', 'saved'].includes(route.name) && lastRoute.startsWith('tool/')
       && libraryDetailReturn?.href === '#' + route.raw
       && document.querySelector(`[data-library-detail="${CSS.escape(libraryDetailReturn.id)}"]`);
     if (libraryBackTarget) {
       libraryBackTarget.focus({ preventScroll: true });
       libraryBackTarget.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-    } else if (onlineTarget) {
-      onlineTarget.scrollIntoView({ block: 'start', behavior: 'instant' });
-      onlineTarget.querySelector('h3[tabindex]')?.focus({ preventScroll: true });
-    } else if (serviceTarget) {
-      serviceTarget.scrollIntoView({ block: 'start', behavior: 'instant' });
-      serviceTarget.querySelector('h2[tabindex]')?.focus({ preventScroll: true });
-    } else if (sectionTarget) {
-      sectionTarget.scrollIntoView({ block: 'start', behavior: 'instant' });
-      sectionTarget.querySelector('h2[tabindex],h3[tabindex]')?.focus({ preventScroll: true });
-    } else if (selectedAnswer) {
-      selectedAnswer.scrollIntoView({ block: 'start', behavior: 'instant' });
-      selectedAnswer.querySelector('h3')?.focus({ preventScroll: true });
-    } else if (lastRoute && !homeAnchor) $('#main').focus({ preventScroll: true });
+    } else if (jumpTarget) focusRouteJump(route, jumpTarget);
+    else if (lastRoute) $('#main').focus({ preventScroll: true });
     lastRoute = route.raw;
   }
   function updateCounts() {
@@ -2217,12 +2218,10 @@ ${item.code}
     if (hashLink && hashLink.getAttribute('href') === location.hash) {
       closeSearch(); closeNavigation();
       const route = parseRoute();
-      const targetId = route.name === 'services' && route.params.get('area') ? `service-${route.params.get('area')}` : route.name === 'job' && route.params.get('section') ? `job-${route.params.get('section')}` : route.name === 'online' && onlineByTool.has(route.params.get('tool')) ? `online-service-${route.params.get('tool')}` : route.anchor;
-      const destination = targetId && document.getElementById(targetId);
+      const destination = routeJumpTarget(route);
       if (destination) {
         event.preventDefault();
-        destination.scrollIntoView({ block: 'start', behavior: 'instant' });
-        destination.querySelector('h2[tabindex],h3[tabindex]')?.focus({ preventScroll: true });
+        focusRouteJump(route, destination);
       }
     }
   });

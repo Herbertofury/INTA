@@ -46,6 +46,48 @@ def choose_task(page, identity):
       ?.dataset.onlineWorkflow === identity''', arg=identity)
 
 
+def check_repeat_jumps(page, html):
+    base = html.resolve().as_uri()
+    failures = []
+    for width in (390, 1440):
+        page.set_viewport_size({'width': width, 'height': 1000})
+        page.goto(base + '#home')
+        row = page.locator('[data-quick-start="suspected-malware"]')
+        if width == 390:  # Home section shortcuts are shown on narrow screens.
+            row.locator('summary').press('Enter')
+            jump = page.locator('.home-section-jump a[href="#directory-heading"]')
+            jump.press('Enter')
+            heading = page.locator('#directory-heading')
+            page.wait_for_function("document.activeElement.id === 'directory-heading'")
+            history = page.evaluate('history.length')
+            jump.press('Enter')
+            if not heading.evaluate('(heading) => document.activeElement === heading'):
+                failures.append(f'{width}px: repeating a Home jump did not focus its heading')
+            check(page.evaluate('history.length') == history, 'Repeating a jump added a history entry')
+            check(row.locator('details').evaluate('(details) => details.open'),
+                  'Repeating a Home jump discarded open first actions')
+            page.go_back()
+            page.wait_for_url('**#home')
+            check(row.locator('details').evaluate('(details) => details.open'),
+                  'Back to Home discarded open first actions')
+
+        quick_link = row.locator('.home-case-link')
+        route = quick_link.get_attribute('href')
+        query = quick_link.inner_text().strip()
+        quick_link.press('Enter')
+        answer = page.locator('#quick-suspected-malware h3')
+        page.wait_for_function("document.activeElement.closest('#quick-suspected-malware') !== null")
+        search = page.locator('#global-search')
+        search.fill(query)
+        # Reopen the exact current answer from an existing global-search result.
+        repeat = page.locator(f'#search-results [data-search-scenario][href="{route}"]')
+        repeat.press('Enter')
+        if not answer.evaluate('(heading) => document.activeElement === heading'):
+            failures.append(f'{width}px: reopening a first action did not focus its heading')
+        check(page.locator('#search-results').is_hidden(), 'Search stayed open after a jump')
+    check(not failures, '\n'.join(failures))
+
+
 def benchmark(page, path):
     page.goto(path.resolve().as_uri() + '#online')
     page.wait_for_selector('[data-online-tool]')
@@ -154,6 +196,8 @@ def main():
         check(page.locator('#category-filter').input_value() == 'storage', 'Home tile did not select its category')
         page.set_viewport_size({'width': 1440, 'height': 1000})
         report['checks'].append('All Home topics and tool categories, keyboard details and real filtered library route')
+        check_repeat_jumps(page, args.html)
+        report['checks'].append('Repeat Home and playbook jumps restore keyboard focus at mobile and desktop widths')
 
 
         page.goto(args.html.resolve().as_uri() + '#tools?cli=partial')
