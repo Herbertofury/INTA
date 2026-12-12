@@ -28,7 +28,38 @@ async function setup(touch=false){
   const snap=name=>cabinet.screenshot({path:root+name+'.png',timeout:6000});
   return {page,state,step,snap,cabinet};
 }
+async function reclaim(touch){
+  const {page,state,step,snap,cabinet}=await setup(touch);
+  if(touch)await page.locator('[data-hold="nova"]').tap();
+  const prefix=touch?'rip-third':'rip-first';
+  const start=await page.evaluate(()=>{
+    const key=(k,v)=>document.querySelector('.inta-pinball-screen canvas').dispatchEvent(new KeyboardEvent(v?'keydown':'keyup',{key:k,bubbles:true}));
+    key('w',true);let s;
+    for(let j=0;j<41;j++){
+      window.advanceTime(34);
+      s=JSON.parse(window.render_game_to_text());
+      if(s.deck.grab!=null)break;
+    }
+    key('w',false);return s;
+  });
+  assert.ok(start.deck.grab!=null,JSON.stringify(start.deck));
+  const box=await cabinet.boundingBox();
+  const take=name=>page.screenshot({clip:box,path:root+prefix+'-'+name+'.png'});
+  await take('target');
+  if(touch)await page.locator('[data-rip]').tap();
+  else await page.keyboard.press('r');
+  await step(193);await take('grip');
+  await step(123);await take('impact');
+  const after=await step(740);
+  assert.equal(after.finishes,1,JSON.stringify(after));assert.equal(after.reclaimed,2);
+  assert.equal(after.kills,1);assert.equal(after.view,touch?'third':'first');
+  assert.ok((await state()).score>=start.score+500);
+  await take('return');
+  await page.close();
+}
 try{
+  await reclaim(false);await reclaim(true);
+  console.log('First-person and third-person mechanical takedowns and salvage passed');
   const {page,state,step,snap,cabinet}=await setup();
   const $=q=>page.locator(q).first();
   assert.equal((await state()).deck.view,'first');
@@ -66,7 +97,7 @@ try{
   const supports=await page.evaluate(()=>!!document.body.requestPointerLock);
   if(supports){
     await page.keyboard.press('l');
-    await page.waitForFunction(()=>document.pointerLockElement||document.querySelector('[data-lock]').textContent==='Drag to aim');
+    await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).deck.locked||document.querySelector('[data-lock]').textContent==='Drag to aim');
     if((await state()).deck.locked){
       const was=(await state()).deck.yaw;
       await page.mouse.move(area.x+area.width*.6,area.y+area.height*.5,{steps:4});

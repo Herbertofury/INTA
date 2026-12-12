@@ -120,7 +120,7 @@ export function goal(deck){
 // the reticle first, then verify the separate line from the suit to that point.
 export function eyePose(room,d){
   const sx=Math.sin(d.yaw),cz=Math.cos(d.yaw),eye=d.y+1.55;
-  const reach=d.camera==='third'?4.05*(1-.57*(d.zoom||0)):0;
+  const reach=d.camera==='third'?3.32*(1-.43*(d.zoom||0)):0;
   let back=0;
   if(reach){
     const hit=obstacle(room,d.x,d.z,eye,-sx,cz,.395,reach+.08,.29);

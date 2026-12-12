@@ -1,3 +1,4 @@
+import {breakArt,salvageHUD} from './pinball-break-art.mjs';
 import {tracer,debris,airborne} from './pinball-discharge.mjs';
 import {eyePose,goal,roomFor,obstacle,hatch,floorAt,clamp} from './pinball-rooms.mjs';
 import {plotDeck,tools} from './pinball-boarding.mjs';
@@ -40,6 +41,7 @@ function beacon(b,x,z,y,t,on,returning){
 function effects(b,d,room,motion,t){
   const {bar,glow,piece,pose}=b;
   airborne(b,d,room,t);
+  breakArt(b,d,room,motion);
   for(const o of d.orbs){
     const color=o.friendly?fuel:o.type==='lancer'?amber:coral;
     piece('sphere',o.x,o.z,o.h,.154,.154,.154,color,'light');
@@ -79,7 +81,8 @@ export function createHangar(T,batch,geos,mats,expose,kit){
     const landing=motion?Math.max(0,.14-d.t+d.landAt):0;
     camera.position.set(cam.x,cam.h+bob-landing*.49,cam.z);
     const kick=motion&&d.heat>.5?(d.heat-.5)*.014:0;
-    const fov=(w<h?88:71)+(motion?7*clamp((d.dash-.76)*6,0,1):0)-d.zoom*21;
+    const momentum=motion&&d.execution?Math.sin(d.execution.progress*Math.PI):0;
+    const fov=(w<h?88:71)-momentum*8+(motion?7*clamp((d.dash-.76)*6,0,1):0)-d.zoom*21;
     if(camera.fov!==fov||camera.aspect!==w/h){
       camera.fov=fov;camera.aspect=w/h;camera.updateProjectionMatrix();
     }
@@ -162,7 +165,9 @@ function overlay(ctx,d,w,h,project,room,motion){
   }
   const charge=d.drones.some(e=>e.breakAt);
   const danger=d.breakers.some(q=>!q.passed&&Math.hypot(d.x-q.x,d.z-q.z)<q.r+10);
-  if(charge||danger){
+  if(d.grab!=null||d.execution||d.t-d.lastBreak?.time<1.38){
+    salvageHUD(ctx,d,w,h,motion,word);
+  }else if(charge||danger){
     const z=py+38;
     plate(px-89,z,178,26);
     word(ctx,charge?'SHOCKWAVE  /  GET READY':'JUMP  /  DASH  /  WAVE',px,z+17,11,charge?amber:'#ff9cac',1);

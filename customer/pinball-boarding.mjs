@@ -1,3 +1,4 @@
+import {grabTarget,salvage} from './pinball-salvage.mjs';
 // The cabinet stays frozen from dismount through re-entry. World coordinates
 // are in metres. This solver also drives the top-down accessibility view.
 import {blocked,clamp,floorAt,groundY,hatch,obstacle,roomFor,sightPitch} from './pinball-rooms.mjs';
@@ -18,6 +19,7 @@ export const frames={
 export function dismount(table){
   if(table.deck||!table.fleet)return;
   const d=table.deck={
+    finishes:0,reclaimed:0,wrecks:[],grab:null,execution:null,
     late:table.fleet.index===2,t:0,x:hatch.x,z:hatch.z-3,y:0,yaw:0,pitch:0,vx:0,vz:0,vy:0,
     shield:100,hurt:-5,heat:0,safe:1.2,charge:100,pulse:-5,dash:0,dashHeld:false,
     step:0,camera:table.fleet.camera??'first',cool:0,streak:0,lastKill:-10,
@@ -67,7 +69,7 @@ function hit(s,d,e,amount,color,style){
   d.charge=Math.min(100,d.charge+17);
   if(e.type==='warden'){d.guard++;d.shield=Math.min(100,d.shield+30);}
   const reward=(e.type==='warden'?1200:150)*d.streak*s.multiplier;
-  d.blasts.push({x:e.x,z:e.z,h:e.h,r:e.r,time:d.t,c:frames[e.type].tint,score:reward});
+  if(style!=='salvage')d.blasts.push({x:e.x,z:e.z,h:e.h,r:e.r,time:d.t,c:frames[e.type].tint,score:reward});
   s.score+=reward;
   s.events.push({type:'deck-kill'});
 }
@@ -328,7 +330,12 @@ export function stepDeck(s,dt,k){
   const d=s.deck,room=roomFor(d);
   d.t+=dt;
   if(d.respawn>0){d.respawn=Math.max(0,d.respawn-dt);return;}
-  move(s,d,k,room,dt);
+  while(d.wrecks.length&&d.wrecks[0].time<d.t-13)d.wrecks.shift();
+  if(salvage(s,d,room,k,dt,hit)){
+    // Keep effects and the rest of the encounter on the same simulation
+    // clock while suppressing conflicting aim, fire and exit requests.
+    k={};
+  }else move(s,d,k,room,dt);
   d.cool-=dt;d.heat=Math.max(0,d.heat-dt*8);
   d.charge=Math.min(100,d.charge+dt*3.2);
   if((k.fire||k.tapFire)&&d.cool<=0)shoot(s,d,k,room);
@@ -369,6 +376,10 @@ export function stepDeck(s,dt,k){
   while(d.blasts.length&&d.blasts[0].time<d.t-.69)d.blasts.shift();
   while(d.rings.length&&d.rings[0].time<d.t-.52)d.rings.shift();
   while(d.marks.length&&d.marks[0].time<d.t-.56)d.marks.shift();
+  const next=grabTarget(d,room)?.i??null;
+  if(next!==d.grab||d.t>=d.gripUntil)d.gripUntil=d.t+.45;
+  d.grab=next;
+  if(d.execution)return;
   for(let i=d.cells.length-1;i>=0;i--){
     const cell=d.cells[i];
     if(distance(cell,d)>1.36||d.y>cell.y+2.7)continue;
@@ -379,8 +390,8 @@ export function stepDeck(s,dt,k){
     s.fleet.fuel=(s.fleet.fuel||0)|(1<<s.fleet.index);
     const repair=d.guard*15+(d.falls===0?5:0);
     s.siege.hull=Math.min(s.siege.maxHull,s.siege.hull+repair);
-    s.siege.overload=(s.siege.overload||0)+d.bonus*6;
-    s.events.push({type:'refuelled',repair,kills:d.kills,overload:d.bonus*6});
+    s.siege.overload=(s.siege.overload||0)+d.bonus*6+d.reclaimed;
+    s.events.push({type:'refuelled',repair,kills:d.kills,overload:d.bonus*6+d.reclaimed});
   }
 }
 
@@ -410,6 +421,7 @@ export function plotDeck(ctx,d,u,v,size){
   for(const cell of d.cells)dot(cell.x,cell.z,radius,'#69ffe0');
   for(const e of d.drones){
     if(e.aim)line(e.x,e.z,e.aim.x,e.aim.z,'#ff875977',.15);
+    if(d.grab===e.i)dot(e.x,e.z,e.r+1.02,'#ffc070');
     dot(e.x,e.z,Math.max(radius*.6,e.r),'#ff476e');
   }
   for(const o of d.orbs)dot(o.x,o.z,.29,o.friendly?'#75fff2':'#ff8967');
@@ -429,7 +441,7 @@ export function mapDeck(ctx,d){
   ctx.textAlign='center';
   ctx.font='bold 25px system-ui';ctx.fillStyle='#b9eeff';ctx.fillText(roomFor(d).title,240,71);
   ctx.font='bold 16px system-ui';ctx.fillStyle='#f1fcff';
-  ctx.fillText(d.cells.length?'Collect the green fuel cells':'Return to the orange hatch',240,608);
+  ctx.fillText(d.execution?'Pulling the core':d.grab!=null?'R · Rip core':d.cells.length?'Collect the green fuel cells':'Return to the orange hatch',240,608);
   ctx.fillText('WASD or drag left to move  ·  X to fire',240,638);
   ctx.restore();
 }

@@ -454,6 +454,20 @@ function audioSystem() {
       note(at,pitch,end,dur,.064,voice);note(at,155,46,.13,.097);
       if(id==='fan')note(at+.015,349,49,.17,.038,'triangle');
       if(id==='chain'||id==='bank')note(at+.061,end*1.5,pitch*.67,.059,.025);
+    }else if(id==='grab'){
+      note(at,97,301,.23,.12,'triangle');note(at+.032,1720,131,.17,.044);
+      note(at+.081,449,69,.155,.06,'triangle');
+    }else if(id==='rip'){
+      note(at,167,24,.42,.17,'triangle');note(at+.044,392,48,.21,.072);
+      note(at+.12,1770,235,.15,.024,'triangle');
+      const count=Math.round(context.sampleRate*.38),buffer=context.createBuffer(1,count,context.sampleRate);
+      const noise=buffer.getChannelData(0);let lo=0;
+      for(let i=0;i<count;i++){
+        const t=i/count;
+        lo=.77*lo+.23*(Math.random()*2-1);
+        noise[i]=lo*(1-t)**2*(.18+.62*Math.sin(t*26+t*t*121)**4);
+      }
+      const tear=context.createBufferSource();tear.buffer=buffer;tear.connect(context.destination);tear.start(at);
     }else if(id==='wind'){
       note(at,136,581,.92,.057,'triangle');note(at+.32,292,872,.71,.044);
     }else if(id==='crash'){
@@ -868,10 +882,10 @@ function mountPinball(host,options) {
   q('[data-hold=right]').before(novaButton);
   const actions=document.createElement('div');
   actions.className='inta-deck-actions';actions.hidden=true;
-  actions.innerHTML='<button type="button" data-boot title="Jet jump (Shift)">Jump</button><button type="button" data-wave title="Clear incoming fire and stun nearby drones (C)">Wave</button><button type="button" data-sight aria-pressed="false" title="Steady aim (hold Z or right mouse)">Aim</button><button type="button" data-lock title="Free mouse look (L). Escape releases the pointer.">Mouse look</button>';
+  actions.innerHTML='<button type="button" data-boot title="Jet jump (Shift)">Jump</button><button type="button" data-wave title="Clear incoming fire and stun nearby drones (C)">Wave</button><button type="button" data-sight aria-pressed="false" title="Steady aim (hold Z or right mouse)">Aim</button><button type="button" data-lock title="Free mouse look (L). Escape releases the pointer.">Mouse look</button><button type="button" data-rip hidden title="Rip a nearby open core (R or right bumper)">Rip core</button>';
   screen.append(actions);
   const waveButton=q('[data-wave]'),lookButton=q('[data-lock]');
-  const sightButton=q('[data-sight]');
+  const sightButton=q('[data-sight]'),ripButton=q('[data-rip]');
   let locked=false,sightToggle=false,mouseAim=false,mouseTrigger=false;
   // Mouse buttons are independent. The Pointer Events API reports down/up
   // only for the first and last button of a chord.
@@ -989,6 +1003,7 @@ function mountPinball(host,options) {
     if(!deck&&locked)releaseLook();
     if(deck){
       sightButton.setAttribute('aria-pressed',String(!!controls.sight));
+      ripButton.hidden=deck.grab==null;
       waveButton.disabled=deck.charge<100;
       waveButton.textContent=waveButton.disabled?Math.floor(deck.charge)+'%':'Wave';
       waveButton.setAttribute('aria-label',waveButton.disabled?'Wave charging, '+Math.floor(deck.charge)+' percent':'Discharge wave');
@@ -1085,7 +1100,7 @@ function mountPinball(host,options) {
     releaseLook();
     sightToggle=mouseAim=mouseTrigger=false;
     controls.sight=false;controls.course=null;cursor=null;keys.clear();pointerHolds.clear();pads.clear();
-    Object.assign(controls,{jump:false,tapJump:false,tapFire:false,tapWave:false,tapDash:false,forward:false,backward:false,stickX:0,stickZ:0,manual:false,auto:false,turn:0,tilt:0});
+    Object.assign(controls,{jump:false,tapJump:false,rip:false,tapRip:false,tapFire:false,tapWave:false,tapDash:false,forward:false,backward:false,stickX:0,stickZ:0,manual:false,auto:false,turn:0,tilt:0});
     gamepadCharge=false;
     Object.assign(controls,{focus:false,nova:false,left:false,right:false,charge:false,fire:false,aim:null});
     host.querySelectorAll('[data-held]').forEach(button=>button.removeAttribute('data-held'));
@@ -1210,6 +1225,7 @@ function mountPinball(host,options) {
     if(s.siege?.endless)q('[data-guide] li:last-child').innerHTML='<strong>Watch for carriers</strong><span>Draft an upgrade after each wave. A stronger carrier appears every fifth wave.</span>';
     if(s.fleet)q('[data-guide] li:last-child').outerHTML='<li><strong>Ride the outer wire</strong><span>Hold the matching flipper on a middle-deck scoop to feed the ramp. Gain a ball save on Lantern, double points and stronger shots on Copperwake, or multiball on Nightglass. Ride both sides in quick succession for a Nova.</span></li><li><strong>Bring reinforcements home</strong><span>Hold Fire to reach the cannon. Release, steer with flippers, then charge and release in gold. Hit four Solace bumpers or break four Kestrel clamps. Fly back to secure continuing support.</span></li><li><strong>On foot</strong><span>Collect three cells and return to the ball. WASD moves, Q/E turns, X auto-fires, Space dashes and Shift jumps. Use C for a shockwave, V to switch view and L for optional mouse look. Drag right to aim and fire. Use the left half to move on touch. Steady your aim with right click or Z. Aim at a drone’s core for more damage, dash through a pulse to send it back and defeat a Warden for 15 hull repair.</span></li>';
     q('[data-guide]').insertAdjacentHTML('afterbegin','<li><strong>Flip &amp; slow time</strong><span>A and D or arrow keys flip. Hold Space in play for Focus. Release to recharge. P pauses, F toggles fullscreen.</span></li>');
+    if(s.fleet)q('[data-guide]').insertAdjacentHTML('beforeend','<li><strong>Rip a drone core</strong><span>Face a scout at close range and press R, right bumper or Rip core. Weaken or stun larger drones first. A successful rip restores 24 shield, refreshes dash and stores two charged volleys for the pinball. Wardens yield four.</span></li>');
     if(s.fleet)q('[data-guide]').insertAdjacentHTML('beforeend','<li><strong>Upper decks</strong><span>Shoot the centre or launch at full power. Drop all four side targets to repair 15 hull. Light the three crown lanes for multiball and a full Nova.</span></li><li><strong>Formation upgrades</strong><span>Every two waves Solace adds a ball save, then Nova energy. Kestrel gains crossfire, then chain shots. Launch a raid at the start to reach rank three.</span></li>');
     if(siege)q('[data-guide]').insertAdjacentHTML('beforeend','<li><strong>Reload on contact</strong><span>Get the ball back to a flipper for a fresh magazine. Spread fire spends one round per volley. The transfer thruster has a separate supply.</span></li>');
     if(s.fleet)q('[data-guide]').insertAdjacentHTML('beforeend','<li><strong>Defend three cores</strong><span>Flash red means a drone is drilling through a core. Hit it or fire to knock it loose. Lose the last core and the run ends. Orbit jackpots and Solace bring disabled cores back online.</span></li>');
@@ -1236,6 +1252,7 @@ function mountPinball(host,options) {
         case 'solace-rescue':announce('Solace recovered your ball');break;
         case 'dismount':clearControls();notice='On foot! Retrieve three cells and bring them to the ball.';break;
         case 'deck-wind':notice='Warden shockwave. Jump, dash or use your Wave to clear it.';break;
+        case 'deck-rip':notice=e.style+' +'+e.score+' · Shield recovered. Charged volleys stored.';break;
         case 'deck-motor':notice='Overdrive for six seconds. Six charged volleys stored for the ball.';break;
         case 'deck-cell':notice=s.deck?.cells.length?'Cell recovered. Follow the fuel signal.':'All three cells secured. Head back to the ball.';break;
         case 'refuelled':clearControls();announce('Fuel online  /  Nova charged'+(e.repair?'  /  +'+e.repair+' hull':''));notice=e.overload?'Reactor restored. '+e.overload+' overload volleys ready.':'Reactor restored. Back to the ball.';break;
@@ -1294,7 +1311,7 @@ function mountPinball(host,options) {
   function step(){
     if(s.phase==='ready'||s.physics===undefined)s.physics=physics;
     stepPinball(s,1/120,controls);
-    controls.tapFire=controls.tapJump=controls.tapWave=controls.tapDash=false;
+    controls.tapFire=controls.tapJump=controls.tapRip=controls.tapWave=controls.tapDash=false;
     events();
   }
   function advance(ms){
@@ -1332,6 +1349,7 @@ function mountPinball(host,options) {
     if(s.deck&&running&&actions.contains(button)){
       if(button===lookButton)toggleLook();
       else if(button===waveButton)controls.tapWave=true;
+      else if(button===ripButton)controls.tapRip=true;
       else if(button===sightButton){sightToggle=!sightToggle;refreshInput();updateScore();}
       else controls.tapJump=true;
       canvas.focus({preventScroll:true});return;
@@ -1401,6 +1419,7 @@ function mountPinball(host,options) {
     controls.nova=keys.has('nova')||held('nova')||!!(pad&8);
     controls.fire=keys.has('fire')||held('fire')||held('aim')||!!(pad&PINBALL_PAD.fire);
     if(s.deck){
+      controls.rip=keys.has('rip')||!!(pad&(1<<5));
       controls.jump=keys.has('jump');
       controls.forward=keys.has('forward');controls.backward=keys.has('backward');
       controls.turn=Number(keys.has('turnRight'))-Number(keys.has('turnLeft'));
@@ -1486,7 +1505,7 @@ function mountPinball(host,options) {
     if(symbol==='f'&&e.type==='keydown'&&!e.repeat&&e.target===canvas){e.preventDefault();toggleFullscreen();return;}
     if(s.deck&&symbol==='v'&&e.type==='keydown'&&!e.repeat){e.preventDefault();flipCamera();return;}
     if(s.deck&&symbol==='l'&&e.type==='keydown'&&!e.repeat&&e.target===canvas&&canvas.requestPointerLock){e.preventDefault();toggleLook();return;}
-    const walk=s.deck&&({shift:'jump',j:'jump',z:'sight',i:'lookUp',k:'lookDown',w:'forward',arrowup:'forward',s:'backward',arrowdown:'backward',q:'turnLeft',e:'turnRight',arrowleft:'turnLeft',arrowright:'turnRight'}[symbol]);
+    const walk=s.deck&&({r:'rip',shift:'jump',j:'jump',z:'sight',i:'lookUp',k:'lookDown',w:'forward',arrowup:'forward',s:'backward',arrowdown:'backward',q:'turnLeft',e:'turnRight',arrowleft:'turnLeft',arrowright:'turnRight'}[symbol]);
     const action=walk||(e.key===' '&&focused.hold?focused.hold:keyActions[symbol]);
     if(!action||e.target.matches('input,select,textarea')||(e.target.matches('button')&&!focused.hold&&!e.target.hasAttribute('data-launch')&&action!=='pause'))return;
     if(action==='fire'&&!s.siege)return;
@@ -1497,6 +1516,7 @@ function mountPinball(host,options) {
       if(s.deck&&!e.repeat){
         if(action==='charge')controls.tapDash=true;
         if(action==='jump')controls.tapJump=true;
+        if(action==='rip')controls.tapRip=true;
         if(action==='nova')controls.tapWave=true;
       }
       if(action==='nudge'&&!e.repeat){nudgePinball(s,s.ball.x<240?1:-1);events();}
@@ -1626,6 +1646,7 @@ function mountPinball(host,options) {
     locker:s.locker&&{...s.locker,...foundry.kit.look,status:foundry.kit.status},coords:s.deck?'metres (+x right, +y up, -z forward)':isLong(s)?'Starship x -86 to 532, y -1016 to 652, +y down':'480 × 680 • origin upper left • +x right • +y down',spine:s.spine,view:cabinet.dataset.view,engine:cabinet.dataset.engine,render:foundry?.stats(),orbit:s.orbit,orbitMask:s.orbitMask,flux:s.siege?.flux,focus:s.focus,slowed:s.slowed,echoes:s.echoes.length,left:s.left,right:s.right,phase:s.phase,running,ball:{...s.ball},ballNumber:s.ballNumber,inShooter:s.inShooter,score:s.score,
     mode,multiplier:s.multiplier,charge:s.charge,chargeHits:s.chargeHits,overdrive:s.t<s.overdriveUntil,
     deck:s.deck&&{room:roomFor(s.deck).name,x:s.deck.x,y:s.deck.y,z:s.deck.z,yaw:s.deck.yaw,pitch:s.deck.pitch,
+      grab:s.deck.grab,execution:s.deck.execution?.progress,finishes:s.deck.finishes,reclaimed:s.deck.reclaimed,
       view:s.deck.camera,overdrive:s.deck.overdrive-s.deck.t,bonus:s.deck.bonus,breakers:s.deck.breakers.length,drones:s.deck.drones.length,cells:s.deck.cells,hp:s.deck.shield,weapon:s.deck.weapon,
       charge:s.deck.charge,shots:s.deck.shots,zoom:s.deck.zoom,critical:s.deck.critical,parries:s.deck.parries,kills:s.deck.kills,dash:s.deck.dash,grounded:s.deck.grounded,locked,
       targets:s.deck.drones.map(({type,x,z,h,hp,aim})=>({type,x,z,h,hp,alert:!!aim})),incoming:s.deck.orbs.length},

@@ -502,3 +502,12 @@ body:has(#view-arcade:not([hidden]) [data-arcade-game=pinball]:not([hidden])) #m
   .inta-pinball .inta-game-overlay .inta-start-options {gap:4px}
   .inta-pinball .inta-game-overlay .inta-start-options button{padding:8px;font-size:12px}
 }
+
+.inta-pinball .inta-deck-actions [data-rip] {
+  background:#f8bf72;color:#162331;border-color:#ffe8bc;font-weight:800;
+  box-shadow:0 0 14px #ff8a4255
+}
+@media(max-width:510px) {
+  .inta-pinball .inta-deck-actions:has([data-rip]:not([hidden])) {gap:3px}
+  .inta-pinball .inta-deck-actions:has([data-rip]:not([hidden])) button{min-width:42px;padding-inline:6px}
+}
