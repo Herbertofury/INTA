@@ -135,6 +135,24 @@ async function fight(view,route=''){
   if(route==='reversal')assert.equal(d.charge,100);
   if(route==='meltdown')assert.ok(d.overdrive>6);
   console.log(route||'Wingbreaker',view,d.reclaimed,(await state()).score);
+  await page.keyboard.press('p');
+  const live=await state();
+  assert.equal(live.running,false);
+  await page.locator('[data-finish-film]').click();
+  const seek=page.locator('[data-reel-time]');
+  await seek.fill('98');
+  await page.keyboard.press('v');
+  const review=await state();
+  assert.equal(review.review.view,view==='third'?'first':'third');
+  assert.equal(review.review.frame,98);assert.equal(review.review.playing,false);
+  assert.deepEqual(review.deck,live.deck);assert.equal(review.score,live.score);
+  await seek.fill('10');await seek.fill('82');await shot('replay');
+  await page.keyboard.press('Escape');
+  assert.equal((await state()).review,undefined);
+  await page.locator('.inta-pinball-cabinet [data-start]').click();
+  d=await step(80);
+  assert.ok(d.time>live.deck.time);assert.equal(d.finishes,1);
+  assert.equal(d.reclaimed,live.deck.reclaimed);assert.equal((await state()).score,live.score);
   await page.close();
 }
 try{

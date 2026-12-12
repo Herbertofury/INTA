@@ -187,7 +187,7 @@ export function createHangar(T,batch,geos,mats,expose,kit,repaint){
     live.piece('plane',d.x,d.z,floorAt(room,d.x,d.z)+.044,1.91,1,1.68,'#000000','shade');
     live.end();expose(scene,camera,true);
     if(back<=.81)suit.draw(renderer,w/h,d,t,motion);
-    overlay(hud,d,w,h,project,room,motion);
+    if(!d.review)overlay(hud,d,w,h,project,room,motion);
   }
   return {draw,get danger(){return rig.status;},destroy(){rig.dispose();atrium?.destroy();suit.destroy();live.destroy();}};
 }

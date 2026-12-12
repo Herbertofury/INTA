@@ -665,3 +665,45 @@ body:has(#view-arcade:not([hidden]) [data-arcade-game=pinball]:not([hidden])) #m
   .inta-pinball .inta-flight-kit:has([data-flight-color="3"]) [data-flight-color]{font-size:11px;padding-inline:5px}
   .inta-flight-kit [data-flight-color] i{width:8px;height:8px;margin-right:3px}
 }
+
+/* Replay draws on the original cabinet canvas. Its controls are outside
+   the captured scene and can be operated while the simulation is still. */
+.inta-reel-tools{display:flex;flex-wrap:wrap;justify-content:center;gap:7px;margin:0 auto 16px}
+.inta-pinball .inta-danger-result .inta-reel-tools button{margin:0;min-width:0}
+.inta-pinball .inta-game-overlay [data-finish-film]{color:#fff1de;background:#502434;border:1px solid #cc7e74}
+.inta-pinball .inta-game-overlay [data-finish-film][hidden]{display:none}
+.inta-finish-film{position:absolute;inset:0;color:#edffff;background:linear-gradient(#07102588,transparent 17%,transparent 71%,#030c24c2);user-select:none}
+.inta-film-title{position:absolute;top:4%;left:3%;text-align:left;text-shadow:0 2px 7px #060a1d}
+.inta-film-title strong{display:block;font:830 italic clamp(17px,5.4cqh,38px)/1.05 system-ui;letter-spacing:-.035em}
+.inta-film-title span{color:#fce3a1;text-transform:uppercase;letter-spacing:.22em;font:730 11px ui-monospace,monospace}
+.inta-pinball .inta-finish-film button{
+  padding:7px 14px;background:#0a172df2;border:1px solid #718ead;color:#f3fffc;
+  font:650 14px system-ui;border-radius:9px;display:inline-flex;gap:5px;align-items:center;justify-content:center;
+  min-height:35px;touch-action:manipulation
+}
+.inta-pinball .inta-finish-film [data-reel-close]{position:absolute;right:3%;top:4%}
+.inta-pinball .inta-finish-film button:is(:focus-visible,:hover){border-color:#b7feee;background:#213858}
+.inta-film-deck{position:absolute;bottom:4%;width:min(94%,550px);left:50%;transform:translateX(-50%);
+  padding:5px 10px 11px;background:#07132ae6;box-shadow:0 8px 32px #03102380;border:1px solid #58769f7d;border-radius:15px}
+.inta-film-bar,.inta-film-progress{display:flex;align-items:center;justify-content:center;gap:9px}
+.inta-film-progress{margin-bottom:4px}
+.inta-film-progress input{display:block;width:100%;min-width:50px;height:28px;accent-color:#69f4da;cursor:ew-resize;touch-action:none}
+.inta-film-progress output{font:700 12px ui-monospace,monospace;color:#c6fffa;white-space:nowrap;min-width:6ch}
+.inta-film-bar button{flex:auto}
+.inta-pinball .inta-finish-film [data-reel-play]{background:#8dfadf;color:#071429;min-width:99px}
+.inta-pinball .inta-finish-film [data-reel-note]{position:absolute;top:5%;right:calc(3% + 85px);font-size:.82rem;color:#fff}
+@container duel (max-width:520px){
+  .inta-reel-tools {gap:5px}
+  .inta-pinball .inta-danger-result .inta-reel-tools button{font-size:11px;padding-inline:6px}
+  .inta-pinball .inta-finish-film button{padding:7px 6px;font-size:11px;min-height:34px}
+  .inta-film-deck{padding:2px 5px 6px}
+  .inta-film-bar{gap:4px}
+  .inta-pinball .inta-finish-film [data-reel-play]{min-width:71px}
+  .inta-pinball .inta-finish-film [data-reel-note]{top:14%;right:4%}
+}
+@container duel (max-height:385px){
+  .inta-film-deck{display:flex;gap:10px;align-items:center;width:96%;max-width:880px;bottom:2%;padding:5px}
+  .inta-film-progress{flex:auto;margin:0}.inta-film-bar{gap:5px}
+  .inta-pinball .inta-finish-film button{font-size:12px;min-height:30px;padding:.36em .6em}
+  .inta-pinball .inta-finish-film [data-reel-play]{min-width:82px}
+}
