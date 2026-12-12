@@ -157,3 +157,43 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('Windows microphone guidance tests the input before making app-specific changes',()=>{
+  for(const [issue,os,privacy] of [
+    ['My microphone does not work on Windows 11','windows11','Privacy & security → Microphone'],
+    ['Nobody can hear me in a call on Windows 10','windows10','Privacy → Microphone'],
+  ]){
+    const {context,guide}=createHelpState(issue);
+    assert.equal(context.os,os);
+    assert.equal(guide.firstActions.length,3);
+    assert.deepEqual(guide.steps.map(s=>s.id),['mic-input','mic-app','mic-privacy']);
+    const input=guide.steps[0].instructions.join(' ');
+    assert.match(input,/Settings → System → Sound → Input/);
+    assert.match(input,os==='windows11'?/Start test/:/Test your microphone/);
+    assert.match(guide.steps[1].instructions.join(' '),/If the Windows test hears you/);
+    assert.ok(guide.steps[2].instructions.join(' ').includes(privacy));
+    assert.match(guide.steps[2].instructions.join(' '),/desktop apps as a group/);
+    assert.ok(guide.sources.some(s=>s.url===SOURCES.microphoneTest.url));
+  }
+  for(const issue of [
+    'On Windows 11 I can’t hear others through my headset',
+    'On Windows 11 my microphone works but the speakers are silent',
+    'My microphone is broken on Android',
+    'My Windows 11 microphone smells burning',
+  ])assert.notEqual(createHelpState(issue).guide.steps[0].id,'mic-input',issue);
+});
+
+test('a Windows microphone result never becomes a solved performance request',()=>{
+  const mic='Windows 11 microphone is not recognized', slow='Windows 11 computer is slow';
+  for(const [before,after] of [[slow,mic],[mic,slow]]){
+    const solved=recordHelpOutcome(createHelpState(before),'solved');
+    assert.equal(updateHelpState(solved,{issue:after}).resolved,false);
+    for(const intent of ['message','schedule']){
+      const request=helpDraftRequest(solved,after,intent);
+      assert.deepEqual(request.attemptedSteps,[]);
+      assert.equal(request.resolved,false);
+      assert.doesNotMatch(request.summary,/reported resolved/);
+    }
+    assert.equal(helpDraftRequest(solved,before+' after lunch').resolved,true);
+  }
+});

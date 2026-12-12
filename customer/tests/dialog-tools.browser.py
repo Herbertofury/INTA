@@ -67,6 +67,35 @@ def check(page,url,width,touch):
     requestTip.get_by_role('button',name='See all steps').click()
     expect(guide).to_be_visible();expect(request).to_be_hidden()
     expect(guide.locator('[name=helpIssue]')).to_have_value(__import__('re').compile('PROOF_PRIVATE'))
+    page.evaluate("""() => {
+      window.testMicRequests = 0;
+      navigator.mediaDevices.getUserMedia = () => {
+        window.testMicRequests += 1;
+        return Promise.reject(new Error('Microphone access is not part of this browser test'));
+      };
+    }""")
+    mic='My microphone does not work on Windows 11'
+    slow='My Windows 11 computer is slow'
+    desc.fill(mic)
+    guide.get_by_role('button',name='Find my next step').click()
+    expect(guide.locator('#help-guide-title')).to_have_text('Check whether Windows can hear your microphone.')
+    expect(guide.locator('.help-current')).to_contain_text('Start test')
+    expect(guide.locator('.help-step-sources a')).to_have_attribute(
+        'href','https://support.microsoft.com/en-us/windows/hardware/drivers/how-to-set-up-and-test-microphones-in-windows')
+    guide.get_by_role('button',name='Review access only for the app you intend to use',exact=True).click()
+    expect(guide.locator('.help-current')).to_contain_text('desktop apps as a group')
+    expect(guide.locator('.help-current')).to_contain_text('Privacy & security → Microphone')
+    guide.get_by_role('button',name='That fixed it',exact=True).click()
+    expect(guide.locator('.help-success')).to_be_visible()
+    desc.fill(slow)
+    guide.locator('#help-root').get_by_role('button',name='Message INTA',exact=True).click()
+    expect(request).to_be_visible()
+    draft=requestText.input_value()
+    assert draft.startswith(slow+'\nDevice: Windows 11'),draft
+    assert all(old not in draft for old in ('Checks:', 'reported resolved', 'Review access only')),draft
+    assert page.evaluate('window.testMicRequests') == 0
+    assert not [req for req in io if req[0] not in ('GET','HEAD')],io
+    print(f'PASS {width}px: Windows microphone input, app-privacy boundary, no capture, no stale draft checks',flush=True)
     assert not errors,errors
     print(f'PASS {width}px: exact device icons, keyboard and searchable choices, known+custom app handoff, reviewed printer+browser source, unmatched/reset, no requests or raw-text events during edits',flush=True)
 
