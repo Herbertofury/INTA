@@ -15,6 +15,32 @@ Every job in `data/jobs.json` must include at least one command block in a relev
 
 The playbook must explain when to run it and what a useful result looks like. A command that merely prints output is not a fix; pair diagnostics with a conditional repair path and a verification test whenever an appropriate, supported repair exists.
 
+### Read a machine-readable CLI refusal
+
+From the <a href="https://herbertofury.github.io/INTA/" title="Open INTA official download or service page" aria-label="Open INTA official download or service page" data-inta-brand="app-inta"><img src="https://raw.githubusercontent.com/Herbertofury/INTA/main/assets/brand-icons/70ad9f0981b05341142b.png" alt="INTA official page" width="18" height="18" valign="middle" /></a> [INTA](https://herbertofury.github.io/INTA/) repository root, run this example to see how a malformed request is reported. It deliberately omits required flags, so it does not start a backend, inspect the computer, or need elevated rights.
+
+In [Windows](https://www.microsoft.com/windows) <a href="https://github.com/PowerShell/PowerShell/releases/latest" title="Open PowerShell official download or service page" aria-label="Open PowerShell official download or service page" data-inta-brand="powershell"><img src="https://raw.githubusercontent.com/Herbertofury/INTA/main/assets/brand-icons/4538691198fe0ea7526e.png" alt="PowerShell official page" width="18" height="18" valign="middle" /></a> [PowerShell](https://learn.microsoft.com/en-us/powershell/):
+
+```powershell
+py -3 scripts/cli-anything-inta.py --json power-plans
+```
+
+In a shell with <a href="https://www.python.org/" title="Open Python official download or service page" aria-label="Open Python official download or service page" data-inta-brand="app-python"><img src="https://raw.githubusercontent.com/Herbertofury/INTA/main/assets/brand-icons/e3ea97f62e4259df2d67.png" alt="Python official page" width="18" height="18" valign="middle" /></a> [Python](https://www.python.org/) 3:
+
+```sh
+python3 scripts/cli-anything-inta.py --json power-plans
+```
+
+Expect one JSON line and exit code 2:
+
+```json
+{"operation": "power-plans", "status": "refused", "reason": "invalid-arguments"}
+```
+
+An unrecognized operation is `null`; rejected argument values are not printed. Exit 0 means ready, 1 means non-ready, and 2 means refused. A request that passes syntax checks can still be refused by local validation or the backend; it does not return the argument-error reason. Stop on a refusal and review the actual command rather than silently retrying or switching tools. Use `power-plans --help` after the script name for human-readable usage.
+
+[Read the CLI-Anything operation and safety reference](https://github.com/Herbertofury/INTA/blob/main/docs/cli-control-standard.md#one-json-refusal-an-agent-can-act-on).
+
 ## Technician workflow
 
 1. Confirm the affected system, scope, authorization and exact symptom.
