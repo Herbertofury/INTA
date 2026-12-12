@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {gunzipSync} from 'node:zlib';
 import {createPinballState} from '../arcade.js';
 import {createSiege} from '../pinball-siege.mjs';
@@ -86,14 +87,20 @@ test('cinematic arc clears columns, leaves first person in the helmet, and respe
   }
 });
 test('danger.bin carries a full articulated glTF with the provided body, eyes and wing textures',()=>{
-  const data=gunzipSync(readFileSync(new URL('../assets/pinball/danger.bin',import.meta.url)));
+  const packed=readFileSync(new URL('../assets/pinball/danger.bin',import.meta.url));
+  const manifest=readFileSync(new URL('../assets/pinball/DANGER.txt',import.meta.url),'utf8');
+  assert.equal(createHash('sha256').update(packed).digest('hex'),manifest.match(/Runtime danger\.bin SHA-256\s+([0-9a-f]{64})/)[1]);
+  const data=gunzipSync(packed);
   assert.equal(data.toString('ascii',0,4),'glTF');
   assert.equal(data.readUInt32LE(8),data.length);
   const len=data.readUInt32LE(12);
   const glb=JSON.parse(data.toString('utf8',20,20+len));
   assert.deepEqual(glb.meshes.map(m=>m.name),['Hull','Iris','Inlay','Vanes']);
-  assert.ok(glb.skins[0].joints.length>=50);
-  for(const name of ['G_chest','L_Wing_Base','R_Wing_B_03','GD_head','GD_hand_L','G_calf_R']){
+  assert.equal(glb.skins[0].joints.length,102);
+  assert.equal(glb.meshes.reduce((n,m)=>n+glb.accessors[m.primitives[0].indices].count/3,0),239200);
+  for(const name of ['G_chest','L_Wing_Base','R_Wing_B_03','GD_head','GD_hand_L','G_calf_R',
+      'GD_fng_c2_R','GD_fng_b3_L','GD_pupil_L','GD_pupil_R','GD_eyelid_up_R',
+      'GS_eyebrow_in_L','G_jaw','G_lip_low_base','GS_lip_side_R']){
     assert.ok(glb.nodes.some(n=>n.name===name),name);
   }
   assert.equal(glb.images.length,3);
@@ -104,6 +111,10 @@ test('danger.bin carries a full articulated glTF with the provided body, eyes an
   for(const m of glb.meshes){
     const acc=glb.accessors[m.primitives[0].attributes.WEIGHTS_0];
     const start=28+len+glb.bufferViews[acc.bufferView].byteOffset;
+    const joints=glb.accessors[m.primitives[0].attributes.JOINTS_0];
+    const skin=28+len+glb.bufferViews[joints.bufferView].byteOffset;
+    assert.equal(joints.count,acc.count);
+    assert.ok(data.subarray(skin,skin+joints.count*4).every(i=>i<glb.skins[0].joints.length));
     for(let i=start;i<start+acc.count*4;i+=4){
       assert.equal(data[i]+data[i+1]+data[i+2]+data[i+3],255);
     }

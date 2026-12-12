@@ -7,13 +7,15 @@ The original stays outside the site and the source repository.
 Source SHA-256
 fad36edcada2e2a0aa7fbc7e4d03b562e6d378ae00f8b070af290eaebf93a8ec
 Runtime danger.bin SHA-256
-43a835bee59155d5d13b54299f2ae20b1e329c2d1f8159f9ea684ce754c226d0
+28b08f3b08e60c082cab9646fbe8f6ed05754bbc01bb05e858b0dc7e77aa1ab1
 
 Build with scripts/build-pinball-danger.mjs and Blender 5.2 in background
 factory mode with auto-execution disabled. The supplied Danger_Rig pivots,
 deform weights, faces, UV seams and split normals are taken in rest space.
-The runtime retains the head, eyes, fingers, hair, body and two pairs of
-wings. Unrelated demo objects and alternate equipment are outside the scene.
+The 102-joint runtime rig retains the head, pupils, eyelids, brows, jaw,
+lip controls, finger chains, hair, body and two pairs of wings. Tracking,
+expressions and extraction coils reference the moving joints directly.
+Unrelated demo objects and alternate equipment are outside the scene.
 The model had no animation clips. INTA applies flight, attack, charge,
 impact and break animations in the live simulation.
 

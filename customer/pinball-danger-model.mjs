@@ -102,13 +102,18 @@ export function bindDanger(T,avatar){
     joint.node.rotation.set(x,y,z,'YXZ');
     return joint.node;
   };
-  function pose(e,t,motion,progress=0,finish){
+  const articulate=joints.has('GD_pupil_L');
+  function slide(name,x,y,z){
+    const {node,home}=joints.get(name);
+    node.position.set(home.x+x,home.y+y,home.z+z);
+    return node;
+  }
+  function pose(e,t,motion,progress=0,finish,pilot){
     avatar.visible=true;
     const a=motion?t:0,armed=e.aim?clamp(1-(e.aim.end-t)/e.aim.duration):0;
     const attack=motion?clamp(1-(t-e.lastVolley)/.42)||0:0;
     const rush=e.swoop?Math.sin(Math.PI*clamp((t-e.swoop.start)/e.swoop.duration)):0;
     const stunned=+(e.stun>t||!!progress);
-    const low=+(e.hp<=e.max*.35||!!progress);
     const r=e.r||.84;
     const stagger=clamp(1-(t-e.hurt)/.23)||0;
     const seize=ease(progress/.31),rip=ease((progress-.34)/.17),collapse=ease((progress-.5)/.39);
@@ -117,6 +122,38 @@ export function bindDanger(T,avatar){
     const shear=finish?.route==='feather'?active*finish.hand:0;
     const reverse=finish?.route==='reversal'?active:0;
     const crush=finish?.route==='meltdown'?active:0;
+    const brace=seize*(1-collapse);
+    const jolt=ease((progress-.37)/.115)*(1-ease((progress-.49)/.17));
+    // Track the person, not their camera. Clamp the neck and let both
+    // irises complete the motion, even when the player dashes past.
+    const dx=pilot?pilot.x-e.x:0,dz=pilot?pilot.z-e.z:1;
+    const delta=pilot?Math.atan2(dx,dz)-e.angle:0;
+    const look=(1-rip)*Math.max(-.51,Math.min(.51,Math.atan2(Math.sin(delta),Math.cos(delta))));
+    const tilt=pilot?(1-rip)*Math.atan2(e.h+.41-pilot.y-1.55,Math.max(2,Math.hypot(dx,dz))):0;
+    if(articulate){
+      const squint=clamp(.82*armed+.61*attack+.75*rush+.54*stagger);
+      const blink=motion?ease(1-Math.abs((a+.97)%4.38-.102)/.092):0;
+      const shut=clamp(.45*squint+.68*jolt+.77*collapse+blink);
+      const breath=motion?.006*(1+Math.sin(2.5*a)):0;
+      rot('G_jaw',breath+.049*attack+.032*rush+.081*jolt+.029*brace,0,0);
+      slide('G_lip_low_base',0,-.0016*jolt,.00078*brace);
+      slide('G_lip_up_base',0,.0008*squint+.00135*jolt,.0014*brace);
+      for(const side of ['R','L']){
+        const v=side==='L'?1:-1;
+        slide('GS_lip_side_'+side,.0006*v*brace,-.0027*brace-.0014*squint+.0017*v*shear,0);
+        slide('GS_eyebrow_in_'+side,-v*.0014*squint,.0026*brace-.0048*squint-.001*shut,0);
+        slide('GS_eyebrow_in_tip_'+side,0,.0023*brace-.0027*squint-.001*shut,0);
+        slide('GS_eyebrow_mid_'+side,0,.0024*brace-.0016*squint+.002*v*shear,0);
+        slide('GS_eyebrow_out_'+side,.0006*v*brace,.0016*squint+.001*v*shear,0);
+        slide('GS_eyebrow_out_tip_'+side,.0008*v*squint,.001*squint,0);
+        slide('GD_eyelid_up_'+side,0,-.0112*shut,.0038*shut);
+        slide('GS_doubleeyelid_'+side,0,-.007*shut,.0026*shut);
+        slide('GD_eyelid_low_'+side,0,.0043*shut,.0018*shut);
+        const focus=1-.19*armed+.15*brace-.21*collapse;
+        const pupil=slide('GD_pupil_'+side,.0048*look-v*.00078*brace,-.004*tilt-.0031*shut,-.0017*shut);
+        pupil.scale.set(focus,focus*(1-.89*shut),1);
+      }
+    }
     u.elite.value=e.elite?1:0;
     u.polarity.value=reverse;
     const vertical=motion?Math.sin(2.3*a+1)*.037:0;
@@ -133,7 +170,8 @@ export function bindDanger(T,avatar){
     rot('G_stomach',.08+.19*armed-.26*attack,-.08-.18*rip,-.07);
     rot('G_chest',-.09+.21*stunned,-.19+.3*armed,.036+.18*rip+.19*shear);
     rot('G_neck',-.085-.2*stunned,.06,.016);
-    rot('GD_head',.05-.22*armed+.18*stunned-.18*attack-.41*rip,.21-.27*armed,.062*Math.sin(a*1.74));
+    rot('GD_head',.05-.22*armed+.18*stunned-.18*attack-.41*rip+.44*tilt-.21*jolt,
+      .21-.27*armed+.53*look-.19*shear+.17*jolt,.062*Math.sin(a*1.74)-.16*brace+.24*jolt);
     rot('GD_CS00_hairBack_base',-.09+.19*Math.sin(2*a)-.64*rush,Math.sin(a)*.14,-.15*attack);
     for(const side of 'RML'){
       const dir=side==='L'?1:side==='R'?-1:0;
@@ -147,17 +185,23 @@ export function bindDanger(T,avatar){
       const drift=Math.sin(a*2.54+v*.84),long=side==='L'?1:0;
       const reach=clamp(armed+attack);
       const loose=clamp(stunned+.8*collapse);
-      rot('G_thigh_'+side,-.08-.39*long-.07*drift+.55*rush-.31*stunned,.28*v,.113*v);
-      rot('G_calf_'+side,.27+.38*long+.06*drift+.31*stunned+.14*armed,0,.026*v);
+      rot('G_thigh_'+side,-.08-.39*long-.07*drift+.55*rush-.31*stunned-.49*long*reverse+.24*v*shear,.28*v,.113*v+.075*brace*v);
+      rot('G_calf_'+side,.27+.38*long+.06*drift+.31*stunned+.14*armed+.48*long*reverse+.35*crush,0,.026*v);
       rot('GD_foot_'+side,.31-.103*drift-.1*long,0,.04*v);
       rot('GD_shldr_'+side,0,-v*.036,v*(.025+.069*armed-.04*loose));
-      rot('G_uparm_'+side,-.08*drift,-v*(.35+reach*.72-rush*.69-.37*loose),
-        v*(-1.04+.074*drift+.77*reach-.31*loose+.61*seize+.33*rip+.71*reverse-.57*crush)+shear*.53);
-      rot('G_lowarm_'+side,.11,-v*(.57+.09*drift-.36*reach-.42*loose),v*(.05-.14*armed));
-      rot('GD_hand_'+side,0,-.13*v,v*(.09+.12*drift+.27*armed));
+      const resist=brace*(1-jolt*.84);
+      rot('G_uparm_'+side,-.08*drift+resist*(long?.46:-.19),-v*(.35+reach*.72-rush*.69-.37*loose+.56*resist),
+        v*(-1.04+.074*drift+.77*reach-.31*loose+.61*seize+.33*rip+.52*reverse-.57*crush)+shear*.53+.36*resist);
+      rot('G_lowarm_'+side,.11+v*.19*resist,-v*(.57+.09*drift-.36*reach-.42*loose+resist*(long?.83:.41)),v*(.05-.14*armed+.27*resist));
+      rot('GD_hand_'+side,.22*resist,-v*(.13+.13*resist),v*(.09+.12*drift+.27*armed-.37*resist));
       for(const digit of 'abcde'){
         const n='GD_fng_'+digit+'1_'+side;
         if(joints.has(n))rot(n,0,-v*(digit==='a'?.13:.34+.23*armed),-v*.1);
+        if(articulate){
+          const curl=.18+armed*.36+resist*.61+stagger*.26-.12*jolt;
+          rot('GD_fng_'+digit+'2_'+side,0,-v*curl*(digit==='a'?.4:1),0);
+          rot('GD_fng_'+digit+'3_'+side,0,-v*.63*curl,0);
+        }
       }
       // Feather sections articulate progressively towards the wing tips.
       // Folded silhouettes fit the narrow corridors and charge opens them.
@@ -228,7 +272,7 @@ export function dangerRig(T,scene){
 const azure='#47eaff',white='#ffffd6',amber='#ff773d';
 export function dangerArt(live,rig,e,d,room,t,motion,progress,floorAt){
   const {piece,pose,bar}=live,s=Math.sin(e.angle),c=Math.cos(e.angle);
-  const ready=rig.pose(e,d.t,motion,progress,d.execution?.id===e.i?d.execution:null);
+  const ready=rig.pose(e,d.t,motion,progress,d.execution?.id===e.i?d.execution:null,d.duel?.preview?null:d);
   const aim=e.aim,prime=aim?clamp(1-(aim.end-d.t)/aim.duration):0;
   const pt=(dx,dz,h)=>[e.x+c*dx+s*dz,e.z-s*dx+c*dz,e.h+h];
   const spark=e.stun>d.t?white:aim?amber:e.cracked?'#f3485c':e.elite?'#d78fff':azure;

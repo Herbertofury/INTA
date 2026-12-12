@@ -73,6 +73,20 @@ for side in 'LMR':
     for num in [2,4]:
         n='GP_CS00_hairBack_'+side+'_A0'+str(num)+'_'
         if n in bones:bone(n,p);p=n
+# The upper and lower lids, pupils, jaw and fingers retain their authored
+# skin weights. Other facial offsets still inherit from the nearest parent.
+bone('G_jaw','GD_head')
+bone('G_lip_low_base','G_jaw')
+bone('G_lip_up_base','GD_head')
+for side in 'LR':
+    for prefix in ('GD_eyelid_up','GD_eyelid_low','GS_doubleeyelid','GD_pupil',
+                   'GS_eyebrow_in','GS_eyebrow_in_tip','GS_eyebrow_mid','GS_eyebrow_out','GS_eyebrow_out_tip'):
+        bone(prefix+'_'+side,'GD_head')
+    bone('GS_lip_side_'+side,'G_lip_up_base')
+    for digit in 'abcde':
+        for j in [2,3]:
+            bone('GD_fng_'+digit+str(j)+'_'+side,'GD_fng_'+digit+str(j-1)+'_'+side)
+assert len(keys)<=256
 def joint(n):
     if n=='GD_CS00_wep_wing_low_L_01_':return keys['L_Wing_Base_B']
     if n.startswith('GS_CS00_wep_wing_') and 'up_' not in n and 'low_' not in n:return keys['G_chest']
