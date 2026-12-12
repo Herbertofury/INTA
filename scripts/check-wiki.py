@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 import re
 import unicodedata
-from urllib.parse import unquote, urlparse
+from urllib.parse import quote, unquote, urljoin, urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
 WIKI = "https://github.com/Herbertofury/INTA/wiki"
@@ -22,6 +22,21 @@ def load_module(filename):
 
 
 links = load_module("wiki_links.py")
+
+
+def wiki_target(url, source_page):
+    # Page names are one URL segment; resolve relative links as a browser does.
+    root = urlparse(WIKI)
+    resolved = urlparse(urljoin(f"{WIKI}/{quote(source_page, safe='')}", url))
+    if resolved.scheme != root.scheme or resolved.hostname != root.hostname:
+        return None
+    path = resolved.path
+    if path.casefold() == root.path.casefold():
+        return "Home"
+    if not path.casefold().startswith(root.path.casefold() + "/"):
+        return None
+    tail = path[len(root.path) + 1:]
+    return unquote(tail).removesuffix(".md") or "Home"
 
 
 def without_code(text):
@@ -89,15 +104,7 @@ def inspect(pages, registry, jobs):
                 continue
             if any(x in parsed.query.lower() for x in ("utm_", "fbclid=", "gclid=")):
                 errors.append(f"{name}: tracking destination {url}")
-            target = None
-            if url.startswith(WIKI):
-                tail = parsed.path[len(urlparse(WIKI).path):].lstrip("/")
-                target = unquote(tail) or "Home"
-            elif not parsed.scheme and not parsed.netloc:
-                if parsed.path and "/" not in parsed.path:
-                    target = unquote(parsed.path).removesuffix(".md")
-                elif not parsed.path and parsed.fragment:
-                    target = name
+            target = wiki_target(url, name)
             if target is not None:
                 if target not in page_names:
                     errors.append(f"{name}: missing Wiki page {target}")
