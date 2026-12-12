@@ -1,0 +1,3 @@
+# Keep the shared reviewed release byte-identical across Windows checkouts.
+data/reviewed-fix-preview.json text eol=lf
+data/reviewed-fix-preview.sha256 text eol=lf
