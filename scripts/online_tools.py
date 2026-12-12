@@ -66,13 +66,29 @@ def validate_online(data, tools, jobs):
             raise ValueError(f'{tool_id}: review date is newer than the directory review')
         if not isinstance(entry['sources'], list):
             raise ValueError(f'{tool_id}: sources must be a list')
-        for source in entry['sources']:
-            parsed = urlparse(source.get('url', ''))
-            if (parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password
+        destinations = {}
+        for index, source in enumerate(entry['sources'], start=1):
+            label = f'{tool_id}: source {index}'
+            if not isinstance(source, dict) or not isinstance(source.get('url'), str):
+                raise ValueError(f'{label} requires an evidence object with a text URL')
+            try:
+                parsed = urlparse(source['url'])
+                port = parsed.port
+            except ValueError:
+                raise ValueError(f'{label} has an invalid URL') from None
+            if (parsed.scheme != 'https' or not parsed.hostname or parsed.username is not None
+                    or parsed.password is not None or port == 0 or parsed.netloc.endswith(':')
                     or any(key in parsed.query.lower() for key in ('utm_', 'fbclid=', 'gclid='))):
-                raise ValueError(f'{tool_id}: each claim needs a public HTTPS source without tracking')
-            require_text(source.get('title'), f'{tool_id}.source.title')
-            require_text(source.get('evidence'), f'{tool_id}.source.evidence')
+                raise ValueError(f'{label} requires a public HTTPS source without tracking')
+            require_text(source.get('title'), f'{label}.title')
+            require_text(source.get('evidence'), f'{label}.evidence')
+            # Keep meaningful section/query links distinct; normalize only host case,
+            # the default HTTPS port and the equivalent empty root path.
+            destination = (parsed.hostname, 443 if port is None else port, parsed.path or '/',
+                           parsed.params, parsed.query, parsed.fragment)
+            if destination in destinations:
+                raise ValueError(f'{label} duplicates source {destinations[destination]}')
+            destinations[destination] = index
     covered = {entry['group'] for entry in entries}
     if covered != set(groups):
         raise ValueError('Every online group must contain tools')

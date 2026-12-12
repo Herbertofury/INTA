@@ -180,6 +180,41 @@ class OnlineValidationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             online.validate_online(data, tools, jobs)
 
+    def test_evidence_rows_and_urls_must_be_structured(self):
+        for value in (None, 'https://vendor.example/docs', [], 42):
+            with self.subTest(source=value):
+                data, tools, jobs = valid_fixture()
+                data['tools'][0]['sources'][0] = value
+                with self.assertRaisesRegex(ValueError, 'sample-online: source 1'):
+                    online.validate_online(data, tools, jobs)
+        for value in (None, True, {}, ['https://vendor.example/docs']):
+            with self.subTest(url=value):
+                data, tools, jobs = valid_fixture()
+                data['tools'][0]['sources'][0]['url'] = value
+                with self.assertRaisesRegex(ValueError, 'sample-online: source 1'):
+                    online.validate_online(data, tools, jobs)
+
+    def test_evidence_cannot_count_the_same_destination_twice_for_one_tool(self):
+        for value in ('https://vendor.example/docs', 'HTTPS://VENDOR.example:443/docs'):
+            with self.subTest(url=value):
+                data, tools, jobs = valid_fixture()
+                data['tools'][0]['sources'].append({
+                    'url': value, 'title': 'Alternate label', 'evidence': 'Another claim.',
+                })
+                with self.assertRaisesRegex(ValueError, 'sample-online: source 2 duplicates source 1'):
+                    online.validate_online(data, tools, jobs)
+
+    def test_evidence_preserves_distinct_sections_and_query_destinations(self):
+        data, tools, jobs = valid_fixture()
+        data['tools'][0]['sources'] = [
+            {'url': 'https://vendor.example/docs' + suffix, 'title': 'Official evidence',
+             'evidence': 'Reviewed publisher material.'}
+            for suffix in ('', '#privacy', '#specifications', '?platform=win', '?platform=mac')
+        ]
+        before = copy.deepcopy(data)
+        online.validate_online(data, tools, jobs)
+        self.assertEqual(data, before)
+
     def test_evidence_urls_reject_executable_insecure_credential_and_tracking_routes(self):
         for url in ('javascript:alert(1)', 'http://vendor.example/docs',
                     'https://user:password@vendor.example/docs',
