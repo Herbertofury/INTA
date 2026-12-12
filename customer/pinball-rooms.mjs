@@ -47,14 +47,21 @@ const vault={
 vault.colors={sun:'#cdceff',steel:'#564e89',metal:'#b8c5ff',trim:'#ff668e',lamp:'#74deff',shadow:'#180f34',floor:'#20254b'};
 export const roomFor=d=>d.late?vault:sunwell;
 export function floorAt(room,x,z) {
-  const [a,b,h]=room.ramp,[u,v,t]=room.wing;
-  return h*clamp((a-z)/(a-b),0,1)+t*clamp((Math.abs(x)-u)/(v-u),0,1);
+  const a=room.ramp,b=room.wing;
+  return a[2]*clamp((a[0]-z)/(a[0]-a[1]),0,1)+b[2]*clamp((Math.abs(x)-b[0])/(b[1]-b[0]),0,1);
 }
+// Both ship interiors are fixed. Convert the mixed geometry/decoration
+// rows once. Sweeps, vaults and footsteps all use the same roof height.
+function cover(room){
+  return room.boxes.map(([x,z,w,d,h])=>({x,z,w,d,top:floorAt(room,x,z)+h}));
+}
+const solarCover=cover(sunwell),prismCover=cover(vault);
+const solids=room=>room===sunwell?solarCover:room===vault?prismCover:cover(room);
 export function blocked(room,x,z,r=.36,feet=0){
   if(Math.abs(x)>room.width-r||z<room.front+r||z>room.back-r)return true;
-  for(const [a,b,s] of room.towers)if((a-x)**2+(b-z)**2<(r+s)**2)return true;
-  for(const [a,b,s,t,h] of room.boxes){
-    if(Math.abs(x-a)<s+r&&Math.abs(z-b)<t+r&&feet+.03<floorAt(room,a,b)+h)return true;
+  for(const p of room.towers)if((p[0]-x)**2+(p[1]-z)**2<(r+p[2])**2)return true;
+  for(const b of solids(room)){
+    if(Math.abs(x-b.x)<b.w+r&&Math.abs(z-b.z)<b.d+r&&feet+.03<b.top)return true;
   }
   return false;
 }
@@ -69,19 +76,22 @@ export function obstacle(room,x,z,y,dx,dz,dy,max,r=0){
   if(dx<0)clip((-room.width+r-x)/dx,1,0);
   if(dz>0)clip((room.back-r-z)/dz,0,-1);
   if(dz<0)clip((room.front+r-z)/dz,0,1);
-  for(const [a,b,s] of room.towers){
-    const u=x-a,v=z-b,l=dx*dx+dz*dz,k=u*dx+v*dz;
+  const l=dx*dx+dz*dz;
+  for(const p of room.towers){
+    const u=x-p[0],v=z-p[1],s=p[2],k=u*dx+v*dz;
     const delta=k*k-l*(u*u+v*v-(s+r)**2);
     if(delta<0||l===0)continue;
     const at=(-k-Math.sqrt(delta))/l;
     if(at<0||at>t)continue;
     clip(at,(u+at*dx)/(s+r),(v+at*dz)/(s+r));
   }
-  for(const [a,b,s,h,height] of room.boxes){
-    const d=dx||1e-10,e=dz||1e-10;
+  const d=dx||1e-10,e=dz||1e-10;
+  for(const box of solids(room)){
+    const {x:a,z:b,w:s,d:h}=box;
+    if(y+Math.min(0,dy*t)>box.top+r+.001)continue;
     const left=(a-x-s-r)/d,right=(a-x+s+r)/d,front=(b-z-h-r)/e,back=(b-z+h+r)/e;
     const tx=Math.min(left,right),tz=Math.min(front,back);
-    const top=floorAt(room,a,b)+height+r;
+    const top=box.top+r;
     const at=Math.max(tx,tz,dy<0?(top-y)/dy:-Infinity,0);
     if(at>=t||at>Math.min(Math.max(left,right),Math.max(front,back))||y+dy*at>top+.001)continue;
     if(at>Math.max(tx,tz)+.001)clip(at,0,0);
@@ -89,22 +99,28 @@ export function obstacle(room,x,z,y,dx,dz,dy,max,r=0){
   }
   // Terrain is affine between the six ramp boundaries. Intersect those
   // spans only, rather than sampling hundreds of points for each pulse.
-  const [a,b]=room.ramp,[u,v]=room.wing;
-  const cuts=[0,t];
-  for(const bound of [a,b]){const cut=(bound-z)/dz;if(cut>0&&cut<t)cuts.push(cut);}
-  for(const bound of [u,-u,v,-v]){const cut=(bound-x)/dx;if(cut>0&&cut<t)cuts.push(cut);}
-  cuts.sort((f,g)=>f-g);
-  let last=y-floorAt(room,x,z)-r;
-  for(let i=1;i<cuts.length;i++){
-    const ab=cuts[i],next=y+dy*ab-floorAt(room,x+dx*ab,z+dz*ab)-r;
-    if(next<0){clip(cuts[i-1]+(ab-cuts[i-1])*Math.max(0,last)/(last-next||1),0,0);break;}
-    last=next;
+  // Walk the ramp and terrace cuts in travel order. Most projectile
+  // steps cross none. Never allocate or sort an array per ray.
+  const a=room.ramp,b=room.wing;
+  let last=y-floorAt(room,x,z)-r,prev=0;
+  for(;;){
+    let end=t;
+    for(let i=0;i<2;i++){
+      const ramp=(a[i]-z)/dz,right=(b[i]-x)/dx,left=(-b[i]-x)/dx;
+      if(ramp>prev&&ramp<end)end=ramp;
+      if(right>prev&&right<end)end=right;
+      if(left>prev&&left<end)end=left;
+    }
+    const next=y+dy*end-floorAt(room,x+dx*end,z+dz*end)-r;
+    if(next<0){clip(prev+(end-prev)*Math.max(0,last)/(last-next||1),0,0);break;}
+    if(!(end<t))break;
+    prev=end;last=next;
   }
   return {t,nx,nz};
 }
 export function groundY(room,x,z,r=.35){
   let world=floorAt(room,x,z);
-  for(const [a,b,s,h,H] of room.boxes)if(Math.abs(x-a)<s+r&&Math.abs(z-b)<h+r)world=Math.max(world,floorAt(room,a,b)+H);
+  for(const b of solids(room))if(Math.abs(x-b.x)<b.w+r&&Math.abs(z-b.z)<b.d+r)world=Math.max(world,b.top);
   return world;
 }
 export function goal(deck){
