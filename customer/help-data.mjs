@@ -63,6 +63,7 @@ export const SOURCES = Object.freeze({
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
+  stopCode:{label:'Microsoft Windows stop-code troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/troubleshooting-windows-unexpected-restarts-and-stop-code-errors'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
   memory:{label:'Intel memory form factor and compatibility guide',url:'https://www.intel.com/content/www/us/en/gaming/resources/how-much-ram-gaming.html'},
@@ -119,12 +120,16 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
-export function inferCategory(text='',part=''){
+// A Windows crash message can appear on a blue or black screen; color alone does not identify a crash.
+const hasWindowsStopCode=s=>/\bbsod\b|\byour (?:device|pc) ran into a problem and needs to restart\b|\bwindows\b.{0,45}\bblue screen\b|\bblue screen\b.{0,45}\b(?:windows|stop code|of death)\b|\bwindows\b.{0,45}\bstop code\b|\bstop code\b.{0,45}\bwindows\b/iu.test(s);
+const canUseWindowsStopCode=os=>['unknown','windows11','windows10'].includes(os);
+export function inferCategory(text='',part='',os='unknown'){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
   if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
+  if(canUseWindowsStopCode(os)&&hasWindowsStopCode(clean(text)))return 'performance';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
@@ -141,15 +146,15 @@ export function normalizeHelpContext(input={}){
   const part=clean(typeof x.part==='object'?x.part?.label||x.part?.name||x.part?.id:x.part||x.component,120);
   const issue=clean(x.issue||x.message||x.description||(part?`I need help with ${part}.`:''));
   const raw=issue.toLowerCase();
+  const os=enumId(x.os,HELP_OS,/windows\s*11|win\s*11/u.test(raw)?'windows11':/windows\s*10|win\s*10/u.test(raw)?'windows10':/iphone|ipad|\bios\b/u.test(raw)?'ios':/android/u.test(raw)?'android':/macbook|macos|\bmac\b/u.test(raw)?'macos':/chromebook|chromeos/u.test(raw)?'chromeos':/linux|ubuntu/u.test(raw)?'linux':'unknown');
   const aliases={windows:'performance',software:'performance','data-recovery':'storage',ram:'memory',cpu:'hardware',gpu:'display',psu:'power',monitor:'display',network:'wifi',security:'malware'};
   const explicit=aliases[x.category]||x.category;
-  let category=HELP_CATEGORIES.some(c=>c.id===explicit)?explicit:inferCategory(issue,part||clean(x.app));
+  let category=HELP_CATEGORIES.some(c=>c.id===explicit)?explicit:inferCategory(issue,part||clean(x.app),os);
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(raw))category='power';
   else if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(raw))category='storage';
   if(['hardware','performance'].includes(category)&&part){const partId=part.toLowerCase(),specific={ram:'memory',memory:'memory',storage:'storage',gpu:'display',monitor:'display',power:'power',psu:'power'}[partId]||inferCategory('',part);if(['memory','storage','display','power'].includes(specific))category=specific;}
   const suppliedModel=clean(x.model,160),mention=category==='printer'?printerMention(issue):null;
   const knownPrinter=identifyPrinter(suppliedModel||mention?.model||(mention?.ambiguous?'':issue));
-  const os=enumId(x.os,HELP_OS,/windows\s*11|win\s*11/u.test(raw)?'windows11':/windows\s*10|win\s*10/u.test(raw)?'windows10':/iphone|ipad|\bios\b/u.test(raw)?'ios':/android/u.test(raw)?'android':/macbook|macos|\bmac\b/u.test(raw)?'macos':/chromebook|chromeos/u.test(raw)?'chromeos':/linux|ubuntu/u.test(raw)?'linux':'unknown');
   const browser=enumId(x.browser,HELP_BROWSERS,/firefox/u.test(raw)?'firefox':/\bbrave\b/u.test(raw)?'brave':/\bopera\b/u.test(raw)?'opera':/\bvivaldi\b/u.test(raw)?'vivaldi':/\bedge\b/u.test(raw)?'edge':/\bchrome\b/u.test(raw)?'chrome':/safari/u.test(raw)?'safari':'unknown');
   const popup=enumId(x.popup,POPUP_TYPES,/remote access|let.{0,20}(?:connect|control)|anydesk|teamviewer/u.test(raw)?'remote':/installed|downloaded|ran (?:it|the)/u.test(raw)?'downloaded':/notification|corner of/u.test(raw)?'notification':/pop.?up|browser|web ?page|\btab\b/u.test(raw)?'tab':'unknown');
   const buildLabels={preset:'Style',cpu:'Processor',board:'Motherboard',ram:'Memory',gpu:'Graphics',storage:'Storage',power:'Power supply',cooling:'Cooling',monitor:'Monitor',case:'Case'};
@@ -171,6 +176,7 @@ export function resolvePrinter(value,os='unknown',issue=''){
 const step=(id,title,instructions,expected,sources=[],extra={})=>({id,title,instructions,expected,sources,...extra});
 const sourceLinks=(ids)=>ids.map(id=>SOURCES[id]).filter(Boolean);
 const isWindows=c=>c.os==='windows11'||c.os==='windows10';
+const isStopCodeGuide=c=>c.category==='performance'&&canUseWindowsStopCode(c.os)&&hasWindowsStopCode(c.issue);
 const isMobile=c=>['mobile','android','ios'].includes(c.os);
 const osLabel=c=>HELP_OS.find(o=>o.id===c.os)?.label||'your device';
 const NOTIFICATION_SETTINGS=Object.freeze({chrome:'chrome://settings/content/notifications',edge:'edge://settings/content/notifications',brave:'brave://settings/content/notifications',opera:'opera://settings/content/notifications'});
@@ -272,6 +278,14 @@ export function buildHelpGuide(input={}){
     const damage=/smoke|spark|burning|swollen|liquid|spill/u.test(c.issue.toLowerCase());
     base.questions=['model'];base.title=damage?'Stop using the damaged equipment.':'Check the power path.';base.firstActions=damage?['Stop using the affected equipment.','Disconnect external power only if you can do so safely.','Tell INTA about the smell, spill, swelling or damage.']:['Check the outlet, power strip and cable.','Look for charging or power lights.','Note any beep or flashing-light pattern.'];
     base.steps=damage?[step('power-damage','Leave damaged parts alone',['Do not keep trying to start equipment that is smoking, sparking, swollen or liquid-damaged.','Do not open a power supply or puncture a battery.','Keep clear of an active electrical hazard and seek local emergency assistance if there is fire or immediate danger.'],'The damaged equipment is out of use while the situation is assessed.'),step('power-record','Describe the event',['Tell INTA the device model, what happened and whether it was connected to power.','Keep valuable files in mind; tell us if they have a separate backup.','Use the request controls below to arrange an assessment.'],'INTA can plan an appropriate hardware and data check.')]:[step('power-cable','Check external power',['Check that the cable or correct-rated charger is fully seated and the power strip is switched on.','Try an outlet you know works, if it is safe and accessible.','For a desktop, check the external power-supply switch; do not open the supply.'],'Power reaches the device or a particular outlet, adapter or cable is suspect.'),step('power-signs','Read the startup clues',['Press the normal power button once and observe lights, fans, beeps and the screen.','Record the exact beep or flashing pattern and the computer model.','If it sounds as though it starts but the screen is blank, use the Monitor & graphics guide.'],'You distinguish no power from a computer starting without a picture.',['display']),step('power-request','Match the replacement correctly',['Send INTA the computer model and the label from its charger or power supply, without serial numbers you do not need to share.','Connector shape alone does not establish electrical compatibility.','Ask for a checked replacement or diagnostic visit before purchasing parts.'],'The requested part can be checked against the real computer.')];
+  }else if(isStopCodeGuide(c)){
+    base.questions=['os','model'];base.title='Record the Windows crash message.';
+    base.firstActions=['Write down the exact stop code if it is visible.','Note whether Windows reaches the sign-in screen after it restarts.','If Windows starts normally, back up important files before trying repairs.'];
+    base.steps=[
+      step('stop-code-record','Capture the stop code and what changed',['A Windows crash can show a message on a blue or black screen. A blank screen or a monitor that says No signal is a different symptom.','Write down the exact stop code and any file name shown. If the message disappears too quickly, note that instead of trying to trigger another crash.','Note what you were doing, whether the crash repeats and any recent updates, drivers or hardware changes.'],'You have useful crash details without assuming the stop code proves a particular part is faulty.',['stopCode']),
+      step('stop-code-startup','Check whether Windows starts again',['If Windows reaches the desktop, back up important files before making changes.','If Windows keeps restarting or cannot reach sign-in, use Microsoft’s guidance from another device or contact INTA with the stop code and startup behavior.','If you do not have a confirmed backup, do not choose Reset this PC, reinstall Windows or format the drive while deciding how to recover the files.'],'You know whether Windows starts and have a safe next step for the files and the crash.',['stopCode']),
+    ];
+    base.escalation='Send INTA the stop code, how often it appears and whether Windows reaches sign-in. Leave out passwords and recovery keys.';
   }else if(c.category==='memory'||c.category==='performance'||c.category==='hardware'){
     base.questions=c.category==='performance'?['os','model','app']:['os','model'];base.title=c.category==='memory'?'Find out whether memory is the bottleneck.':c.category==='hardware'?'Choose parts that fit the real computer.':'Let’s find what is slowing things down.';
     base.firstActions=['Save your work and note when the problem happens.','Check which resource is busy during the slowdown.','Tell us the computer model and any recent changes.'];
@@ -282,7 +296,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||'',isStopCodeGuide(c)?'stop-code':''].join('|');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -319,5 +333,5 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  return helpRequestContext(changed||isStopCodeGuide(context)!==isStopCodeGuide(prior)?createHelpState(context):{...state,context},intent);
 }
