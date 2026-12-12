@@ -387,6 +387,7 @@ namespace Inta.Desktop
                 case "sourceUrl": return "Source"; case "sourceUrls": return "Sources"; case "relativePath": return "Relative path";
                 case "sha256": return "SHA-256"; case "cpus": return "Virtual CPUs";
                 case "url": return "Reference"; case "stopIf": return "Stop conditions"; case "when": return "When to use";
+                case "platformCompatibility": return "Reviewed platform compatibility";
                 case "reviewedAt": return "Editorial review"; case "observedAt": return "Observed at";
             }
             string words = Regex.Replace(key ?? "", "([a-z0-9])([A-Z])", "$1 $2").Replace("_", " ").Replace("-", " ")
@@ -402,7 +403,7 @@ namespace Inta.Desktop
             if (item.Kind == "tool") Action(detailActions, "Check in toolbox", delegate { LocatePackage(item); });
             if (item.Kind == "tool" || item.Kind == "job" || item.Kind == "method")
                 Action(detailActions, "Explain locally\u2026", delegate { ReviewExplanation(item); });
-            string[] priority = { "startHere", "steps", "verify", "stopIf", "bestFor", "when", "proof", "platforms", "mode", "pricing", "cautions", "evidenceStatus", "homepage", "downloadUrl", "docsUrl", "sourceUrl" };
+            string[] priority = { "startHere", "platformCompatibility", "steps", "verify", "stopIf", "bestFor", "when", "proof", "platforms", "mode", "pricing", "cautions", "evidenceStatus", "homepage", "downloadUrl", "docsUrl", "sourceUrl" };
             foreach (var pair in data.OrderBy(p => {
                 int rank = Array.IndexOf(priority,p.Key); return rank < 0 ? priority.Length : rank;
             }))

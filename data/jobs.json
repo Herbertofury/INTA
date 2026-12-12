@@ -1549,6 +1549,10 @@
       "usb-device-tree-view",
       "sumatrapdf"
     ],
+    "platformCompatibility": {
+      "Windows 11": "Settings → Bluetooth & devices → Printers & scanners. Select the printer and choose Open print queue. The automated Get Help troubleshooter in step 03 is for Windows 11.",
+      "Windows 10": "Settings → Devices → Printers & scanners. Select the printer and choose Open queue. Use the manual steps; this legacy reference does not establish current support or driver availability."
+    },
     "startHere": "Identify the exact printer and queue. Check whether another user or application can print to the same device.",
     "steps": [
       {

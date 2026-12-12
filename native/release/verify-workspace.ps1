@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Executable)
+param([Parameter(Mandatory)][string]$Executable,[switch]$PlaybooksOnly)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 $app = (Resolve-Path -LiteralPath $Executable).Path
@@ -63,11 +63,50 @@ try {
     } 'the directory on first launch'
     $search = Named 'Search all tools, playbooks and methods'
     if (!$search) { throw 'Global search missing' }
+    if (!$PlaybooksOnly) {
     $search.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('7-Zip')
     $null = Wait-For { Named 'Review installation for 7-Zip' } 'installation review'
     $null = Wait-For { Named 'Review launch for 7-Zip' } 'launch review'
     foreach ($name in @('Appearance Studio','Open offline hub','Scenarios','Local AI','Managed toolbox','Rescue media')) {
         if (!(Named $name)) { throw "Missing workspace feature: $name" }
+    }
+    }
+    $playbooks = Named 'Playbooks'
+    if ($null -eq $playbooks) { throw 'Existing native Playbooks navigation missing' }
+    $playbooks.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    $title = 'Restore printing without breaking other queues'
+    $queueUrl = 'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'
+    foreach ($windowsVersion in @(11,10)) {
+        $search = Wait-For { Named 'Search all tools, playbooks and methods' } 'native Playbooks search'
+        $value = $search.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
+        # Force an observed empty state first; the previous version's selected row cannot satisfy this check.
+        $value.SetValue('My print job is stuck in the print queue on Windows 99')
+        $null = Wait-For { Named 'No matching records' } 'invalid-version negative control'
+        $value.SetValue("My print job is stuck in the print queue on Windows $windowsVersion")
+        $row = Wait-For {
+            $results = Named 'Workspace results'
+            if ($null -ne $results) { $results.FindFirst($scope,$condition::new([Windows.Automation.AutomationElement]::NameProperty,$title)) }
+        } "canonical print-queue playbook for Windows $windowsVersion"
+        $row.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+        $null = Wait-For { Named 'Reviewed platform compatibility' } 'reviewed Windows version instructions'
+        $null = Wait-For { Named "Windows $windowsVersion" } "the exact version label in the native record"
+        # Inspect the real link and its affordance without invoking a browser or opening anything.
+        $null = Wait-For {
+            $link = Named $queueUrl
+            if ($null -ne $link -and $link.Current.ControlType -eq [Windows.Automation.ControlType]::Hyperlink) { $link }
+        } 'the exact official Microsoft documentation hyperlink'
+    }
+    if ($PlaybooksOnly) {
+        Add-Type -AssemblyName System.Windows.Forms
+        $row.SetFocus()
+        if (!$row.Current.HasKeyboardFocus) { throw 'Native result row could not receive keyboard focus' }
+        [System.Windows.Forms.SendKeys]::SendWait('^k')
+        $null = Wait-For {
+            $entry = Named 'Search all tools, playbooks and methods'
+            if ($entry -and $entry.Current.HasKeyboardFocus) { $entry }
+        } 'native Control+K keyboard focus in Playbooks'
+        'Actual native Playbooks: Windows 11 and 10 searches, exact official link and Control+K focus passed; nothing opened.'
+        return
     }
     $diag = Named 'Diagnostics'
     $diag.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()

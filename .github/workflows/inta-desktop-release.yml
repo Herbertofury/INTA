@@ -1,6 +1,12 @@
 name: Verify the unified Windows desktop
 on:
   workflow_dispatch:
+    inputs:
+      reviewed_playbooks_only:
+        description: Run only native Playbooks search and keyboard fixture in owned Windows CI
+        type: boolean
+        default: false
+        required: false
   pull_request:
     paths:
       - 'native/**'
@@ -16,6 +22,7 @@ permissions:
   contents: read
 jobs:
   windows-package:
+    if: inputs.reviewed_playbooks_only != true
     runs-on: windows-latest
     timeout-minutes: 50
     steps:
@@ -66,3 +73,27 @@ jobs:
             $uninstall = Start-Process msiexec.exe -WindowStyle Hidden -ArgumentList "/x `"$package`" /qn /norestart" -PassThru -Wait
             if ($uninstall.ExitCode) { throw "MSI uninstall failed: $($uninstall.ExitCode)" }
           }
+
+  native-playbooks-host:
+    if: github.event_name == 'workflow_dispatch' && inputs.reviewed_playbooks_only == true
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Build and test the existing Windows Workbench Playbooks path
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:CARGO_TARGET_DIR = Join-Path $env:RUNNER_TEMP 'inta-playbooks-cargo'
+          $env:INTA_DATA_DIR = Join-Path $env:RUNNER_TEMP 'inta-playbooks-state'
+          $out = Join-Path $env:RUNNER_TEMP 'inta-playbooks-workbench'
+          cargo build --locked --manifest-path native/workbench/Cargo.toml -p inta
+          if ($LASTEXITCODE) { throw 'Workbench core compilation failed' }
+          ./native/workbench/desktop/build.ps1 -OutputDirectory $out
+          Copy-Item -LiteralPath (Join-Path $env:CARGO_TARGET_DIR 'debug/inta.exe') -Destination (Join-Path $out 'inta.exe')
+          ./native/release/verify-workspace.ps1 -Executable (Join-Path $out 'inta-desktop.exe') -PlaybooksOnly
