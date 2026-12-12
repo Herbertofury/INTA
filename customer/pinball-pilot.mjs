@@ -46,12 +46,15 @@ export function makePilot(T,parent,data,scheme=0,closed=false){
     const idle=motion?Math.sin(t*2.4):0;
     const finish=d.execution;
     const shred=finish?Math.sin(finish.progress*Math.PI):0;
+    const pluck=finish?.route==='feather'?shred*finish.hand:0;
+    const crane=finish?.route==='reversal'?shred:0,crush=finish?.route==='meltdown'?shred:0;
+    const twist=(pluck||crane||crush)?Math.cos(finish.progress*Math.PI*1.67):0;
     root.position.set(d.x,d.y,d.z);root.rotation.y=-yaw;
     torso.visible=!first;
     pelvis.position.set((showcase?16:0)+swing*15*stride,901-18*stride+13*stride*Math.cos(q*2)-57*brace-37*shred,first?100:0);
     pelvis.rotation.set(-brace*.08,showcase?.115:stride*swing*.17,showcase?.047:.027*side*stride);
-    torso.rotation.set((showcase?.021:-.083)-.18*forward-.27*brace+.086*fire-.19*shred+idle*.009,
-      showcase?-.23:.19-swing*stride*.23+lag*.22+.29*shred,-.069*across-(showcase?.055:0));
+    torso.rotation.set((showcase?.021:-.083)-.18*forward-.27*brace+.086*fire-.19*shred+idle*.009+.28*crane*twist-.18*crush,
+      showcase?-.23:.19-swing*stride*.23+lag*.22+.29*shred+pluck*twist*.55-.36*crane,-.069*across+pluck*.19-(showcase?.055:0));
     head.rotation.set(d.pitch*.72-torso.rotation.x*.58+.015*idle-.146*shred,
       showcase?.14+.076*Math.sin(t*.69):-.16+lag*.26,showcase?.063:across*.054);
     for(let j=0;j<tail.length;j++){
@@ -80,8 +83,8 @@ export function makePilot(T,parent,data,scheme=0,closed=false){
         const aim=a>0?1:lift;
         armSwing=-a*stride*swing;
         const reach=shred*(a>0?.83:1.04);
-        shoulder.rotation.set(.14+armSwing*.41*(1-aim)+.81*aim+.37*lift+fire*.16+reach*.54,
-          a*(.19+.19*lift)+a*reach*.08,a*(.23+.18*brace+.18*aim-.18*reach));
+        shoulder.rotation.set(.14+armSwing*.41*(1-aim)+.81*aim+.37*lift+fire*.16+reach*.54+.35*shred+a*(pluck*twist*.83+crane*.45),
+          a*(.19+.19*lift)+a*reach*.08+pluck*.26,a*(.23+.18*brace+.18*aim-.18*reach-.28*crush+.27*crane));
         elbow.rotation.set(.57+aim*(.199+d.pitch*.73)+.18*armSwing*(1-aim)+.17*brace+reach*.24,.02,-a*.29);
         hand.rotation.set(-.1+.05*fire,0,a*.03);
       }

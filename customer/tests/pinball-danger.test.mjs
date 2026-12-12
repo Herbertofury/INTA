@@ -109,3 +109,44 @@ test('danger.bin carries a full articulated glTF with the provided body, eyes an
     }
   }
 });
+
+test('different openings branch to distinct finishers, reward once and return to the original pitch',()=>{
+  for(const [route,lost] of [['',0],['feather',1],['feather',2],['meltdown',3],['reversal',0]]){
+    const {s,d,e}=room();
+    Object.assign(e,{z:4.5,h:1.82,lost,stun:1,parried:route==='reversal'});
+    const second={...e,i:8,x:1.4,z:3.8,stun:0,hp:8,max:8,type:'sentinel',fire:9};
+    d.drones.push(second);
+    d.pitch=-.192;d.camera='third';d.charge=7;
+    play(s,1,{tapRip:true});
+    assert.equal(d.execution.route,route);
+    if(lost===1||lost===2)assert.equal(d.execution.hand,lost===1?1:-1);
+    // A friendly shot fired before the grab must not steal the execution.
+    d.orbs.push({friendly:true,x:e.x,z:e.z,h:e.h,vx:0,vz:0,vy:0,dmg:999,expires:d.t+2});
+    play(s,94);
+    assert.equal(d.finishes,1);assert.equal(d.reclaimed,8);
+    if(route==='reversal')assert.equal(d.charge,100);
+    if(route==='meltdown'){assert.ok(d.overdrive>8);assert.equal(d.kills,2);}
+    if(route==='feather'){assert.ok(second.stun>d.t+2);assert.equal(d.kills,1);}
+    play(s,99);
+    assert.ok(Math.abs(d.pitch+.192)<1e-8);assert.equal(d.execution,null);
+    assert.equal(d.wrecks.length,1);assert.equal(s.events.filter(e=>e.type==='deck-rip').length,1);
+    assert.equal(d.lastBreak.route,route);
+    if(route)assert.equal(s.events.filter(e=>e.type==='deck-'+route).length,1);
+  }
+});
+test('both eyes and chase camera resolve the same wing joints even at close range',()=>{
+  for(const camera of ['first','third'])for(const sign of [-1,1]){
+    const {d,e,s}=room();
+    e.z=3.3;e.h=2.55;e.stun=3;d.camera=camera;
+    const p=atWing(e,sign);
+    for(let i=0;i<4;i++){
+      d.yaw=Math.atan2(p.x-d.x,d.z-p.z);
+      const back=camera==='third'?3.32:0,rise=back*.395;
+      const gradient=(p.h-1.55-d.y-rise)/(Math.hypot(p.x-d.x,p.z-d.z)+back);
+      d.pitch=Math.atan((gradient*(9+back)+rise)/9);
+      play(s,1,{manual:true,fire:true});play(s,15);
+    }
+    assert.equal(e.lost,sign===-1?1:2);
+    assert.equal(e.hp,e.max-8);
+  }
+});

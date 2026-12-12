@@ -9,6 +9,20 @@ export const breaks={
   lancer:{name:'Wing shear',reward:850,time:.81},
   warden:{name:'Crown crush',reward:1700,time:1.04}
 };
+const counters={
+  reversal:{name:'Reversal',reward:6300,time:1.27,benefit:'WAVE REFILLED'},
+  feather:{name:'Last feather',reward:5700,time:1.46,benefit:'STUN FIELD'},
+  meltdown:{name:'Meltdown',reward:8000,time:1.24,benefit:'CORE SURGE'}
+};
+// A precision play has to precede the grab. Read the result at contact
+// so that an expiring stun cannot change the sequence halfway through it.
+export function breakRoute(d,e){
+  if(e?.type!=='danger')return '';
+  if(e.lost===3)return 'meltdown';
+  if(e.parried&&e.stun>d.t)return 'reversal';
+  return e.lost?'feather':'';
+}
+export function profileOf(f){return counters[f.route]??breaks[f.type];}
 export function available(d,e){
   if(e.type==='danger'&&e.elite)return e.hp>0&&(e.cracked||e.parried||e.lost===3||e.lost&&e.stun>d.t);
   return e.hp>0&&(e.type==='skate'||e.hp<=e.max*.5||e.stun>d.t||e.cracked);
@@ -41,11 +55,45 @@ function begin(s,d,room,e){
   d.execution={time:d.t,progress:0,type:e.type,id:e.i,score:0,spent:false,
     x:d.x,z:d.z,dx:x,dz:z,h:e.h,range:reach,
     side:finishSide(room,d,Math.atan2(x,-z)),ratio:Math.max(0,1-(.64+e.r)/reach),yaw:d.yaw,turn:Math.atan2(Math.sin(delta),Math.cos(delta)),pitch:d.pitch};
-  const end=d.t+breaks[e.type].time;
+  const f=d.execution;
+  f.route=breakRoute(d,e);
+  // The drone faces the player. Its left is the viewer's right.
+  f.hand=e.lost===1?1:-1;
+  const end=d.t+profileOf(f).time;
   e.stun=end;e.aim=null;e.breakAt=null;e.swoop=null;
   d.vx=d.vz=d.heat=d.zoom=0;
   d.safe=Math.max(d.safe,end+.25);d.grab=null;
   s.events.push({type:'deck-grab'});
+  if(f.route)s.events.push({type:'deck-'+f.route});
+}
+
+function payoff(d,room,f,origin,s,hit){
+  if(!f.route)return;
+  if(f.route==='reversal'){
+    // A catch shuts down the incoming volley even outside the blast.
+    for(const o of d.orbs){
+      if(!o.friendly)d.blasts.push({...o,r:.27,c:'#6afffe',score:0,time:d.t});
+    }
+    d.orbs=d.orbs.filter(o=>o.friendly);
+    d.charge=100;
+    d.rings.push({x:origin.x,z:origin.z,h:origin.h,time:d.t,surge:true,r:6.8,c:'#49f5ff'});
+    return;
+  }
+  const burst=f.route==='meltdown',reach=burst?8.8:10.6;
+  const tint=burst?'#ff7332':'#bba7ff';
+  d.rings.push({x:origin.x,z:origin.z,h:origin.h,time:d.t,surge:true,r:reach,c:tint});
+  // Sweep the courtyard from the socket. Machinery shields either side.
+  for(const e of d.drones){
+    const x=e.x-origin.x,z=e.z-origin.z,y=e.h-origin.h;
+    const distance=Math.hypot(x,z,y);
+    if(distance>reach||e.hp<=0||obstacle(room,origin.x,origin.z,origin.h,x,z,y,1,.07).t<.995)continue;
+    d.traces.push({x:origin.x,z:origin.z,h:origin.h,u:e.x,v:e.z,y:e.h,time:d.t,color:tint,style:'arc'});
+    if(burst)hit(s,d,e,Math.ceil(18-9*distance/reach),tint,'surge');
+    e.stun=Math.max(e.stun,d.t+(burst?.83:2.38));
+    e.aim=e.swoop=null;
+    e.fire=Math.max(e.fire,e.stun+.29);
+  }
+  if(burst)d.overdrive=d.t+8;
 }
 
 // Synchronized, short physical pull. The drone is removed exactly once
@@ -60,11 +108,12 @@ export function salvage(s,d,room,k,dt,hit){
   }
   const f=d.execution;
   if(!f)return false;
-  const profile=breaks[f.type];
+  const profile=profileOf(f);
   f.progress=clamp((d.t-f.time)/profile.time,0,1);
   const t=f.progress,lunge=smooth(t/.32);
   d.yaw=f.yaw+f.turn*lunge;
-  d.pitch=f.pitch*(1-lunge)+clamp(Math.atan2(f.h-d.y-1.55,f.range),-.33,.33)*lunge;
+  const lock=lunge*(1-smooth((t-.58)/.4));
+  d.pitch=f.pitch*(1-lock)+clamp(Math.atan2(f.h-d.y-1.55,f.range),-.33,.33)*lock;
   const scale=f.ratio*lunge;
   const x=f.x+f.dx*scale,z=f.z+f.dz*scale;
   if(!blocked(room,x,z,.36,d.y+.08)){
@@ -84,10 +133,11 @@ export function salvage(s,d,room,k,dt,hit){
       d.shield=Math.min(100,d.shield+24);d.dash=0;d.cool=0;
       d.overdrive=d.t+4;d.reclaimed+=e.type==='danger'?8:e.type==='warden'?4:2;
       f.score=profile.reward*s.multiplier*d.streak;s.score+=f.score;
-      d.lastBreak={x:e.x,y:e.h,z:e.z,r:e.r,time:d.t,yaw:d.yaw,name:profile.name,score:f.score,type:e.type};
+      d.lastBreak={x:e.x,y:e.h,z:e.z,r:e.r,time:d.t,yaw:d.yaw,name:profile.name,score:f.score,type:e.type,route:f.route,side:f.hand,lost:e.lost,benefit:profile.benefit};
       d.wrecks.push({...d.lastBreak,floor:floorAt(room,e.x,e.z),seed:e.i});
       if(d.wrecks.length>6)d.wrecks.shift();
       d.rings.push({x:e.x,z:e.z,h:d.y+.048,time:d.t,r:3.73,c:'#ff7242'});
+      payoff(d,room,f,e,s,hit);
       s.events.push({type:'deck-rip',style:profile.name,score:f.score});
     }
   }

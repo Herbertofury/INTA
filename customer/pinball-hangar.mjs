@@ -53,8 +53,17 @@ function effects(b,d,room,motion,t){
   }
   for(const r of d.rings){
     const m=(d.t-r.time)/.52;
-    if(motion)b.ring(r.x,r.z,r.h,r.r*(1-(1-m)**2),r.c,'glass');
-    glow(r.x,r.z,r.h,r.r*2*(1-m),r.c);
+    const radius=r.r*(1-(1-m)**2);
+    if(r.surge){
+      // Dynamic blast radii can be wider than the camera pullback.
+      // Ground the expanding wave so it never passes through the lens.
+      const floor=floorAt(room,r.x,r.z)+.057;
+      if(motion)b.piece('ring',r.x,r.z,floor,radius,.43,radius,r.c,'glass');
+      glow(r.x,r.z,floor,(1-m)*Math.min(6,r.r),r.c);
+    }else{
+      if(motion)b.ring(r.x,r.z,r.h,radius,r.c,'glass');
+      glow(r.x,r.z,r.h,r.r*2*(1-m),r.c);
+    }
   }
   for(const f of d.blasts)debris(b,f,d,room,motion);
   for(const l of d.traces)tracer(b,l,d,motion,t);
@@ -154,6 +163,7 @@ function overlay(ctx,d,w,h,project,room,motion){
   // Health bars follow their subjects on the camera plane, independent of
   // view direction. Hide the marker after a target ducks behind cover.
   for(const e of d.drones){
+    if(e.i===d.execution?.id)continue;
     const v=project(e.x,e.z,e.h+1.13*e.r+.34);
     if(!v||v[1]<57)continue;
     const [x,y]=v,W=e.type==='danger'?89:e.type==='warden'?66:33;
@@ -166,7 +176,7 @@ function overlay(ctx,d,w,h,project,room,motion){
     }
     if(e.type==='danger'){
       ctx.fillStyle=ink;ctx.fillRect(x-46.5,y-16,93,16);
-      const sign=e.stun>d.t?'STAGGER':e.aim?.strike?'EVADE':e.aim?'VOLLEY':e.cracked?'EXPOSED':'DANGER';
+      const sign=e.stun>d.t?(e.elite&&!e.lost&&!e.cracked&&!e.parried?'ARMORED':'STAGGER'):e.aim?.strike?'EVADE':e.aim?'VOLLEY':e.cracked?'EXPOSED':'DANGER';
       word(ctx,sign,x,y-5,10,e.aim?amber:white,1);
       for(const side of [-1,1]){
         ctx.fillStyle=(e.lost&(side<0?1:2))?'#4b4c58':fuel;
@@ -184,7 +194,7 @@ function overlay(ctx,d,w,h,project,room,motion){
   }
   const charge=d.drones.some(e=>e.breakAt);
   const danger=d.breakers.some(q=>!q.passed&&Math.hypot(d.x-q.x,d.z-q.z)<q.r+10);
-  if(d.grab!=null||d.t-d.lastBreak?.time<1.38){
+  if(d.execution||d.grab!=null||d.t-d.lastBreak?.time<1.38){
     salvageHUD(ctx,d,w,h,motion,word);
   }else if(charge||danger){
     const z=py+38;

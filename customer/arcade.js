@@ -465,6 +465,14 @@ function audioSystem() {
     }else if(id==='grab'){
       note(at,97,301,.23,.12,'triangle');note(at+.032,1720,131,.17,.044);
       note(at+.081,449,69,.155,.06,'triangle');
+    }else if(id==='reversal'){
+      [392,784,1319,1760].forEach((p,i)=>note(at+.09*i,p/2,p,.24,.043,'triangle'));
+      note(at+.18,120,590,.39,.083);
+    }else if(id==='feather'){
+      for(let j=0;j<7;j++)note(at+.22+j*.047,2060-143*j,289-j*22,.11,.061,'triangle');
+    }else if(id==='meltdown'){
+      [83,166,247].forEach((p,i)=>note(at+i*.064,p,p*3.1,.46,.071,'triangle'));
+      note(at+.54,167,23,.42,.124);
     }else if(id==='rip'){
       note(at,167,24,.42,.17,'triangle');note(at+.044,392,48,.21,.072);
       note(at+.12,1770,235,.15,.024,'triangle');
@@ -947,6 +955,7 @@ function mountPinball(host,options) {
     }
   }
   function aimDelta(dx,dy){
+    if(s.deck.execution)return;
     const sensitivity=1-.5*s.deck.zoom;
     s.deck.yaw+=dx*.0035*sensitivity;
     s.deck.pitch=clamp(s.deck.pitch-dy*.0033*sensitivity,-1.22,1.22);
@@ -1523,7 +1532,7 @@ function mountPinball(host,options) {
       controls.turn=Number(keys.has('turnRight'))-Number(keys.has('turnLeft'));
       controls.tilt=Number(keys.has('lookUp'))-Number(keys.has('lookDown'));
       controls.sight=view!=='flat'&&(sightToggle||mouseAim||keys.has('sight')||!!(pad&(1<<6)));
-      controls.manual=held('look')||mouseTrigger;
+      controls.manual=held('look')||mouseTrigger||(controls.sight&&controls.fire);
       controls.auto=controls.fire&&!controls.manual;
       controls.fire||=controls.manual;
     }
@@ -1746,10 +1755,10 @@ function mountPinball(host,options) {
     locker:s.locker&&{...s.locker,...foundry.kit.look,status:foundry.kit.status},coords:s.deck?'metres (+x right, +y up, -z forward)':isLong(s)?'Starship x -86 to 532, y -1774 to 652, +y down':'480 × 680 • origin upper left • +x right • +y down',spine:s.spine,view:cabinet.dataset.view,engine:cabinet.dataset.engine,render:foundry?.stats(),orbit:s.orbit,orbitMask:s.orbitMask,flux:s.siege?.flux,focus:s.focus,slowed:s.slowed,echoes:s.echoes.length,left:s.left,right:s.right,phase:s.phase,running,ball:{...s.ball},ballNumber:s.ballNumber,inShooter:s.inShooter,score:s.score,
     mode,tour:s.tour,multiplier:s.multiplier,charge:s.charge,chargeHits:s.chargeHits,overdrive:s.t<s.overdriveUntil,
     deck:s.deck&&{room:roomFor(s.deck).name,x:s.deck.x,y:s.deck.y,z:s.deck.z,yaw:s.deck.yaw,pitch:s.deck.pitch,
-      time:s.deck.t,grab:s.deck.grab,finisher:s.deck.execution?.type,execution:s.deck.execution?.progress,finishes:s.deck.finishes,reclaimed:s.deck.reclaimed,
+      time:s.deck.t,grab:s.deck.grab,finisher:s.deck.execution?.type,technique:s.deck.execution?.route,execution:s.deck.execution?.progress,finishes:s.deck.finishes,reclaimed:s.deck.reclaimed,
       view:s.deck.camera,overdrive:s.deck.overdrive-s.deck.t,bonus:s.deck.bonus,breakers:s.deck.breakers.length,drones:s.deck.drones.length,cells:s.deck.cells,hp:s.deck.shield,weapon:s.deck.weapon,
       charge:s.deck.charge,shots:s.deck.shots,zoom:s.deck.zoom,critical:s.deck.critical,parries:s.deck.parries,kills:s.deck.kills,dash:s.deck.dash,grounded:s.deck.grounded,locked,
-      targets:s.deck.drones.map(({i,type,x,z,h,hp,aim,stun,swoop,lost})=>({i,type,x,z,h,hp,alert:!!aim,stun:stun>s.deck.t,diving:!!swoop,lost})),incoming:s.deck.orbs.length},
+      targets:s.deck.drones.map(({i,type,x,z,h,hp,aim,stun,swoop,lost,angle,fold,fray,parried})=>({i,type,x,z,h,hp,alert:!!aim,stun:stun>s.deck.t,diving:!!swoop,lost,...(type==='danger'?{angle,fold,fray,parried}:{})})),incoming:s.deck.orbs.length},
     fleet:s.fleet&&{captured:s.fleet.captured,support:[supportRank(s,0),supportRank(s,1)],fuel:s.fleet.fuel,forwardOnly:s.fleet.forwardOnly,ship:shipFor(s.fleet).name,index:s.fleet.index,departure:s.fleet.departure,gate:shipFor(s.fleet).gate,flight:s.fleet.flight?.time,aiming:s.fleet.flight?.aiming,course:s.fleet.flight?.lane,power:s.fleet.flight?.power,drift:s.fleet.flight?.drift,rings:s.fleet.flight?.rings,visit:s.fleet.visit,armament:s.siege.armament},
     siege:s.siege&&{stage:s.siege.stage,wave:s.siege.wave,day:s.siege.day,endless:s.siege.endless,hull:s.siege.hull,kills:s.siege.kills,shots:s.siege.shots,
       rounds:s.siege.rounds,capacity:capacity(s.siege),reloads:s.siege.reloads||0,overload:s.siege.overload,

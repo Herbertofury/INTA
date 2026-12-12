@@ -55,9 +55,15 @@ export function makeSleeve(T,batching,geos,mats,kit){
     if(f>0){
       const pull=Math.max(0,Math.min(1,(f-.29)*3.4));
       const span=.5-.33*Math.cos(pull*Math.PI);
+      const route=d.execution.route,wind=route==='reversal'?rip:0;
+      const press=route==='meltdown'?rip:0;
+      const stroke=route==='feather'?rip*d.execution.hand:0;
       for(const [node,a] of [[left,-1],[right,1]]){
-        node.position.set(a*(224+104*span),-412+302*rip-115*span,-482-210*rip+182*span);
-        node.rotation.set(1.6+.23*rip,.22*a,-a*(.11+.23*rip),'YXZ');
+        const q=3.7*f;
+        const h=wind*137*Math.cos(q)+stroke*(166-294*span);
+        node.position.set(a*(224+104*span-190*press+127*wind*Math.sin(q)),
+          -412+302*rip-115*span+a*h+press*34,-482-210*rip+182*span-103*press-a*stroke*121);
+        node.rotation.set(1.6+.23*rip+wind*.24,.22*a+stroke*.21,-a*(.11+.23*rip+.65*press)+.7*wind,'YXZ');
       }
     }
     right.visible=f>0;

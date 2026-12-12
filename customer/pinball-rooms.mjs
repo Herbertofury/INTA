@@ -130,13 +130,15 @@ export function finishPose(room,d,base,motion){
   const f=d.execution,t=f.progress;
   const s=Math.sin(d.yaw),c=Math.cos(d.yaw);
   const q=clamp(Math.min(t/.29,(1-t)/.29),0,1);
-  const w=q*q*(3-2*q),side=motion?w*.97*f.side:0;
+  const w=q*q*(3-2*q),reversal=f.route==='reversal',meltdown=f.route==='meltdown';
+  const arc=f.route==='feather'?1.16:reversal?.79:meltdown?.89:.97;
+  const side=motion?w*arc*f.side:0;
   const yaw=d.yaw+side;
   const sx=Math.sin(yaw),cz=Math.cos(yaw);
-  const up=.395-(motion?.25:0)*w;
+  const up=.395+(motion?(meltdown?.36:reversal?-.45+.31*Math.sin(t*Math.PI):-.25):0)*w;
   const aim=Math.min(1.05,.45*Math.hypot(f.x+f.dx-d.x,f.z+f.dz-d.z))*w;
-  const x=d.x+aim*s,z=d.z-aim*c,y=d.y+1.55+(f.type==='danger'?.05:-.22)*w;
-  const length=base.back+((f.type==='danger'?3.58:3.16)-base.back)*w;
+  const x=d.x+aim*s,z=d.z-aim*c,y=d.y+1.55+(reversal?.36:f.type==='danger'?.11:-.22)*w;
+  const length=base.back+((reversal?4.18:f.route==='feather'?3.94:f.type==='danger'?3.58:3.16)-base.back)*w;
   const limit=obstacle(room,x,z,y,-sx,cz,up,length+.11,.273).t;
   const back=Math.min(length,limit-.11);
   if(back<1.31)return base;
@@ -157,18 +159,21 @@ export function eyePose(room,d){
     pitch:back?Math.atan2(Math.tan(d.pitch)*9-rise,9+back):d.pitch};
 }
 
-export function sightPitch(room,d){
+export function sightPitch(room,d,parts){
   if(d.camera!=='third')return d.pitch;
   const cam=eyePose(room,d);
   if(!cam.back)return d.pitch;
   const dx=Math.sin(d.yaw),dz=-Math.cos(d.yaw),dy=Math.tan(cam.pitch);
   let length=obstacle(room,cam.x,cam.z,cam.h,dx,dz,dy,60).t;
   for(const e of d.drones){
-    const u=e.x-cam.x,v=e.z-cam.z;
-    const along=u*dx+v*dz;
-    if(e.hp<=0||along<=cam.back||along>=length)continue;
-    const dist=(u*dz-v*dx)**2+(cam.h+along*dy-e.h)**2;
-    if(dist<=(e.r+Math.min(.21,along*.009))**2)length=along;
+    if(e.hp<=0)continue;
+    for(const p of parts?parts(e):[e]){
+      const u=p.x-cam.x,v=p.z-cam.z;
+      const along=u*dx+v*dz;
+      if(along<=cam.back||along>=length)continue;
+      const dist=(u*dz-v*dx)**2+(cam.h+along*dy-p.h)**2;
+      if(dist<=(p.r+Math.min(.21,along*.009))**2)length=along;
+    }
   }
   if(length<=cam.back+.05)return d.pitch;
   return Math.atan2(cam.h+length*dy-d.y-1.55,length-cam.back);

@@ -37,25 +37,33 @@ function coat(mesh,u){
   mat.customProgramCacheKey=()=>glint;
   mat.onBeforeCompile=p=>{
     Object.assign(p.uniforms,u);
-    p.fragmentShader='uniform float beat, priming, scorch, fracture, peel;\n'+p.fragmentShader;
+    // Keep the edge attached to the suit even during a full camera sweep.
+    p.vertexShader='varying vec3 laminate;\n'+p.vertexShader;
+    p.vertexShader=p.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n laminate = position;');
+    p.fragmentShader='varying vec3 laminate; uniform float beat, priming, scorch, fracture, peel, elite, polarity;\n'+p.fragmentShader;
     p.fragmentShader=p.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       vec3 coat=diffuseColor.rgb;
       float wire=smoothstep(.055,.22,coat.b-coat.r)*smoothstep(.15,.55,coat.g);
       float band=sin(beat*3.8+vViewPosition.x*4.0+vViewPosition.y*3.0)*.5+.5;
-      float metal=smoothstep(.04,.51,coat.b);
-      vec3 charged=mix(vec3(.055,.83,1.),vec3(1.,.113,.027),priming);
+
+      vec3 charged=mix(mix(vec3(.055,.83,1.),vec3(.91,.22,1.),elite),vec3(1.,.113,.027),priming);
+      charged=mix(charged,vec3(.07,1.,.78),polarity);
       vec3 circuit=mix(charged,vec3(1.,.49,.092),fracture*.82);
       ${wing?`
         float glass=smoothstep(.24,.63,coat.b);
         float shimmer=.5+.5*cos(band*3.+vViewPosition.x);
-        vec3 film=mix(vec3(.19,.062,.47),vec3(.014,.77,1.),shimmer*.72);
+        vec3 film=mix(mix(vec3(.19,.062,.47),vec3(.22,.018,.47),elite),
+          mix(vec3(.014,.77,1.),vec3(1.,.126,.42),elite),shimmer*.72);
+        float vein=smoothstep(.89,1.,cos(8.*laminate.y+5.*abs(laminate.x)-beat*4.));
+        film+=vec3(.95,.45,.032)*vein*elite*.64;
         diffuseColor.rgb=mix(coat*.67,film,glass*.85);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.17,.014),glass*priming*.9);
       `:eye?`
         diffuseColor.rgb=mix(vec3(.28,.002,.009),vec3(1.,.52,.11),max(coat.g,coat.b));
       `:`
-        diffuseColor.rgb=mix(coat*vec3(.85,.95,1.15),vec3(.87,.956,1.),smoothstep(.25,.7,coat.g)*.56);
+        vec3 base=mix(coat*vec3(.85,.95,1.15),vec3(.87,.956,1.),smoothstep(.25,.7,coat.g)*.56);
+        diffuseColor.rgb=mix(base,mix(vec3(.022,.013,.061),base*vec3(.96,.68,.85),smoothstep(.11,.8,coat.g)),elite*.86);
         diffuseColor.rgb=mix(diffuseColor.rgb,circuit*.82,wire*.65);
       `}
     `).replace('#include <emissivemap_fragment>',`
@@ -70,10 +78,12 @@ function coat(mesh,u){
       `}
       totalEmissiveRadiance+=vec3(1.,.31,.095)*scorch;
       if(peel>.001){
-        float grain=fract(sin(dot(floor(gl_FragCoord.xy/2.0),vec2(17.22,93.6)))*531.39);
-        float edge=grain-peel;
+        vec3 cell=floor(laminate*43.);
+        float flake=fract(sin(dot(cell,vec3(17.22,93.6,8.7)))*531.39);
+        float flow=.36*length(laminate-vec3(0.,1.19,.0))+.042*sin(laminate.y*24.+laminate.x*15.);
+        float edge=min(.99,flow)+.095*flake-peel*1.1;
         if(edge<0.)discard;
-        totalEmissiveRadiance+=vec3(1.,.29,.041)*(1.-smoothstep(0.,.14,edge));
+        totalEmissiveRadiance+=mix(vec3(1.,.29,.041),charged,polarity)*2.65*(1.-smoothstep(0.,.054,edge));
       }
     `);
   };
@@ -81,7 +91,7 @@ function coat(mesh,u){
   mesh.frustumCulled=false;
 }
 export function bindDanger(T,avatar){
-  const u={beat:{value:0},priming:{value:0},scorch:{value:0},fracture:{value:0},peel:{value:0}};
+  const u={beat:{value:0},priming:{value:0},scorch:{value:0},fracture:{value:0},peel:{value:0},elite:{value:0},polarity:{value:0}};
   const joints=new Map();
   avatar.traverse(o=>{
     if(o.isBone)joints.set(o.name,{node:o,home:o.position.clone()});
@@ -92,7 +102,7 @@ export function bindDanger(T,avatar){
     joint.node.rotation.set(x,y,z,'YXZ');
     return joint.node;
   };
-  function pose(e,t,motion,progress=0){
+  function pose(e,t,motion,progress=0,finish){
     avatar.visible=true;
     const a=motion?t:0,armed=e.aim?clamp(1-(e.aim.end-t)/e.aim.duration):0;
     const attack=motion?clamp(1-(t-e.lastVolley)/.42)||0:0;
@@ -103,19 +113,25 @@ export function bindDanger(T,avatar){
     const stagger=clamp(1-(t-e.hurt)/.23)||0;
     const seize=ease(progress/.31),rip=ease((progress-.34)/.17),collapse=ease((progress-.5)/.39);
     const damage=+!!e.cracked;
+    const active=Math.sin(progress*Math.PI);
+    const shear=finish?.route==='feather'?active*finish.hand:0;
+    const reverse=finish?.route==='reversal'?active:0;
+    const crush=finish?.route==='meltdown'?active:0;
+    u.elite.value=e.elite?1:0;
+    u.polarity.value=reverse;
     const vertical=motion?Math.sin(2.3*a+1)*.037:0;
     const scale=r*1.56;
-    avatar.position.set(e.x,e.h-1.24*scale+vertical+.17*seize-.18*collapse,e.z);
+    avatar.position.set(e.x,e.h-1.24*scale+vertical+.17*seize-.18*collapse+reverse*.39-crush*.37,e.z);
     avatar.scale.setScalar(scale);
     avatar.rotation.order='YXZ';
-    avatar.rotation.set(.16*rush-.068*attack+.19*stunned-.36*rip+.51*collapse,e.angle,
-      Math.sin(1.98*a)*.048+Math.cos(14*a)*.07*stagger,'YXZ');
+    avatar.rotation.set(.16*rush-.068*attack+.19*stunned-.36*rip+.51*collapse-crush*.38,e.angle+shear*.49+reverse*.37,
+      Math.sin(1.98*a)*.048+Math.cos(14*a)*.07*stagger-.43*shear+.21*reverse,'YXZ');
     u.beat.value=a;u.priming.value=armed+attack*(1-armed);
     u.scorch.value=stagger*.46+.4*Math.max(0,1-Math.abs(progress-.495)*14);
     u.fracture.value=damage;u.peel.value=ease((progress-.63)/.31);
     rot('G_pelvis',-.08+.22*rush,Math.sin(a)*.105,.062);
     rot('G_stomach',.08+.19*armed-.26*attack,-.08-.18*rip,-.07);
-    rot('G_chest',-.09+.21*stunned,-.19+.3*armed,.036+.18*rip);
+    rot('G_chest',-.09+.21*stunned,-.19+.3*armed,.036+.18*rip+.19*shear);
     rot('G_neck',-.085-.2*stunned,.06,.016);
     rot('GD_head',.05-.22*armed+.18*stunned-.18*attack-.41*rip,.21-.27*armed,.062*Math.sin(a*1.74));
     rot('GD_CS00_hairBack_base',-.09+.19*Math.sin(2*a)-.64*rush,Math.sin(a)*.14,-.15*attack);
@@ -136,7 +152,7 @@ export function bindDanger(T,avatar){
       rot('GD_foot_'+side,.31-.103*drift-.1*long,0,.04*v);
       rot('GD_shldr_'+side,0,-v*.036,v*(.025+.069*armed-.04*loose));
       rot('G_uparm_'+side,-.08*drift,-v*(.35+reach*.72-rush*.69-.37*loose),
-        v*(-1.04+.074*drift+.77*reach-.31*loose+.61*seize+.33*rip));
+        v*(-1.04+.074*drift+.77*reach-.31*loose+.61*seize+.33*rip+.71*reverse-.57*crush)+shear*.53);
       rot('G_lowarm_'+side,.11,-v*(.57+.09*drift-.36*reach-.42*loose),v*(.05-.14*armed));
       rot('GD_hand_'+side,0,-.13*v,v*(.09+.12*drift+.27*armed));
       for(const digit of 'abcde'){
@@ -153,8 +169,8 @@ export function bindDanger(T,avatar){
         const bone=wing(n,0,sweep,n==='Base'?lift:-.17-.11*q);
         const origin=joints.get(side+'_Wing_'+n).home;
         bone.position.copy(origin);
-        bone.position.x+=v*(.82*rip+.71*collapse);
-        bone.position.y+=rip*.22-.76*collapse;
+        bone.position.x+=v*(.82*rip+.71*collapse+.57*Math.abs(shear)*rip);
+        bone.position.y+=rip*.22-.76*collapse-.38*reverse+.25*shear*v;
         bone.position.z-=rip*.33;
         const gone=e.lost&(v<0?1:2);
         const loss=gone?ease((t-e.fell[v<0?0:1])/.32):0;
@@ -196,10 +212,10 @@ export function dangerRig(T,scene){
 const azure='#47eaff',white='#ffffd6',amber='#ff773d';
 export function dangerArt(live,rig,e,d,room,t,motion,progress,floorAt){
   const {piece,pose,bar}=live,s=Math.sin(e.angle),c=Math.cos(e.angle);
-  const ready=rig.pose(e,d.t,motion,progress);
+  const ready=rig.pose(e,d.t,motion,progress,d.execution?.id===e.i?d.execution:null);
   const aim=e.aim,prime=aim?clamp(1-(aim.end-d.t)/aim.duration):0;
   const pt=(dx,dz,h)=>[e.x+c*dx+s*dz,e.z-s*dx+c*dz,e.h+h];
-  const spark=e.stun>d.t?white:aim?amber:e.cracked?'#f3485c':azure;
+  const spark=e.stun>d.t?white:aim?amber:e.cracked?'#f3485c':e.elite?'#d78fff':azure;
   const pulse=1+.14*Math.sin(6*t);
   // The arrival field is also a visible, targetable energy silhouette if
   // the model stream is still decoding or the graphics driver lacks WebP.

@@ -101,11 +101,12 @@ function closest(room,d,x,z,h,reach,preferFront,except){
   }
   return found;
 }
+const hitVolumes=e=>e.type==='danger'?dangerTargets(e):[e];
 function shoot(s,d,k,room){
   const spec=tools[d.weapon],gear=s.siege.upgrades||{};
   const color=spec.color;
   const eye=d.y+1.55,auto=!k.tapFire&&(k.auto||!k.manual);
-  let yaw=d.yaw,pitch=auto?d.pitch:sightPitch(room,d);
+  let yaw=d.yaw,pitch=auto?d.pitch:sightPitch(room,d,hitVolumes);
   const assist=auto&&closest(room,d,d.x,d.z,eye,46,true);
   if(assist){
     yaw=Math.atan2(assist.x-d.x,d.z-assist.z);
@@ -127,7 +128,7 @@ function shoot(s,d,k,room){
       let t=wall.t,victim,perfect=false,wing=0;
       for(const e of d.drones){
         if(e.hp<=0||pass.has(e.i))continue;
-        const parts=e.type==='danger'?dangerTargets(e):[e];
+        const parts=hitVolumes(e);
         for(const part of parts){
           const u=part.x-x,v=part.z-z,w=part.h-h,along=u*dx+v*dz+w*dy;
           if(along<0)continue;
@@ -376,7 +377,8 @@ export function stepDeck(s,dt,k){
     }
     o.x+=o.vx*dt;o.z+=o.vz*dt;o.h+=o.vy*dt;
     if(o.friendly){
-      const victim=d.drones.find(e=>e.hp>0&&Math.hypot(e.x-o.x,e.z-o.z,e.h-o.h)<e.r+.34);
+      // A dart already on the way must not cancel a locked finisher.
+      const victim=d.drones.find(e=>e.i!==d.execution?.id&&e.hp>0&&Math.hypot(e.x-o.x,e.z-o.z,e.h-o.h)<e.r+.34);
       if(victim){
         hit(s,d,victim,Math.ceil(o.dmg*.5),'#ffea70','deflect');
         d.orbs.splice(i,1);
