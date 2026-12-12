@@ -1,3 +1,4 @@
+import {railChips,trackScore} from './pinball-reel.mjs';
 import {wells,coils,chambers} from './pinball-reactor-art.mjs';
 import {sapphire} from './pinball-prism.mjs';
 import {createOptics} from './pinball-optics.mjs';
@@ -589,6 +590,7 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
       const [x,y,xx,yy]=launchGateSegment;
       bar(x,y,7,xx,yy,7,3,7,brass);bar(x,y,11,xx,yy,11,2,2,white,'light');
     }
+    railChips(s,moving,t);
     for(const [side,wire] of orbitWires.entries()){
       const lit=s.orbitMask&(1<<side),color=lit?'#ffba3e':side?p:a;
       for(let n=0;n<3;n++){
@@ -654,6 +656,7 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
     if(g){
       combat(s,ship,aim,t);coils(moving,s,t);
       chambers(hud,s,width,height,motion);
+      trackScore(hud,s,width,height);
     }
     if(hull.visible){
       for(const side of [-1,1]){

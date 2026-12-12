@@ -511,3 +511,53 @@ body:has(#view-arcade:not([hidden]) [data-arcade-game=pinball]:not([hidden])) #m
   .inta-pinball .inta-deck-actions:has([data-rip]:not([hidden])) {gap:3px}
   .inta-pinball .inta-deck-actions:has([data-rip]:not([hidden])) button{min-width:42px;padding-inline:6px}
 }
+
+/* Score breaks stay inside the cabinet, including touch and fullscreen. */
+.inta-pinball .inta-next-wave {
+  position:absolute;z-index:3;right:16px;top:71px;border:1px solid #ffbf66ae;
+  color:#ffe3ab;background:#22171cf2;padding:8px 14px;border-radius:24px;
+  box-shadow:0 3px 13px #08102244;cursor:pointer;font:720 12px/1.35 system-ui
+}
+.inta-pinball .inta-next-wave[hidden] {display:none}
+.inta-pinball .inta-next-wave:is(:hover,:focus-visible){color:#120e1c;background:#ffc879}
+.inta-pinball .inta-game-overlay:has(.inta-score-hall){
+  justify-content:center;align-items:center;display:flex;background:linear-gradient(#07162c72,#031125c7);
+  padding:12px;backdrop-filter:blur(6px);pointer-events:auto
+}
+.inta-pinball .inta-game-overlay[hidden]{display:none}
+.inta-pinball .inta-score-hall{
+  background:linear-gradient(145deg,#0b273cfa,#041023fa);border-radius:18px;
+  border:1px solid #76cae45e;box-shadow:0 20px 54px #0009;
+  width:min(100%,567px);padding:24px;color:#f2feff;text-align:left;
+  max-height:100%;overflow:auto
+}
+.inta-pinball .inta-score-hall header{
+  position:static;display:flex;justify-content:space-between;align-items:center;text-transform:uppercase;
+  background:none;color:#77e8e9;padding:0;letter-spacing:.16em;border:0;font:800 11px/1.3 system-ui
+}
+.inta-pinball .inta-score-hall header button{font-size:12px;min-height:30px;padding:6px 15px;color:#edffff;background:#172e47}
+.inta-pinball .inta-score-hall h4{margin:0;color:#fff;font:800 clamp(24px,3.4vw,38px)/1.15 system-ui;letter-spacing:-.035em}
+.inta-pinball .inta-score-hall p{margin:8px 0 21px;max-width:none;font-size:14px;line-height:1.4;color:#bbd0de}
+.inta-pinball .inta-score-hall>div{display:grid;gap:10px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.inta-pinball .inta-score-hall>div button{
+  --rim:#70ebde;position:relative;display:flex;flex-direction:column;align-items:center;
+  min-width:0;padding:16px 3px;border-radius:13px;gap:5px;color:#fff;
+  box-shadow:inset 0 -2px 0 #80fdff14;border:1px solid #79dfff40;
+  background:radial-gradient(ellipse at 50% 23%,color-mix(in srgb,var(--rim) 21%,transparent),transparent 71%),#091a2f;
+  font:700 clamp(13px,1.5vw,18px)/1.28 system-ui;cursor:pointer;transition:border-color .16s,box-shadow .16s
+}
+.inta-pinball .inta-score-hall>div button:nth-child(2){--rim:#ffae5e}
+.inta-pinball .inta-score-hall>div button:last-child{--rim:#b190ff}
+.inta-pinball .inta-score-hall>div button:is(:hover,:focus-visible){border-color:var(--rim);box-shadow:0 0 20px #54b7a520}
+.inta-pinball .inta-score-hall>div button img{max-width:90%;height:auto;object-fit:contain;filter:drop-shadow(0 8px 9px #03091599)}
+.inta-pinball .inta-score-hall>div button span{color:var(--rim);font:660 11px/1.3 system-ui}
+.inta-pinball .inta-score-hall>div button small{margin-top:10px;font:590 11px/1.3 system-ui;color:#cfdeef}
+@media(max-width:670px),(max-height:475px){
+  .inta-pinball .inta-next-wave{top:91px;right:7px;padding:7px 10px;font-size:11px}
+  .inta-pinball .inta-score-hall{padding:13px}
+  .inta-pinball .inta-score-hall p{font-size:12px;margin:4px 0 11px}
+  .inta-pinball .inta-score-hall>div{gap:5px}
+  .inta-pinball .inta-score-hall>div button{padding:7px 0;font-size:clamp(10px,3vw,14px)}
+  .inta-pinball .inta-score-hall>div button img{width:clamp(48px,16vw,70px)}
+  .inta-pinball .inta-score-hall>div button small{font-size:9px;margin-top:4px}
+}

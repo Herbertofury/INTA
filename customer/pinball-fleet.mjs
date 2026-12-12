@@ -1,3 +1,4 @@
+import {earnedRank} from './pinball-scoring.mjs';
 import {bumpers,rollovers,shooter} from './pinball-table.mjs';
 
 export const ships = [
@@ -138,6 +139,7 @@ export function fleetCheckpoint(table) {
   const {fleet,siege}=table;
   return {version:1,index:fleet.index,captured:fleet.captured??[0,0],fuel:fleet.fuel??0,armament:siege.armament,seed:siege.seed,
     score:table.score,hull:siege.hull,maxHull:siege.maxHull,upgrades:siege.upgrades,overload:siege.overload||0,
+    rank:table.tour?.rank,points:table.tour?.points,
     multiplier:table.multiplier,ball:table.ballNumber,kills:siege.kills,flux:siege.flux,orbitMask:table.orbitMask};
 }
 
@@ -157,7 +159,7 @@ export function readFleetCheckpoint(storage) {
     }
     const captured=[0,1].map(i=>Number.isInteger(record.captured?.[i])&&valid(record.captured[i],1,6)?record.captured[i]:0);
     const overload=Number.isInteger(record.overload)&&valid(record.overload,0,72)?record.overload:0;
-    return {...record,captured,overload,fuel:Number.isInteger(record.fuel)?record.fuel&5:0,upgrades,flux:valid(record.flux,0,100)?record.flux:0,orbitMask:[1,2].includes(record.orbitMask)?record.orbitMask:0};
+    return {...record,...earnedRank(record),captured,overload,fuel:Number.isInteger(record.fuel)?record.fuel&5:0,upgrades,flux:valid(record.flux,0,100)?record.flux:0,orbitMask:[1,2].includes(record.orbitMask)?record.orbitMask:0};
   }catch{return null;}
 }
 

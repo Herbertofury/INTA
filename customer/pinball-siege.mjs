@@ -1,3 +1,4 @@
+import {launchNova,runTour} from './pinball-scoring.mjs';
 import {bowEdge} from './pinball-meridian.mjs';
 import {readyRounds,spendRound,syncCores,targetCore,boarderContact,breach} from './pinball-reactors.mjs';
 import {PINBALL} from './pinball-table.mjs';
@@ -135,6 +136,7 @@ function arcChain(table,target,bolt) {
 function nova(table){
   const {siege,ball}=table;
   siege.flux=0;
+  launchNova(table);
   siege.novaAt=table.t;
   siege.novaOrigin={x:ball.x,y:ball.y};
   siege.bolts=siege.bolts.filter(b=>!b.hostile);
@@ -246,6 +248,7 @@ export function stepSiege(table,dt,input) {
   const cores=syncCores(table,ship);
   readyRounds(siege,dt);
   const time=siege.elapsed+=dt;
+  const scoring=runTour(table,dt);
   if(siege.arcs.length)siege.arcs=siege.arcs.filter(a=>a.until>table.t);
   // Solace's rescue coils pull only while firing in the active playfield.
   // Counter gravity and damp transverse drift. The ball still has to make
@@ -263,7 +266,7 @@ export function stepSiege(table,dt,input) {
   if(input.nova&&!siege.heldNova&&siege.flux>=100&&!departing&&!table.inShooter&&table.t>=table.tiltUntil)nova(table);
   siege.heldNova=!!input.nova;
   const total=Math.min(18,4+siege.wave*2);
-  if (!departing&&!sortie&&time>=siege.nextSpawn && siege.spawned<total) {
+  if (!scoring&&!departing&&!sortie&&time>=siege.nextSpawn && siege.spawned<total) {
     const count=table.fleet?Math.min(total-siege.spawned,3+table.fleet.index):1;
     for(let i=0;i<count;i++){
       const enemy=drone(siege);
@@ -279,7 +282,7 @@ export function stepSiege(table,dt,input) {
     const interval=siege.wave%maxWave===0?1.7:Math.max(.72,1.75-siege.wave*.19);
     siege.nextSpawn=time+interval*(table.fleet?count*.85:1);
   }
-  if(siege.stage==='combat'&&table.fleet?.captured)support(table,time,targetRelay);
+  if(!scoring&&siege.stage==='combat'&&table.fleet?.captured)support(table,time,targetRelay);
   // Repairs and formation abilities change the shared reserve.
   if(cores&&siege.coreBudget!==siege.hull)syncCores(table,ship);
   const wing=siege.upgrades.escort;
@@ -299,6 +302,7 @@ export function stepSiege(table,dt,input) {
       const target=rescueTarget(ship,table.fleet.visit,ball);
       aim={x:ball.x*2-target.x+.15*ball.vx,y:ball.y*2-target.y+.15*ball.vy};
     }
+    if(!aim&&scoring)aim={x:ball.x+Math.max(-92,Math.min(92,(ball.x-223)*.56)),y:ball.y+182};
     if(!aim&&departing)aim={x:2*ball.x-ship.gate.x,y:2*ball.y-ship.gate.y};
     if(!aim){
       let nearest=Infinity;
@@ -415,5 +419,5 @@ export function stepSiege(table,dt,input) {
   }
   siege.enemies=siege.enemies.filter(enemy=>enemy.hp>0);
   if (siege.hull<=0) { siege.hull=0; endSiege(table,false); }
-  else if (!departing&&!sortie&&siege.spawned===total && siege.enemies.length===0) nextDraft(table);
+  else if (!scoring&&!departing&&!sortie&&siege.spawned===total && siege.enemies.length===0) nextDraft(table);
 }
