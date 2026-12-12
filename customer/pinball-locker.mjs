@@ -1,3 +1,4 @@
+import {gameSaves} from './pinball-saves.mjs';
 import {readMedals} from './pinball-duel.mjs';
 import {pilotSurfaces} from './pinball-iona.mjs';
 import {uniformNames} from './pinball-tailor.mjs';
@@ -6,7 +7,7 @@ import {makePilot} from './pinball-pilot.mjs';
 const key='inta.arcade.flight-suit.v1';
 function loadLook(medals){
   try{
-    const saved=JSON.parse(localStorage.getItem(key));
+    const saved=JSON.parse(gameSaves.getItem(key));
     if(Number.isInteger(saved?.scheme)&&uniformNames[saved.scheme]&&(saved.scheme!==3||medals))return {scheme:saved.scheme,closed:saved.closed===true};
   }catch{}
   return {scheme:0,closed:false};
@@ -39,8 +40,7 @@ function stage(T){
   }};
 }
 export function crewKit(T,refresh){
-  let medals=0;
-  try{medals=readMedals(localStorage);}catch{}
+  let medals=readMedals(gameSaves);
   const controller=new AbortController(),look=loadLook(medals);
   let pending=false,error=false,surfaces=null,model,booth,revision=0;
   function invalidate(){model?.destroy();model=null;revision++;}
@@ -66,7 +66,7 @@ export function crewKit(T,refresh){
     if(!Number.isInteger(scheme)||!uniformNames[scheme]||scheme===3&&!medals)return;
     if(scheme===look.scheme&&closed===look.closed)return;
     Object.assign(look,{scheme,closed:!!closed});
-    try{localStorage.setItem(key,JSON.stringify(look));}catch{}
+    gameSaves.setItem(key,JSON.stringify(look));
     invalidate();
   }
   const still={x:0,y:0,z:0,vx:0,vz:0,step:0,dash:0,yaw:0,heat:0,zoom:0,pitch:0,grounded:true,weapon:'pulse',landAt:-10,t:0};

@@ -1,3 +1,4 @@
+import {gameSaves} from './pinball-saves.mjs';
 import {captureFinish,startReview} from './pinball-replay.mjs';
 import {playFoil} from './pinball-acoustics.mjs';
 import {awardFoil,readMedals,duelMoves,prepareDuel,readDuels,saveDuel} from './pinball-duel.mjs';
@@ -30,12 +31,12 @@ const dailyScores = value => Object.fromEntries(Object.entries(value||{})
   .sort(([a],[b])=>b.localeCompare(a)).slice(0,14));
 const readRecord = () => {
   let saved;
-  try { saved=JSON.parse(localStorage.getItem(recordKey) || '{}'); } catch { saved={}; }
+  try { saved=JSON.parse(gameSaves.getItem(recordKey) || '{}'); } catch { saved={}; }
   const record=Object.fromEntries(['pinball','siege','endless','endlessWave','fleet','survivors',...recordNames].map(key=>[key,validScore(saved?.[key])?saved[key]:0]));
   record.daily=dailyScores(saved?.daily);
   return record;
 };
-const writeRecord = value => { try { localStorage.setItem(recordKey, JSON.stringify(value)); return true; } catch { return false; } };
+const writeRecord = value => gameSaves.setItem(recordKey,JSON.stringify(value));
 
 const CHARACTER_ACTIONS = Object.freeze({
   idle:['RestPose','Idle1_1','Idle','Blink','Acknowledge'],
@@ -940,8 +941,7 @@ function mountPinball(host,options) {
   cabinet.querySelector('.inta-pinball-controls').append(q('[data-fullscreen]'));
   const screen=q('.inta-pinball-screen');
   const startWave=q('[data-next-wave]');
-  let music=true,cursor=null;
-  try{music=localStorage.getItem('inta.arcade.music')!=='off';}catch{}
+  let music=gameSaves.getItem('inta.arcade.music')!=='off',cursor=null;
   const musicButton=document.createElement('button');
   musicButton.type='button';musicButton.dataset.soundtrack='';
   function syncMusic(){
@@ -1046,10 +1046,8 @@ function mountPinball(host,options) {
   }
   function mouseLook(e){if(locked&&running&&s.deck)aimDelta(e.movementX,e.movementY);}
   let foundry=null,physics=null,lost=false,view='track',loading=false;
-  try{
-    const stored=localStorage.getItem('inta.arcade.camera');
-    if(['track','table','low','top','flat'].includes(stored))view=stored;
-  }catch{}
+  const stored=gameSaves.getItem('inta.arcade.camera');
+  if(['track','table','low','top','flat'].includes(stored))view=stored;
   function syncView(){
     const in3d=!!foundry&&view!=='flat'&&!lost;
     if(!in3d&&review)closeReview(false);
@@ -1076,7 +1074,7 @@ function mountPinball(host,options) {
     import('./pinball-3d.mjs').then(({mountFoundry})=>{
       if(destroyed)return;
       foundry=mountFoundry(rendererCanvas,()=>{lost=true;syncView();paint();},()=>{lost=false;syncView();paint();},()=>{if(destroyed)return;if(s.locker){updateLocker();paint();}else if(s.deck&&!running)paint();});
-      try{if(localStorage.getItem('inta.arcade.optics')==='off')foundry.lights(false);}catch{}
+      if(gameSaves.getItem('inta.arcade.optics')==='off')foundry.lights(false);
       syncView();paint();
     }).catch(err=>{
       lost=true;syncView();q('[data-notice]').textContent='3D graphics unavailable. Playing in 2D.';
@@ -1153,7 +1151,7 @@ function mountPinball(host,options) {
   function flipCamera(){
     if(!s.deck)return;
     s.fleet.camera=s.deck.camera=s.deck.camera==='third'?'first':'third';
-    try{localStorage.setItem('inta.arcade.deckView',s.deck.camera);}catch{}
+    gameSaves.setItem('inta.arcade.deckView',s.deck.camera);
     if(view==='flat'&&!lost){view='track';syncView();initGraphics();}
     updateScore();canvas.focus({preventScroll:true});
   }
@@ -1208,7 +1206,7 @@ function mountPinball(host,options) {
     q('[data-boost-label]').textContent=tour?.scoring?'BOOST':siege?'RELAY':'BOOST';
     q('[data-boost]').textContent=tour?.scoring?(s.multiplier*(s.t<s.overdriveUntil?2:1))+'×':siege?`${Math.ceil(100*siege.hull/siege.maxHull)}%`:s.multiplier+'×';
     q('[data-high]').textContent=bestScore().toLocaleString();
-    q('[data-record-scope]').textContent=tour?.league?shipFor(s.fleet).name+' score run':siege?.day?`${siege.day} UTC · This browser`:
+    q('[data-record-scope]').textContent=gameSaves.temporary?'Saved until page reload':tour?.league?shipFor(s.fleet).name+' score run':siege?.day?`${siege.day} UTC · This browser`:
       siege?.endless&&record.endlessWave?`Furthest wave ${record.endlessWave}`:'Saved on this browser';
     q('[data-launch]').disabled=!running||(!s.fleet?.flight?.aiming&&!['ready','playing'].includes(s.phase));
     q('[data-launch]').title=s.phase==='playing'?'Hold Space or gamepad Back to slow time':'Hold Space and release to launch';
@@ -1321,7 +1319,7 @@ function mountPinball(host,options) {
     }
     if(mode==='fleet'){
       s.fleet={index:0,flight:null,departure:false,captured:[0,0]};
-      try{if(localStorage.getItem('inta.arcade.deckView')==='third')s.fleet.camera='third';}catch{}
+      if(gameSaves.getItem('inta.arcade.deckView')==='third')s.fleet.camera='third';
       s.siege.armament='pulse';
       s.tour=createTour();
       paintPinballDeck(deck.getContext('2d'),mode,shipFor(s.fleet));
@@ -1331,7 +1329,7 @@ function mountPinball(host,options) {
   function resume(){
     if(destroyed||review||s.locker||s.deck?.duel?.preview||s.deck?.duel?.result||s.siege?.stage==='draft')return;
     if(s.phase==='over'||(!begun&&s.siege?.day&&s.siege.day!==new Date().toISOString().slice(0,10)))fresh();
-    if(!begun){begun=true;options.react?.('start',{mode});if(s.fleet&&!s.fleet.challenge&&!s.fleet.slot&&!s.tour?.league)storeFleetCheckpoint(localStorage,s);}
+    if(!begun){begun=true;options.react?.('start',{mode});if(s.fleet&&!s.fleet.challenge&&!s.fleet.slot&&!s.tour?.league)storeFleetCheckpoint(gameSaves,s);}
     q('[data-arsenal]').hidden=true;
     running=true;overlay.hidden=true;updateScore();options.audio.unlock();clock.start();canvas.focus({preventScroll:true});
   }
@@ -1367,8 +1365,7 @@ function mountPinball(host,options) {
     overlay.innerHTML=`<h4>Wave ${s.siege.wave} cleared</h4><p>Choose an upgrade for the next wave.</p><div class="inta-siege-draft">${s.siege.choices.map(key=>`<button type="button" data-upgrade="${key}"><svg aria-hidden="true" viewBox="0 0 32 32" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none"><path d="${emblems[key]}"/></svg><small>${key==='repair'?'Instant':'Rank 0'+((s.siege.upgrades[key]??0)+1)}</small><strong>${siegeUpgrades[key].name}</strong><span>${siegeUpgrades[key].description}</span></button>`).join('')}</div>`;
     overlay.querySelector('button')?.focus({preventScroll:true});
   }
-  let drag=null,medals=0;
-  try{medals=readMedals(localStorage);}catch{}
+  let drag=null,medals=readMedals(gameSaves);
   function updateLocker(){
     if(!s.locker||!foundry)return;
     const {look,status}=foundry.kit;
@@ -1411,7 +1408,7 @@ function mountPinball(host,options) {
     q('[data-duel-go]').focus({preventScroll:true});
   }
   function duelCard(){
-    const d=s.deck,log=readDuels(localStorage),best=log[+d.late],mask=best.mask;
+    const d=s.deck,log=readDuels(gameSaves),best=log[+d.late],mask=best.mask;
     cabinet.dataset.duelScreen='choice';
     const names=duelMoves.map(([name],i)=>
       `<button type="button" data-technique="${i}" aria-pressed="false" data-earned="${!!(mask&1<<i)}" aria-label="${name}${mask&1<<i?', earned':''}">${name}</button>`).join('');
@@ -1456,7 +1453,7 @@ function mountPinball(host,options) {
     overlay.innerHTML=`<section class="inta-danger-result" aria-label="Duel results">
       <small>${roomFor(d).title} &nbsp; / &nbsp; ${won?'VICTORY':'DEFEAT'}</small>
       <h4>${esc(finish)}</h4>
-      <p>${(ms/1000).toFixed(2)} s${unsaved?' · Could not save locally':record?' · New best time':''} &nbsp; / &nbsp; ${s.score.toLocaleString()} points</p>
+      <p>${(ms/1000).toFixed(2)} s${unsaved?' · Saved until page reload':record?' · New best time':''} &nbsp; / &nbsp; ${s.score.toLocaleString()} points</p>
       ${recovered?`<div class="inta-reel-tools">${replayButton()}<button type="button" class="inta-foil-award" data-foil-award ${!foundry||lost||view==='flat'?'hidden':''}>${d.duel.newFoil?'Morpho unlocked':'Morpho'} · Try on wings</button></div>`:''}
       <div class="inta-danger-enter"><button class="inta-arcade-primary" data-duel-retry type="button">Rematch</button>
       <button data-duel-area="${s.fleet.index}" type="button">Setup</button><button data-duel-exit type="button">Back</button></div>
@@ -1480,7 +1477,7 @@ function mountPinball(host,options) {
     const {title,guide,start}=PINBALL_MODES[mode];
     q('[data-arsenal]').hidden=!s.fleet||begun;
     if(s.fleet&&!begun){
-      const slots=Object.keys(approachNames).map(slot=>readFleetCheckpoint(localStorage,slot)).filter(Boolean);
+      const slots=Object.keys(approachNames).map(slot=>readFleetCheckpoint(gameSaves,slot)).filter(Boolean);
       const checkpoints=slots.map(({index,slot,score})=>{
         const label=slot==='fleet'?'Resume':approachNames[slot];
         return `<button type="button" data-fleet-continue="${slot}" title="${score.toLocaleString()} points">${label} at ${ships[index].name}</button>`;
@@ -1557,8 +1554,8 @@ function mountPinball(host,options) {
         case 'deck-breach':notice='Danger exposed. Close in and use Wingbreaker.';break;
         case 'duel-complete':{
           stop();
-          const {record,unsaved}=saveDuel(localStorage,s.deck);
-          Object.assign(s.deck.duel,{record,unsaved});
+          const {record,unsaved}=saveDuel(gameSaves,s.deck);
+          Object.assign(s.deck.duel,{record,unsaved:unsaved||gameSaves.temporary});
           options.react?.(e.won?'victory':'defeat',{mode,score:s.score});
           options.audio.finish(e.won);
           notice=e.finish+' · '+(e.ms/1000).toFixed(2)+' seconds.';
@@ -1571,7 +1568,7 @@ function mountPinball(host,options) {
           notice=e.style+' +'+e.score+(d.duel?'':' · Shield recovered. Charged volleys stored.');
           if(d.lastBreak?.type==='danger'){
             const old=medals;
-            medals=awardFoil(localStorage,e.style,old);
+            medals=awardFoil(gameSaves,e.style,old);
             if(!old&&medals){
               if(d.duel)d.duel.newFoil=true;
               notice+=' Morpho wings unlocked in Flight suit.';
@@ -1582,7 +1579,7 @@ function mountPinball(host,options) {
         case 'deck-motor':notice=s.deck?.duel?'Overdrive for six seconds.':'Overdrive for six seconds. Six charged volleys stored for the ball.';break;
         case 'deck-cell':notice=s.deck?.cells.length?'Cell recovered. Follow the fuel signal.':'All three cells secured. Head back to the ball.';break;
         case 'refuelled':
-          if(s.fleet.slot==='fuel'&&s.siege.wave===1)storeFleetCheckpoint(localStorage,s);
+          if(s.fleet.slot==='fuel'&&s.siege.wave===1)storeFleetCheckpoint(gameSaves,s);
           clearControls();announce('Fuel online  /  Nova charged'+(e.repair?'  /  +'+e.repair+' hull':''));notice=e.overload?'Reactor restored. '+e.overload+' overload volleys ready.':'Reactor restored. Back to the ball.';break;
         case 'breach':notice='Shield breached.';break;
         case 'repair-pulse':notice='Solace sent a repair pulse.';break;
@@ -1591,7 +1588,7 @@ function mountPinball(host,options) {
           paintPinballDeck(deck.getContext('2d'),mode,shipFor(s.fleet));
           notice=e.success?(e.id?'Kestrel secured · Escort and covering fire':'Solace secured · Repair pulses online'):'Back aboard. Contract expired.';
           announce(notice);updateFleetRoute();
-          if(!s.fleet.departure)storeFleetCheckpoint(localStorage,s);
+          if(!s.fleet.departure)storeFleetCheckpoint(gameSaves,s);
           break;
         case 'multiball': notice='Multiball! Keep any one of the three in play.';break;
         case 'orbit-exit': notice='One orbit lit. Hit the opposite ramp for a jackpot.';break;
@@ -1619,7 +1616,7 @@ function mountPinball(host,options) {
         case 'tender-timeout': notice='Time expired. Use the cannon to rejoin the fleet.';break;
         case 'fleet-arrived':
           paintPinballDeck(deck.getContext('2d'),mode,shipFor(s.fleet));
-          storeFleetCheckpoint(localStorage,s);
+          storeFleetCheckpoint(gameSaves,s);
           updateFleetRoute();
           notice=`Docked at ${shipFor(s.fleet).name}. Defend the relay.`;
           break;
@@ -1634,7 +1631,7 @@ function mountPinball(host,options) {
           }
           overlay.innerHTML=`<h4>${won?'Relay secured':s.siege?.failure==='cores'?(s.fleet?'All cores offline':'Relay offline'):s.siege?'Mission ended':'Game over'}</h4><p>${s.score.toLocaleString()} points${s.siege?` · ${s.siege.kills} drones down · Wave ${s.siege.wave}`:''}</p><button class="inta-arcade-primary" type="button" data-restart>Play again</button>`;
           overlay.querySelector('button').focus({preventScroll:true});
-          if(s.fleet&&!s.tour?.league&&!s.fleet.challenge)storeFleetCheckpoint(localStorage,null,s.fleet.slot);
+          if(s.fleet&&!s.tour?.league&&!s.fleet.challenge)storeFleetCheckpoint(gameSaves,null,s.fleet.slot);
           notice=won?(s.fleet?'All three ships secured.':'All five waves cleared.'):'Game finished.';break;
         }
       }
@@ -1717,7 +1714,7 @@ function mountPinball(host,options) {
     }
     if(button.hasAttribute('data-soundtrack')){
       music=!music;syncMusic();
-      try{localStorage.setItem('inta.arcade.music',music?'on':'off');}catch{}
+      gameSaves.setItem('inta.arcade.music',music?'on':'off');
       if(music&&!settings.sound){
         host.closest('.inta-arcade')?.querySelector('[data-arcade-sound][aria-pressed=false]')?.click();
       }
@@ -1725,12 +1722,12 @@ function mountPinball(host,options) {
     }
     if(button.hasAttribute('data-optics')&&foundry){
       const on=foundry.lights(!foundry.cinematic);
-      try{localStorage.setItem('inta.arcade.optics',on?'on':'off');}catch{}
+      gameSaves.setItem('inta.arcade.optics',on?'on':'off');
       syncView();paint();return;
     }
     if(button.dataset.view){
       view=button.dataset.view;
-      try{localStorage.setItem('inta.arcade.camera',view);}catch{}
+      gameSaves.setItem('inta.arcade.camera',view);
       syncView();initGraphics();paint();if(running)canvas.focus({preventScroll:true});return;
     }
     if(button.dataset.weapon&&s.fleet&&!begun){chooseWeapon(button.dataset.weapon);return;}
@@ -1741,7 +1738,7 @@ function mountPinball(host,options) {
       notice='Ready to play.';q('[data-notice]').textContent=notice;showMode();syncControllerClock();return;
     }
     if(button.hasAttribute('data-fleet-continue')){
-      const saved=readFleetCheckpoint(localStorage,button.dataset.fleetContinue||'fleet');
+      const saved=readFleetCheckpoint(gameSaves,button.dataset.fleetContinue||'fleet');
       if(!saved){menu();return;}
       fresh();s.tour=createTour(false,saved);s.fleet.slot=saved.slot;
       s.orbitMask=saved.orbitMask;s.siege.flux=saved.flux;s.fleet.index=saved.index;s.fleet.fuel=saved.fuel;s.fleet.captured=saved.captured;s.score=saved.score;s.multiplier=saved.multiplier;s.ballNumber=saved.ball;
