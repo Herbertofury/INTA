@@ -1,4 +1,5 @@
 import {commission,flyCommand,commandContact,crackCommand,pickPod} from './pinball-command.mjs';
+import {impulse,fireImpulse} from './pinball-thrust.mjs';
 import {launchNova,runTour} from './pinball-scoring.mjs';
 import {bowEdge} from './pinball-meridian.mjs';
 import {readyRounds,spendRound,syncCores,targetCore,boarderContact,breach} from './pinball-reactors.mjs';
@@ -10,11 +11,11 @@ import {shipFor,ships} from './pinball-fleet.mjs';
 const maxWave = 5;
 const relay = {x:232,y:387};
 export const armaments = {
-  pulse:{name:'Pulse coil',description:'Balanced fire and recoil.',speed:680,recoil:105,delay:.235,damage:1,pierce:0,color:'#64f5e0'},
-  lance:{name:'Ion lance',description:'Pierces one extra drone. A heavy kick rewards deliberate aim.',speed:1080,recoil:187,delay:.45,damage:2,pierce:1,color:'#f6c580'},
-  fan:{name:'Arc spreader',description:'Three wide pulses and light recoil for close defense.',speed:590,recoil:79,delay:.37,damage:1,pierce:0,color:'#c5a9ff'},
-  bank:{name:'Prism driver',description:'Banks twice off the cabinet. Each bounce adds damage.',speed:870,recoil:138,delay:.305,damage:1,banks:2,color:'#fa71ad'},
-  chain:{name:'Storm link',description:'Arcs from the first target to its two closest neighbours.',speed:735,recoil:88,delay:.48,damage:2,links:2,color:'#8ed4ff'},
+  pulse:{name:'Pulse coil',description:'Balanced fire and recoil.',speed:680,recoil:impulse.pulse,delay:.235,damage:1,pierce:0,color:'#64f5e0'},
+  lance:{name:'Ion lance',description:'Pierces one extra drone. A heavy kick rewards deliberate aim.',speed:1080,recoil:impulse.lance,delay:.45,damage:2,pierce:1,color:'#f6c580'},
+  fan:{name:'Arc spreader',description:'Three wide pulses and light recoil for close defense.',speed:590,recoil:impulse.fan,delay:.37,damage:1,pierce:0,color:'#c5a9ff'},
+  bank:{name:'Prism driver',description:'Banks twice off the cabinet. Each bounce adds damage.',speed:870,recoil:impulse.bank,delay:.305,damage:1,banks:2,color:'#fa71ad'},
+  chain:{name:'Storm link',description:'Arcs from the first target to its two closest neighbours.',speed:735,recoil:impulse.chain,delay:.48,damage:2,links:2,color:'#8ed4ff'},
 };
 const kinds = {
   scout:{hp:2,radius:14,speed:26,points:170},
@@ -316,6 +317,9 @@ export function stepSiege(table,dt,input) {
       }
     }
     const drive=departing||sortie&&table.fleet.visit.id===0;
+    // Keep the trigger useful between spawns. An unassisted shot always
+    // fires opposite the chosen travel direction, even with no target.
+    if(!aim&&table.fleet)aim={x:ball.x,y:ball.y+100};
     if(aim&&(drive||spendRound(table))){
       const angle=Math.atan2(aim.y-ball.y,aim.x-ball.x);
       // Spend one charge per offensive burst. Navigation recoil, tender
@@ -324,14 +328,10 @@ export function stepSiege(table,dt,input) {
       if(solar)siege.overload--;
       const boost=(siege.upgrades.capacitor??0)+(table.t<table.spine?.heatUntil?1:0)+(solar?2:0);
       const weapon=armaments[siege.armament]??armaments.pulse;
-      const recoil=weapon.recoil+35*(siege.upgrades.vector??0);
       const prism=table.spine?.high?.phaseUntil>table.t;
       const spread=siege.armament==='fan'?(prism||siege.upgrades.split?[-.36,-.18,0,.18,.36]:[-.25,0,.25]):prism?[-.135,0,.135]:siege.upgrades.split?[0,siege.shots%2?-.21:.21]:[0];
       if(!drive)for (const offset of spread) launchBolt(siege,ball.x,ball.y,angle+offset,weapon.speed+boost*85,weapon.damage+boost,false,solar?{...weapon,color:'#ffe375',pierce:1+(weapon.pierce||0)}:weapon);
-      if(!table.orbit){
-        ball.vx-=Math.cos(angle)*recoil;
-        ball.vy-=Math.sin(angle)*recoil;
-      }
+      fireImpulse(table,angle,drive&&!input.aim);
       siege.cooldown=time+weapon.delay/Math.pow(1.25,siege.upgrades.vent??0);
       if(!drive)siege.shots++;
       table.events.push({type:drive?'drive-pulse':'siege-fire'});

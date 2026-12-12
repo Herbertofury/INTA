@@ -1,5 +1,6 @@
 import {gameSaves} from './pinball-saves.mjs';
 import {captureFinish,startReview} from './pinball-replay.mjs';
+import {exitImpulse,keyAim,paintKick} from './pinball-thrust.mjs';
 import {playFoil} from './pinball-acoustics.mjs';
 import {awardFoil,readMedals,duelMoves,prepareDuel,readDuels,saveDuel,techniqueHint} from './pinball-duel.mjs';
 import {commandPanel,flatCommand} from './pinball-command-panel.mjs';
@@ -304,8 +305,10 @@ function simulatePinball(s, dt, input) {
   if(s.echoes.length)stepEchoes(s,dt,leftOld,rightOld);
   const b=s.ball, oldY=b.y;
   if(s.orbit){
-    if(s.orbit.ramp){rampStep(s,dt,scoreHit);return;}
+    const ride=s.orbit;
+    if(ride.ramp){rampStep(s,dt,scoreHit);if(!s.orbit)exitImpulse(s,ride);return;}
     const exit=advanceOrbit(s,dt);
+    if(!s.orbit)exitImpulse(s,ride);
     if(s.tour)capsuleShot(s,b,scoreHit);
     if(exit)scoreHit(s,exit==='orbit-pair'?1500:350,b.x,b.y,exit);
     return;
@@ -817,6 +820,7 @@ function paintPinball(ctx,s,{motion,art,aim,deck}) {
   if(!s.siege)text(ctx,'SIGNAL GATE',circuit.x,circuit.y+17,10,'#e7bf8a');
   flatChips(s,ctx);
   if(s.siege&&art)paintSiege(ctx,s,art,aim,motion);
+  if(s.siege&&!s.fleet?.flight)paintKick(ctx,s,aim,motion);
   if(s.siege?.escort)circle(ctx,s.siege.escort.x,s.siege.escort.y,9,'#08191d','#abffab',3);
   for(const arc of s.siege?.arcs??[])path(ctx,[[arc.x,arc.y],[arc.toX,arc.toY]],'#ccf9ff',3);
   if(s.fleet?.departure){
@@ -943,6 +947,12 @@ function mountPinball(host,options) {
   const screen=q('.inta-pinball-screen');
   const startWave=q('[data-next-wave]');
   let music=gameSaves.getItem('inta.arcade.music')!=='off',cursor=null;
+  let hover=null,queued=null,keyboardTarget=null;
+  function queueVolley(aim=null){
+    if(s.siege&&!s.deck&&!s.inShooter&&s.phase==='playing'&&s.t>=s.tiltUntil){
+      queued={aim,until:s.t+.105};
+    }
+  }
   const musicButton=document.createElement('button');
   musicButton.type='button';musicButton.dataset.soundtrack='';
   function syncMusic(){
@@ -1245,8 +1255,9 @@ function mountPinball(host,options) {
   function paint(){
     if(destroyed)return;
     updateLaunch();
+    const aim=controls.aim||keyboardTarget||(!controls.fire&&running&&hover&&s.siege&&!s.deck&&s.phase==='playing'?point(hover):null);
     if(foundry&&!lost&&view!=='flat'){
-      try{foundry.draw(review?.deck?{...s,deck:review.deck}:s,mode,view,settings.motion!==false,controls.aim);return;}
+      try{foundry.draw(review?.deck?{...s,deck:review.deck}:s,mode,view,settings.motion!==false,aim);return;}
       catch(error){lost=true;syncView();console.warn('3D view interrupted',error);}
     }
     if(!ctx)return;
@@ -1257,7 +1268,7 @@ function mountPinball(host,options) {
       ctx.fillStyle='#070d22';ctx.fillRect(0,0,480,680);
       ctx.translate(240,340);ctx.scale(scale,scale);ctx.translate(-x,-y);
     }
-    paintPinball(ctx,s,{motion:settings.motion!==false,art,aim:controls.aim,deck});
+    paintPinball(ctx,s,{motion:settings.motion!==false,art,aim,deck});
     ctx.restore();
     if(s.fleet?.flight)return;
     chambers(ctx,s,480,680,settings.motion!==false);
@@ -1265,6 +1276,7 @@ function mountPinball(host,options) {
     if(!isLong(s)||s.ball.y>280)options.character?.draw(ctx,350,470,64,s.t*1000,s.phase==='over'?(s.siege?.stage==='victory'?'celebrate':'recover'):s.phase==='ready'?'think':'idle',settings.motion!==false);
   }
   function clearControls(){
+    hover=queued=keyboardTarget=null;
     releaseLook();
     sightToggle=mouseAim=mouseTrigger=false;
     controls.sight=false;controls.course=null;cursor=null;keys.clear();pointerHolds.clear();pads.clear();
@@ -1518,7 +1530,7 @@ function mountPinball(host,options) {
     q('[data-guide]').insertAdjacentHTML('afterbegin','<li><strong>Flip &amp; slow time</strong><span>A and D or arrow keys flip. Hold Space in play for Focus. Release to recharge. P pauses, F toggles fullscreen.</span></li>');
     if(s.fleet)q('[data-guide]').insertAdjacentHTML('beforeend','<li><strong>Rip a drone core</strong><span>Face a scout at close range and press R, right bumper or Rip core. Weaken or stun larger drones first. A successful rip restores 24 shield, refreshes dash and stores two charged volleys for the pinball. Wardens yield four.</span></li>');
     if(s.fleet)q('[data-guide]').insertAdjacentHTML('beforeend','<li><strong>Upper decks</strong><span>Shoot the centre or launch at full power. Drop all four side targets to repair 15 hull. Light the three crown lanes for multiball and a full Nova.</span></li><li><strong>Formation upgrades</strong><span>Every two waves Solace adds a ball save, then Nova energy. Kestrel gains crossfire, then chain shots. Launch a raid at the start to reach rank three.</span></li>');
-    if(s.fleet)q('[data-guide]').insertAdjacentHTML('beforeend','<li><strong>Score before the invasion</strong><span>Complete either objective in the upper right to claim a bonus. Press Enter, D-pad up or Fight now to start combat early. Score run lets you play any ship for three balls without a wave timer.</span></li><li><strong>Clear both rails</strong><span>Follow the lights to collect five capsules. Sweep the other rail within 12 seconds to release echo balls. Fire with no target to recoil up the table. A full Nova launches multiball during a scoring break.</span></li>');
+    if(s.fleet)q('[data-guide]').insertAdjacentHTML('beforeend','<li><strong>Recoil steering</strong><span>Point and fire to push the ball the other way. Gold dots show the start of your flight. Hold Space to slow time or aim with I J K L and fire with X. A flipper hit reloads the chamber.</span></li><li><strong>Score before the invasion</strong><span>Complete either objective in the upper right to claim a bonus. Press Enter, D-pad up or Fight now to start combat early. Score run lets you play any ship for three balls without a wave timer.</span></li><li><strong>Clear both rails</strong><span>Follow the lights to collect five capsules. Sweep the other rail within 12 seconds to release echo balls. Fire with no target to recoil up the table. A full Nova launches multiball during a scoring break.</span></li>');
     if(s.fleet)q('[data-guide]').insertAdjacentHTML('beforeend','<li><strong>Reach the machine hall</strong><span>Hold the plunger to 90% or more. Light all five stars for 7,500 points, 20 hull and echo balls. Hit opposite locks within 18 seconds for multiball. Hit each moving target to light the ship’s machine and raise the multiplier.</span></li><li><strong>Break the wings</strong><span>Orange wings warn of a fan of darts or a dive. Hit one wing repeatedly to disable its darts. Deflect a dart or break her guard, then face Danger up close and press R for Wingbreaker. She carries six charged volleys plus eight more for the finisher. The first successful grab also unlocks Morpho wings in Flight suit. Each new finisher lights another mark on the pack.</span></li>');
     if(siege)q('[data-guide]').insertAdjacentHTML('beforeend','<li><strong>Reload on contact</strong><span>Get the ball back to a flipper for a fresh magazine. Spread fire spends one round per volley. The transfer thruster has a separate supply.</span></li>');
     if(s.fleet)q('[data-guide]').insertAdjacentHTML('beforeend','<li><strong>Defend three cores</strong><span>Flash red means a drone is drilling through a core. Hit it or fire to knock it loose. Lose the last core and the run ends. Orbit jackpots and Solace bring disabled cores back online.</span></li>');
@@ -1655,7 +1667,15 @@ function mountPinball(host,options) {
   }
   function step(){
     if(s.phase==='ready'||s.physics===undefined)s.physics=physics;
-    stepPinball(s,1/120,controls);
+    // Queue a short click across a display refresh, but never fire a
+    // stored tap after a drain, tilt, transfer or change of scene.
+    const play=s.siege&&!s.deck&&s.phase==='playing'&&!s.inShooter;
+    keyboardTarget=play&&keys.size?keyAim(keys,s.ball):null;
+    if(queued&&(!play||s.t>queued.until||s.t<s.tiltUntil))queued=null;
+    const tap=queued&&s.siege.elapsed+1/120>=s.siege.cooldown;
+    const aim=controls.aim||keyboardTarget||(tap&&queued.aim);
+    stepPinball(s,1/120,tap||keyboardTarget?{...controls,aim,fire:!!tap||controls.fire}:controls);
+    if(tap)queued=null;
     if(s.deck?.execution?.progress===0&&s.deck.execution.type==='danger'){
       takes.set(s.deck,captureFinish(s));
     }
@@ -1885,6 +1905,7 @@ function mountPinball(host,options) {
     const x=pad.axes[2]||0,y=pad.axes[3]||0;
     gamepadAim.x=s.ball.x+x*180;gamepadAim.y=s.ball.y+y*180;
     refreshInput(buttons,x*x+y*y>.09?gamepadAim:null);
+    if(pressed&PINBALL_PAD.fire)queueVolley(controls.aim&&{...controls.aim});
   }
   function syncFullscreen(){
     cabinet.classList.toggle('inta-pinball-expanded',expanded);
@@ -1924,13 +1945,15 @@ function mountPinball(host,options) {
     if(s.deck&&symbol==='v'&&e.type==='keydown'&&!e.repeat){e.preventDefault();flipCamera();return;}
     if(s.deck&&symbol==='l'&&e.type==='keydown'&&!e.repeat&&e.target===canvas&&canvas.requestPointerLock){e.preventDefault();toggleLook();return;}
     const walk=s.deck&&({r:'rip',shift:'jump',j:'jump',z:'sight',i:'lookUp',k:'lookDown',w:'forward',arrowup:'forward',s:'backward',arrowdown:'backward',q:'turnLeft',e:'turnRight',arrowleft:'turnLeft',arrowright:'turnRight'}[symbol]);
-    const action=walk||(e.key===' '&&focused.hold?focused.hold:keyActions[symbol]);
+    const steer=s.siege&&!s.deck&&e.target===canvas&&({i:'north',j:'west',k:'south',l:'east'}[symbol]);
+    const action=walk||steer||(e.key===' '&&focused.hold?focused.hold:keyActions[symbol]);
     if(!action||e.target.matches('input,select,textarea')||(e.target.matches('button')&&!focused.hold&&!e.target.hasAttribute('data-launch')&&action!=='pause'))return;
     if(action==='fire'&&!s.siege)return;
     e.preventDefault();
     if(e.type==='keydown'){
       if(action==='pause'&&!e.repeat){running?pause():resume();return;}
       if(!running)return;
+      if(action==='fire'&&!s.deck&&!e.repeat)queueVolley(keyAim(keys,s.ball));
       if(s.deck&&!e.repeat){
         if(action==='charge')controls.tapDash=true;
         if(action==='jump')controls.tapJump=true;
@@ -1952,10 +1975,13 @@ function mountPinball(host,options) {
     const top=bounds.top+(bounds.height-canvas.height*scale)/2;
     if(foundry&&!lost&&view!=='flat'){
       const {x,y}=foundry.aimPoint((e.clientX-bounds.left)/bounds.width,(e.clientY-bounds.top)/bounds.height);
+      // Clamping axes independently rotates the shot near an edge. Keep
+      // the ray direction when aiming into space outside the deck.
+      if(s.phase==='playing'&&Number.isFinite(x)&&Number.isFinite(y))return {x,y};
       return isLong(s)?{x:clamp(x,-86,532),y:clamp(y,bowEdge,660)}:{x:clamp(x,27,453),y:clamp(y,27,660)};
     }
     const [zoom,x,y]=mapOffset(s);
-    return{x:clamp(x+((e.clientX-left)/scale-240)/zoom,-86,532),y:clamp(y+((e.clientY-top)/scale-340)/zoom,bowEdge,660)};
+    return{x:x+((e.clientX-left)/scale-240)/zoom,y:y+((e.clientY-top)/scale-340)/zoom};
   }
   function laneAt(e){
     const rect=canvas.getBoundingClientRect();
@@ -1964,6 +1990,9 @@ function mountPinball(host,options) {
   }
   function pointer(e){
     if(e.type==='pointerdown')inputFrom(e.pointerType==='touch'?'touch':'keys');
+    if(e.pointerType==='mouse'&&e.type==='pointermove'&&!s.deck&&s.siege&&running){
+      hover=e.target===canvas?{clientX:e.clientX,clientY:e.clientY}:null;
+    }
     if(s.locker){
       if(e.type==='pointerdown'&&overlay.contains(e.target)&&!e.target.closest('button,label,input')){
         drag={id:e.pointerId,x:e.clientX};
@@ -2017,11 +2046,14 @@ function mountPinball(host,options) {
       if(action==='aim'){
         cursor={clientX:e.clientX,clientY:e.clientY};
         controls.aim=aim;canvas.focus({preventScroll:true});
+        queueVolley(aim);
       }
+      if(action==='fire')queueVolley();
       options.audio.unlock();
     }else{
       const action=pointerHolds.get(e.pointerId);
       if(!action)return;
+      if(e.type==='pointercancel'&&(action==='aim'||action==='fire'))queued=null;
       if(action==='mouseLook'&&e.type==='pointercancel')mouseAim=mouseTrigger=controls.tapFire=false;
       if(action==='walk')controls.stickX=controls.stickZ=0;
       pads.delete(e.pointerId);
@@ -2043,6 +2075,7 @@ function mountPinball(host,options) {
   const subscriptions=new AbortController();
   const opts={signal:subscriptions.signal};
   canvas.addEventListener('contextmenu',e=>{if(s.deck&&running)e.preventDefault();},opts);
+  canvas.addEventListener('pointerleave',()=>{hover=null;},opts);
   canvas.addEventListener('mousedown',chord,opts);document.addEventListener('mouseup',chord,opts);
   host.addEventListener('click',click,opts);
   for(const type of ['pointerdown','pointerup','pointermove','pointercancel','lostpointercapture'])host.addEventListener(type,pointer,opts);
@@ -2071,7 +2104,7 @@ function mountPinball(host,options) {
       targets:s.deck.drones.map(({i,type,x,z,h,hp,aim,stun,swoop,lost,angle,fold,fray,parried,ward,links})=>({i,type,x,z,h,hp,alert:!!aim,stun:stun>s.deck.t,diving:!!swoop,lost,...(type==='danger'?{angle,fold,fray,parried,ward,links}:{})})),incoming:s.deck.orbs.length},
     fleet:s.fleet&&{captured:s.fleet.captured,support:[supportRank(s,0),supportRank(s,1)],fuel:s.fleet.fuel,forwardOnly:s.fleet.forwardOnly,ship:shipFor(s.fleet).name,index:s.fleet.index,departure:s.fleet.departure,gate:shipFor(s.fleet).gate,flight:s.fleet.flight?.time,aiming:s.fleet.flight?.aiming,course:s.fleet.flight?.lane,power:s.fleet.flight?.power,drift:s.fleet.flight?.drift,rings:s.fleet.flight?.rings,visit:s.fleet.visit,armament:s.siege.armament},
     siege:s.siege&&{stage:s.siege.stage,wave:s.siege.wave,day:s.siege.day,endless:s.siege.endless,hull:s.siege.hull,kills:s.siege.kills,shots:s.siege.shots,
-      rounds:s.siege.rounds,capacity:capacity(s.siege),reloads:s.siege.reloads||0,overload:s.siege.overload,
+      rounds:s.siege.rounds,capacity:capacity(s.siege),reloads:s.siege.reloads||0,overload:s.siege.overload,kick:s.siege.kick,
       failure:s.siege.failure,cores:s.siege.cores?.map(({hp,max})=>({hp,max})),latched:s.siege.enemies.filter(e=>e.latched).map(e=>e.target),
       commander:s.siege.enemies.find(e=>e.parts),enemies:s.siege.enemies.length,bolts:s.siege.bolts.length,choices:[...s.siege.choices],upgrades:{...s.siege.upgrades}}}),
     setSettings(value){settings=value;if(!settings.motion){s.trail=[];review?.halt();}if(settings.games===false)pause();paint();}};
