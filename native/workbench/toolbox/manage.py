@@ -333,7 +333,7 @@ def fixture(pin, exe, work):
     }
     evidence = []
 
-    def run(args, expected=None):
+    def run(args, expected=None, *, clean_stderr=False):
         result = subprocess.run(
             [str(exe), *args],
             cwd=work,
@@ -341,9 +341,14 @@ def fixture(pin, exe, work):
             check=False,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
+            stderr=subprocess.PIPE if clean_stderr else subprocess.STDOUT,
             timeout=90,
         )
+        if clean_stderr and result.stderr:
+            raise Failure(
+                f"{pin['id']} fixture reported scanner diagnostics at {args[0]} "
+                f"(code {result.returncode})"
+            )
         out = result.stdout.decode("utf-8", errors="replace")
         if result.returncode != 0 or (expected is not None and expected not in out):
             raise Failure(
@@ -382,10 +387,27 @@ def fixture(pin, exe, work):
             'rule INTA_fixture { strings: $s = "INTA sandbox fixture" condition: $s }',
             encoding="ascii",
         )
-        run(["scan", "sample.yar", "sample.txt"], "INTA_fixture")
+        def scan_control(name, expected_matches, label):
+            # YARA-X can report exit 0 and an empty JSON match list for an
+            # unreadable input. The diagnostic is emitted separately on stderr.
+            report = run(
+                ["scan", "--output-format=json", "--", "sample.yar", name],
+                clean_stderr=True,
+            )
+            try:
+                parsed = json.loads(report)
+            except json.JSONDecodeError as error:
+                raise Failure(f"{label} YARA-X control returned invalid JSON") from error
+            if parsed != {"version": pin["version"], "matches": expected_matches}:
+                raise Failure(f"{label} YARA-X control did not produce the expected report")
+
+        scan_control(
+            "sample.txt",
+            [{"rule": "INTA_fixture", "file": str(payload.resolve(strict=True))}],
+            "Positive",
+        )
         (work / "negative.txt").write_text("ordinary text", encoding="ascii")
-        if "INTA_fixture" in run(["scan", "sample.yar", "negative.txt"]):
-            raise Failure("Unexpected fixture match")
+        scan_control("negative.txt", [], "Negative")
         restored = payload.read_bytes()
     else:
         raise Failure("No approved fixture defined")
