@@ -57,6 +57,8 @@ export const SOURCES = Object.freeze({
   malwarebytes:{label:'Malwarebytes official download page',url:'https://www.malwarebytes.com/mwb-download'},
   bitdefender:{label:'Bitdefender Antivirus Free official page',url:'https://www.bitdefender.com/en-us/consumer/free-antivirus'},
   printerWindows:{label:'Microsoft printer connection and printing help',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-printer-connection-and-printing-problems-in-windows'},
+  scanWindows:{label:'Microsoft scanner setup and test scan',url:'https://support.microsoft.com/en-us/windows/hardware/printer/install-and-use-a-scanner-in-windows'},
+  scanMac:{label:'Apple scanner selection and test scan',url:'https://support.apple.com/guide/mac-help/mh28032/mac'},
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
@@ -171,6 +173,12 @@ export function resolvePrinter(value,os='unknown',issue=''){
 const step=(id,title,instructions,expected,sources=[],extra={})=>({id,title,instructions,expected,sources,...extra});
 const sourceLinks=(ids)=>ids.map(id=>SOURCES[id]).filter(Boolean);
 const isWindows=c=>c.os==='windows11'||c.os==='windows10';
+// An explicit working print path rules out treating a scan failure as a stuck print queue.
+const scanOnly=c=>c.category==='printer'&&
+  /\b(?:(?:cannot|can['’]t|won['’]t|will not|unable to|does not|doesn['’]t) scan|scan(?:s|ner|ning)?\b.{0,30}\b(?:fails?|not (?:found|showing|working|detected|available)|is missing|stopped working|doesn['’]t work))\b/iu.test(c.issue)&&
+  /\b(?:prints? (?:fine|normally|successfully|without (?:issues|problems))|printing (?:still )?works|can (?:still )?print)\b/iu.test(c.issue)&&
+  !/\b(?:cannot|can['’]t|won['’]t|will not|does not|doesn['’]t) print\b/iu.test(c.issue);
+
 const isMobile=c=>['mobile','android','ios'].includes(c.os);
 const osLabel=c=>HELP_OS.find(o=>o.id===c.os)?.label||'your device';
 const NOTIFICATION_SETTINGS=Object.freeze({chrome:'chrome://settings/content/notifications',edge:'edge://settings/content/notifications',brave:'brave://settings/content/notifications',opera:'opera://settings/content/notifications'});
@@ -254,6 +262,26 @@ export function buildHelpGuide(input={}){
       step('printer-driver','Use the exact model’s official software',[printer.match?`Open the verified ${printer.match.model} page below.`:'Use the manufacturer lookup below and match every character of the model on the printer label.',c.os==='unknown'?'Select the operating-system version of the computer that will use the printer.':`On that page, select ${osLabel(c)} and its exact version. Do not trust automatic detection if you are browsing on another device.`,'Choose the recommended driver or setup package only when the vendor lists it for that model and OS. Follow its connection timing; a driver cannot fix a paper jam.'],'The matching vendor setup completes and a small test document prints. If the OS is not listed, ask INTA about a supported alternative.',['printerWindows','printerMac'])];
     base.tools=printer.match?[{label:`${printer.match.model} — official drivers & downloads`,url:printer.match.url,detail:printer.note}]:printer.manufacturers.map(m=>({label:`${m.label} — official model lookup`,url:m.url,detail:'Enter your exact model, then choose the operating system. This is a lookup page, not an installer.'}));
     base.escalation='Still offline or no matching driver? Send the full model, device, connection type, exact error and completed checks to INTA.';
+    if(scanOnly(c)){
+      const source=isWindows(c)?['scanWindows']:c.os==='macos'?['scanMac']:[];
+      base.title='Check scanning without changing what prints.';
+      base.intro='Printing and scanning are separate functions. Leave the working print queue alone.';
+      base.firstActions=['Keep the existing print queue and driver in place.','Check whether the device appears as a scanner, not just a printer.','Try scanning one non-private page to a local file.'];
+      base.steps=[
+        step('scan-detection','Check whether the scanner is available',[
+          c.os==='windows11'?'Open Settings → Bluetooth & devices → Printers & scanners. Select the exact device and look for Scanner settings.':c.os==='windows10'?'Open Settings → Devices → Printers & scanners. Select the device, choose Manage and look for a Scanner entry.':c.os==='macos'?'Open System Settings → Printers & Scanners. Select the device and look for Open Scanner.':'Confirm the operating system on the affected device and check the manufacturer’s scanner instructions for that platform.',
+          'If it is USB, check the cable connection. For a network scanner, verify it is reachable on the intended network.',
+          'If printing works but there is no scanner entry, check the exact model’s official scanner setup instead of removing the printer.',
+        ],'The scanner is listed, or you have identified that only the print function is available.',source),
+        step('scan-test','Try a local test scan',[
+          isWindows(c)?'If Windows Scan is installed, open it and select the exact scanner. If needed, Microsoft’s instructions link to the official Store app.':c.os==='macos'?'Use Open Scanner, then select the flatbed or document feeder that actually holds the page.':'Use only a scanning app that the manufacturer lists for your model and device.',
+          'Scan one non-private page to a local file, not to email or a shared folder. Open it to confirm the whole page is readable.',
+          'If the scanner is missing or local scanning fails, use the exact model’s official support link or ask INTA. If local scanning works, report which separate destination is failing.',
+        ],'A readable local file confirms basic scanning, independent of print or send-to-email.',source),
+      ];
+      base.escalation='Send INTA the exact model, device, connection, whether the scanner is listed and the scan error. Do not attach private documents.';
+    }
+
   }else if(c.category==='wifi'){
     base.questions=['os'];base.title='Find where the connection stops.';base.firstActions=['Check one other device on the same Wi-Fi.','Read the router or modem’s status lights.','Tell us whether one device or every device is affected.'];
     base.steps=[step('wifi-scope','Compare two devices',['On the affected device, try two familiar websites.','Try the same sites on another device using the same Wi-Fi, with mobile data off for the comparison.','If only one website fails, note that name; it may be a site issue.'],'One-device trouble points toward that device; multiple devices suggest the router or service.',['wifi']),step('wifi-radio','Check the affected device',[isWindows(c)?'Open Settings → Network & internet. Make sure Airplane mode is off and Wi-Fi is on.':'Open the device’s network settings. Make sure Wi-Fi is enabled and airplane mode is off.','Choose the network you recognize and check its connection status.','Move closer to the router for a quick signal comparison.'],'The device joins the intended network with a usable signal.',['wifi']),step('wifi-router','Check the shared connection',['Check the cables between modem, router and wall connection.','If all devices are affected, check your provider’s outage page using mobile data.','If the provider reports no outage, follow your router’s normal restart instructions when others are ready. A restart interrupts connected calls; avoid the factory-reset button.'],'Devices reconnect after the router finishes starting, or an outage is confirmed.',['wifi']),step('wifi-next','Run the appropriate guided check',[c.os==='windows11'?'Open the Get Help app and search for the Network and Internet troubleshooter.':c.os==='windows10'?'Open Settings → Network & Internet → Status → Network troubleshooter.':'Use the device or router manufacturer’s connection guide, or ask INTA for the exact next step.','Record the result and whether a wired connection works if you can test one.','Send those details to INTA if the issue continues.'],'You have a specific failed connection stage, not just “the internet is broken.”',['wifi'])];
@@ -282,7 +310,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||'',scanOnly(c)?'scan-only':''].join('|');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -319,5 +347,5 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  return helpRequestContext(changed||scanOnly(context)!==scanOnly(prior)?createHelpState(context):{...state,context},intent);
 }
