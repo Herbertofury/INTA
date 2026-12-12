@@ -1,3 +1,4 @@
+import {readyRounds,spendRound,syncCores,targetCore,boarderContact,breach} from './pinball-reactors.mjs';
 import {PINBALL} from './pinball-table.mjs';
 import {dismount} from './pinball-boarding.mjs';
 import {shipFor,ships} from './pinball-fleet.mjs';
@@ -20,6 +21,8 @@ const kinds = {
 };
 
 export const siegeUpgrades = Object.freeze({
+  feed:{name:'Trickle charger',description:'Regenerate a round every 1.8 seconds per rank, including while the ball is airborne.'},
+  magazine:{name:'Deep cells',description:'Store two more volleys on every reload.'},
   split:{name:'Forked signal',description:'Add a side shot, alternating left and right. Keeps the main shot on target.'},
   capacitor:{name:'Pulse capacitor',description:'Increases pulse damage and projectile speed.'},
   vent:{name:'Rapid cycling',description:'Shortens the cooldown between bursts.'},
@@ -80,6 +83,14 @@ function intersects(ax,ay,bx,by,x,y,radius) {
 function damageDrone(table,enemy,damage) {
   const siege=table.siege;
   if (enemy.hp<=0) return;
+  if(enemy.latched){
+    const core=siege.cores?.[enemy.target];
+    if(core){
+      const q=Math.atan2(enemy.y-core.y,enemy.x-core.x);
+      enemy.x+=Math.cos(q)*16;enemy.y+=Math.sin(q)*16;
+    }
+    enemy.latched=false;enemy.bite=0;
+  }
   enemy.hp-=damage;
   enemy.stagger=.11;
   if (enemy.hp>0) {
@@ -146,7 +157,7 @@ function nextDraft(table) {
     return;
   }
   const available=Object.keys(siegeUpgrades).filter(key=>key!=='repair'&&
-    (table.fleet||!['escort','siphon','shatter'].includes(key))&&(siege.upgrades[key]??0)<(key==='split'?1:3));
+    (table.fleet||!['escort','siphon','shatter','feed','magazine'].includes(key))&&(siege.upgrades[key]??0)<(key==='split'?1:3));
   siege.choices=[];
   // Every captain gets a chance to invest in hull repairs on the first
   // wave. Later drafts can consume hull for extra launches.
@@ -228,8 +239,11 @@ export function stepSiege(table,dt,input) {
   const sortie=siege.stage==='sortie',departing=siege.stage==='departing';
   if ((!departing&&!sortie&&siege.stage!=='combat') || table.phase!=='playing') return;
   const ship=shipFor(table.fleet);
+  if(siege.hull<=0){siege.failure='cores';siege.hull=0;endSiege(table,false);return;}
   const targetRelay=ship?.relay??relay;
   const {ball}=table;
+  const cores=syncCores(table,ship);
+  readyRounds(siege,dt);
   const time=siege.elapsed+=dt;
   if(siege.arcs.length)siege.arcs=siege.arcs.filter(a=>a.until>table.t);
   // Solace's rescue coils pull only while firing in the active playfield.
@@ -237,6 +251,7 @@ export function stepSiege(table,dt,input) {
   // real bumper contacts before the tender will follow the player home.
   if(sortie&&table.fleet.visit.id===0&&!table.inShooter&&!table.orbit&&input.fire&&!input.aim&&table.t>=table.tiltUntil){
     const target=rescueTarget(ship,table.fleet.visit,ball);
+    siege.guidance={x:target.x,y:target.y,until:table.t+.18};
     const x=target.x-ball.x,y=target.y-ball.y;
     const range=Math.hypot(x,y)||1;
     const pull=Math.min(1,315/range);
@@ -264,6 +279,8 @@ export function stepSiege(table,dt,input) {
     siege.nextSpawn=time+interval*(table.fleet?count*.85:1);
   }
   if(siege.stage==='combat'&&table.fleet?.captured)support(table,time,targetRelay);
+  // Repairs and formation abilities change the shared reserve.
+  if(cores&&siege.coreBudget!==siege.hull)syncCores(table,ship);
   const wing=siege.upgrades.escort;
   if(wing&&!departing){
     const drone=siege.escort??={nextShot:0};
@@ -285,11 +302,12 @@ export function stepSiege(table,dt,input) {
     if(!aim){
       let nearest=Infinity;
       for(const enemy of siege.enemies){
-        const distance=(enemy.x-ball.x)**2+(enemy.y-ball.y)**2;
+        const distance=((enemy.x-ball.x)**2+(enemy.y-ball.y)**2)*(enemy.latched?.24:1);
         if(enemy.hp>0&&distance<nearest){nearest=distance;aim=enemy;}
       }
     }
-    if(aim){
+    const drive=departing||sortie&&table.fleet.visit.id===0;
+    if(aim&&(drive||spendRound(table))){
       const angle=Math.atan2(aim.y-ball.y,aim.x-ball.x);
       // Spend one charge per offensive burst. Navigation recoil, tender
       // contracts and stray shots at an empty table preserve the reward.
@@ -299,14 +317,14 @@ export function stepSiege(table,dt,input) {
       const weapon=armaments[siege.armament]??armaments.pulse;
       const recoil=weapon.recoil+35*(siege.upgrades.vector??0);
       const spread=siege.armament==='fan'?(siege.upgrades.split?[-.36,-.18,0,.18,.36]:[-.25,0,.25]):siege.upgrades.split?[0,siege.shots%2?-.21:.21]:[0];
-      for (const offset of spread) launchBolt(siege,ball.x,ball.y,angle+offset,weapon.speed+boost*85,weapon.damage+boost,false,solar?{...weapon,color:'#ffe375',pierce:1+(weapon.pierce||0)}:weapon);
+      if(!drive)for (const offset of spread) launchBolt(siege,ball.x,ball.y,angle+offset,weapon.speed+boost*85,weapon.damage+boost,false,solar?{...weapon,color:'#ffe375',pierce:1+(weapon.pierce||0)}:weapon);
       if(!table.orbit){
         ball.vx-=Math.cos(angle)*recoil;
         ball.vy-=Math.sin(angle)*recoil;
       }
       siege.cooldown=time+weapon.delay/Math.pow(1.25,siege.upgrades.vent??0);
-      siege.shots++;
-      table.events.push({type:'siege-fire'});
+      if(!drive)siege.shots++;
+      table.events.push({type:drive?'drive-pulse':'siege-fire'});
     }
   }
 
@@ -316,7 +334,8 @@ export function stepSiege(table,dt,input) {
     enemy.stagger=Math.max(0,enemy.stagger-dt);
     const carrier=enemy.type==='carrier';
     const phase=enemy.hp/enemy.maxHp;
-    const direction=Math.atan2(targetRelay.y-enemy.y,targetRelay.x-enemy.x);
+    const core=targetCore(siege,enemy,targetRelay);
+    const direction=Math.atan2(core.y-enemy.y,core.x-enemy.x);
     const speed=kinds[enemy.type].speed+Math.min(15,siege.wave)*2;
     if(enemy.clamp){
       enemy.x=enemy.anchorX+Math.sin(enemy.age*1.7+enemy.phase)*38;
@@ -325,11 +344,9 @@ export function stepSiege(table,dt,input) {
       enemy.x+=(Math.cos(direction)*speed*.6+Math.sin(enemy.age*2+enemy.phase)*21)*dt;
       if (!carrier || enemy.y<125) enemy.y+=Math.sin(direction)*speed*dt;
     }
-    if (!carrier&&!enemy.clamp && Math.hypot(enemy.x-targetRelay.x,enemy.y-targetRelay.y)<enemy.radius+16) {
-      siege.hull-=enemy.type==='rammer'?22:12;
-      enemy.hp=0;
-      table.events.push({type:'siege-alarm'});
-      continue;
+    if(!carrier&&!enemy.clamp&&siege.hull>0){
+      boarderContact(table,enemy,core,time);
+      if(enemy.hp<=0)continue;
     }
     if ((carrier || enemy.type==='gunner') && time>enemy.nextFire && enemy.y>65) {
       const angle=Math.atan2(ball.y-enemy.y,ball.x-enemy.x);
@@ -369,9 +386,10 @@ export function stepSiege(table,dt,input) {
         ball.vx+=bolt.vx*.24;
         ball.vy+=bolt.vy*.24;
         if(time>=siege.safeUntil){
-          siege.hull-=bolt.damage;
+          const node=cores?.filter(r=>r.hp>0).sort((a,b)=>
+            Math.hypot(a.x-ball.x,a.y-ball.y)-Math.hypot(b.x-ball.x,b.y-ball.y))[0];
+          breach(table,node,bolt.damage);
           siege.safeUntil=time+.3;
-          table.events.push({type:'siege-alarm'});
         }
         bolt.life=0;
       }

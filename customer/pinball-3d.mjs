@@ -1,3 +1,4 @@
+import {wells,coils,chambers} from './pinball-reactor-art.mjs';
 import {sapphire} from './pinball-prism.mjs';
 import {createOptics} from './pinball-optics.mjs';
 import {hardwareGeometry,makeOutriggers,lightOutriggers} from './pinball-outriggers.mjs';
@@ -643,7 +644,10 @@ export function mountFoundry(canvas,onLost,onRestored){
       bar(398,622,9,398,622-82*s.charge,9,3,2,a,'light');
       glow(435,625,10,48,a);
     }
-    if(g)combat(s,ship,aim,t);
+    if(g){
+      combat(s,ship,aim,t);coils(moving,s,t);
+      chambers(hud,s,width,height,motion);
+    }
     if(hull.visible){
       for(const side of [-1,1]){
         const x=223+side*99;
@@ -692,12 +696,14 @@ export function mountFoundry(canvas,onLost,onRestored){
   function combat(s,ship,aim,t){
     const g=s.siege,{bar,ring,disc,glow,shade}=moving;
     const {x,y}=ship?.relay??{x:232,y:387};
-    disc(x,y,1.5,23,3,gun,'metal','stud');ring(x,y,4,19,a);
-    disc(x,y,4,14,3,ink);ring(x,y,6,11,white);
-    disc(x,y,6,7,4,a,'light','stud');glow(x,y,10,66,'#32a1bc');
-    for(let j=0;j<3;j++){
-      const q=t*2+j*TAU/3;
-      disc(x+Math.cos(q)*10,y+Math.sin(q)*10,6,3,2,a,'light','stud');
+    if(!wells(moving,s,t)){
+      disc(x,y,1.5,23,3,gun,'metal','stud');ring(x,y,4,19,a);
+      disc(x,y,4,14,3,ink);ring(x,y,6,11,white);
+      disc(x,y,6,7,4,a,'light','stud');glow(x,y,10,66,'#32a1bc');
+      for(let j=0;j<3;j++){
+        const q=t*2+j*TAU/3;
+        disc(x+Math.cos(q)*10,y+Math.sin(q)*10,6,3,2,a,'light','stud');
+      }
     }
     if(s.fleet?.departure){
       const gate=ship.gate;

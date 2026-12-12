@@ -151,7 +151,7 @@ export function readFleetCheckpoint(storage) {
       !valid(record.score,0,1e9)||!valid(record.seed,0,0xffffffff)||
       !valid(record.multiplier,1,5)||!valid(record.ball,1,5)||!valid(record.kills,0,500))return null;
     const upgrades={};
-    for(const name of ['split','capacitor','vent','vector','shield','impact','escort','siphon','shatter']){
+    for(const name of ['split','capacitor','vent','vector','shield','impact','escort','siphon','shatter','feed','magazine']){
       const amount=record.upgrades?.[name];
       if(Number.isInteger(amount)&&valid(amount,1,name==='split'?1:3))upgrades[name]=amount;
     }
@@ -189,6 +189,7 @@ export function stepFleet(table,dt,control) {
     table.skyRoute=false;
     Object.assign(ball,{x:shooter.x,y:shooter.y-60,vx:-4,vy:-1165});
     table.inShooter=true;
+    siege.rounds=null;
     table.phase='playing';
     table.saveUntil=table.t+8;
     table.ballSaveUsed=false;

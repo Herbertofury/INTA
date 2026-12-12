@@ -32,7 +32,7 @@ try{
       if(v)keys.add(key);else keys.delete(key);
       document.querySelector('.inta-pinball-screen canvas').dispatchEvent(new KeyboardEvent(v?'keydown':'keyup',{key,bubbles:true}));
     }
-    let frame=0;
+    let frame=0,cradle=0;
     window.clearHeld=()=>keys.clear();window.pilot=(max=15)=>{
       for(let i=0;i<max;i++){
         const s=JSON.parse(window.render_game_to_text());
@@ -43,9 +43,13 @@ try{
           toggle(' ',false);
         }
         const {x,y,vx,vy}=s.ball,p=x+vx*.16;
-        toggle('a',y>490&&x>100&&p<224);
-        toggle('d',y>490&&x<342&&p>=224);
-        toggle('x',s.fleet.departure||y<490||vy<0);
+        // Drop a held cradle, let the ball roll down, then strike again.
+        if(y>519&&Math.hypot(vx,vy)<70&&cradle===0)cradle=6;
+        const active=cradle===0;
+        if(cradle)cradle--;
+        toggle('a',active&&y>500&&x>100&&p<224);
+        toggle('d',active&&y>500&&x<342&&p>=224);
+        toggle('x',s.fleet.departure||y<490||vy<0||s.siege.latched.length>0);
         toggle('c',s.flux>=100&&s.siege.enemies>1);
         if(y>525&&y<630&&vy>0&&Math.abs(p-223)<36&&frame%17===0){toggle('Shift',true);toggle('Shift',false);}
         window.advanceTime(s.phase==='flight'?80:66.667);
@@ -102,7 +106,7 @@ try{
     }
     if(!s.running){
       if(s.siege.stage==='draft'){
-        const key=['shield','capacitor','escort','shatter'].find(k=>s.siege.choices.includes(k))??s.siege.choices[0];
+        const key=['capacitor','feed','escort','shield','shatter'].find(k=>s.siege.choices.includes(k))??s.siege.choices[0];
         await page.evaluate(()=>window.clearHeld());
         await $('[data-upgrade='+key+']').click();
       }else break;
