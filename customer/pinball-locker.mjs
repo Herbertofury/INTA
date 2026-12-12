@@ -1,12 +1,13 @@
+import {readMedals} from './pinball-duel.mjs';
 import {pilotSurfaces} from './pinball-iona.mjs';
 import {uniformNames} from './pinball-tailor.mjs';
 import {makePilot} from './pinball-pilot.mjs';
 
 const key='inta.arcade.flight-suit.v1';
-function loadLook(){
+function loadLook(medals){
   try{
     const saved=JSON.parse(localStorage.getItem(key));
-    if(Number.isInteger(saved?.scheme)&&uniformNames[saved.scheme])return {scheme:saved.scheme,closed:saved.closed===true};
+    if(Number.isInteger(saved?.scheme)&&uniformNames[saved.scheme]&&(saved.scheme!==3||medals))return {scheme:saved.scheme,closed:saved.closed===true};
   }catch{}
   return {scheme:0,closed:false};
 }
@@ -38,7 +39,9 @@ function stage(T){
   }};
 }
 export function crewKit(T,refresh){
-  const controller=new AbortController(),look=loadLook();
+  let medals=0;
+  try{medals=readMedals(localStorage);}catch{}
+  const controller=new AbortController(),look=loadLook(medals);
   let pending=false,error=false,surfaces=null,model,booth,revision=0;
   function invalidate(){model?.destroy();model=null;revision++;}
   function prepare(){
@@ -55,12 +58,12 @@ export function crewKit(T,refresh){
   }
   function attach(scene){
     prepare();
-    if(!model)model=makePilot(T,scene,surfaces,look.scheme,look.closed||!surfaces);
+    if(!model)model=makePilot(T,scene,surfaces,look.scheme,look.closed||!surfaces,medals);
     if(model.root.parent!==scene)scene.add(model.root);
     return model;
   }
   function change(scheme,closed){
-    if(!Number.isInteger(scheme)||!uniformNames[scheme])return;
+    if(!Number.isInteger(scheme)||!uniformNames[scheme]||scheme===3&&!medals)return;
     if(scheme===look.scheme&&closed===look.closed)return;
     Object.assign(look,{scheme,closed:!!closed});
     try{localStorage.setItem(key,JSON.stringify(look));}catch{}
@@ -93,7 +96,12 @@ export function crewKit(T,refresh){
     }
     hud.restore();
   }
-  return {look,change,draw,prepare,attach,get revision(){return revision;},get data(){return surfaces;},
+  function upgrade(mask){
+    if(medals===mask)return;
+    medals=mask;
+    if(look.scheme===3)invalidate();
+  }
+  return {look,change,draw,prepare,attach,upgrade,get finishes(){return medals?uniformNames:uniformNames.slice(0,3);},get revision(){return revision;},get data(){return surfaces;},
     get status(){return error?'sealed':surfaces?'ready':'loading';},
     destroy(){controller.abort();invalidate();booth?.destroy();surfaces=null;}};
 }

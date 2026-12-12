@@ -43,3 +43,28 @@ test('the pilot occupies human scale and the eye camera never intersects the sui
     pilot.destroy();assert.equal(scene.children.length,0);
   }
 });
+
+test('Morpho has four moving vanes, retracts out of the first-person view and releases its mesh buffers',()=>{
+  const scene=new T.Scene(),pilot=makePilot(T,scene,data,3,false,15);
+  const d={x:0,y:0,z:0,yaw:0,vx:0,vz:0,step:0,zoom:0,dash:0,heat:0,grounded:true,pitch:0,t:0,landAt:-1};
+  const parts=[];let disposed=0;
+  pilot.root.traverse(m=>{
+    if(!m.isMesh||!m.name.endsWith('vane'))return;
+    parts.push(m);
+    m.geometry.addEventListener('dispose',()=>disposed++);
+    for(const a of Object.values(m.geometry.attributes))assert.ok(a.array.every(Number.isFinite));
+  });
+  assert.equal(parts.length,4);
+  const span=()=>{
+    const range=new T.Box3();pilot.root.updateMatrixWorld();
+    pilot.root.traverseVisible(m=>{if(parts.includes(m))range.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld));});
+    return range.isEmpty()?0:range.max.x-range.min.x;
+  };
+  for(const m of parts)m.geometry.computeBoundingBox();
+  pilot.pose(d,1,true);
+  const folded=span();
+  pilot.pose({...d,grounded:false,dash:.98},1,true);
+  assert.ok(span()>folded+.3);
+  pilot.pose(d,2,true,false,true);assert.equal(span(),0);
+  pilot.destroy();assert.equal(disposed,4);
+});

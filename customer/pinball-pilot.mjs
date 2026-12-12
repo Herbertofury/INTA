@@ -1,3 +1,4 @@
+import {makeFoils} from './pinball-morpho.mjs';
 import {tailor} from './pinball-tailor.mjs';
 import {helmet,glove} from './pinball-iona.mjs';
 import {body,leg,arm} from './pinball-suit.mjs';
@@ -16,11 +17,12 @@ function bracer(studio,arm){
   return b.seal();
 }
 
-export function makePilot(T,parent,data,scheme=0,closed=false){
+export function makePilot(T,parent,data,scheme=0,closed=false,medals=0){
   const tailorKit=tailor(T,scheme);
   const root=new T.Group(),pelvis=new T.Group();
   parent.add(root);root.add(pelvis);root.scale.setScalar(.001);
   const torso=body(tailorKit,pelvis),{head,tail}=helmet(tailorKit,torso,data,closed);
+  const foils=scheme===3?makeFoils(tailorKit,torso,medals):null;
   const sides=[-1,1].map(a=>{
     const gait=leg(tailorKit,pelvis,a),sleeve=arm(tailorKit,torso,a);
     sleeve.hand=glove(tailorKit,sleeve.elbow,a,data,a>0);
@@ -51,6 +53,7 @@ export function makePilot(T,parent,data,scheme=0,closed=false){
     const twist=(pluck||crane||crush)?Math.cos(finish.progress*Math.PI*1.67):0;
     root.position.set(d.x,d.y,d.z);root.rotation.y=-yaw;
     torso.visible=!first;
+    if(!first&&foils)foils(showcase,motion?vault:0,motion?dash:0,motion?shred:0,motion?t:0);
     pelvis.position.set((showcase?16:0)+swing*15*stride,901-18*stride+13*stride*Math.cos(q*2)-57*brace-37*shred,first?100:0);
     pelvis.rotation.set(-brace*.08,showcase?.115:stride*swing*.17,showcase?.047:.027*side*stride);
     torso.rotation.set((showcase?.021:-.083)-.18*forward-.27*brace+.086*fire-.19*shred+idle*.009+.28*crane*twist-.18*crush,

@@ -1,4 +1,4 @@
-import {duelMoves,prepareDuel,readDuels,saveDuel} from './pinball-duel.mjs';
+import {awardFoil,readMedals,duelMoves,prepareDuel,readDuels,saveDuel} from './pinball-duel.mjs';
 import {commandPanel,flatCommand} from './pinball-command-panel.mjs';
 import {flatChips,trackScore} from './pinball-reel.mjs';
 import {cards,capsuleShot,createTour,openTour,recordNames,sendWave,shotPaid} from './pinball-scoring.mjs';
@@ -1004,6 +1004,7 @@ function mountPinball(host,options) {
     const in3d=!!foundry&&view!=='flat'&&!lost;
     if(!in3d&&locked)releaseLook();
     if(!in3d&&s.locker)closeLocker();
+    const foil=q('[data-foil-award]');if(foil)foil.hidden=!in3d;
     const fitting=q('[data-fit-suit]');
     if(fitting)fitting.hidden=!in3d;
     lookButton.hidden=!in3d||!canvas.requestPointerLock;
@@ -1284,7 +1285,8 @@ function mountPinball(host,options) {
     overlay.innerHTML=`<h4>Wave ${s.siege.wave} cleared</h4><p>Choose an upgrade for the next wave.</p><div class="inta-siege-draft">${s.siege.choices.map(key=>`<button type="button" data-upgrade="${key}"><svg aria-hidden="true" viewBox="0 0 32 32" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none"><path d="${emblems[key]}"/></svg><small>${key==='repair'?'Instant':'Rank 0'+((s.siege.upgrades[key]??0)+1)}</small><strong>${siegeUpgrades[key].name}</strong><span>${siegeUpgrades[key].description}</span></button>`).join('')}</div>`;
     overlay.querySelector('button')?.focus({preventScroll:true});
   }
-  let drag=null;
+  let drag=null,medals=0;
+  try{medals=readMedals(localStorage);}catch{}
   function updateLocker(){
     if(!s.locker||!foundry)return;
     const {look,status}=foundry.kit;
@@ -1298,6 +1300,7 @@ function mountPinball(host,options) {
   }
   function openLocker(){
     if(!s.fleet||begun||!foundry||lost||view==='flat')return;
+    foundry.kit.upgrade(medals);
     s.locker={close:false,angle:-.42};
     cabinet.dataset.locker='open';
     overlay.innerHTML=`<section class="inta-flight-locker" aria-label="Flight suit">
@@ -1305,7 +1308,7 @@ function mountPinball(host,options) {
       <button type="button" data-fit-finish>Done</button>
       <label class="inta-flight-rotate">Rotate<input data-fit-angle type="range" min="-180" max="180" value="-24" aria-label="View angle in degrees"></label>
       <div class="inta-flight-kit"><div role="group" aria-label="Suit finish">
-      ${['Sunrise','Tidal','Eclipse'].map((name,i)=>`<button type="button" data-flight-color="${i}"><i></i>${name}</button>`).join('')}
+      ${foundry.kit.finishes.map((name,i)=>`<button type="button" data-flight-color="${i}"><i></i>${name}</button>`).join('')}
       </div><div><button type="button" data-fit-closeup>Portrait</button><button type="button" data-face-toggle>Seal helmet</button></div></div>
     </section>`;
     q('[data-fit-angle]').addEventListener('input',e=>{
@@ -1367,10 +1370,12 @@ function mountPinball(host,options) {
     const d=s.deck,{ms,won,finish}=d.duel.result;
     const {record,unsaved}=d.duel;
     cabinet.dataset.duelScreen='result';
+    const recovered=won&&d.finishes>0&&!!medals;
     overlay.innerHTML=`<section class="inta-danger-result" aria-label="Duel results">
       <small>${roomFor(d).title} &nbsp; / &nbsp; ${won?'VICTORY':'DEFEAT'}</small>
       <h4>${esc(finish)}</h4>
       <p>${(ms/1000).toFixed(2)} s${unsaved?' · Could not save locally':record?' · New best time':''} &nbsp; / &nbsp; ${s.score.toLocaleString()} points</p>
+      ${recovered?`<button type="button" class="inta-foil-award" data-foil-award ${!foundry||lost||view==='flat'?'hidden':''}>${d.duel.newFoil?'Morpho unlocked':'Morpho'} · Try on wings</button>`:''}
       <div class="inta-danger-enter"><button class="inta-arcade-primary" data-duel-retry type="button">Rematch</button>
       <button data-duel-area="${s.fleet.index}" type="button">Setup</button><button data-duel-exit type="button">Back</button></div>
     </section>`;
@@ -1420,7 +1425,7 @@ function mountPinball(host,options) {
     if(s.fleet)q('[data-guide]').insertAdjacentHTML('beforeend','<li><strong>Rip a drone core</strong><span>Face a scout at close range and press R, right bumper or Rip core. Weaken or stun larger drones first. A successful rip restores 24 shield, refreshes dash and stores two charged volleys for the pinball. Wardens yield four.</span></li>');
     if(s.fleet)q('[data-guide]').insertAdjacentHTML('beforeend','<li><strong>Upper decks</strong><span>Shoot the centre or launch at full power. Drop all four side targets to repair 15 hull. Light the three crown lanes for multiball and a full Nova.</span></li><li><strong>Formation upgrades</strong><span>Every two waves Solace adds a ball save, then Nova energy. Kestrel gains crossfire, then chain shots. Launch a raid at the start to reach rank three.</span></li>');
     if(s.fleet)q('[data-guide]').insertAdjacentHTML('beforeend','<li><strong>Score before the invasion</strong><span>Complete either objective in the upper right to claim a bonus. Press Enter, D-pad up or Fight now to start combat early. Score run lets you play any ship for three balls without a wave timer.</span></li><li><strong>Clear both rails</strong><span>Follow the lights to collect five capsules. Sweep the other rail within 12 seconds to release echo balls. Fire with no target to recoil up the table. A full Nova launches multiball during a scoring break.</span></li>');
-    if(s.fleet)q('[data-guide]').insertAdjacentHTML('beforeend','<li><strong>Reach the machine hall</strong><span>Hold the plunger to 90% or more. Light all five stars for 7,500 points, 20 hull and echo balls. Hit opposite locks within 18 seconds for multiball. Hit each moving target to light the ship’s machine and raise the multiplier.</span></li><li><strong>Break the wings</strong><span>Orange wings warn of a fan of darts or a dive. Hit one wing repeatedly to disable its darts. Deflect a dart or break her guard, then face Danger up close and press R for Wingbreaker. She carries six charged volleys plus eight more for the finisher.</span></li>');
+    if(s.fleet)q('[data-guide]').insertAdjacentHTML('beforeend','<li><strong>Reach the machine hall</strong><span>Hold the plunger to 90% or more. Light all five stars for 7,500 points, 20 hull and echo balls. Hit opposite locks within 18 seconds for multiball. Hit each moving target to light the ship’s machine and raise the multiplier.</span></li><li><strong>Break the wings</strong><span>Orange wings warn of a fan of darts or a dive. Hit one wing repeatedly to disable its darts. Deflect a dart or break her guard, then face Danger up close and press R for Wingbreaker. She carries six charged volleys plus eight more for the finisher. The first successful grab also unlocks Morpho wings in Flight suit. Each new finisher lights another mark on the pack.</span></li>');
     if(siege)q('[data-guide]').insertAdjacentHTML('beforeend','<li><strong>Reload on contact</strong><span>Get the ball back to a flipper for a fresh magazine. Spread fire spends one round per volley. The transfer thruster has a separate supply.</span></li>');
     if(s.fleet)q('[data-guide]').insertAdjacentHTML('beforeend','<li><strong>Defend three cores</strong><span>Flash red means a drone is drilling through a core. Hit it or fire to knock it loose. Lose the last core and the run ends. Orbit jackpots and Solace bring disabled cores back online.</span></li>');
     if(siege)q('[data-guide]').insertAdjacentHTML('beforeend','<li><strong>Nova · C / gamepad Y</strong><span>Build charge with drone kills. A full pulse clears incoming fire and hits nearby enemies.</span></li>');
@@ -1476,7 +1481,19 @@ function mountPinball(host,options) {
         }
         case 'deck-flight':notice=s.deck?.duel?'Danger defeated.':'Danger defeated. Shield repaired and six overload volleys stored.';break;
         case 'deck-wind':notice='Warden shockwave. Jump, dash or use your Wave to clear it.';break;
-        case 'deck-rip':notice=s.deck?.duel?e.style+' +'+e.score:e.style+' +'+e.score+' · Shield recovered. Charged volleys stored.';break;
+        case 'deck-rip':{
+          const d=s.deck;
+          notice=e.style+' +'+e.score+(d.duel?'':' · Shield recovered. Charged volleys stored.');
+          if(d.lastBreak?.type==='danger'){
+            const old=medals;
+            medals=awardFoil(localStorage,e.style,old);
+            if(!old&&medals){
+              if(d.duel)d.duel.newFoil=true;
+              notice+=' Morpho wings unlocked in Flight suit.';
+            }
+          }
+          break;
+        }
         case 'deck-motor':notice=s.deck?.duel?'Overdrive for six seconds.':'Overdrive for six seconds. Six charged volleys stored for the ball.';break;
         case 'deck-cell':notice=s.deck?.cells.length?'Cell recovered. Follow the fuel signal.':'All three cells secured. Head back to the ball.';break;
         case 'refuelled':
@@ -1569,6 +1586,9 @@ function mountPinball(host,options) {
     if(button.hasAttribute('data-duel')){showDuel();return;}
     if(s.deck?.duel){
       if(button.hasAttribute('data-duel-exit')){exitDuel();return;}
+      if(button.hasAttribute('data-foil-award')&&foundry&&medals){
+        exitDuel();foundry.kit.upgrade(medals);foundry.kit.change(3,foundry.kit.look.closed);openLocker();return;
+      }
       if(button.dataset.duelArea!=null){showDuel(+button.dataset.duelArea);return;}
       if(button.hasAttribute('data-duel-retry')){showDuel(s.fleet.index);startDuel();return;}
       if(button.hasAttribute('data-duel-go')){startDuel();return;}

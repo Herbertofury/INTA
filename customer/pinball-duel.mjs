@@ -69,3 +69,20 @@ export function saveDuel(storage,d){
   catch{return {log,record,unsaved:true};}
   return {log,record};
 }
+
+// A duel and a campaign extraction earn the same physical trophy. A plain
+// knockout can set a time but doesn't bring back the intact foil.
+const medalKey='inta.arcade.danger-foil.v1';
+export function readMedals(storage){
+  let saved=0;
+  try{saved=Number(storage.getItem(medalKey));}catch{}
+  const mask=Number.isInteger(saved)&&saved>0&&saved<16?saved:0;
+  return readDuels(storage).reduce((m,item)=>m|item.mask,mask);
+}
+export function awardFoil(storage,move,prior=0){
+  const i=duelMoves.findIndex(([name])=>name===move);
+  if(i<0)return prior;
+  const mask=readMedals(storage)|prior|(1<<i);
+  try{storage.setItem(medalKey,String(mask));}catch{}
+  return mask;
+}

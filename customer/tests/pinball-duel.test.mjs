@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createPinballState} from '../arcade.js';
 import {createSiege} from '../pinball-siege.mjs';
 import {dismount,stepDeck} from '../pinball-boarding.mjs';
-import {readDuels,saveDuel,duelKey,duelMoves,prepareDuel} from '../pinball-duel.mjs';
+import {readMedals,awardFoil,readDuels,saveDuel,duelKey,duelMoves,prepareDuel} from '../pinball-duel.mjs';
 import {storeFleetCheckpoint} from '../pinball-fleet.mjs';
 import {atWing} from '../pinball-danger.mjs';
 
@@ -82,4 +82,16 @@ test('finishers are per arena, only faster wins update the time and no duel can 
   assert.deepEqual(readDuels(storage),[{ms:0,mask:0},{ms:0,mask:0}]);
   const {d,q}=duel();q.result={won:true,ms:2000,finish:'Wingbreaker'};
   assert.ok(saveDuel(null,d).unsaved);
+});
+test('each technique unlocks one suit inlay, including campaign grabs, with no duplicate rewards',()=>{
+  const data=new Map(),store={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
+  assert.equal(awardFoil(store,'Knockout'),0);
+  assert.equal(awardFoil(store,'Wingbreaker'),1);
+  assert.equal(awardFoil(store,'Wingbreaker'),1);
+  assert.equal(awardFoil(store,'Reversal'),9);
+  const {d,q}=duel(2);
+  q.result={won:true,finish:'Meltdown',ms:1525};saveDuel(store,d);
+  assert.equal(readMedals(store),13);
+  assert.equal(awardFoil(store,'Last feather'),15);
+  assert.equal(awardFoil(null,'Meltdown',1),5);
 });

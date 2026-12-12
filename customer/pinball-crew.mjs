@@ -90,7 +90,7 @@ export function makeSleeve(T,batching,geos,mats,kit){
       cam.aspect=aspect;cam.updateProjectionMatrix();
       const {pose,bar}=b,col=tools[d.weapon].color;
       const skin=skins[d.weapon];
-      const plates=['#fff4df','#c9ece7','#57587a'][kit.look.scheme];
+      const plates=['#fff4df','#c9ece7','#57587a','#99e4e5'][kit.look.scheme];
       // Gauntlet, fabric cuff and lapped forearm armour.
       pose('shell',.045,.014,-.108,.224,.198,.518,onyx,'metal',-.23,-.27,-.1);
       for(let i=0;i<6;i++){

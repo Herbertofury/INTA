@@ -14,11 +14,12 @@ export const fabrics={
   lip:['#a14348',.4,0,.04],shadow:['#682a31',.68,.01,0],
   white:['#f8e2cc',.39,.03,.09],iris:['#3a2012',.2,.07,.06],glint:['#fff6d3',.12,0,1.9]
 };
-export const uniformNames=['Sunrise','Tidal','Eclipse'];
+export const uniformNames=['Sunrise','Tidal','Eclipse','Morpho'];
 const overrides=[
   {},
   {bone:'#c9ece7',porcelain:'#e2fffb',coral:'#18758c',scarlet:'#1e4861',chrome:'#61cbe4',ice:'#ffbc65',spark:'#ffeac3',gold:'#ff9945',weave:'#0a1b36'},
-  {bone:'#384360',porcelain:'#57587a',coral:'#c42d66',scarlet:'#752653',edge:'#5d6581',weave:'#150d26',pad:'#424056',ice:'#ff76bf',spark:'#ffd8ea',chrome:'#b399d9',bright:'#f1c7aa'}
+  {bone:'#384360',porcelain:'#57587a',coral:'#c42d66',scarlet:'#752653',edge:'#5d6581',weave:'#150d26',pad:'#424056',ice:'#ff76bf',spark:'#ffd8ea',chrome:'#b399d9',bright:'#f1c7aa'},
+  {bone:'#193859',porcelain:'#99e4e5',coral:'#5754b7',scarlet:'#272462',edge:'#175d73',weave:'#100d2b',pad:'#2d3464',ice:'#4dfaff',spark:'#e5e8ff',chrome:'#8e85ff',bright:'#f7ca91',gold:'#ffc36a'}
 ];
 const tau=Math.PI*2;
 export function tailor(T,scheme=0){

@@ -654,3 +654,14 @@ body:has(#view-arcade:not([hidden]) [data-arcade-game=pinball]:not([hidden])) #m
 .inta-pinball .inta-danger-result .inta-danger-enter{flex-wrap:nowrap}
 .inta-pinball .inta-danger-result .inta-danger-enter .inta-arcade-primary{min-width:auto;padding-inline:1em}
 .inta-pinball .inta-danger-result button {font-size:clamp(12px,1.28cqw,14px)}
+
+.inta-flight-kit [data-flight-color="3"] i {background:linear-gradient(135deg,#52ffea,#7763da)}
+.inta-pinball .inta-danger-result .inta-foil-award{
+  display:block;margin:0 auto 18px;background:linear-gradient(105deg,#383371,#154556);font-weight:700;
+  border-color:#79eedf;color:#e2fff8;box-shadow:0 4px 13px #0f92a533
+}
+.inta-pinball .inta-danger-result [hidden]{display:none}
+@media(max-width:420px){
+  .inta-pinball .inta-flight-kit:has([data-flight-color="3"]) [data-flight-color]{font-size:11px;padding-inline:5px}
+  .inta-flight-kit [data-flight-color] i{width:8px;height:8px;margin-right:3px}
+}

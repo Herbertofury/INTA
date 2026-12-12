@@ -87,7 +87,32 @@ async function run(width,height,touch){
   assert.equal(await save(),old);
   await click('[data-duel]');
   assert.match(await btn('.inta-danger-content').textContent(),/Best /);
-  await click('[data-view="flat"]');await click('[data-duel-go]');
+  // Close to the moving enemy using the regular movement controls.
+  // The reward has to be earned, equipped, and present after a reload.
+  await click('[data-duel-go]');
+  await page.keyboard.down('w');
+  s=await step(704);
+  await page.keyboard.up('w');
+  if(touch)await click('[data-wave]');else await page.keyboard.press('c');
+  s=await step(48);
+  assert.ok(s.deck.grab!=null,JSON.stringify(s.deck));
+  if(touch)await click('[data-rip]');else await page.keyboard.press('r');
+  s=await step(1990);
+  assert.equal(s.deck.duel.result.finish,'Wingbreaker');
+  await shot('unlocked');await click('[data-foil-award]');
+  assert.equal((await state()).locker.scheme,3);
+  await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).locker?.status==='ready');
+  await shot('wings');
+  await btn('[data-fit-angle]').focus();await page.keyboard.press('End');
+  await shot('pack');
+  await click('[data-fit-finish]');
+  await page.reload({waitUntil:'domcontentloaded'});await on();
+  await click('[data-fit-suit]');assert.equal((await state()).locker.scheme,3);
+  await click('[data-fit-finish]');await click('[data-duel]');
+  assert.equal(await btn('[data-technique="0"]').getAttribute('data-earned'),'true');
+  await click('[data-duel-go]');
+  await page.keyboard.press('v');await step(510);await shot('equipped');
+  await click('[data-view="flat"]');
   await step(470);await shot('flat');assert.equal((await state()).view,'flat');
   await click('[data-restart]');assert.equal(await save(),old);
   console.log({width,touch,result:s.deck.duel.result,shots:s.deck.shots});
