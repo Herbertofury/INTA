@@ -67,6 +67,26 @@ def check(page,url,width,touch):
     requestTip.get_by_role('button',name='See all steps').click()
     expect(guide).to_be_visible();expect(request).to_be_hidden()
     expect(guide.locator('[name=helpIssue]')).to_have_value(__import__('re').compile('PROOF_PRIVATE'))
+    hacked='My Gmail account was hacked'
+    usual='My email is slow to send'
+    desc.fill(hacked)
+    guide.get_by_role('button',name='Find my next step').click()
+    expect(guide.locator('#help-guide-title')).to_have_text('Secure the mailbox before testing email.')
+    expect(guide.locator('#help-step-title')).to_have_text('Open the official recovery route')
+    expect(guide.locator('.help-step-sources a')).to_have_attribute(
+        'href','https://support.google.com/accounts/answer/6294825')
+    expect(guide.locator('.help-current')).to_contain_text('separate trusted device')
+    expect(guide.locator('.help-current')).not_to_contain_text('test message')
+    guide.get_by_role('button',name='That fixed it',exact=True).click()
+    expect(guide.locator('.help-success')).to_be_visible()
+    desc.fill(usual)
+    guide.locator('#help-root').get_by_role('button',name='Message INTA',exact=True).click()
+    expect(request).to_be_visible()
+    draft=requestText.input_value()
+    assert draft.startswith(usual),draft
+    assert all(old not in draft for old in ('Checks:', 'reported resolved', 'Open the official recovery route')),draft
+    assert not [req for req in io if req[0] not in ('GET','HEAD')],io
+    print(f'PASS {width}px: Gmail recovery route, local-only guidance, no stale outcomes in email draft',flush=True)
     assert not errors,errors
     print(f'PASS {width}px: exact device icons, keyboard and searchable choices, known+custom app handoff, reviewed printer+browser source, unmatched/reset, no requests or raw-text events during edits',flush=True)
 

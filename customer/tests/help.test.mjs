@@ -157,3 +157,45 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('suspected mailbox takeover gets recovery guidance without guessing the hosting provider',()=>{
+  const input=[
+    ['My Gmail account was hacked','googleRecovery'],
+    ['My Hotmail account has been compromised','microsoftRecovery'],
+    ['My Outlook.com account was taken over','microsoftRecovery'],
+    ['My email account was hacked; I use Outlook',''],
+    ['My work Gmail account was hacked',''],
+    ['My school Outlook.com account was compromised',''],
+    ['My Gmail and Outlook.com accounts were hacked',''],
+    ['Someone is sending emails from my account',''],
+  ];
+  for(const [issue,source] of input){
+    const {context,guide}=createHelpState(issue);
+    assert.equal(context.category,'email',issue);
+    assert.equal(guide.steps[0].id,'mail-recover',issue);
+    assert.equal(guide.firstActions.length,3);
+    assert.deepEqual(guide.tools.map(t=>t.url),source?[SOURCES[source].url]:[],issue);
+    assert.doesNotMatch(guide.steps.map(s=>s.instructions.join(' ')).join(' '),/test message|test sending/i);
+    assert.match(guide.steps[0].instructions.join(' '),/trusted device|administrator/,issue);
+  }
+  for(const issue of ['Gmail will not send mail','An email says my Gmail account was hacked','I got a message that claims my Gmail account was hacked','My email account was not hacked; messages are just delayed']){
+    assert.notEqual(createHelpState(issue).guide.steps[0].id,'mail-recover',issue);
+  }
+  assert.equal(createHelpState('My Gmail account was hacked and the laptop is burning').context.category,'power');
+});
+
+test('a compromise draft drops delivery checks and clears results when the recovery provider changes',()=>{
+  const hacked='My Gmail account was hacked', other='My Hotmail account was hacked', regular='My email is slow to send';
+  for(const [before,after] of [[regular,hacked],[hacked,other],[hacked,regular]]){
+    const solved=recordHelpOutcome(createHelpState(before),'solved');
+    assert.equal(updateHelpState(solved,{issue:after}).resolved,false);
+    for(const intent of ['message','schedule']){
+      const draft=helpDraftRequest(solved,after,intent);
+      assert.equal(draft.intent,intent);
+      assert.deepEqual(draft.attemptedSteps,[]);
+      assert.equal(draft.resolved,false);
+      assert.doesNotMatch(draft.summary,/reported resolved/);
+    }
+    assert.equal(helpDraftRequest(solved,before+' this morning').resolved,true);
+  }
+});

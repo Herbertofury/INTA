@@ -60,6 +60,8 @@ export const SOURCES = Object.freeze({
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
+  googleRecovery:{label:'Google: secure a hacked or compromised Google Account',url:'https://support.google.com/accounts/answer/6294825'},
+  microsoftRecovery:{label:'Microsoft: recover a hacked or compromised personal account',url:'https://support.microsoft.com/en-us/accounts-billing/manage/how-to-recover-a-hacked-or-compromised-microsoft-account'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
@@ -119,6 +121,18 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function mailRecoveryKind(c){
+  if(c.category!=='email')return '';
+  const issue=c.issue.toLowerCase();
+  // An alarming incoming claim alone does not establish that someone used the account.
+  if(/\b(?:e-?mail|message|text) (?:that )?(?:says|said|saying|claims?|claimed|claiming|threatens?|threatening)\b/u.test(issue))return '';
+  const takeover=/\b(?:e-?mail|gmail|outlook(?:\.com)?|hotmail|mailbox)(?: (?:account|accounts|mailbox))? (?:was|were|is|got|has been|may have been|might be) (?:hacked|compromised|taken over)\b/u.test(issue)
+    || /\b(?:someone|somebody) (?:is sending|sent) (?:e-?mails?|messages) from my (?:account|mailbox|e-?mail)\b/u.test(issue);
+  if(!takeover)return '';
+  if(/\b(?:work|school|company|business|managed)(?: (?:gmail|hotmail|outlook(?:\.com)?))? (?:e-?mail|account|mailbox)\b/u.test(issue))return 'managed';
+  const google=/\bgmail\b/u.test(issue),ms=/\b(?:hotmail|outlook\.com)\b/u.test(issue);
+  return google===ms?'unknown':google?'googleRecovery':'microsoftRecovery';
+}
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
@@ -127,7 +141,7 @@ export function inferCategory(text='',part=''){
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
-  if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
+  if(/e.?mail|outlook|gmail|\bhotmail\b|\bmailbox\b|inbox|outbox/u.test(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
   if(/monitor|display|screen|graphics|\bgpu\b/u.test(s))return 'display';
   if(/\bpsu\b|power supply|won.t (?:turn|power|start)|no power|battery/u.test(s))return 'power';
@@ -222,6 +236,7 @@ function malwareSteps(c){
 }
 export function buildHelpGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
+  const mailRecovery=mailRecoveryKind(c);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
   if(c.category==='popup'||c.category==='malware'){
     base.title=c.popup==='remote'?'Let’s secure the computer first.':c.category==='malware'?'Check suspicious software.':'Let’s stop those unwanted alerts.';
@@ -257,6 +272,19 @@ export function buildHelpGuide(input={}){
   }else if(c.category==='wifi'){
     base.questions=['os'];base.title='Find where the connection stops.';base.firstActions=['Check one other device on the same Wi-Fi.','Read the router or modem’s status lights.','Tell us whether one device or every device is affected.'];
     base.steps=[step('wifi-scope','Compare two devices',['On the affected device, try two familiar websites.','Try the same sites on another device using the same Wi-Fi, with mobile data off for the comparison.','If only one website fails, note that name; it may be a site issue.'],'One-device trouble points toward that device; multiple devices suggest the router or service.',['wifi']),step('wifi-radio','Check the affected device',[isWindows(c)?'Open Settings → Network & internet. Make sure Airplane mode is off and Wi-Fi is on.':'Open the device’s network settings. Make sure Wi-Fi is enabled and airplane mode is off.','Choose the network you recognize and check its connection status.','Move closer to the router for a quick signal comparison.'],'The device joins the intended network with a usable signal.',['wifi']),step('wifi-router','Check the shared connection',['Check the cables between modem, router and wall connection.','If all devices are affected, check your provider’s outage page using mobile data.','If the provider reports no outage, follow your router’s normal restart instructions when others are ready. A restart interrupts connected calls; avoid the factory-reset button.'],'Devices reconnect after the router finishes starting, or an outage is confirmed.',['wifi']),step('wifi-next','Run the appropriate guided check',[c.os==='windows11'?'Open the Get Help app and search for the Network and Internet troubleshooter.':c.os==='windows10'?'Open Settings → Network & Internet → Status → Network troubleshooter.':'Use the device or router manufacturer’s connection guide, or ask INTA for the exact next step.','Record the result and whether a wired connection works if you can test one.','Send those details to INTA if the issue continues.'],'You have a specific failed connection stage, not just “the internet is broken.”',['wifi'])];
+  }else if(mailRecovery){
+    const managed=mailRecovery==='managed',provider=SOURCES[mailRecovery],refs=provider?[mailRecovery]:[];
+    base.questions=['os','app'];base.title='Secure the mailbox before testing email.';
+    base.firstActions=[
+      'Do not use a sign-in link from a suspicious message.',
+      managed?'Contact your organization’s IT administrator using a known number or portal.':'Use a separate trusted device to reach your email provider’s official recovery process.',
+      'Note what changed and when. Keep passwords and recovery codes private.'];
+    base.steps=[
+      step('mail-recover','Open the official recovery route',[managed?'Tell your work or school administrator promptly using their known contact method. Let them handle account recovery and sign-in controls.':provider?'Use a separate trusted device. Open the official provider recovery guidance below or use a known bookmark. If locked out, follow the provider’s account-recovery instructions.':'From a trusted device, identify who actually hosts the mailbox. An Outlook app can open mail from other providers. Use that provider’s official recovery route or contact your organization’s IT.', 'Do not sign in from a link in the suspect message or on a device you think is compromised. Never send a password or verification code with your INTA request.'],'You reach the real provider or administrator without trusting the suspect message.',refs),
+      step('mail-access','Review access and sign-ins',[managed?'Tell your administrator if you are locked out, saw unfamiliar activity or received unexpected verification prompts. Do not make changes to a shared mailbox yourself.':'Follow the provider’s steps to reset the password safely, review recent sign-ins and confirm your recovery options and two-step verification. If you are locked out, stay with the official recovery process.','Keep notice times and descriptions of unfamiliar activity. Do not forward private account notices or codes.'],'The provider or administrator can tell you which access controls still need review.',refs),
+      step('mail-rules','Check for mail changes after access is secured',[managed?'Ask your administrator to review suspicious forwarding, inbox rules and unexpected sent messages.':'Once access is secure, review forwarding, inbox rules and unexpected sent items. Check unfamiliar entries against your provider’s instructions.','If anyone may have received a false message from you, warn them through a separate trusted channel. Tell INTA what changed and whether you can sign in, without sharing secrets.'],'Unexpected forwarding or sent mail is reviewed separately from ordinary delivery trouble.',refs)];
+    if(provider)base.tools=[{...provider,detail:'Official account recovery guidance. INTA does not ask for your credentials.'}];
+    base.escalation='If you cannot regain access or still see unfamiliar activity, stay with the provider or your administrator. Send INTA only the provider name, symptoms and timing.';
   }else if(c.category==='email'){
     base.questions=['os','app'];base.title='Separate the account from the app.';base.firstActions=['Keep the exact error message.','Try the provider’s official webmail site.','Do not send INTA your password or recovery codes.'];
     base.steps=[step('email-web','Check webmail first',['Open your email provider’s official website from your own bookmark or typed address.','Check whether you can sign in and see recent mail.','If webmail fails too, record that error; changing the desktop app may not help.'],'You know whether the account works independently of the app.',['outlook']),step('email-quota','Check storage and stuck mail',['Check mailbox and cloud-storage limits in the provider’s account settings.','Look in Outbox for a stuck large attachment. Save its contents before removing or changing it.','Try a small message to an address you own, if you want to test sending.'],'The mailbox has space and a small test can send and arrive.',['outlook','outlookWeb']),step('email-sync','Check the app connection',['In classic Outlook, check whether the status says Working Offline; the Send/Receive tab’s Work Offline control toggles that mode.','In new Outlook, use View → Sync when that option is available for your account. Other providers may use different controls.','If you recently changed the account password, sign in through the app’s official account prompt. Keep the password private.'],'The app reconnects and new messages appear.',['outlook']),step('email-handoff','Keep the account data safe',['If problems remain, record the app name, device and exact error.','Do not remove an account or delete its profile before checking that local mail and drafts are backed up.','Message INTA with the results of the webmail and app checks.'],'INTA can narrow the next step without risking locally stored messages.',['outlook'])];
@@ -282,7 +310,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||'',mailRecovery].join('|');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -317,7 +345,7 @@ export function helpDraftRequest(state,draft,intent='message'){
   const model=changedCategory||ambiguousPrinter?inferred.model:inferred.model||prior.model;
   const os=inferred.os==='unknown'?prior.os:inferred.os;
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
-  const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
+  const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser||mailRecoveryKind(context)!==mailRecoveryKind(prior);
   return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
 }
