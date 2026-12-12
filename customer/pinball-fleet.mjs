@@ -11,31 +11,152 @@ export const ships = [
     rollovers:[{x:141,y:115},{x:235,y:91},{x:330,y:117}],relay:{x:184,y:390},gate:null},
 ];
 
-export const shipFor = fleet => fleet ? ships[fleet.index] : null;
+export const tenders=[
+  {id:'solace',name:'Solace',role:'Repair tender',color:'#6afac7',hull:'#234e50',gate:{x:205,y:141},
+    bumpers:[{x:128,y:197,r:29},{x:224,y:259,r:31},{x:310,y:335,r:27}],
+    rollovers:[{x:105,y:116},{x:245,y:103},{x:332,y:114}],relay:{x:183,y:392}},
+  {id:'kestrel',name:'Kestrel',role:'Escort carrier',color:'#ffd473',hull:'#64503a',gate:{x:266,y:165},
+    bumpers:[{x:336,y:194,r:26},{x:164,y:276,r:34},{x:277,y:305,r:28}],
+    rollovers:[{x:136,y:94},{x:216,y:108},{x:313,y:109}],relay:{x:261,y:395}}
+];
+export const shipFor = fleet => fleet ? tenders[fleet.visit?.id]??ships[fleet.index] : null;
+export const destination=(fleet,lane=0)=>lane===0?ships[fleet.visit?fleet.index:fleet.index+1]:tenders[lane<0?0:1];
+
+function beginLaunch(table,control,gate){
+  table.phase='flight';table.lift=0;
+  table.fleet.flight={time:0,origin:gate,aiming:true,lane:0,power:0,age:0,
+    held:!!control.fire,charging:false,lastTurn:0,drift:0,lateralVelocity:0,rings:0};
+  table.trail.length=0;table.echoes.length=0;
+  Object.assign(table.ball,{x:gate.x,y:gate.y,vx:0,vy:0});
+  table.events.push({type:'cannon-ready'});
+}
+
+export function startRaid(table){
+  table.fleet.opening=true;
+  table.siege.stage='departing';table.fleet.departure=true;
+  beginLaunch(table,{},ships[0].gate);
+  table.fleet.flight.lane=1;
+}
+export function lanes(fleet){
+  return fleet.visit||fleet.forwardOnly?[0]:fleet.opening?[-1,1]:[-1,0,1];
+}
+// Sample edges at input time as well as simulation time. A tap can begin and
+// end between two frames. lastTurn also prevents counting one hold twice.
+export function steerLauncher(fleet,control){
+  const f=fleet.flight;
+  if(!f?.aiming)return;
+  const turn=Number(!!control.right)-Number(!!control.left);
+  if(!fleet.visit&&!fleet.forwardOnly){
+    if(turn&&turn!==f.lastTurn)f.lane=fleet.opening?turn:Math.max(-1,Math.min(1,f.lane+turn));
+    if(lanes(fleet).includes(control.course))f.lane=control.course;
+    f.lastTurn=turn;
+  }
+  if(turn||control.course!=null)f.held=false;
+}
+function aimLaunch(table,dt,control){
+  const {fleet}=table,f=fleet.flight;
+  f.age+=dt;
+  steerLauncher(fleet,control);
+  // Carrying auto-fire through the capture is an accessible straight-through
+  // launch. Releasing it hands control back to the player at zero charge.
+  if(f.held&&(!control.fire||control.charge))f.held=false;
+  if(f.held){
+    f.power=Math.max(0,(f.age-2.6)/1.4);
+    if(f.age<4)return;
+  }else{
+    if(control.fire||control.charge){
+      f.charging=true;
+      f.power=Math.min(1,f.power+dt*.8);
+      return;
+    }
+    if(!f.charging){f.power=0;return;}
+  }
+  f.aiming=false;
+  f.power=Math.min(1,f.power);
+  f.precise=f.power>=.64&&f.power<=.86;
+  f.duration=2.95-f.power*.9;
+  if(f.precise){table.score+=1500*table.multiplier;table.siege.flux=100;}
+  f.shield=!!f.lane;f.credits=[];
+  table.events.push({type:'fleet-launch'});
+}
+
+// Each crossing is resolved at its fractional time, including fast shots
+// between frames. The receiver's magnetic funnel recentres the final approach.
+export const slipstream=[{time:.26,x:0},{time:.5,x:82},{time:.74,x:-82}];
+export function ringOffset(f,ring){return (f.lane<0?-1:1)*ring.x;}
+export function flyBall(table,dt,control){
+  const f=table.fleet.flight;
+  const turn=control.course??(Number(!!control.right)-Number(!!control.left));
+  const oldTime=f.time,oldX=f.drift;
+  if(f.bounced){
+    f.time=Math.max(0,f.time-dt*.95);f.drift*=Math.exp(-dt*8);
+    if(!f.time){
+      const lane=f.lane;
+      beginLaunch(table,control,f.origin);table.fleet.flight.lane=lane;
+      table.fleet.flight.retry=true;
+    }
+    return;
+  }
+  f.time=Math.min(1,oldTime+dt/f.duration);
+  const goal=f.time<.78?turn*99:0;
+  f.lateralVelocity+=((goal-oldX)*182-f.lateralVelocity*24)*dt;
+  f.drift+=f.lateralVelocity*dt;
+  if(oldTime<.84&&f.time>=.84&&f.shield){
+    if(f.power+.13*f.rings<.58){
+      f.bounced=true;table.events.push({type:'siege-alarm'});return;
+    }
+    f.breached=true;table.events.push({type:'breach'});
+    for(const points of f.credits)payRing(table,points);
+  }
+  for(const ring of slipstream){
+    if(ring.time<=oldTime||ring.time>f.time)continue;
+    const crossing=oldX+(f.drift-oldX)*(ring.time-oldTime)/(f.time-oldTime);
+    if(Math.abs(crossing-ringOffset(f,ring))>43)continue;
+    f.rings++;f.flash=f.time;
+    const points=(f.rings===3?2500:500)*table.multiplier;
+    if(f.shield)f.credits.push(points);
+    else payRing(table,points);
+  }
+}
+function payRing(table,points){
+  table.score+=points;
+  table.siege.flux=Math.min(100,table.siege.flux+10);
+  table.events.push({type:'slipstream',points});
+}
+
+function completeVisit(table,success){
+  const {fleet,siege}=table;
+  fleet.visit.complete=true;fleet.visit.success=success;fleet.departure=true;
+  siege.enemies.length=siege.warnings.length=siege.bolts.length=0;
+  siege.stage='departing';
+  // Awards travel as cargo until the ball actually lands back at home.
+  table.events.push({type:success?'tender-cleared':'tender-timeout'});
+}
 const checkpointKey='inta.arcade.relay-fleet.v1';
 
 export function fleetCheckpoint(table) {
   const {fleet,siege}=table;
-  return {version:1,index:fleet.index,armament:siege.armament,seed:siege.seed,
+  return {version:1,index:fleet.index,captured:fleet.captured??[0,0],fuel:fleet.fuel??0,armament:siege.armament,seed:siege.seed,
     score:table.score,hull:siege.hull,maxHull:siege.maxHull,upgrades:siege.upgrades,
-    multiplier:table.multiplier,ball:table.ballNumber,kills:siege.kills};
+    multiplier:table.multiplier,ball:table.ballNumber,kills:siege.kills,flux:siege.flux,orbitMask:table.orbitMask};
 }
 
 export function readFleetCheckpoint(storage) {
   try {
     const record=JSON.parse(storage.getItem(checkpointKey));
     if(record?.version!==1||!Number.isInteger(record.index)||!ships[record.index]||
-      !['pulse','lance','fan'].includes(record.armament))return null;
+      !['pulse','lance','fan','bank','chain'].includes(record.armament))return null;
     const valid=(value,low,high)=>Number.isFinite(value)&&value>=low&&value<=high;
     if(!valid(record.maxHull,100,160)||!valid(record.hull,1,record.maxHull)||
       !valid(record.score,0,1e9)||!valid(record.seed,0,0xffffffff)||
       !valid(record.multiplier,1,5)||!valid(record.ball,1,5)||!valid(record.kills,0,500))return null;
     const upgrades={};
-    for(const name of ['split','capacitor','vent','vector','shield','impact']){
+    for(const name of ['split','capacitor','vent','vector','shield','impact','escort','siphon','shatter']){
       const amount=record.upgrades?.[name];
       if(Number.isInteger(amount)&&valid(amount,1,name==='split'?1:3))upgrades[name]=amount;
     }
-    return {...record,upgrades};
+    const captured=[0,1].map(i=>Number.isInteger(record.captured?.[i])&&valid(record.captured[i],1,6)?record.captured[i]:0);
+    return {...record,captured,fuel:Number.isInteger(record.fuel)?record.fuel&5:0,upgrades,flux:valid(record.flux,0,100)?record.flux:0,orbitMask:[1,2].includes(record.orbitMask)?record.orbitMask:0};
   }catch{return null;}
 }
 
@@ -50,18 +171,53 @@ export function stepFleet(table,dt,control) {
   const {fleet,ball,siege}=table;
   if (fleet.flight) {
     const flight=fleet.flight;
-    flight.time=Math.min(1,flight.time+dt/1.65);
+    if(flight.aiming){aimLaunch(table,dt,control);return;}
+    flyBall(table,dt,control);
     if(flight.time<1)return;
-    fleet.index++;
+    const returning=fleet.visit;
+    if(flight.lane){
+      fleet.visit={id:flight.lane<0?0:1,seconds:22,hits:0,complete:false};
+    }else{
+      if(!returning)fleet.index++;
+      fleet.visit=null;fleet.forwardOnly=false;
+    }
     fleet.flight=null;
     fleet.departure=false;
     // The cannon enters via the receiving ship's launch lane. The same ball,
     // score, upgrades and remaining hull continue into the next engagement.
+    table.skyRoute=false;
     Object.assign(ball,{x:shooter.x,y:shooter.y-60,vx:-4,vy:-1165});
     table.inShooter=true;
     table.phase='playing';
     table.saveUntil=table.t+8;
     table.ballSaveUsed=false;
+    if(returning){
+      if(returning.success){
+        fleet.captured??=[0,0];
+        fleet.captured[returning.id]||=siege.wave;
+        table.score+=2500*table.multiplier;
+        if(returning.id===0)siege.hull=Math.min(siege.maxHull,siege.hull+50);
+        else siege.upgrades.escort=Math.min(3,(siege.upgrades.escort??0)+1);
+      }
+      fleet.departure=fleet.forwardOnly=!fleet.opening;
+      fleet.opening=false;
+      siege.stage=fleet.departure?'departing':'combat';
+      siege.nextSpawn=siege.elapsed+2;
+      table.events.push({type:'homecoming',id:returning.id,success:returning.success});
+      return;
+    }
+    if(fleet.visit){
+      siege.stage='sortie';
+      // Kestrel's hangar has four moving clamps. They use the same damage
+      // and intercept rules as combat drones, without spawning another wave.
+      if(fleet.visit.id===1)for(let n=0;n<4;n++){
+        const x=[135,313,96,332][n],y=n<2?119:385;
+        siege.enemies.push({type:'scout',clamp:true,id:++siege.sequence,phase:n*Math.PI/2,
+          x,y,anchorX:x,anchorY:y,hp:5,maxHp:5,radius:16,ramAt:0,age:0,stagger:0});
+      }
+      table.events.push({type:'tender-arrived'});
+      return;
+    }
     table.ballNumber=Math.max(1,table.ballNumber-1);
     siege.stage='combat';
     siege.nextSpawn=siege.elapsed+2.1;
@@ -70,23 +226,43 @@ export function stepFleet(table,dt,control) {
     table.events.push({type:'fleet-arrived'});
     return;
   }
-  if(!fleet.departure||table.inShooter||table.phase!=='playing')return;
+  if(fleet.visit&&!fleet.visit.complete){
+    const mission=fleet.visit;
+    if(table.phase==='playing')mission.seconds=Math.max(0,mission.seconds-dt);
+    if(mission.hits>=4||mission.seconds===0)completeVisit(table,mission.hits>=4);
+    return;
+  }
+  const towing=fleet.departure&&control.fire&&!control.aim&&!table.inShooter&&!table.orbit&&table.phase==='playing';
+  // Pull the sphere vertically into the field before it crosses the metal
+  // bumpers. Releasing the magnet drops it back to the physical table.
+  table.lift=Math.max(0,Math.min(54,(table.lift||0)+(towing?dt*128:-dt*126)));
+  if(!fleet.departure||table.inShooter||table.orbit||table.phase!=='playing')return;
   const gate=shipFor(fleet).gate;
   const dx=gate.x-ball.x,dy=gate.y-ball.y;
   const range=Math.hypot(dx,dy);
   if(range<=26){
-    table.phase='flight';
-    fleet.flight={time:0,origin:gate};
-    table.trail.length=0;
-    ball.vx=0;ball.vy=0;
-    table.events.push({type:'fleet-launch'});
+    beginLaunch(table,control,gate);
     return;
   }
   // The open launcher has a wide capture field in the upper playfield.
   // Momentum and collisions still carry the ball into the socket.
   const pull=control.fire&&!control.aim?1450:range<145?1050:0;
   if(pull){
-    ball.vx+=dx/range*pull*dt;
-    ball.vy+=dy/range*pull*dt;
+    const guided=control.fire&&!control.aim;
+    const damping=guided?Math.min(10,1600/range):1.65;
+    ball.vx+=(dx/range*pull-damping*ball.vx)*dt;
+    ball.vy+=(dy/range*pull-damping*ball.vy-(guided?740:0))*dt;
+    // A straight tractor beam from directly below a pop bumper can hold the
+    // ball against its rubber forever. Steer tangentially until the line to
+    // the socket clears and the magnet lifts us above the obstacles.
+    if(towing&&table.lift<26)for(const b of shipFor(fleet).bumpers){
+      const rx=b.x-ball.x,ry=b.y-ball.y;
+      const along=(rx*dx+ry*dy)/range,across=(rx*dy-ry*dx)/range;
+      if(along<0||along>Math.min(102,range)||Math.abs(across)>b.r+12)continue;
+      const bias=across<0?-1:1;
+      ball.vx-=bias*dy/range*2600*dt;
+      ball.vy+=bias*dx/range*2600*dt;
+      break;
+    }
   }
 }

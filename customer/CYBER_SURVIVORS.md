@@ -2,7 +2,7 @@
 
 The Arcade loads the station renderer when Cyber Survivors opens. The 3D view and 2D fallback use the same fixed-step simulation, stage geometry, cargo positions and threat state. The legacy Portal arena continues to use its own layout and retains its existing save format.
 
-Each environment occupies 12,880 by 6,000 simulation units across 35 relay districts. The atlas plots routes and allows return travel to surveyed relays. Defense packets travel and resolve damage on impact. The customer game uses the official Rapier 2D 0.19.3 WebAssembly distribution for the planar player and cargo bodies, machinery, friction, and impulses. It loads only in Cyber Survivors. The portable solver supports browsers with unavailable WebAssembly.
+Each environment occupies 12,880 by 6,000 simulation units across 35 relay districts. The atlas plots routes and allows return travel to surveyed relays. Defense packets travel and resolve damage on impact. The customer game uses the official Rapier 2D 0.19.3 WebAssembly distribution for the planar player and cargo bodies, machinery, friction, and impulses. Packet Pinball shares this on-demand module. The portable solver supports browsers with unavailable WebAssembly.
 
 Rapier source package: https://registry.npmjs.org/@dimforge/rapier2d-compat/-/rapier2d-compat-0.19.3.tgz. The bundled module is package/rapier.mjs, SHA-256 e4069b4caf6c19404c7de2b9464159b1c8ed272f6a4902191b8a2945ed89a8a4.
 

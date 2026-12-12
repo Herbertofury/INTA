@@ -301,8 +301,8 @@ async function route(){
   });
   const accountLink=$('.account-link');if(view==='account')accountLink.setAttribute('aria-current','page');else accountLink.removeAttribute('aria-current');
   const isWorkbench=view==='workstation'||view==='pc-builder';
-  if(view==='news')companion?.dismiss();
-  companion?.setContext(view==='arcade'?'games':view,settings.hints?(view==='about'?'Familiar faces, good stories and a little INTA history.':undefined):undefined,{greet:!isWorkbench&&view!=='news'});
+  if(view==='news'||view==='arcade')companion?.dismiss();
+  companion?.setContext(view==='arcade'?'games':view,settings.hints?(view==='about'?'Familiar faces, good stories and a little INTA history.':undefined):undefined,{greet:!isWorkbench&&view!=='news'&&view!=='arcade'});
   syncCompanionLifecycle();
   if(settings.roam&&settings.followStyle!=='stay'&&view!=='home')companion?.moveTo(innerWidth-155,(isWorkbench||view==='arcade'||view==='news')?innerHeight-170:Math.min(innerHeight-170,150));
   if(view==='arcade'){

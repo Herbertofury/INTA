@@ -1,3 +1,4 @@
+import {dismount} from './pinball-boarding.mjs';
 import {shipFor,ships} from './pinball-fleet.mjs';
 
 // Signal Siege shares Packet Pinball's table, ball and fixed-step clock.
@@ -7,6 +8,8 @@ export const armaments = {
   pulse:{name:'Pulse coil',description:'Balanced fire and recoil.',speed:680,recoil:105,delay:.235,damage:1,pierce:0,color:'#64f5e0'},
   lance:{name:'Ion lance',description:'Pierces one extra drone. A heavy kick rewards deliberate aim.',speed:1080,recoil:187,delay:.45,damage:2,pierce:1,color:'#f6c580'},
   fan:{name:'Arc spreader',description:'Three wide pulses and light recoil for close defense.',speed:590,recoil:79,delay:.37,damage:1,pierce:0,color:'#c5a9ff'},
+  bank:{name:'Prism driver',description:'Banks twice off the cabinet. Each bounce adds damage.',speed:870,recoil:138,delay:.305,damage:1,banks:2,color:'#fa71ad'},
+  chain:{name:'Storm link',description:'Arcs from the first target to its two closest neighbours.',speed:735,recoil:88,delay:.48,damage:2,links:2,color:'#8ed4ff'},
 };
 const kinds = {
   scout:{hp:2,radius:14,speed:26,points:170},
@@ -16,18 +19,22 @@ const kinds = {
 };
 
 export const siegeUpgrades = Object.freeze({
-  split:{name:'Forked signal',description:'Fire two diverging pulses. Each carries less recoil.'},
+  split:{name:'Forked signal',description:'Add a side shot, alternating left and right. Keeps the main shot on target.'},
   capacitor:{name:'Pulse capacitor',description:'Increases pulse damage and projectile speed.'},
   vent:{name:'Rapid cycling',description:'Shortens the cooldown between bursts.'},
   vector:{name:'Vector thruster',description:'Boosts weapon recoil for sharper course corrections.'},
   shield:{name:'Shield relay',description:'Restores 40 integrity and increases maximum integrity by 20.'},
   impact:{name:'Reinforced ball',description:'Increases damage when you ram a drone at speed.'},
+  escort:{name:'Wingmate',description:'Deploy an autonomous interceptor. Further upgrades speed up its fire.'},
+  siphon:{name:'Induction loop',description:'Each hit on a reactor gives four extra points of Nova charge per rank.'},
+  shatter:{name:'Starburst',description:'Destroyed drones release a radial volley. Add two more shards per rank.'},
   repair:{name:'Emergency repair',description:'Restore 25 relay integrity before the next wave.'},
 });
 
 export function createSiege(seed = 18332) {
   return {seed:seed>>>0, wave:1, stage:'combat', hull:100, maxHull:100, spawned:0, nextSpawn:.6, cooldown:0, safeUntil:0,
-    sequence:0, kills:0, shots:0, elapsed:0, enemies:[], bolts:[], warnings:[], choices:[], upgrades:{}};
+    sequence:0, kills:0, shots:0, elapsed:0, enemies:[], bolts:[], warnings:[], choices:[], upgrades:{},
+    flux:0,novaAt:null,novaOrigin:null,arcs:[]};
 }
 
 export function createDailySiege(now = Date.now()) {
@@ -60,7 +67,7 @@ function drone(siege) {
 
 function launchBolt(siege,x,y,angle,speed,damage,hostile=false,weapon) {
   siege.bolts.push({x,y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,damage,hostile,life:1.35,
-    pierce:weapon?.pierce??0,color:weapon?.color,hit:0});
+    pierce:weapon?.pierce??0,color:weapon?.color,hit:0,banks:weapon?.banks??0,links:weapon?.links??0});
 }
 
 function intersects(ax,ay,bx,by,x,y,radius) {
@@ -78,12 +85,51 @@ function damageDrone(table,enemy,damage) {
     table.events.push({type:'siege-hit',x:enemy.x,y:enemy.y});
     return;
   }
-  siege.kills++;
+  if(enemy.clamp)table.fleet.visit.hits++;
+  else siege.kills++;
+  siege.flux=Math.min(100,siege.flux+14);
+  if(siege.upgrades.shatter){
+    const count=2+2*siege.upgrades.shatter;
+    for(let j=0;j<count;j++)launchBolt(siege,enemy.x,enemy.y,j*Math.PI*2/count+enemy.phase,345,1,false,{color:'#ffb23c'});
+  }
   const points=kinds[enemy.type].points*table.multiplier;
   table.score+=points;
   table.flashes.push({x:enemy.x,y:enemy.y,points,t:table.t});
   if (table.flashes.length>18) table.flashes.shift();
   table.events.push({type:'siege-kill',x:enemy.x,y:enemy.y,points});
+}
+
+function arcChain(table,target,bolt) {
+  const {siege}=table;
+  const hit=new Set([target]);
+  for(let n=0;n<bolt.links;n++){
+    let next=null,range=132;
+    for(const other of siege.enemies){
+      if(other.hp<=0||hit.has(other))continue;
+      const d=Math.hypot(other.x-target.x,other.y-target.y);
+      if(d<range){range=d;next=other;}
+    }
+    if(!next)break;
+    hit.add(next);
+    siege.arcs.push({x:target.x,y:target.y,toX:next.x,toY:next.y,until:table.t+.16});
+    damageDrone(table,next,Math.max(1,bolt.damage-n));
+    target=next;
+  }
+}
+
+// Nova is a manually timed defence. It clears incoming rounds immediately,
+// but only damages targets in range of the current ball position.
+function nova(table){
+  const {siege,ball}=table;
+  siege.flux=0;
+  siege.novaAt=table.t;
+  siege.novaOrigin={x:ball.x,y:ball.y};
+  siege.bolts=siege.bolts.filter(b=>!b.hostile);
+  siege.warnings.length=0;
+  for(const enemy of siege.enemies){
+    if(Math.hypot(enemy.x-ball.x,enemy.y-ball.y)<=198+enemy.radius)damageDrone(table,enemy,8);
+  }
+  table.events.push({type:'nova'});
 }
 
 function endSiege(table,victory) {
@@ -98,8 +144,14 @@ function nextDraft(table) {
     endSiege(table,true);
     return;
   }
-  const available=Object.keys(siegeUpgrades).filter(key=>key!=='repair'&&(siege.upgrades[key]??0)<(key==='split'?1:3));
+  const available=Object.keys(siegeUpgrades).filter(key=>key!=='repair'&&
+    (table.fleet||!['escort','siphon','shatter'].includes(key))&&(siege.upgrades[key]??0)<(key==='split'?1:3));
   siege.choices=[];
+  // Every captain gets a chance to invest in hull repairs on the first
+  // wave. Later drafts can consume hull for extra launches.
+  if(table.fleet&&siege.wave===1&&available.includes('shield')){
+    siege.choices.push(...available.splice(available.indexOf('shield'),1));
+  }
   while (siege.choices.length<3 && available.length) {
     siege.choices.push(available.splice(Math.floor(rand(siege)*available.length),1)[0]);
   }
@@ -120,6 +172,7 @@ export function chooseSiegeUpgrade(table,key) {
     siege.hull=Math.min(siege.maxHull,siege.hull+40);
   }
   siege.wave++;
+  if(table.fleet?.captured?.some(w=>w&&[2,4].includes(siege.wave-w)))table.events.push({type:'formation-upgrade'});
   siege.spawned=0;
   siege.nextSpawn=siege.elapsed+1.6;
   siege.stage='combat';
@@ -128,27 +181,85 @@ export function chooseSiegeUpgrade(table,key) {
     table.fleet.departure=true;
     siege.stage='departing';
   }
+  if(table.fleet&&(siege.wave===2||siege.wave===6)&&!(table.fleet.fuel&(1<<table.fleet.index)))dismount(table);
   table.ballSaveUsed=false;
   table.saveUntil=table.t+8;
   return true;
 }
 
+// Captures persist through jumps. Surviving two waves in formation upgrades
+// the ally. Its arrival side and colour match the ship seen in orbit.
+export function supportRank(table,i){
+  const wave=table.fleet?.captured?.[i];
+  return wave?1+Math.min(2,Math.floor(Math.max(0,table.siege.wave-wave)/2)):0;
+}
+function support(table,time,relay){
+  const g=table.siege,repair=supportRank(table,0),raid=supportRank(table,1);
+  if(g.aid&&g.aid.until<=time)g.aid=null;
+  if(repair&&time>=(g.repairAt??0)&&g.hull<g.maxHull){
+    g.hull=Math.min(g.maxHull,g.hull+4*repair);
+    if(repair===3)g.flux=Math.min(100,g.flux+30);
+    g.repairAt=time+10-repair;
+    g.aid={until:time+1.1,...relay};
+    table.events.push({type:'repair-pulse'});
+  }
+  if(raid&&time>=(g.raidAt??0)&&g.enemies.length){
+    const count=raid+1;
+    for(let n=0;n<count;n++){
+      const target=g.enemies[n%g.enemies.length],y=88+n*93;
+      const x=raid>=2&&n%2?31:448;
+      launchBolt(g,x,y,Math.atan2(target.y-y,target.x-x),870,2+raid,false,{color:'#ffcd68',pierce:raid-1,links:raid===3?2:0});
+    }
+    g.raidAt=time+6-raid*.83;g.salvo=time;
+    table.events.push({type:'cover-fire'});
+  }
+}
 export function stepSiege(table,dt,input) {
   const siege=table.siege;
-  const departing=siege.stage==='departing';
-  if ((!departing&&siege.stage!=='combat') || table.phase!=='playing') return;
+  const sortie=siege.stage==='sortie',departing=siege.stage==='departing';
+  if ((!departing&&!sortie&&siege.stage!=='combat') || table.phase!=='playing') return;
   const ship=shipFor(table.fleet);
   const targetRelay=ship?.relay??relay;
   const {ball}=table;
   const time=siege.elapsed+=dt;
+  if(siege.arcs.length)siege.arcs=siege.arcs.filter(a=>a.until>table.t);
+  if(input.nova&&!siege.heldNova&&siege.flux>=100&&!departing&&!table.inShooter&&table.t>=table.tiltUntil)nova(table);
+  siege.heldNova=!!input.nova;
   const total=Math.min(18,4+siege.wave*2);
-  if (!departing&&time>=siege.nextSpawn && siege.spawned<total) {
-    siege.enemies.push(drone(siege));
+  if (!departing&&!sortie&&time>=siege.nextSpawn && siege.spawned<total) {
+    const count=table.fleet?Math.min(total-siege.spawned,3+table.fleet.index):1;
+    for(let i=0;i<count;i++){
+      const enemy=drone(siege);
+      if(table.fleet&&enemy.type!=='carrier'){
+        const offset=(i+.5)/count;
+        enemy.x=54+offset*342;
+        enemy.y=49+Math.abs(offset-.5)*64;
+        if(table.fleet.index===1&&siege.spawned%2===0){enemy.x=i%2?61:389;enemy.y=136+18*i;}
+        if(table.fleet.index===2&&i>2){enemy.y=301;enemy.x=i%2?55:390;}
+      }
+      siege.enemies.push(enemy);
+    }
     const interval=siege.wave%maxWave===0?1.7:Math.max(.72,1.75-siege.wave*.19);
-    siege.nextSpawn=time+interval;
+    siege.nextSpawn=time+interval*(table.fleet?count*.85:1);
   }
+  if(siege.stage==='combat'&&table.fleet?.captured)support(table,time,targetRelay);
+  const wing=siege.upgrades.escort;
+  if(wing&&!departing){
+    const drone=siege.escort??={nextShot:0};
+    drone.x=targetRelay.x+Math.cos(time*1.7)*55;
+    drone.y=targetRelay.y+Math.sin(time*1.7)*36;
+    const threat=siege.enemies.find(e=>e.hp>0);
+    if(threat&&time>=drone.nextShot){
+      launchBolt(siege,drone.x,drone.y,Math.atan2(threat.y-drone.y,threat.x-drone.x),830,1,false,{color:'#99ff99'});
+      drone.nextShot=time+.76/wing;
+    }
+  }else siege.escort=null;
   if (input.fire && time>=siege.cooldown && !table.inShooter && table.t>=table.tiltUntil) {
     let aim=input.aim;
+    if(!aim&&sortie&&table.fleet.visit.id===0){
+      const target=ship.bumpers[table.fleet.visit.hits%3];
+      aim={x:ball.x*2-target.x,y:ball.y*2-target.y};
+    }
     if(!aim&&departing)aim={x:2*ball.x-ship.gate.x,y:2*ball.y-ship.gate.y};
     if(!aim){
       let nearest=Infinity;
@@ -162,10 +273,12 @@ export function stepSiege(table,dt,input) {
       const boost=siege.upgrades.capacitor??0;
       const weapon=armaments[siege.armament]??armaments.pulse;
       const recoil=weapon.recoil+35*(siege.upgrades.vector??0);
-      const spread=siege.armament==='fan'?(siege.upgrades.split?[-.36,-.18,0,.18,.36]:[-.25,0,.25]):siege.upgrades.split?[-.14,.14]:[0];
+      const spread=siege.armament==='fan'?(siege.upgrades.split?[-.36,-.18,0,.18,.36]:[-.25,0,.25]):siege.upgrades.split?[0,siege.shots%2?-.21:.21]:[0];
       for (const offset of spread) launchBolt(siege,ball.x,ball.y,angle+offset,weapon.speed+boost*85,weapon.damage+boost,false,weapon);
-      ball.vx-=Math.cos(angle)*recoil;
-      ball.vy-=Math.sin(angle)*recoil;
+      if(!table.orbit){
+        ball.vx-=Math.cos(angle)*recoil;
+        ball.vy-=Math.sin(angle)*recoil;
+      }
       siege.cooldown=time+weapon.delay/Math.pow(1.25,siege.upgrades.vent??0);
       siege.shots++;
       table.events.push({type:'siege-fire'});
@@ -180,9 +293,14 @@ export function stepSiege(table,dt,input) {
     const phase=enemy.hp/enemy.maxHp;
     const direction=Math.atan2(targetRelay.y-enemy.y,targetRelay.x-enemy.x);
     const speed=kinds[enemy.type].speed+Math.min(15,siege.wave)*2;
-    enemy.x+=(Math.cos(direction)*speed*.6+Math.sin(enemy.age*2+enemy.phase)*21)*dt;
-    if (!carrier || enemy.y<125) enemy.y+=Math.sin(direction)*speed*dt;
-    if (!carrier && Math.hypot(enemy.x-targetRelay.x,enemy.y-targetRelay.y)<enemy.radius+16) {
+    if(enemy.clamp){
+      enemy.x=enemy.anchorX+Math.sin(enemy.age*1.7+enemy.phase)*38;
+      enemy.y=enemy.anchorY+Math.cos(enemy.age*1.7+enemy.phase)*21;
+    }else{
+      enemy.x+=(Math.cos(direction)*speed*.6+Math.sin(enemy.age*2+enemy.phase)*21)*dt;
+      if (!carrier || enemy.y<125) enemy.y+=Math.sin(direction)*speed*dt;
+    }
+    if (!carrier&&!enemy.clamp && Math.hypot(enemy.x-targetRelay.x,enemy.y-targetRelay.y)<enemy.radius+16) {
       siege.hull-=enemy.type==='rammer'?22:12;
       enemy.hp=0;
       table.events.push({type:'siege-alarm'});
@@ -195,7 +313,12 @@ export function stepSiege(table,dt,input) {
       enemy.nextFire=time+(carrier&&phase<.45?1.65:2.75)-enemy.bossTier*.09;
     }
     const dx=ball.x-enemy.x,dy=ball.y-enemy.y,d=Math.hypot(dx,dy);
-    if (time>enemy.ramAt && d<enemy.radius+9 && d>.001) {
+    for(const echo of table.echoes){
+      if(time<=enemy.ramAt||Math.hypot(echo.x-enemy.x,echo.y-enemy.y)>enemy.radius+9)continue;
+      damageDrone(table,enemy,3+(siege.upgrades.impact??0));
+      enemy.ramAt=time+.23;
+    }
+    if (!table.orbit&&!table.inShooter&&time>enemy.ramAt && d<enemy.radius+9 && d>.001) {
       enemy.ramAt=time+.23;
       const speed=Math.hypot(ball.vx,ball.vy);
       const nx=dx/d,ny=dy/d,toward=ball.vx*nx+ball.vy*ny;
@@ -217,7 +340,7 @@ export function stepSiege(table,dt,input) {
     bolt.x+=bolt.vx*dt;
     bolt.y+=bolt.vy*dt;
     if (bolt.hostile) {
-      if (intersects(ax,ay,bolt.x,bolt.y,ball.x,ball.y,12)) {
+      if (!table.orbit&&!table.inShooter&&intersects(ax,ay,bolt.x,bolt.y,ball.x,ball.y,12)) {
         ball.vx+=bolt.vx*.24;
         ball.vy+=bolt.vy*.24;
         if(time>=siege.safeUntil){
@@ -228,16 +351,24 @@ export function stepSiege(table,dt,input) {
         bolt.life=0;
       }
     } else {
+      if(bolt.banks>0&&!(table.fleet&&!table.fleet.visit&&bolt.y<32)&&(bolt.x<30||bolt.x>450||bolt.y<32||bolt.y>663)){
+        if(bolt.x<30||bolt.x>450){bolt.x=bolt.x<30?60-bolt.x:900-bolt.x;bolt.vx*=-1;}
+        if(bolt.y<32||bolt.y>663){bolt.y=bolt.y<32?64-bolt.y:1326-bolt.y;bolt.vy*=-1;}
+        bolt.banks--;bolt.damage++;
+        table.events.push({type:'bank',x:bolt.x,y:bolt.y});
+      }
       const target=siege.enemies.find(enemy=>enemy.id!==bolt.hit&&enemy.hp>0&&intersects(ax,ay,bolt.x,bolt.y,enemy.x,enemy.y,enemy.radius+2));
       if (target) {
         damageDrone(table,target,bolt.damage);
+        if(bolt.links)arcChain(table,target,bolt);
         if(bolt.pierce>0){bolt.hit=target.id;bolt.pierce--;}
         else bolt.life=0;
       }
     }
-    if (bolt.life<=0 || bolt.x<28 || bolt.x>452 || bolt.y<30 || bolt.y>665) siege.bolts.splice(index,1);
+    const high=table.fleet&&!table.fleet.visit&&bolt.y<32;
+    if (bolt.life<=0 || bolt.x<(high?-86:28) || bolt.x>(high?532:452) || bolt.y<(high?-1016:30) || bolt.y>665) siege.bolts.splice(index,1);
   }
   siege.enemies=siege.enemies.filter(enemy=>enemy.hp>0);
   if (siege.hull<=0) { siege.hull=0; endSiege(table,false); }
-  else if (!departing&&siege.spawned===total && siege.enemies.length===0) nextDraft(table);
+  else if (!departing&&!sortie&&siege.spawned===total && siege.enemies.length===0) nextDraft(table);
 }

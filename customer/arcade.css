@@ -215,3 +215,222 @@ html[data-theme=home] .inta-arcade :is(.inta-pinball-cabinet,.inta-survivors-scr
 .inta-arcade .inta-relay-grid button{font:600 .76rem/1.16 system-ui;color:#d2e8fb;padding:6px 3px;border:1px solid #566979;background:#15283c;min-height:35px}
 .inta-arcade .inta-relay-grid button[data-online=true]{background:#15473f;border-color:#70d5bc}
 @media(max-width:550px){.inta-relay-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.inta-arcade .inta-survivors-dock button{padding:5px;font-size:.7rem}}
+
+/* Packet Pinball • Orbital Series */
+.inta-pinball-screen canvas:is(.inta-foundry,.inta-orbit-hud) {
+  position:absolute;inset:0;pointer-events:none;width:100%;height:100%;object-fit:contain
+}
+.inta-pinball .inta-game-overlay:has(>button:first-child) {
+  background:linear-gradient(transparent 58%,#030617ab 83%,#05091af2);
+  justify-content:flex-end;padding:.7rem .5rem 9%;gap:.45rem
+}
+.inta-pinball .inta-game-overlay:has(>button:first-child) button {min-height:42px}
+.inta-pinball .inta-game-overlay .inta-arcade-primary {
+  font:800 .88rem/1.3 'Segoe UI',sans-serif;letter-spacing:.035em;
+  min-width:min(210px,100%);border-radius:99px;color:#061e26;
+  background:linear-gradient(110deg,#b8ffe9,#58ecf3);border:1px solid #c9fff6;
+  box-shadow:0 0 32px #1dd6ff6b,0 5px 0 #095666
+}
+.inta-pinball .inta-game-overlay:not(:has(>button:first-child)) {
+  background:linear-gradient(170deg,#07132cca,#120a25fa);backdrop-filter:blur(4px);
+  gap:.7rem;padding:1rem;justify-content:safe center
+}
+.inta-pinball .inta-game-overlay h4{font:800 clamp(1.4rem,4vw,2.2rem)/1.1 'Segoe UI',sans-serif;color:#fff}
+.inta-pinball .inta-game-overlay .inta-siege-draft button {
+  background:linear-gradient(120deg,#17334e,#0a162b);border-color:#437092;
+  border-left:3px solid #60eccd;padding:.6rem .8rem
+}
+.inta-pinball .inta-game-overlay .inta-siege-draft button:nth-child(2){border-left-color:#ffab4d}
+.inta-pinball .inta-game-overlay .inta-siege-draft button:nth-child(3){border-left-color:#d391ff}
+.inta-pinball .inta-siege-draft button:is(:hover,:focus-visible){background:#234a60}
+.inta-pinball .inta-pinball-cabinet {
+  --arc-line:#314160;--arc-control:#141d35;--arc-ink:#f6faff;--arc-hover:#253854;
+  background:linear-gradient(125deg,#415673,#141d35 12%,#0a1020 64%,#57455a);
+  box-shadow:0 15px 40px #070e2333,0 1px 1px #fff7 inset;border:1px solid #495474;max-width:100%
+}
+.inta-pinball .inta-pinball-screen{border-color:#374560;background:#040717}
+.inta-pinball .inta-pinball-scoreboard{background:#090f20;padding:.55rem 1rem;border-radius:.5rem .5rem 0 0}
+.inta-pinball .inta-pinball-scoreboard strong{font:bold clamp(.95rem,2.3vw,1.5rem)/1.18 Consolas,monospace;color:#8fffea;text-shadow:0 0 15px #47cfff66}
+.inta-pinball .inta-pinball-scoreboard span{font-size:.62rem;color:#b3c8e8;margin:0}
+.inta-pinball .inta-pinball-controls{background:#091124;padding:.45rem;gap:.35rem}
+.inta-siege .inta-pinball-controls{grid-template-columns:repeat(5,minmax(0,1fr))}
+.inta-pinball .inta-pinball-controls button{font-size:.76rem;min-height:40px;padding:.22rem .12rem}
+.inta-pinball .inta-pinball-controls button[data-fullscreen]{min-height:28px}
+.inta-pinball .inta-pinball-controls button[data-hold=nova]:enabled{background:#fac585;color:#23172b}
+.inta-pinball .inta-pinball-controls button[data-held]{background:#cbf8ff;color:#042235}
+.inta-pinball .inta-pinball-aside{padding:0}
+.inta-pinball .inta-pinball-aside h4{font-size:1.52rem;margin:.82rem 0}
+.inta-pinball .inta-pinball-aside li{margin:0 0 .48rem;padding:0;border:none;font-size:.84rem}
+.inta-pinball .inta-pinball-aside li span{line-height:1.47;font-size:.83rem;margin-top:.1rem}
+.inta-orbit-views,.inta-orbit-arsenal>div{display:flex;gap:.32rem;flex-wrap:wrap}
+.inta-orbit-views button,.inta-orbit-arsenal button{min-height:36px;padding:.45rem .6rem;font-size:.8rem;flex:auto}
+.inta-orbit-views button[aria-pressed=true]{background:#204551;color:#e3fffb;border-color:#488898}
+.inta-orbit-arsenal{margin:1rem 0;padding:.96rem;border:1px solid #404263;border-radius:12px;background:radial-gradient(ellipse at 94% -45%,#59375e,transparent 71%),#101932;color:#e5ecff}
+.inta-orbit-arsenal>div{margin:.75rem 0 .5rem}
+.inta-orbit-arsenal button{background:#162443;color:#c3daf5;border-color:#395079}
+.inta-orbit-arsenal button:is(:hover,:focus-visible){color:#fff;background:#314a71}
+.inta-orbit-arsenal button[aria-pressed=true]{background:#99fbe3;color:#072232;border-color:#d6fff4;font-weight:700}
+.inta-orbit-arsenal p{font-size:.84rem;line-height:1.45;color:#dde4ff}
+@media(min-width:761px){
+  .inta-pinball-layout{grid-template-columns:minmax(340px,min(53%,560px)) minmax(230px,1fr);gap:clamp(1rem,2.4vw,2rem)}
+  .inta-pinball-screen canvas{max-height:min(76dvh,820px)}
+}
+@media(max-width:760px){
+  .inta-pinball .inta-arcade-intro p,.inta-pinball .inta-arcade-kicker{display:none}
+  .inta-pinball .inta-pinball-modes {display:flex;flex-wrap:wrap;gap:.3rem}
+  .inta-pinball .inta-pinball-modes button{padding:.4rem .5rem;min-height:34px;font-size:.75rem;flex:auto}
+  .inta-pinball .inta-pinball-controls button{font-size:.68rem}
+}
+@media(max-height:500px){
+  .inta-pinball .inta-game-overlay h4{font-size:1.3rem}
+  .inta-pinball .inta-game-overlay .inta-siege-draft button{padding:.35rem}
+}
+
+/* The entire console occupies one landscape stage. The portrait camera
+   retains the whole playfield on a phone, including the return lane. */
+.inta-arcade:has([data-arcade-game=pinball]:not([hidden])) {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.4rem 1rem;
+  max-width:1460px;align-items:center
+}
+.inta-arcade:has([data-arcade-game=pinball]:not([hidden])) .inta-arcade-header {grid-column:2;grid-row:1;border:0;padding:0}
+.inta-arcade:has([data-arcade-game=pinball]:not([hidden])) .inta-arcade-header>div {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.inta-arcade:has([data-arcade-game=pinball]:not([hidden])) .inta-arcade-bar{grid-column:1;grid-row:1;padding:0}
+.inta-arcade:has([data-arcade-game=pinball]:not([hidden])) .inta-arcade-bar button {min-height:36px;padding:.4rem .7rem;font-size:.86rem}
+.inta-arcade:has([data-arcade-game=pinball]:not([hidden])) .inta-arcade-tabs span{display:none}
+.inta-arcade:has([data-arcade-game=pinball]:not([hidden])) .inta-arcade-companion {grid-column:1/-1;grid-row:3}
+.inta-arcade:has([data-arcade-game=pinball]:not([hidden])) .inta-arcade-panel {grid-column:1/-1;grid-row:2;min-width:0}
+.inta-pinball {
+  --arc-line:#344463;--arc-ink:#ebf4ff;--arc-control:#141f35;--arc-muted:#acbedb;
+  --arc-hover:#2a3c5d;--arc-hover-border:#83e2df;--arc-gold:#70f0d3;
+  color:#f7f6ed;background:#080e1d;border-radius:13px;overflow:hidden;
+  box-shadow:0 14px 50px #060c2530;font-family:'Segoe UI',sans-serif
+}
+.inta-arcade .inta-pinball-layout{display:flex;flex-direction:column;gap:0;align-items:stretch}
+.inta-pinball .inta-pinball-cabinet{border:0;border-radius:0;padding:0;box-shadow:none;position:relative;background:#040817}
+.inta-pinball .inta-pinball-screen{border:0}
+.inta-pinball .inta-pinball-cabinet:not([data-view=flat]) .inta-pinball-screen {height:clamp(380px, min(62vw,calc(100dvh - 16.75rem)),860px)}
+.inta-pinball .inta-pinball-cabinet:not([data-view=flat]) .inta-pinball-screen canvas {width:100%;height:100%;max-height:none}
+.inta-pinball-cabinet:not([data-view=flat]) .inta-pinball-screen canvas[tabindex]{position:absolute;inset:0}
+.inta-pinball .inta-pinball-cabinet[data-view=flat] .inta-pinball-screen canvas[tabindex]{max-height:calc(100dvh - 15rem);min-height:320px}
+.inta-pinball .inta-pinball-cabinet .inta-pinball-scoreboard {
+  position:absolute;pointer-events:none;inset:0 auto auto 0;z-index:2;
+  background:linear-gradient(143deg,#020919f5,#020d2399 62%,transparent 80%);padding:1rem 2.4rem 2rem 1rem;
+  border:0;display:flex;align-items:start;gap:1.35rem;flex-wrap:wrap;width:auto
+}
+.inta-pinball .inta-pinball-scoreboard strong{color:#7dffe6;font-weight:900;letter-spacing:-.03em}
+.inta-pinball .inta-pinball-scoreboard span{letter-spacing:.17em}
+.inta-pinball .inta-game-overlay{z-index:3}
+.inta-pinball .inta-game-overlay:has(>button:first-child){justify-content:flex-end;gap:.45rem;padding:1.35rem;background:linear-gradient(transparent 71%,#040819bf)}
+.inta-orbit-radar{position:absolute;z-index:1;pointer-events:none;inset:1rem 1rem auto auto;font:700 .8rem/1.3 Consolas,monospace;color:#fff;text-shadow:0 0 5px #000;background:#031220ba;letter-spacing:.07em;border-right:3px solid #ffb17a;padding:.46rem .8rem}
+.inta-orbit-toolbar{display:flex;align-items:center;justify-content:space-between;gap:.36rem;padding:.5rem .7rem;background:linear-gradient(103deg,#182941,#081328);border-bottom:1px solid #354869}
+.inta-pinball .inta-pinball-modes,.inta-pinball .inta-orbit-views{margin:0;gap:.16rem}
+.inta-pinball .inta-orbit-toolbar button{font:600 .82rem/1.25 'Segoe UI',sans-serif;min-height:35px;padding:.44rem .66rem;background:transparent;color:#bfcee3;border-color:transparent}
+.inta-pinball .inta-orbit-toolbar button:hover{background:#294054;color:white}
+.inta-pinball .inta-orbit-toolbar button[aria-pressed=true]{color:#99ffeb;border-color:#477b85;background:#15343f}
+.inta-pinball .inta-pinball-controls {display:flex;flex-wrap:wrap;justify-content:center;padding:.42rem;align-items:center;gap:.42rem}
+.inta-pinball .inta-pinball-controls button {min-width:0;flex:1;padding:.35rem;min-height:38px}
+.inta-pinball .inta-pinball-controls button[data-fullscreen]{min-height:38px}
+.inta-pinball .inta-pinball-aside{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.8rem 1.4rem;padding:1rem 1.3rem;background:linear-gradient(124deg,#111c32,#0a1224)}
+.inta-pinball .inta-pinball-aside>*{min-width:0;margin:0;align-self:center}
+.inta-pinball .inta-pinball-aside .inta-orbit-arsenal{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:.7rem;padding:.55rem .9rem;background:#142239}
+.inta-pinball .inta-orbit-arsenal>div{margin:0}
+.inta-pinball .inta-orbit-arsenal strong{font-size:.85rem}
+.inta-pinball .inta-orbit-arsenal p{max-width:30%;font-size:.8rem}
+.inta-pinball .inta-pinball-aside details{padding:.55rem .8rem;font-size:.88rem;border:1px solid #30435e;border-radius:.44rem}
+.inta-pinball .inta-pinball-aside summary{cursor:pointer;font-weight:650;color:#92e9df}
+.inta-pinball .inta-pinball-aside .inta-game-status{font-size:.85rem;min-height:0;color:#a1cfda}
+.inta-pinball .inta-pinball-aside .inta-arcade-intro{grid-column:1/-1;border-top:1px solid #31425e;padding-top:.7rem}
+.inta-pinball .inta-arcade-intro p{font-size:.8rem}
+.inta-pinball .inta-arcade-intro h3{font-size:1.55rem;line-height:1.05;margin:0}
+.inta-pinball .inta-pinball-cabinet:is(:fullscreen,.inta-pinball-expanded) {display:flex;flex-direction:column;width:100vw;height:100dvh;max-width:none}
+.inta-pinball .inta-pinball-cabinet:is(:fullscreen,.inta-pinball-expanded) .inta-pinball-screen {flex:1 1 0;width:100%;min-height:0}
+.inta-pinball .inta-pinball-cabinet:is(:fullscreen,.inta-pinball-expanded) .inta-pinball-controls {width:100%;flex:0 0 auto}
+.inta-pinball .inta-pinball-cabinet[data-view=flat]:is(:fullscreen,.inta-pinball-expanded) canvas[tabindex] {position:absolute;height:100%;min-height:0;max-height:100%}
+@media(max-width:950px){
+  .inta-orbit-toolbar{flex-wrap:wrap}
+  .inta-pinball .inta-pinball-aside{grid-template-columns:minmax(0,1fr)}
+  .inta-pinball .inta-pinball-aside .inta-orbit-arsenal{display:grid}
+  .inta-pinball .inta-orbit-arsenal p{max-width:none}
+  .inta-pinball .inta-orbit-toolbar button{font-size:.75rem;padding:.4rem}
+}
+@media(max-width:760px){
+  .inta-arcade:has([data-arcade-game=pinball]:not([hidden])){display:flex;flex-direction:column;align-items:stretch}
+  .inta-arcade:has([data-arcade-game=pinball]:not([hidden])) .inta-arcade-header{display:flex;justify-content:flex-end}
+  .inta-arcade:has([data-arcade-game=pinball]:not([hidden])) .inta-arcade-companion{order:5}
+  .inta-arcade:has([data-arcade-game=pinball]:not([hidden])) .inta-arcade-bar{gap:3px}
+  .inta-arcade:has([data-arcade-game=pinball]:not([hidden])) .inta-arcade-bar button{font-size:.72rem;padding:.36rem}
+  .inta-arcade:has([data-arcade-game=pinball]:not([hidden])) .inta-arcade-tabs {gap:2px}
+  .inta-pinball .inta-pinball-cabinet:not([data-view=flat]) .inta-pinball-screen{height:clamp(410px,130vw,70dvh)}
+  .inta-pinball .inta-pinball-cabinet .inta-pinball-scoreboard{gap:.78rem;padding:.45rem .7rem .62rem;inset:0 auto auto 0}
+  .inta-pinball .inta-pinball-scoreboard span{font-size:.53rem}
+  .inta-pinball .inta-pinball-scoreboard strong{font-size:1rem}
+  .inta-pinball .inta-pinball-controls{gap:.2rem;padding:.3rem}
+  .inta-pinball .inta-pinball-controls button{font-size:.65rem;min-height:38px;padding:.2rem}
+  .inta-pinball .inta-orbit-toolbar{padding:.3rem;display:grid;grid-template-columns:minmax(0,1fr)}
+  .inta-pinball .inta-orbit-toolbar button{min-height:31px;font-size:.68rem;padding:.25rem .31rem}
+  .inta-pinball .inta-orbit-radar{right:.35rem;top:.7rem;font-size:.56rem;max-width:36%;padding:.2rem}
+}
+
+.inta-orbit-target{
+  position:absolute;z-index:2;left:50%;bottom:4%;transform:translateX(-50%);
+  width:min(92%,420px);text-align:center;pointer-events:none;background:#05122de6;
+  border:1px solid #5da8a9;border-radius:.75rem;padding:.7rem .95rem;color:#e4ffff;
+  box-shadow:0 12px 52px #05132d85
+}
+.inta-orbit-target>div{margin:.44rem 0;height:7px;background:linear-gradient(90deg,#34485b 64%,#ffb947 64% 86%,#34485b 86%)}
+.inta-orbit-target i{display:block;height:100%;background:#74ffe2;box-shadow:0 0 12px #44fada}
+.inta-orbit-target small{display:block;font-size:.79rem}
+.inta-arcade .inta-pinball .inta-pinball-aside .inta-fleet-route li{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;padding:.35rem .55rem;border:1px solid #365572;margin:0}
+.inta-arcade .inta-pinball .inta-pinball-aside .inta-fleet-route li:before{content:none}
+.inta-pinball .inta-pinball-aside .inta-fleet-route {display:grid;grid-column:1/-1;grid-template-columns:repeat(3,minmax(0,1fr));gap:.38rem}
+.inta-pinball .inta-arcade-inline-controls button{min-width:0;font-size:.76rem}
+@media(max-width:560px){
+ .inta-pinball .inta-pinball-aside .inta-fleet-route li img{max-width:100%;width:45px}
+ .inta-pinball .inta-pinball-aside{padding:.7rem}
+ .inta-pinball .inta-arcade-inline-controls{display:grid;grid-template-columns:1fr 1fr}
+}
+
+/* Pinball already has a live, in-flow companion under the cabinet. Keep
+   the floating instance out of the playfield, including touch targets. */
+body:has(#view-arcade:not([hidden]) [data-arcade-game=pinball]:not([hidden])) #mascot-root {visibility:hidden}
+.inta-pinball-screen {container-type:inline-size}
+.inta-pinball .inta-siege-draft svg {width:1.8rem;height:1.8rem;grid-row:1/4;filter:drop-shadow(0 0 9px currentColor)}
+.inta-pinball .inta-game-overlay .inta-siege-draft button {
+  --signal:#5af8df;grid-template-columns:2.1rem 1fr;align-items:center;
+  gap:.14rem .55rem;color:var(--signal);position:relative;
+  background:radial-gradient(ellipse at 0 30%,color-mix(in srgb,var(--signal) 16%,transparent),transparent 75%),#0c182f;
+}
+.inta-pinball .inta-game-overlay .inta-siege-draft button:nth-child(2) {--signal:#ffb55b}
+.inta-pinball .inta-game-overlay .inta-siege-draft button:nth-child(3) {--signal:#d998ff}
+.inta-pinball .inta-siege-draft small {font:700 .64rem/1.2 Consolas,monospace;letter-spacing:.15em;text-transform:uppercase}
+.inta-pinball .inta-siege-draft button strong{color:#fff;line-height:1.2}
+.inta-pinball .inta-siege-draft button span{line-height:1.35}
+.inta-pinball .inta-game-overlay .inta-siege-draft button:is(:hover,:focus-visible) {border-color:var(--signal);box-shadow:0 0 23px color-mix(in srgb,var(--signal) 16%,transparent)}
+@container (min-width: 610px) {
+  .inta-pinball .inta-game-overlay .inta-siege-draft {width:min(93%,810px);grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:1rem}
+  .inta-pinball .inta-game-overlay .inta-siege-draft button{
+    padding:clamp(.8rem,1.7cqw,1.35rem);grid-template-columns:1fr;grid-template-rows:4.8rem auto auto 1fr;
+    align-items:start;gap:.45rem;overflow:hidden;border:1px solid #546687;border-top:3px solid var(--signal);border-radius:.75rem;
+    background:radial-gradient(ellipse at 50% 0%,color-mix(in srgb,var(--signal) 23%,transparent),transparent 69%),repeating-linear-gradient(120deg,#738ac00d 0 1px,transparent 1px 7px),#0a1429;
+  }
+  .inta-pinball .inta-siege-draft svg{grid-row:1;width:3.6rem;height:3.6rem;place-self:center}
+  .inta-pinball .inta-siege-draft button strong{font-size:clamp(1rem,1.7cqw,1.25rem)}
+  .inta-pinball .inta-siege-draft button span{font-size:.86rem;line-height:1.5}
+}
+@media (prefers-reduced-motion:no-preference){
+  .inta-pinball .inta-siege-draft button {transition:transform .2s,border-color .2s,box-shadow .2s}
+  .inta-pinball .inta-siege-draft button:is(:focus-visible,:hover){transform:translateY(-4px)}
+}
+
+.inta-orbit-toast:not([hidden]){
+  position:absolute;inset:auto auto 11% 50%;z-index:2;transform:translateX(-50%);
+  text-align:center;pointer-events:none;width:max-content;max-width:93%;padding:.55rem 1.3rem;
+  border-inline:3px solid #7bffe1;color:#fff;background:#05152ad9;font:700 clamp(.74rem,1.35vw,1rem)/1.35 'Segoe UI',sans-serif
+}
+.inta-pinball .inta-game-overlay .inta-start-options{display:flex;gap:.6rem;margin-top:.3rem}
+.inta-pinball .inta-game-overlay .inta-start-options button{font-size:.8rem;color:#eaffff;background:#091e34ef;border:1px solid #88d5d2;border-radius:2rem;padding:.4rem 1.1rem;min-height:35px}
+.inta-pinball .inta-start-options button:hover{box-shadow:0 0 1rem #67ffe86b}
+.inta-pinball .inta-pinball-cabinet[data-on-foot=true] .inta-pinball-screen canvas[tabindex]{cursor:crosshair}
+.inta-pinball .inta-pinball-cabinet[data-on-foot=true] .inta-pinball-scoreboard {background:#081428cb;padding-bottom:.56rem}
+.inta-pinball .inta-orbit-radar{white-space:pre-line;text-align:right}
+.inta-pinball .inta-pinball-cabinet[data-on-foot=true] .inta-pinball-controls button:not(:disabled){opacity:1;background:#223653;color:#e7fdff;border-color:#46808e}

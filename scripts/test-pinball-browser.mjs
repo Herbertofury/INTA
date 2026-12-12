@@ -1,0 +1,132 @@
+// Run against the real arcade route. Drive the cabinet with input events and
+// its public test clock. Never assign a score, an upgrade or a ship position.
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+const {chromium}=process.env.INTA_PLAYWRIGHT_MODULE ?
+  await import(pathToFileURL(process.env.INTA_PLAYWRIGHT_MODULE).href) : await import('playwright');
+const root='outputs/packet-pinball/';
+const url=process.env.INTA_PINBALL_QA_URL||'http://127.0.0.1:4893/#arcade';
+await mkdir(root,{recursive:true});
+const browser=await chromium.launch({headless:true,channel:process.env.INTA_PINBALL_BROWSER||(process.platform==='win32'?'msedge':undefined)});
+const errors=[];
+try{
+  const page=await browser.newPage({viewport:{width:1400,height:1030}});
+  page.setDefaultTimeout(7000);
+  page.on('console',m=>{if(['error','warning'].includes(m.type()))console.log(m.type(),m.text().slice(0,650))});
+  page.on('pageerror',e=>errors.push(e.message));
+  const $=s=>page.locator(s).first();
+  const state=async()=>JSON.parse(await page.evaluate(()=>window.render_game_to_text()));
+  const shot=async(name,selector='.inta-pinball-cabinet')=>$(selector).screenshot({path:root+name+'.png',timeout:6000});
+  await page.goto(url,{waitUntil:'domcontentloaded'});
+  await page.waitForSelector('.inta-pinball-cabinet[data-view=track][data-engine=rapier]');
+
+  await $('[data-weapon=chain]').click();
+  await $('[data-fleet-deploy]').click();
+  console.log('Started');
+  await page.evaluate(()=>{
+    const keys=new Set();
+    function toggle(key,v){
+      if(v===keys.has(key))return;
+      if(v)keys.add(key);else keys.delete(key);
+      document.querySelector('.inta-pinball-screen canvas').dispatchEvent(new KeyboardEvent(v?'keydown':'keyup',{key,bubbles:true}));
+    }
+    let frame=0;
+    window.clearHeld=()=>keys.clear();window.pilot=(max=15)=>{
+      for(let i=0;i<max;i++){
+        const s=JSON.parse(window.render_game_to_text());
+        if(!s.running||s.phase==='over'||s.deck)return s;
+        if(s.phase==='ready'){
+          toggle(' ',true);
+          window.advanceTime(1030);
+          toggle(' ',false);
+        }
+        const {x,y,vx,vy}=s.ball,p=x+vx*.16;
+        toggle('a',y>490&&x>100&&p<224);
+        toggle('d',y>490&&x<342&&p>=224);
+        toggle('x',s.fleet.departure||y<490||vy<0);
+        toggle('c',s.flux>=100&&s.siege.enemies>1);
+        if(y>525&&y<630&&vy>0&&Math.abs(p-223)<36&&frame%17===0){toggle('Shift',true);toggle('Shift',false);}
+        window.advanceTime(s.phase==='flight'?80:66.667);
+        frame++;
+        if(s.phase==='flight'||s.fleet.departure||s.siege.wave===6&&s.siege.enemies>0&&frame%12===0)break;
+      }
+      return JSON.parse(window.render_game_to_text());
+    };
+  });
+  const marked=new Set();
+  for(let i=0;i<900;i++){
+    let s=await page.evaluate(()=>window.pilot());
+    if(s.deck){
+      console.log('Foot mission at',s.siege.wave);
+      await shot('foot-'+s.siege.wave);
+      await page.keyboard.press('v');
+      let held=new Set();
+      for(let j=0;j<240&&s.deck;j++){
+        const {cells,x,z}=s.deck;
+        const target=cells.find(c=>c.x===0)??cells[0]??{x:0,z:10};
+        const horizontal=Math.abs(target.x-x)>.53&&(target.x===0||Math.abs(z)>5.7);
+        const key=horizontal?(target.x<x?'a':'d'):(target.z>z?'s':'w');
+        for(const old of held)if(key!==old)await page.keyboard.up(old);
+        held=new Set([key]);
+        await page.keyboard.down(key);await page.keyboard.down('x');
+        s=await page.evaluate(()=>{window.advanceTime(45);return JSON.parse(window.render_game_to_text())});
+        if(j===27)await shot('foot-firing'+s.siege.wave);
+      }
+      for(const old of held)await page.keyboard.up(old);
+      await page.keyboard.up('x');await page.evaluate(()=>window.clearHeld());
+      assert.ok(!s.deck);
+      console.log('Fuel returned',s.fleet.fuel);
+      continue;
+    }
+    if(s.fleet.aiming){
+      console.log('Cannon at',s.fleet.ship);
+      await page.keyboard.up('x');
+      const choice=s.fleet.visit||s.fleet.forwardOnly?null:s.fleet.index===0?'ArrowLeft':'ArrowRight';
+      if(choice)await page.keyboard.down(choice);
+      await page.evaluate(()=>window.advanceTime(75));
+      if(choice)await page.keyboard.up(choice);
+      await shot('cannon'+s.fleet.index+(s.fleet.visit?'return':s.fleet.forwardOnly?'next':''));
+      await page.keyboard.down('Space');await page.evaluate(()=>window.advanceTime(840));await page.keyboard.up('Space');
+      await page.evaluate(()=>window.advanceTime(56));
+      s=await state();
+      await page.keyboard.down('x');
+      if(!s.fleet.aiming){await page.evaluate(()=>window.advanceTime(810));await shot('transit'+s.fleet.index+(s.fleet.visit?'return':s.fleet.forwardOnly?'next':''));}
+    }
+    if(s.fleet.visit&&!marked.has(s.fleet.ship)){
+      marked.add(s.fleet.ship);console.log('tender',s.fleet.ship,s.siege.stage);
+      await shot('deck'+s.fleet.ship);
+    }
+    let name=s.phase==='flight'?'flight'+s.fleet.index:s.phase==='over'?'end':s.siege.stage==='draft'?'draft'+s.siege.wave:s.siege.enemies>=2?'combat'+s.siege.wave:s.fleet.departure?'gate'+s.fleet.index:'';
+    if(name&&!marked.has(name)){
+      marked.add(name);console.log(i,name,s.score,s.siege.stage,s.siege.kills);
+      if(!name.startsWith('draft')||name==='draft1')await shot('run-'+name);
+    }
+    if(!s.running){
+      if(s.siege.stage==='draft'){
+        const key=['shield','capacitor','escort','shatter'].find(k=>s.siege.choices.includes(k))??s.siege.choices[0];
+        await page.evaluate(()=>window.clearHeld());
+        await $('[data-upgrade='+key+']').click();
+      }else break;
+    }
+  }
+  const result=await state();
+  console.log('Final',result);
+  assert.equal(result.siege.stage,'victory');
+  assert.equal(result.siege.wave,6);
+  assert.equal(result.fleet.captured.length,2);
+  assert.ok(result.fleet.captured.every(n=>n>0));
+  assert.equal(result.fleet.fuel,5);
+
+  // A tap may begin and end between simulation frames on a phone.
+  const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  mobile.on('pageerror',e=>errors.push(e.message));
+  await mobile.goto(url,{waitUntil:'domcontentloaded'});
+  await mobile.waitForSelector('.inta-pinball-cabinet[data-view=track][data-engine=rapier]');
+  await mobile.locator('[data-raid]').tap();
+  await mobile.locator('[data-hold=left]').first().tap();
+  await mobile.waitForFunction(()=>JSON.parse(window.render_game_to_text()).fleet.course===-1);
+  await mobile.locator('.inta-pinball-cabinet').screenshot({path:root+'raid-touch.png'});
+  assert.deepEqual(errors,[]);
+  console.log('Campaign and touch targeting passed');
+}finally{await browser.close()}

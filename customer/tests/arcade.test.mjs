@@ -1,3 +1,4 @@
+import {pilotDeck} from './deck-pilot.mjs';
 import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
@@ -224,12 +225,17 @@ test('Relay Fleet clears all six waves through two ball-triggered flights and ke
   state.siege.armament='pulse';
   state.balls=5;
   const landings=[];
-  let departures=0;
+  let departures=0,sorties=0;
   for(let frame=0;frame<34000&&state.phase!=='over';frame++){
     if(state.phase==='ready'){state.charge=.76;launchPinball(state);}
     if(state.siege.stage==='draft'){
       const choice=['shield','capacitor','vector'].find(key=>state.siege.choices.includes(key))??state.siege.choices[0];
       chooseSiegeUpgrade(state,choice);
+    }
+    if(state.deck){
+      stepPinball(state,1/120,pilotDeck(state.deck));
+      if(!state.deck)sorties++;
+      continue;
     }
     const {x,y,vx,vy}=state.ball;
     const projectedX=x+vx*.18;
@@ -246,6 +252,7 @@ test('Relay Fleet clears all six waves through two ball-triggered flights and ke
     }
     state.events.length=0;
   }
+  assert.equal(sorties,2);
   assert.equal(departures,2);
   assert.deepEqual(landings,['Copperwake','Nightglass']);
   assert.equal(state.siege.stage,'victory');

@@ -30,3 +30,42 @@ export function flipperAngle(flipper, amount) {
 }
 export const flipperLength = 72;
 export const flipperRubber = 7;
+
+// The guide wires, scoring switches and ball all follow the same cubic. The
+// middle of each wire lifts clear of play so a descending shot goes under it.
+export function orbitPoint(side,u) {
+  const v=1-u;
+  const x=91*v*v*v+3*37*v*v*u+3*34*v*u*u+160*u*u*u;
+  return {x:side?446-x:x,y:400*v*v*v+3*259*v*v*u+3*134*v*u*u+139*u*u*u,
+    lift:Math.sin(Math.PI*u)*40};
+}
+export const orbitWires=[0,1].map(side=>Array.from({length:41},(_,i)=>orbitPoint(side,i/40)));
+
+export function enterOrbit(s,previousY) {
+  const b=s.ball;
+  if(s.inShooter||s.fleet?.departure||s.t<s.tiltUntil||previousY<400||b.y>=400||b.vy>-240)return;
+  const side=b.x>223?1:0;
+  if(Math.abs(b.x-orbitWires[side][0].x)>16)return;
+  s.orbit={side,u:0,lift:0,duration:Math.max(.43,Math.min(.82,367/Math.hypot(b.vx,b.vy)))};
+  s.events.push({type:'orbit-enter',x:b.x,y:b.y});
+}
+
+export function advanceOrbit(s,dt) {
+  const route=s.orbit;
+  route.u=Math.min(1,route.u+dt/route.duration);
+  const p=orbitPoint(route.side,route.u);
+  Object.assign(s.ball,{vx:(p.x-s.ball.x)/dt,vy:(p.y-s.ball.y)/dt,x:p.x,y:p.y});
+  route.lift=p.lift;
+  if(route.u<1)return;
+  s.ball.vx=(route.side?-1:1)*Math.min(835,355/route.duration);
+  s.ball.vy=32;
+  s.orbit=null;
+  s.orbitMask|=1<<route.side;
+  const jackpot=s.orbitMask===3;
+  if(jackpot){
+    s.orbitMask=0;
+    s.multiplier=Math.min(5,s.multiplier+1);
+    if(s.siege)s.siege.hull=Math.min(s.siege.maxHull,s.siege.hull+18);
+  }
+  return jackpot?'orbit-pair':'orbit-exit';
+}
