@@ -64,7 +64,7 @@ function volley(s,d,e,aim){
       expires:d.t+3.4,dmg:d.late?18:14});
   }
   e.lastVolley=d.t;e.fire=d.t+(e.cracked?1.26:1.86);
-  s.events.push({type:'deck-feather'});
+  s.events.push({type:'deck-fan-shot'});
 }
 function dive(s,d,e,room,dt,damage){
   const p=e.swoop;

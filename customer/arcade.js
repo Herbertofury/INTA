@@ -1,3 +1,4 @@
+import {playFoil} from './pinball-acoustics.mjs';
 import {awardFoil,readMedals,duelMoves,prepareDuel,readDuels,saveDuel} from './pinball-duel.mjs';
 import {commandPanel,flatCommand} from './pinball-command-panel.mjs';
 import {flatChips,trackScore} from './pinball-reel.mjs';
@@ -415,8 +416,38 @@ export function nudgePinball(s, direction=1) {
   s.ball.vx+=direction*100;s.ball.vy-=105;s.events.push({type:'nudge'});return true;
 }
 
-function audioSystem() {
-  let context=null,enabled=false;
+export function audioSystem() {
+  let context=null,enabled=false,mixer=null,voiceBus=null,session=0;
+  function silence(){
+    session++;
+    // Disconnect scheduled tails before suspending. A new run must never
+    // resume a queued blast from the pause menu or previous game.
+    mixer?.disconnect();mixer=null;voiceBus=null;
+    if(context&&context.state==='running')context.suspend().catch(()=>{});
+  }
+  function unlock(){
+    if(!enabled)return;
+    try{
+      context??=new (window.AudioContext||window.webkitAudioContext)();
+      session++;
+      if(!mixer){
+        mixer=context.createDynamicsCompressor();
+        mixer.threshold.value=-8;mixer.knee.value=4;mixer.ratio.value=7;
+        mixer.attack.value=.003;mixer.release.value=.095;
+        mixer.connect(context.destination);
+      }
+      if(context.state!=='closed')context.resume().catch(()=>{});
+    }catch{/* The cabinet can also be played with sound unavailable. */}
+  }
+  function finish(won){
+    if(!enabled||!mixer||context.state!=='running')return;
+    const stamp=++session,now=context.currentTime;
+    const tune=won?[329,493,659,988,1318]:[392,293,174,110];
+    tune.forEach((p,i)=>{
+      const source=note(now+.075*i,p,p*1.004,.46,.071,'triangle');
+      if(i===tune.length-1)source.onended=()=>{if(session===stamp)silence();};
+    });
+  }
   const samples = {breach:'drone-down.ogg','cover-fire':'pulse.ogg','repair-pulse':'shield.ogg',refuelled:'transfer-dock.ogg',dismount:'transfer-launch.ogg','siege-fire':'pulse.ogg','siege-kill':'drone-down.ogg','siege-alarm':'shield.ogg',
     'fleet-launch':'transfer-launch.ogg','fleet-arrived':'transfer-dock.ogg',
     'orbit-enter':'transfer-launch.ogg','orbit-exit':'transfer-dock.ogg',nova:'shield.ogg',
@@ -431,14 +462,16 @@ function audioSystem() {
     env.gain.setValueAtTime(.0001,at);
     env.gain.linearRampToValueAtTime(level,at+.007);
     env.gain.exponentialRampToValueAtTime(.0001,at+length);
-    voice.connect(env).connect(context.destination);
+    voice.connect(env).connect(voiceBus??mixer);
     voice.start(at);voice.stop(at+length+.005);
+    return voice;
   }
   // Audio-clock lookahead runs from the active table animation. No timers or
   // hidden playback. Swap the harmony on docking and add pulse on boss waves.
   function score(s) {
-    if(!enabled||context?.state!=='running'||s.phase==='ready')return;
+    if(!enabled||!mixer||context.state!=='running'||s.phase==='ready')return;
     const now=context.currentTime,threat=s.deck?.drones.length??s.siege?.enemies.length??0;
+    const danger=s.deck?.drones.find(e=>e.type==='danger');
     const commander=!s.deck&&s.siege?.enemies.find(e=>e.parts);
     if(nextBeat<now)nextBeat=now;
     while(nextBeat<now+.085){
@@ -449,11 +482,22 @@ function audioSystem() {
       const pitch=root*4*2**(semitone/12);
       if(beat%2||threat>=3||s.phase==='flight')note(nextBeat,pitch,pitch*.995,.22,.014,'triangle');
       if(threat>1&&beat%4===2)note(nextBeat,760,205,.066,.012);
+      if(danger){
+        // Four contrapuntal chimes repeat against the existing bass figure.
+        const index=beat%16;
+        if(index===0||index===3||index===7||index===12){
+          const scale=s.deck.late?[19,15,10,14]:[19,16,14,21];
+          const chime=root*4*2**(scale[index===0?0:index===3?1:index===7?2:3]/12);
+          note(nextBeat,chime,chime*.998,.37,.029);
+          note(nextBeat+.027,chime*1.495,chime*1.502,.41,.013);
+        }
+        if(danger.links&&beat%2)note(nextBeat,148,39,.15,.069,'triangle');
+      }
       if(commander&&beat%4===3){
         note(nextBeat,root*2,root*2.005,.31,.034,'triangle');
         note(nextBeat,commander.exposed?181:113,38,.18,.07);
       }
-      beat++;nextBeat+=s.slowed?.25:s.phase==='flight'?.088:commander?.exposed?.091:commander?.105:threat>=3?.115:.135;
+      beat++;nextBeat+=s.slowed?.25:s.phase==='flight'?.088:commander?.exposed?.091:commander?.105:danger?.links?.096:threat>=3?.115:.135;
     }
   }
   // Short layered synth voices leave the score audible. No active audio
@@ -514,19 +558,11 @@ function audioSystem() {
     }else if(id==='rip'){
       note(at,167,24,.42,.17,'triangle');note(at+.044,392,48,.21,.072);
       note(at+.12,1770,235,.15,.024,'triangle');
-      const count=Math.round(context.sampleRate*.38),buffer=context.createBuffer(1,count,context.sampleRate);
-      const noise=buffer.getChannelData(0);let lo=0;
-      for(let i=0;i<count;i++){
-        const t=i/count;
-        lo=.77*lo+.23*(Math.random()*2-1);
-        noise[i]=lo*(1-t)**2*(.18+.62*Math.sin(t*26+t*t*121)**4);
-      }
-      const tear=context.createBufferSource();tear.buffer=buffer;tear.connect(context.destination);tear.start(at);
     }else if(id==='diving'){
       [244,365,488].forEach((n,i)=>note(at+i*.18,n,n*1.31,.32,.036,'triangle'));
     }else if(id==='swoop'){
       note(at,1196,49,.43,.064,'triangle');note(at+.08,313,81,.37,.08);
-    }else if(id==='feather'){
+    }else if(id==='fan-shot'){
       [1318,1760,2217].forEach((v,i)=>note(at+i*.032,v,v*.23,.28,.035,'triangle'));
     }else if(id==='shear'||id==='stagger'||id==='breach'){
       [1870,1210,570,398,206].forEach((v,i)=>note(at+i*.048,v,v*.48,.24,.059,'triangle'));
@@ -555,26 +591,32 @@ function audioSystem() {
     else if(id==='dash'){note(at,123,795,.105,.07);note(at+.05,324,53,.19,.059);}
   }
   function playSample(name,type) {
-    const owner=context;
+    const owner=context,bus=mixer;
     if (!clips.has(name)) clips.set(name,fetch(new URL('./assets/pinball/'+name,import.meta.url))
       .then(response=>{if(!response.ok)throw Error('Sound unavailable');return response.arrayBuffer();})
       .then(buffer=>owner.decodeAudioData(buffer)).catch(()=>null));
     clips.get(name).then(clip=>{
-      if(!clip||!enabled||owner!==context||context.state!=='running')return;
+      if(!clip||!enabled||owner!==context||bus!==mixer||context.state!=='running')return;
       const source=context.createBufferSource(),gain=context.createGain();
       source.buffer=clip;
       gain.gain.value=type==='siege-fire'?.22:type==='flipper-up'?.32:.33;
-      source.connect(gain).connect(context.destination);
+      source.connect(gain).connect(bus);
       source.start();
     });
   }
   return {
-    score,
-    set(value){enabled=!!value;if(!enabled&&context?.state==='running')context.suspend().catch(()=>{});},
-    unlock(){if(!enabled)return;try{context??=new (window.AudioContext||window.webkitAudioContext)();if(context.state==='suspended')context.resume().catch(()=>{});}catch{}},
-    play(type){if(!enabled||context?.state!=='running')return;if(type?.startsWith('deck-')){suitAudio(type);return;}if(shipCues[type]||type==='capsule'){shipAudio(type);return;}if(samples[type]){playSample(samples[type],type);return;}const oscillator=context.createOscillator(),gain=context.createGain(),now=context.currentTime;const frequencies={capsule:817,'rail-bank':1553,'dual-bank':2020,contract:1370,'pilot-rank':1760,defend:215,machine:1584,'machine-hit':1053,lock:510,'lock-pair':1421,'high-entry':986,star:1689,constellation:1900,reload:1380,empty:138,'drive-pulse':342,'core-offline':96,'core-online':1320,skyway:1700,'prism-split':1250,spinner:1190,'spine-in':670,vault:1760,'drop-bank':880,slipstream:1550,'tender-cleared':1980,'cannon-ready':520,'orbit-pair':1480,'multiball':1760,bank:810,'siege-hit':230,skill:1230,target:940,circuit:1260,launch:180,flip:120,drain:120,over:100,save:880,sling:420,gate:680,hit:520,upgrade:1000,'siege-victory':1250,'siege-wave':980};const frequency=frequencies[type];if(!frequency)return;oscillator.type='triangle';oscillator.frequency.setValueAtTime(frequency,now);oscillator.frequency.exponentialRampToValueAtTime(Math.max(60,frequency*.65),now+.12);gain.gain.setValueAtTime(.055,now);gain.gain.exponentialRampToValueAtTime(.001,now+.15);oscillator.connect(gain);gain.connect(context.destination);oscillator.start(now);oscillator.stop(now+.17);},
-    stop(){if(context?.state==='running')context.suspend().catch(()=>{});},
-    destroy(){context?.close().catch(()=>{});context=null;}
+    score,unlock,finish,
+    set(value){enabled=!!value;if(!enabled)silence();},
+    play(type,deck){
+      if(!enabled||!mixer||context.state!=='running')return;
+      if(type?.startsWith('deck-')){
+        voiceBus=playFoil(context,mixer,type.slice(5),deck);
+        try{suitAudio(type);}finally{voiceBus=null;}
+        return;
+      }
+      if(shipCues[type]||type==='capsule'){shipAudio(type);return;}if(samples[type]){playSample(samples[type],type);return;}const oscillator=context.createOscillator(),gain=context.createGain(),now=context.currentTime;const frequencies={capsule:817,'rail-bank':1553,'dual-bank':2020,contract:1370,'pilot-rank':1760,defend:215,machine:1584,'machine-hit':1053,lock:510,'lock-pair':1421,'high-entry':986,star:1689,constellation:1900,reload:1380,empty:138,'drive-pulse':342,'core-offline':96,'core-online':1320,skyway:1700,'prism-split':1250,spinner:1190,'spine-in':670,vault:1760,'drop-bank':880,slipstream:1550,'tender-cleared':1980,'cannon-ready':520,'orbit-pair':1480,'multiball':1760,bank:810,'siege-hit':230,skill:1230,target:940,circuit:1260,launch:180,flip:120,drain:120,over:100,save:880,sling:420,gate:680,hit:520,upgrade:1000,'siege-victory':1250,'siege-wave':980};const frequency=frequencies[type];if(!frequency)return;oscillator.type='triangle';oscillator.frequency.setValueAtTime(frequency,now);oscillator.frequency.exponentialRampToValueAtTime(Math.max(60,frequency*.65),now+.12);gain.gain.setValueAtTime(.055,now);gain.gain.exponentialRampToValueAtTime(.001,now+.15);oscillator.connect(gain);gain.connect(mixer);oscillator.start(now);oscillator.stop(now+.17);},
+    stop:silence,
+    destroy(){session++;mixer?.disconnect();mixer=null;context?.close().catch(()=>{});context=null;clips.clear();}
   };
 }
 
@@ -1444,7 +1486,7 @@ function mountPinball(host,options) {
   function events(){
     if(!s.events.length)return;
     for(const e of s.events.splice(0)){
-      options.audio.play(e.type);
+      options.audio.play(e.type,s.deck);
       switch(e.type){
         case 'command':notice=e.name+' inbound. Break the two engine pods to interrupt their attacks.';announce(e.name+'   /   Hit the engines');break;
         case 'pod-break':notice=(e.side<0?'Left':'Right')+' engine down. Firing sequence stopped.';announce('Engine offline   +'+e.points);break;
@@ -1479,11 +1521,11 @@ function mountPinball(host,options) {
         case 'deck-stagger':notice='Shot returned. Danger is staggered!';break;
         case 'deck-breach':notice='Danger exposed. Close in and use Wingbreaker.';break;
         case 'duel-complete':{
-          stop();options.audio.stop();
+          stop();
           const {record,unsaved}=saveDuel(localStorage,s.deck);
           Object.assign(s.deck.duel,{record,unsaved});
           options.react?.(e.won?'victory':'defeat',{mode,score:s.score});
-          options.audio.play(e.won?'siege-victory':'over');
+          options.audio.finish(e.won);
           notice=e.finish+' · '+(e.ms/1000).toFixed(2)+' seconds.';
           menu();q('[data-duel-retry]').focus({preventScroll:true});break;
         }
@@ -1889,7 +1931,7 @@ function mountPinball(host,options) {
     }
     refreshInput();
   }
-  function visibility(){if(document.hidden)pause('Paused while you are away.');syncControllerClock();}
+  function visibility(){if(document.hidden){if(running)pause('Paused while you are away.');else if(s.deck?.duel?.result&&host.getClientRects().length)options.audio.stop();}syncControllerClock();}
   function blur(){pause('Paused when the window lost focus.');syncControllerClock();}
   function focusOutside(e){
     if(!host.contains(e.target)){
