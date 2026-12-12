@@ -155,6 +155,82 @@ try{
   assert.ok(result.fleet.captured.every(n=>n>0));
   assert.equal(result.fleet.fuel,5);
 
+  if(process.env.INTA_PINBALL_SHIPYARD==='1'){
+    await $('[data-station]').click();
+    const station=(await state()).station;
+    assert.equal(station.earned,result.score);
+    console.log('Meridian opening balance',station.points);
+    for(const [wing,ids] of [[0,['drive','chamber','hot','ram']],[1,['keel','chrono']],[2,['guard','rush']],[3,['scope','scope','scope','cargo','rank','nova','forge','relay']]]){
+      await $('[data-wing="'+wing+'"]').click();
+      for(const id of ids){
+        await $('[data-module="'+id+'"]').click();
+        await $('[data-install="'+id+'"]').click();
+      }
+    }
+    await page.waitForTimeout(450);
+    await shot('meridian-yard','.inta-pinball-screen');
+    await $('[data-module="nova"]').click();
+    await $('[data-berth="0"]').click();
+    assert.deepEqual((await state()).station.routes,[0,3]);
+    await $('[data-berth="2"]').click();
+    const kit=(await state()).station;
+    assert.deepEqual(kit.routes,[2,3]);
+    console.log('Dock plans',kit);
+    for(const [id,name] of [[2,'Aster'],[3,'Ember']]){
+      await page.reload({waitUntil:'domcontentloaded'});
+      await page.waitForSelector('.inta-pinball-cabinet[data-view=track][data-engine=rapier]');
+      await $('[data-raid]').click();
+      assert.deepEqual((await state()).fit,kit.levels);
+      assert.equal((await state()).siege.hull,112);
+      await page.keyboard.press(id===2?'ArrowLeft':'ArrowRight');
+      await page.evaluate(()=>window.advanceTime(72));
+      assert.equal((await state()).fleet.course,id===2?-1:1);
+      await shot('meridian-'+name+'-cannon');
+      const launch=async()=>{
+        await page.keyboard.down('Space');await page.evaluate(()=>window.advanceTime(826));await page.keyboard.up('Space');
+        await page.evaluate(()=>window.advanceTime(880));await shot('meridian-'+name+'-'+(await state()).fleet.ship+'-transfer');
+        return page.evaluate(()=>{
+          for(let i=0;i<100;i++){
+            const s=JSON.parse(window.render_game_to_text());
+            if(s.phase!=='flight'||s.fleet.aiming)return s;
+            window.advanceTime(62);
+          }
+        });
+      };
+      let s=await launch();
+      assert.equal(s.fleet.ship,name);
+      await shot('meridian-'+name+'-raid');
+      s=await page.evaluate(()=>{
+        const keys=new Set();
+        function hold(key,v){
+          if(v===keys.has(key))return;
+          if(v)keys.add(key);else keys.delete(key);
+          document.querySelector('.inta-pinball-screen canvas').dispatchEvent(new KeyboardEvent(v?'keydown':'keyup',{key,bubbles:true}));
+        }
+        for(let i=0;i<1100;i++){
+          const s=JSON.parse(window.render_game_to_text());
+          if(s.fleet.aiming||!s.running){for(const key of keys)hold(key,false);return s;}
+          const {x,y,vx}=s.ball;
+          hold('x',true);hold('a',y>510&&x+vx*.15<223);hold('d',y>510&&x+vx*.15>=223);
+          if(s.phase==='ready'){hold(' ',true);window.advanceTime(940);hold(' ',false);}
+          window.advanceTime(50);
+        }
+        return JSON.parse(window.render_game_to_text());
+      });
+      console.log(name,'mission',s.fleet.visit,'aiming',s.fleet.aiming);
+      assert.equal(s.fleet.visit.success,true);
+      assert.equal(s.fleet.captured[id%2],0);
+      s=await launch();
+      assert.equal(s.fleet.ship,'Lantern');
+      assert.ok(s.fleet.captured[id%2]>0);
+      assert.equal(s.echoes,2);
+      assert.equal(s.siege.overload,3);
+      console.log(name,'home',s.fleet.captured,s.siege.overload,s.echoes);
+      await shot('meridian-'+name+'-home');
+      await page.keyboard.press('p');
+    }
+  }
+
   // A tap may begin and end between simulation frames on a phone.
   const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   mobile.on('pageerror',e=>errors.push(e.message));

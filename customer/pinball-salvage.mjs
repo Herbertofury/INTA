@@ -139,6 +139,15 @@ export function salvage(s,d,room,k,dt,hit){
       if(d.wrecks.length>6)d.wrecks.shift();
       d.rings.push({x:e.x,z:e.z,h:d.y+.048,time:d.t,r:3.73,c:'#ff7242'});
       payoff(d,room,f,e,s,hit);
+      if(d.fit?.harvest){
+        d.reclaimed+=4;
+        d.rings.push({x:e.x,z:e.z,h:e.h,time:d.t,surge:true,r:6.8,c:'#ac83ff'});
+        for(const other of d.drones){
+          const dx=other.x-e.x,dz=other.z-e.z,dy=other.h-e.h;
+          if(other.hp<=0||Math.hypot(dx,dz,dy)>6.8||obstacle(room,e.x,e.z,e.h,dx,dz,dy,1,.07).t<.995)continue;
+          hit(s,d,other,7,'#ac83ff','surge');
+        }
+      }
       s.events.push({type:'deck-rip',style:profile.name,score:f.score});
     }
   }

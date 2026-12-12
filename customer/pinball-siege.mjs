@@ -209,19 +209,33 @@ export function chooseSiegeUpgrade(table,key) {
 // the ally. Its arrival side and colour match the ship seen in orbit.
 export function supportRank(table,i){
   const wave=table.fleet?.captured?.[i];
-  return wave?1+Math.min(2,Math.floor(Math.max(0,table.siege.wave-wave)/2)):0;
+  return wave?1+Math.min(2,(table.fit?.rank||0)+Math.floor(Math.max(0,table.siege.wave-wave)/2)):0;
 }
 function support(table,time,relay){
   const g=table.siege,repair=supportRank(table,0),raid=supportRank(table,1);
+  const aster=table.fleet.routes?.[0]===2,ember=table.fleet.routes?.[1]===3;
   if(g.aid&&g.aid.until<=time)g.aid=null;
-  if(repair&&time>=(g.repairAt??0)&&g.hull<g.maxHull){
+  if(aster&&repair&&time>=(g.repairAt??0)&&g.flux<100){
+    g.flux=Math.min(100,g.flux+10+10*repair);
+    g.repairAt=time+7-repair;
+    g.aid={until:time+1.1,...relay,aster:true};
+    table.events.push({type:'aster-pulse'});
+  }else if(!aster&&repair&&time>=(g.repairAt??0)&&g.hull<g.maxHull){
     g.hull=Math.min(g.maxHull,g.hull+4*repair);
     if(repair===3)g.flux=Math.min(100,g.flux+30);
     g.repairAt=time+10-repair;
     g.aid={until:time+1.1,...relay};
     table.events.push({type:'repair-pulse'});
   }
-  if(raid&&time>=(g.raidAt??0)&&g.enemies.length){
+  if(raid&&ember){
+    const tender=g.ember??={nextShot:0};
+    tender.x=223+148*Math.sin(time*1.8);tender.y=206+68*Math.cos(time*2.5);
+    if(g.enemies.length&&time>=tender.nextShot){
+      const e=g.enemies.reduce((a,b)=>a.hp>b.hp?a:b);
+      launchBolt(g,tender.x,tender.y,Math.atan2(e.y-tender.y,e.x-tender.x),880,2+raid,false,{pierce:raid-1,color:'#ff917f'});
+      tender.nextShot=time+1.12-.21*raid;
+    }
+  }else if(raid&&time>=(g.raidAt??0)&&g.enemies.length){
     const count=raid+1;
     for(let n=0;n<count;n++){
       const target=g.enemies[n%g.enemies.length],y=88+n*93;
@@ -235,7 +249,7 @@ function support(table,time,relay){
 function rescueTarget(ship,visit,ball){
   // Aim through the gap between the slings before seeking the next pad.
   // Pulling directly toward the pad from underneath a sling traps the ball.
-  const pad=ship.bumpers[visit.hits%ship.bumpers.length];
+  const pad=ship.beacons?.[visit.hits]??ship.bumpers[visit.hits%ship.bumpers.length];
   if(ball.y<=366)return pad;
   const bend=Math.min(1,(ball.y-366)/107);
   return {x:pad.x+(223-pad.x)*bend,y:pad.y+(347-pad.y)*bend};
@@ -256,7 +270,8 @@ export function stepSiege(table,dt,input) {
   // Solace's rescue coils pull only while firing in the active playfield.
   // Counter gravity and damp transverse drift. The ball still has to make
   // real bumper contacts before the tender will follow the player home.
-  if(sortie&&table.fleet.visit.id===0&&!table.inShooter&&!table.orbit&&input.fire&&!input.aim&&table.t>=table.tiltUntil){
+  const course=sortie&&table.fleet.visit.id%2===0;
+  if(course&&!table.inShooter&&!table.orbit&&input.fire&&!input.aim&&table.t>=table.tiltUntil){
     const target=rescueTarget(ship,table.fleet.visit,ball);
     siege.guidance={x:target.x,y:target.y,until:table.t+.18};
     const x=target.x-ball.x,y=target.y-ball.y;
@@ -303,7 +318,7 @@ export function stepSiege(table,dt,input) {
   }else siege.escort=null;
   if (input.fire && time>=siege.cooldown && !table.inShooter && table.t>=table.tiltUntil) {
     let aim=input.aim;
-    if(!aim&&sortie&&table.fleet.visit.id===0){
+    if(!aim&&course){
       const target=rescueTarget(ship,table.fleet.visit,ball);
       aim={x:ball.x*2-target.x+.15*ball.vx,y:ball.y*2-target.y+.15*ball.vy};
     }
@@ -316,7 +331,7 @@ export function stepSiege(table,dt,input) {
         if(enemy.hp>0&&distance<nearest){nearest=distance;aim=enemy.parts?pickPod(enemy,ball):enemy;}
       }
     }
-    const drive=departing||sortie&&table.fleet.visit.id===0;
+    const drive=departing||course;
     // Keep the trigger useful between spawns. An unassisted shot always
     // fires opposite the chosen travel direction, even with no target.
     if(!aim&&table.fleet)aim={x:ball.x,y:ball.y+100};
@@ -326,11 +341,13 @@ export function stepSiege(table,dt,input) {
       // contracts and stray shots at an empty table preserve the reward.
       const solar=siege.overload>0&&!departing&&!sortie&&siege.enemies.some(e=>e.hp>0);
       if(solar)siege.overload--;
-      const boost=(siege.upgrades.capacitor??0)+(table.t<table.spine?.heatUntil?1:0)+(solar?2:0);
+      const flash=!drive&&siege.flashUntil>table.t;
+      if(flash)siege.flashUntil=0;
+      const boost=(siege.upgrades.capacitor??0)+(table.t<table.spine?.heatUntil?1:0)+(solar?2:0)+(flash?2:0);
       const weapon=armaments[siege.armament]??armaments.pulse;
       const prism=table.spine?.high?.phaseUntil>table.t;
       const spread=siege.armament==='fan'?(prism||siege.upgrades.split?[-.36,-.18,0,.18,.36]:[-.25,0,.25]):prism?[-.135,0,.135]:siege.upgrades.split?[0,siege.shots%2?-.21:.21]:[0];
-      if(!drive)for (const offset of spread) launchBolt(siege,ball.x,ball.y,angle+offset,weapon.speed+boost*85,weapon.damage+boost,false,solar?{...weapon,color:'#ffe375',pierce:1+(weapon.pierce||0)}:weapon);
+      if(!drive)for (const offset of spread) launchBolt(siege,ball.x,ball.y,angle+offset,weapon.speed+boost*85,weapon.damage+boost,false,solar||flash?{...weapon,color:flash?'#78fff5':'#ffe375',pierce:Number(flash)+Number(solar)+(weapon.pierce||0)}:weapon);
       fireImpulse(table,angle,drive&&!input.aim);
       siege.cooldown=time+weapon.delay/Math.pow(1.25,siege.upgrades.vent??0);
       if(!drive)siege.shots++;
@@ -348,7 +365,11 @@ export function stepSiege(table,dt,input) {
     const direction=Math.atan2(core.y-enemy.y,core.x-enemy.x);
     const speed=kinds[enemy.type].speed+Math.min(15,siege.wave)*2;
     if(enemy.parts)flyCommand(table,enemy,dt);
-    else if(enemy.clamp){
+    else if(enemy.tower){
+      const q=enemy.phase+enemy.age*(enemy.orbit>100?.55:-1.04);
+      enemy.x=223+Math.cos(q)*enemy.orbit;
+      enemy.y=253+Math.sin(q)*enemy.orbit*.91;
+    }else if(enemy.clamp){
       enemy.x=enemy.anchorX+Math.sin(enemy.age*1.7+enemy.phase)*38;
       enemy.y=enemy.anchorY+Math.cos(enemy.age*1.7+enemy.phase)*21;
     }else{
@@ -383,7 +404,12 @@ export function stepSiege(table,dt,input) {
       if (toward<0) { ball.vx-=1.65*toward*nx; ball.vy-=1.65*toward*ny; }
       ball.x=pod.x+nx*(pod.radius+9.2);
       ball.y=pod.y+ny*(pod.radius+9.2);
-      if(speed>95)damageDrone(table,enemy,Math.ceil(speed*(1+(siege.upgrades.impact??0)*.4)/245),pod);
+      if(speed>95)damageDrone(table,enemy,Math.ceil(speed*(1+(siege.upgrades.impact??0)*.4+(table.fit?.ram||0)*.25)/245),pod);
+      if(speed>=460&&table.fit?.pair&&!(siege.pairAt>time)&&!table.echoes.length){
+        siege.pairAt=time+12;
+        for(const sign of [-1,1])table.echoes.push({...ball,vx:sign*342,vy:-629});
+        table.events.push({type:'multiball'});
+      }
     }
   }
   for (let index=siege.warnings.length-1;index>=0;index--) {
@@ -403,6 +429,10 @@ export function stepSiege(table,dt,input) {
     bolt.y+=bolt.vy*dt;
     if (bolt.hostile) {
       if (!table.orbit&&!table.inShooter&&intersects(ax,ay,bolt.x,bolt.y,ball.x,ball.y,12)) {
+        if(siege.deflector){
+          siege.deflector=false;siege.bolts.splice(index,1);
+          table.events.push({type:'deflect'});continue;
+        }
         ball.vx+=bolt.vx*.24;
         ball.vy+=bolt.vy*.24;
         if(time>=siege.safeUntil){

@@ -22,7 +22,7 @@ export const frames={
 export function dismount(table){
   if(table.deck||!table.fleet)return;
   const d=table.deck={
-    finishes:0,reclaimed:0,wrecks:[],grab:null,execution:null,
+    finishes:0,reclaimed:0,wrecks:[],grab:null,execution:null,fit:table.fit,
     late:table.fleet.index===2,t:0,x:hatch.x,z:hatch.z-3,y:0,yaw:0,pitch:0,vx:0,vz:0,vy:0,
     shield:100,hurt:-5,heat:0,safe:1.2,charge:100,pulse:-5,dash:0,dashHeld:false,
     step:0,camera:table.fleet.camera??'first',cool:0,streak:0,lastKill:-10,
@@ -202,13 +202,19 @@ function move(s,d,k,room,dt){
     d.rings.push({x:d.x,z:d.z,h:d.y+.06,time:d.t,r:2.9,c:'#7af8ef'});
     s.events.push({type:'deck-dash'});
   }
-  d.dashHeld=k.charge;d.dash=Math.max(0,d.dash-dt);
+  d.dashHeld=k.charge;d.dash=Math.max(0,d.dash-dt*(d.dash>.81?1:1+.25*(d.fit?.rush||0)));
   const boost=d.dash>.81;
   const accel=1-Math.exp(-dt*(boost?46:d.grounded?23:14));
   d.vx+=((boost?d.boostX*23:dx*8.7)-d.vx)*accel;
   d.vz+=((boost?d.boostZ*23:dz*8.7)-d.vz)*accel;
   if(d.grounded)d.stepAt=d.t;
-  if((k.jump||k.tapJump)&&!d.jumpHeld)d.jumpAt=d.t;
+  if((k.jump||k.tapJump)&&!d.jumpHeld){
+    if(d.fit?.leap&&!d.grounded&&d.t-d.stepAt>=.085&&!d.leaped){
+      d.leaped=true;d.vy=9;d.jumpAt=-1;
+      d.rings.push({x:d.x,z:d.z,h:d.y,time:d.t,r:1.75,c:'#d99aff'});
+      s.events.push({type:'deck-hop'});
+    }else d.jumpAt=d.t;
+  }
   if(d.t-d.jumpAt<.11&&d.t-d.stepAt<.085){
     d.jumpAt=d.stepAt=-1;
     d.vy=9;d.grounded=false;
@@ -223,7 +229,7 @@ function move(s,d,k,room,dt){
   if(!d.grounded){d.vy-=21*dt;d.y+=d.vy*dt;}
   if(d.y<=floor||d.grounded){
     if(!d.grounded&&d.vy< -4){d.landAt=d.t;s.events.push({type:'deck-land'});}
-    d.y=floor;d.vy=0;d.grounded=true;
+    d.y=floor;d.vy=0;d.grounded=true;d.leaped=false;
   }
   d.step+=Math.hypot(d.vx,d.vz)*dt;
   // Edge-trigger a jump plate. Resting on a plate must not repeatedly
@@ -298,6 +304,7 @@ function deflect(s,d,room,o){
   const y=target?target.h-o.h:-o.vy;
   const k=speed/(Math.hypot(x,z,y)||1);
   Object.assign(o,{vx:x*k,vz:z*k,vy:y*k,expires:d.t+1.8,friendly:true});
+  if(d.fit?.return){o.dmg=2*Math.ceil(o.dmg*.5)*2;d.dash=0;}
   if(d.t-d.parryAt>.12){
     d.rings.push({x:d.x,z:d.z,h:d.y+.42,time:d.t,r:3.1,c:'#fff080'});
     s.events.push({type:'deck-parry'});
@@ -307,7 +314,7 @@ function deflect(s,d,room,o){
 
 function damage(s,d,orb){
   if((d.duel&&d.dangerWon)||d.safe>d.t||d.t-d.hurt<.36)return;
-  d.shield=Math.max(0,d.shield-orb.dmg);d.hurt=d.t;d.streak=0;
+  d.shield=Math.max(0,d.shield-Math.max(1,orb.dmg-2*(d.fit?.guard||0)));d.hurt=d.t;d.streak=0;
   d.incoming=Math.atan2(-orb.vx,orb.vz);
   s.events.push({type:'deck-hurt'});
   if(d.shield===0){
@@ -372,7 +379,7 @@ function stepEncounter(s,dt,k){
   }else move(s,d,k,room,dt);
   if(d.duel?.links)stepLinks(s,d);
   d.cool-=dt;d.heat=Math.max(0,d.heat-dt*8);
-  d.charge=Math.min(100,d.charge+dt*3.2);
+  d.charge=Math.min(100,d.charge+dt*(3.2+2*(d.fit?.charge||0)));
   if((k.fire||k.tapFire)&&d.cool<=0)shoot(s,d,k,room);
   if((k.nova||k.tapWave)&&!d.pulseHeld&&d.charge>=100)pulse(s,d,room);
   d.pulseHeld=!!k.nova;

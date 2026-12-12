@@ -35,7 +35,7 @@ export function openTour(s){
   const t=s.tour,g=s.siege;
   if(!t||!g||s.fleet.visit||s.fleet.departure||s.fleet.flight||g.stage!=='combat'||g.spawned||t.wave===g.wave)return;
   t.wave=g.wave;t.scoring=true;
-  t.remaining=t.league?null:(g.wave===1?24:20);
+  t.remaining=t.league?null:(g.wave===1?24:20)+3*(s.fit?.time||0);
   t.earned=s.score;
   setCard(t,t.league?s.fleet.index*2:g.wave-1);
   s.events.push({type:'survey'});
@@ -86,6 +86,7 @@ export function launchNova(s){
   save(s,6);
 }
 function grant(s,t,index){
+  if(s.fit?.salve)s.siege.hull=Math.min(s.siege.maxHull,s.siege.hull+6*s.fit.salve);
   switch(index){
     case 0:save(s,20);break;
     case 1:s.siege.flux=100;break;

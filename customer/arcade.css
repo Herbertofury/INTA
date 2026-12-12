@@ -719,3 +719,162 @@ body:has(#view-arcade:not([hidden]) [data-arcade-game=pinball]:not([hidden])) #m
   .inta-pinball .inta-finish-film button{font-size:12px;min-height:30px;padding:.36em .6em}
   .inta-pinball .inta-finish-film [data-reel-play]{min-width:82px}
 }
+
+/* Meridian is part of the cabinet. Keep the life-size ship visible behind a
+   single transparent command surface, including in viewport fullscreen. */
+.inta-pinball .inta-game-overlay button.inta-port-invite[data-station] {
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;background:linear-gradient(120deg,#14283b,#201b36);
+  border:1px solid #abacc5;border-radius:24px;color:#f4f5ff;padding:6px 14px;font-size:13px;line-height:1.12;min-height:36px
+}
+.inta-port-invite>svg{flex-shrink:0;width:20px;height:20px}
+.inta-pinball .inta-game-overlay .inta-port-invite[data-available=true][data-station] {
+  border-color:#f0b16a;color:#ffeab9;background:linear-gradient(122deg,#4a2b21,#1d1e2c);box-shadow:inset 0 1px 0 #fff2,0 0 14px #ee751c21
+}
+.inta-port-invite span{padding-left:8px;border-left:1px solid #ffffff4a;font-weight:600;font-variant-numeric:tabular-nums}
+.inta-pinball .inta-game-overlay .inta-port-invite:hover{box-shadow:0 0 20px #67ffd861}
+.inta-port {
+  --gold:#ffcc7a;--weak:#aec1d7;--ui:clamp(12px,1.35cqw,17px);--pad:clamp(16px,3.1cqw,64px);
+  position:absolute;inset:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(376px,46cqw,670px);
+  grid-template-rows:auto minmax(0,1fr) auto;gap:2cqh 2cqw;align-items:stretch;padding:3.4cqh var(--pad);
+  background:linear-gradient(90deg,#01082423 0%,#050f2011 34%,#050e24dc 55%,#070b1afb),
+    linear-gradient(180deg,#030516ad,transparent 26%,transparent 62%,#04091ed6);
+  font:600 var(--ui)/1.17 'Segoe UI',system-ui,sans-serif;color:#f3f7ff;
+  text-align:left;box-sizing:border-box;isolation:isolate;overflow:hidden
+}
+.inta-port *{box-sizing:border-box}
+.inta-port header{display:flex;align-items:center;gap:2cqw;grid-area:1/1/2/-1;background:none;border:0;position:static;padding:0;box-shadow:none}
+.inta-port-title,.inta-port-credit{display:flex;gap:1cqw;align-items:center}
+.inta-port-title>svg{height:clamp(30px,6.7cqh,84px);width:auto;color:var(--tint)}
+.inta-port-title strong{display:block;font:800 clamp(24px,min(5.7cqh,4cqw),64px)/1.23 'Segoe UI',sans-serif;letter-spacing:-.035em}
+.inta-port header small,.inta-port-log b,.inta-port-lanes small {
+  display:block;font:700 clamp(10px,1cqw,14px)/1.25 'Segoe UI',sans-serif;letter-spacing:.14em;text-transform:uppercase
+}
+.inta-port-title small{color:var(--tint)}
+.inta-port-credit{margin-left:auto;color:var(--gold);text-align:right}
+.inta-port-credit strong{font-size:clamp(18px,3.6cqh,36px);font-variant-numeric:tabular-nums}
+.inta-pinball .inta-game-overlay .inta-port button{
+  border:1px solid #516780;color:#c3d4e6;background:#0b172b;line-height:1.1;letter-spacing:0;text-transform:none;
+  transition:background .13s,border-color .13s,color .13s;box-shadow:none;text-shadow:none;min-height:0;min-width:0;padding:0;
+  border-radius:8px;display:flex;align-items:center;justify-content:center;font:inherit;touch-action:manipulation
+}
+.inta-pinball .inta-game-overlay .inta-port button:focus-visible{outline:2px solid #fff!important;outline-offset:2px!important;z-index:2}
+.inta-pinball .inta-game-overlay .inta-port button[data-port-exit]{padding:.65em 1.6em;border-radius:30px;color:white}
+.inta-port-orbit{position:relative;margin:0 -1.4cqw;cursor:grab;touch-action:none;display:grid;place-items:center}
+.inta-port-orbit:active{cursor:grabbing}
+.inta-port-dial{display:none;position:absolute;height:100%;width:100%;transform:rotate(var(--bearing,54deg));color:#59b0c9}
+[data-view=flat] .inta-port {background:radial-gradient(ellipse at 35% 30%,#18294e,#040b1d)}
+[data-view=flat] .inta-port-dial{display:block}
+.inta-port-log{grid-column:1;grid-row:3;align-self:end;font-weight:500;font-size:clamp(12px,1.1cqw,16px);color:#c3d6eb;line-height:1.35;max-width:38em}
+.inta-port-log>div:first-child{display:flex;align-items:center;justify-content:space-between}
+.inta-port-log b{color:var(--tint)}
+.inta-port-meter{height:4px;background:linear-gradient(90deg,var(--tint) var(--progress),#304661 var(--progress));margin:.66em 0 .6em;border-radius:3px}
+.inta-port-shop{grid-column:2;grid-row:2/-1;display:grid;grid-template-rows:clamp(49px,10.2cqh,86px) 1fr auto;gap:2.4cqh;min-height:0}
+.inta-port-select{display:grid;grid-template-columns:repeat(4,1fr);gap:.44em}
+.inta-pinball .inta-game-overlay .inta-port-select button{position:relative;flex-direction:column;gap:.36em;font-size:.94em;
+  border:0;border-bottom:2px solid #5f7493;border-radius:6px 6px 0 0;background:#23304a77}
+.inta-port-select svg{height:clamp(17px,4.2cqh,38px);width:auto;color:var(--bay)}
+.inta-pinball .inta-game-overlay .inta-port-select [aria-pressed=true]{
+  color:var(--bay);border-color:var(--bay);background:linear-gradient(0deg,color-mix(in srgb,var(--bay) 20%,#0a182e),#13223a)
+}
+.inta-port-select [data-ready=true] i{width:6px;height:6px;position:absolute;top:10%;right:10%;border-radius:50%;background:var(--gold);box-shadow:0 0 5px #fb5a21}
+.inta-port-modules{display:grid;position:relative;grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(4,1fr);align-items:center;column-gap:5%;min-height:0}
+.inta-port-wire{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.inta-port-wire path{fill:none;stroke:#475e79;stroke-width:2;vector-effect:non-scaling-stroke}
+.inta-port-wire .on{stroke:var(--tint)}
+.inta-pinball .inta-game-overlay .inta-port-modules button{
+  height:min(80%,5.4em);border:1px solid #506383;background:linear-gradient(110deg,#162944,#0e182c);
+  padding-inline:clamp(6px,1.32cqw,24px);gap:.75em;justify-content:flex-start;text-align:left;color:#ecf2ff;font-weight:650
+}
+.inta-port-modules button:is([data-branch="0"],[data-branch="5"]){grid-column:span 2;width:47.5%;justify-self:center}
+.inta-port-modules svg:not(.inta-port-wire){width:clamp(21px,min(5.8cqh,3.2cqw),50px);height:auto;flex-shrink:0;color:var(--tint)}
+.inta-port-modules small{display:flex;gap:3px;align-items:center;margin-top:.33em;font-size:max(.78em,10px);color:#c1d5eb}
+.inta-port-modules small i{height:5px;width:.61em;background:#5c7393;transform:skew(-15deg)}
+.inta-port-modules small .lit{background:var(--tint);box-shadow:0 0 6px var(--tint)}
+.inta-port-modules small em{font:inherit;letter-spacing:.01em;font-weight:500;margin-left:.35em}
+.inta-pinball .inta-game-overlay .inta-port-modules [data-light=off]{background:#0a1427;color:#aec0d6;border-color:#30425d}
+.inta-port-modules [data-light=off] svg{color:#849dc0}
+.inta-pinball .inta-game-overlay .inta-port-modules [data-light=built]{border-color:color-mix(in srgb,var(--tint) 65%,#203455)}
+.inta-port-modules [data-light=ready] small em{color:var(--gold)}
+.inta-pinball .inta-game-overlay .inta-port-modules button[aria-pressed=true]{
+  color:white;border-color:var(--tint);background:linear-gradient(100deg,color-mix(in srgb,var(--tint) 25%,#0c1b31),#142245);
+  box-shadow:inset 3px 0 var(--tint),0 0 26px color-mix(in srgb,var(--tint) 15%,transparent)
+}
+.inta-port-detail{border-top:1px solid #435572;padding-top:1.6cqh;display:grid;gap:1.6cqh}
+.inta-port-spec strong{display:flex;align-items:center;justify-content:space-between;color:var(--tint);font-size:clamp(16px,1.7cqw,25px)}
+.inta-port-spec strong small{font-size:.7em;letter-spacing:.12em}
+.inta-pinball .inta-game-overlay .inta-port-spec p{max-width:none;color:#d9e6f6;text-align:left;margin:.3em 0 0;font:500 max(.91em,12px)/1.29 'Segoe UI',sans-serif;min-height:2.58em}
+.inta-port-buy,.inta-port-lanes{display:flex;align-items:center;gap:1em}
+.inta-port-lanes{gap:.32em}
+.inta-port-buy>span{color:#ccdaee;font-size:.86em;line-height:1.24}
+.inta-pinball .inta-game-overlay .inta-port button[data-install],.inta-pinball .inta-game-overlay .inta-port-lanes button {
+  border:0;color:#041628;background:var(--tint);border-radius:7px;font-weight:800;padding:.7em 1.35em;min-height:36px;white-space:nowrap
+}
+.inta-pinball .inta-game-overlay .inta-port-lanes button{padding-inline:.7em}
+.inta-pinball .inta-game-overlay .inta-port button[data-install]:disabled,.inta-pinball .inta-game-overlay .inta-port-lanes button[aria-pressed=false]{color:#d8e4f3;background:#23334b;opacity:1}
+.inta-pinball .inta-game-overlay .inta-port button:enabled:hover{border-color:#fff;filter:brightness(1.23)}
+.inta-port-note{position:absolute;bottom:20%;left:var(--pad);background:#090e28dd;color:var(--tint);border-left:3px solid;padding:.6em .85em;font-size:.94em;pointer-events:none}
+.inta-port-note:empty{display:none}
+@container duel (height < 470px) {
+  .inta-port{gap:1cqh 2cqw;padding-block:2.5cqh;--ui:12px}
+  .inta-port-shop{gap:1cqh;grid-template-rows:34px 1fr auto}
+  .inta-pinball .inta-game-overlay .inta-port-select button{flex-direction:row;gap:.35em}
+  .inta-port-select svg{height:17px}
+  .inta-pinball .inta-game-overlay .inta-port-modules button{height:85%;padding-inline:.65em;gap:.6em}
+  .inta-port-modules small{margin-top:.15em;line-height:1.1}
+  .inta-port-title>svg{height:36px}
+  .inta-port-detail{padding-top:1cqh;gap:1cqh}
+  .inta-port-spec strong{font-size:14px}
+  .inta-pinball .inta-game-overlay .inta-port-spec p{margin-top:.15em}
+  .inta-port-note{bottom:27%}
+}
+@container duel (width < 712px) {
+  .inta-port {grid-template-columns:auto;grid-template-rows:auto minmax(0,1fr);padding:2.5cqh 4cqw;gap:1.5cqh;
+    --mobile-fade:#03081713;
+    --ui:clamp(12px,2.75cqw,15px);background:linear-gradient(0deg,#050b1efc 0%,#030c22cc 60%,var(--mobile-fade))}
+  .inta-port header{display:grid;grid-template-columns:minmax(0,1fr) 26% minmax(0,1fr);grid-template-rows:auto auto;gap:1cqh 0;min-height:clamp(80px,19cqh,168px)}
+  .inta-port-title{grid-area:1/1/2/2;align-self:end;margin-top:-.4em}
+  .inta-port-title strong{font-size:clamp(20px,5.9cqw,28px)}
+  .inta-port-title>svg{display:none}
+  .inta-port-title small,.inta-port-credit small{letter-spacing:.07em;font-size:10px}
+  .inta-port-credit{grid-area:1/3/2/4;align-self:end;display:block}
+  .inta-port-credit strong{font-size:clamp(16px,4.5cqw,22px)}
+  .inta-pinball .inta-game-overlay .inta-port [data-port-exit]{grid-area:2/3/3/4;justify-self:end;font-size:12px;padding:.52em 1.3em;align-self:start}
+  .inta-port-log{grid-area:1/1;align-self:end;justify-self:start;margin-bottom:max(5px,2cqh);width:28cqw}
+  .inta-port-log b{font-size:10px;letter-spacing:.05em}
+  .inta-port-log div>span,.inta-port-log>span{display:none}
+  .inta-port-meter{margin:.33em 0}
+  .inta-port-orbit{position:absolute;top:.3cqh;left:32cqw;width:36cqw;height:22cqh;margin:0;z-index:0}
+  .inta-port-shop{grid-column:1;grid-row:2;gap:1.35cqh;grid-template-rows:clamp(36px,9cqh,60px) minmax(154px,1fr) auto}
+  .inta-pinball .inta-game-overlay .inta-port-modules button{gap:.5em;height:80%;padding-inline:.7em}
+  .inta-port-modules svg:not(.inta-port-wire){width:clamp(19px,6cqw,30px)}
+  .inta-port-modules small{gap:2px;line-height:1}
+  .inta-port-detail{gap:1.4cqh}
+  .inta-port-note{position:absolute;inset:auto auto auto 4cqw;top:16.5cqh;padding:3px 6px;font-size:11px}
+  .inta-port-buy{gap:.6em}
+  .inta-port-buy>span{font-size:11px}
+  .inta-port-lanes small{display:none}
+  .inta-pinball .inta-game-overlay .inta-port [data-install]{padding-inline:1em}
+}
+@container duel (width < 712px) and (height < 459px) {
+  .inta-port{padding-block:1cqh}
+  .inta-port header{display:flex;min-height:37px;gap:2cqw}
+  .inta-port .inta-port-title small,.inta-port .inta-port-credit small,.inta-port-log,.inta-port-orbit{display:none}
+  .inta-port-title {margin:0;align-self:center}
+  .inta-port .inta-port-credit{align-self:center}
+  .inta-port-title strong{font-size:19px}
+  .inta-port {background:#050d23f5}
+  .inta-port-note{top:12%;z-index:4}
+  .inta-port-shop{gap:1cqh;grid-template-rows:32px 1fr auto}
+}
+@container duel (width < 375px) {
+  .inta-pinball .inta-game-overlay .inta-port-select button svg{display:none}
+  .inta-pinball .inta-game-overlay .inta-port-modules button{font-size:11px;gap:.33em;padding-inline:.45em}
+  .inta-port-modules small i{width:.46em}
+  .inta-port-select [data-ready=true] i{width:4px;height:4px;right:4%}
+  .inta-port-title strong{font-size:18px}
+}
+@container duel (height < 338px) {
+  .inta-port{overflow-y:auto;grid-template-rows:auto minmax(280px,1fr) auto}
+  .inta-port-log{display:none}
+}
+@media(prefers-reduced-motion:reduce){.inta-port button{transition:none!important}}

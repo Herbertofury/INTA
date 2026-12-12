@@ -1,7 +1,7 @@
 // Combat logic common to the 3D and plan-view cabinets. A chamber means
 // a single trigger pull even for spread fire, a split shot or a chain.
 const sizes={pulse:16,lance:8,fan:10,bank:12,chain:9};
-export const capacity=g=>(sizes[g.armament]||sizes.pulse)+2*(g.upgrades.magazine||0);
+export const capacity=g=>(sizes[g.armament]||sizes.pulse)+2*(g.upgrades.magazine||0)+(g.stowage||0);
 export function reload(table,flipper){
   const g=table.siege;
   if(!g)return;
@@ -9,6 +9,8 @@ export function reload(table,flipper){
   if(flipper&&g.rounds!=null&&g.rounds<size){
     g.reloads=(g.reloads||0)+1;
     g.reloaded={x:flipper.x,y:flipper.y,time:table.t,dry};
+    if(table.fit?.catch)g.deflector=true;
+    if(table.fit?.hot)g.flashUntil=table.t+1.2;
     table.events.push({type:'reload',x:flipper.x,y:flipper.y,dry});
   }
   g.rounds=size;g.trickle=0;
@@ -91,6 +93,10 @@ export function breach(table,core,damage){
     if(core.hp<=0){
       g.failedAt=table.t;
       table.events.push({type:'core-offline',core:core.index,x:core.x,y:core.y});
+      if(table.fit?.rebuild&&!g.rebooted&&g.hull>0){
+        g.rebooted=true;core.hp=core.max;g.hull+=core.hp;g.coreBudget=g.hull;
+        table.events.push({type:'core-online',core:core.index,spare:true});
+      }
     }
   }else g.hull-=damage;
   table.events.push({type:'siege-alarm'});

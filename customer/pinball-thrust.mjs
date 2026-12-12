@@ -6,7 +6,7 @@ import {PINBALL} from './pinball-table.mjs';
 export const impulse={pulse:226,fan:323,lance:418,bank:280,chain:401};
 export function strength(s){
   const g=s.siege;
-  const drive=s.fleet?.departure||s.fleet?.visit?.id===0;
+  const drive=s.fleet?.departure||s.fleet?.visit?.id%2===0;
   // The cannon and Solace supply free travel shots, with a calibrated
   // towing servo. Manual propulsion disengages that servo.
   const power=s.fleet?impulse[g.armament]??impulse.pulse:105;
@@ -45,7 +45,7 @@ export function keyAim(keys,b){
 // Predict the first 200 ms of free flight only. The purpose of this sight
 // is to read momentum and gravity, not to script an automatic bank shot.
 export function traceKick(s,aim,mark){
-  if(!aim||s.phase!=='playing'||s.inShooter||s.orbit||s.t<s.tiltUntil||s.siege.rounds===0&&!s.fleet?.departure&&s.fleet?.visit?.id!==0)return;
+  if(!aim||s.phase!=='playing'||s.inShooter||s.orbit||s.t<s.tiltUntil||s.siege.rounds===0&&!s.fleet?.departure&&s.fleet?.visit?.id%2!==0)return;
   const b=s.ball,dx=aim.x-b.x,dy=aim.y-b.y,range=Math.hypot(dx,dy);
   if(range<1)return;
   const impulse=strength(s)/range;

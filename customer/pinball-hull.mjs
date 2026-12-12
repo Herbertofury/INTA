@@ -8,7 +8,7 @@ const full=Math.PI*2;
 export function armour(ship) {
   const pos=[],rgb=[],indices=[];
   const base=ship?.id==='copperwake'?'#b35726':ship?.id==='nightglass'?'#514d72':'#466577';
-  const edge='#18232d',shell=ship?.id==='solace'?'#e1f3e8':ship?.id==='kestrel'?'#d49348':'#84969b';
+  const edge='#18232d',shell=({aster:'#a69ae3',ember:'#d35b46',solace:'#e1f3e8',kestrel:'#d49348'})[ship?.id]||'#84969b';
   function polygon(points,bottom,top,metal,bevel){
     const count=points.length;
     const x=points.reduce((n,p)=>n+p[0],0)/count,y=points.reduce((n,p)=>n+p[1],0)/count;
@@ -40,7 +40,21 @@ export function armour(ship) {
     const X=x=>240+x*d;
     const part=(pts,b,t,m,r)=>polygon(pts.map(([x,y])=>[X(x),y]),b,t,m,r);
     const capital=ship?.id==='nightglass',forge=ship?.id==='copperwake';
-    if(ship?.id==='kestrel'){
+    if(ship?.id==='aster'){
+      // Triple split solar vanes, each carried by a separate tapered arm.
+      for(let j=0;j<3;j++){
+        const y=105+j*144,x=415+(j===1?41:0);
+        part([[210,y],[295,y-11],[x,y-109],[x+20,y-68],[364,y+36],[217,y+51]],-38,-11,edge,7);
+        part([[305,y+3],[x-1,y-95],[x+11,y-68],[346,y+19]],-12,7,shell,6);
+      }
+    }else if(ship?.id==='ember'){
+      part([[215,451],[320,119],[403,47],[407,533],[348,649],[279,584]],-56,-6,edge,9);
+      part([[310,503],[346,134],[388,80],[389,519],[348,612]],-9,16,shell,11);
+      for(let i=0;i<6;i++){
+        const y=209+46*i;
+        part([[342,y],[440,y-73],[430,y-28],[368,y+23]],16,29,edge,6);
+      }
+    }else if(ship?.id==='kestrel'){
       // Arrowhead carrier with two swept launch outriggers.
       part([[224,398],[319,169],[364,223],[497,627],[360,559],[275,476]],-48,-7,edge,9);
       part([[340,335],[395,387],[482,606],[376,536]],-14,16,shell,8);
@@ -102,7 +116,22 @@ export function fittings(batch,ship,a){
         piece('box',x-5*d,396+i*6,29,14,1.5,4,coal);
       }
     }
-    if(ship?.id==='solace'){
+    if(ship?.id==='aster'){
+      for(let i=0;i<3;i++){
+        const x=415+(i===1?41:0),y=105+i*144;
+        for(let j=0;j<6;j++){
+          const u=j/5;
+          bar(X(335+(x-335)*u),y-12-76*u,8,X(352+(x-349)*u),y+7-75*u,8,4,2,j%2?amber:a,'light');
+        }
+        disc(X(x),y-81,9,13,12,metal);ring(X(x),y-81,16,11,a);
+      }
+    }else if(ship?.id==='ember'){
+      for(let j=0;j<6;j++){
+        const y=209+j*46;
+        bar(X(367),y,30,X(426),y-46,30,8,3,j%2?amber:a,'light');
+        bar(X(350),y-3,29,X(406),y-48,29,3,2,metal);
+      }
+    }else if(ship?.id==='solace'){
       const cx=X(391);
       disc(cx,139,12,50,14,coal);disc(cx,139,22,43,7,metal);ring(cx,139,27,37,a);
       for(let j=0;j<8;j++){
@@ -234,7 +263,7 @@ export function dryDock(c,ship,a,p){
   applyEnamel(c,ship?.id,false);
   placard(c,ship?.id,223,45,(ship?.name||'VANGUARD').toUpperCase(),'',153);
   c.fillStyle='#091a29dd';c.fillRect(174,341,98,21);
-  word(c,({kestrel:'AIR WING',solace:'MED BAY',nightglass:'COMMAND',copperwake:'FOUNDRY'})[ship?.id]||'POWER BUS',223,355,9,'#f6ead8',2);
+  word(c,({aster:'STAR MAP',ember:'EXCHANGER',kestrel:'AIR WING',solace:'MED BAY',nightglass:'COMMAND',copperwake:'FOUNDRY'})[ship?.id]||'POWER BUS',223,355,9,'#f6ead8',2);
   const relay=ship?.relay??{x:232,y:387};
   for(const d of [-1,1])for(let n=0;n<3;n++){
     const start=223+103*d;
@@ -327,7 +356,9 @@ const horizons={
   copperwake:{col:'#cb4c2b',edge:'#ffd799',aura:'#8c382b',dusk:'#491827',sun:'#ff6322',x:1600,y:597,r:348,tilt:.69,rings:true},
   nightglass:{col:'#754bc4',edge:'#feabed',aura:'#52248b',dusk:'#27084c',sun:'#a38aff',x:118,y:341,r:195,tilt:-.15,eclipse:true},
   solace:{col:'#4fc4b2',edge:'#f6fac4',aura:'#0e7564',dusk:'#052c38',sun:'#ffffa3',x:1412,y:580,r:254,tilt:.2},
-  kestrel:{col:'#cf8745',edge:'#ffca75',aura:'#76513b',dusk:'#351c32',sun:'#ffd949',x:-81,y:342,r:443,tilt:-.38}
+  kestrel:{col:'#cf8745',edge:'#ffca75',aura:'#76513b',dusk:'#351c32',sun:'#ffd949',x:-81,y:342,r:443,tilt:-.38},
+  aster:{col:'#464bb3',edge:'#d7cdff',aura:'#342b91',dusk:'#121746',sun:'#47fff3',x:1258,y:583,r:314,tilt:-.46},
+  ember:{col:'#ac3036',edge:'#ff9750',aura:'#8c3827',dusk:'#45102a',sun:'#ff9b4b',x:149,y:65,r:387,tilt:.12}
 };
 
 function sunburst(c,x,y,r,col){

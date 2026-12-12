@@ -1,5 +1,6 @@
 import {createTour,earnedRank} from './pinball-scoring.mjs';
 import {syncCores} from './pinball-reactors.mjs';
+import {flightTicket,postScore} from './pinball-station.mjs';
 import {bumpers,rollovers,shooter} from './pinball-table.mjs';
 
 export const ships = [
@@ -19,10 +20,21 @@ export const tenders=[
     rollovers:[{x:105,y:116},{x:245,y:103},{x:332,y:114}],relay:{x:183,y:392}},
   {id:'kestrel',name:'Kestrel',role:'Escort carrier',color:'#ffd473',hull:'#64503a',gate:{x:266,y:165},
     bumpers:[{x:336,y:194,r:26},{x:164,y:276,r:34},{x:277,y:305,r:28}],
-    rollovers:[{x:136,y:94},{x:216,y:108},{x:313,y:109}],relay:{x:261,y:395}}
+    rollovers:[{x:136,y:94},{x:216,y:108},{x:313,y:109}],relay:{x:261,y:395}},
+  {id:'aster',name:'Aster',role:'Stellar observatory',color:'#b7a5ff',hull:'#3b4275',gate:{x:215,y:149},
+    bumpers:[{x:150,y:211,r:25},{x:309,y:193,r:24},{x:222,y:339,r:24}],
+    rollovers:[{x:93,y:118},{x:221,y:88},{x:331,y:118}],relay:{x:222,y:403},
+    beacons:[{x:302,y:369},{x:124,y:291},{x:230,y:143}]},
+  {id:'ember',name:'Ember',role:'Thermal foundry',color:'#ff917f',hull:'#6a222e',gate:{x:201,y:154},
+    bumpers:[{x:121,y:237,r:23},{x:321,y:232,r:24},{x:222,y:298,r:29}],
+    rollovers:[{x:101,y:92},{x:208,y:101},{x:304,y:92}],relay:{x:223,y:389}}
 ];
 export const shipFor = fleet => fleet ? tenders[fleet.visit?.id]??ships[fleet.index] : null;
-export const destination=(fleet,lane=0)=>lane===0?ships[fleet.visit?fleet.index:fleet.index+1]:tenders[lane<0?0:1];
+export const routeId=(fleet,side)=>fleet?.routes?.[side]??side;
+export const destination=(fleet,lane=0)=>lane===0?ships[fleet.visit?fleet.index:fleet.index+1]:tenders[routeId(fleet,lane<0?0:1)];
+export const missionGoods=['Repair +50 · Hull pulses','Escort · Cover fire','Chart stars · Nova field','Breach towers · Twin escort'];
+export const missionTasks=['Strike four bumpers','Free four magnetic clamps','Roll through the three lit stars in sequence','Destroy the four moving cooling towers'];
+export const missionUnits=['4 BUMPERS','4 CLAMPS','3 STARS','4 TOWERS'];
 
 function beginLaunch(table,control,gate){
   table.phase='flight';table.lift=0;
@@ -146,7 +158,7 @@ export function fleetCheckpoint(table) {
   const copy={fleet,events:[],siege:{...siege,cores:siege.cores?.map(c=>({...c}))}};
   const coreHp=syncCores(copy,ships[fleet.index])?.map(c=>c.hp);
   return {version:1,index:fleet.index,captured:fleet.captured??[0,0],fuel:fleet.fuel??0,armament:siege.armament,seed:siege.seed,
-    score:table.score,wave:siege.wave,coreHp,hull:siege.hull,maxHull:siege.maxHull,upgrades:siege.upgrades,overload:siege.overload||0,
+    score:table.score,wave:siege.wave,coreHp,ticket:flightTicket(table),hull:siege.hull,maxHull:siege.maxHull,upgrades:siege.upgrades,overload:siege.overload||0,
     rank:table.tour?.rank,points:table.tour?.points,
     multiplier:table.multiplier,ball:table.ballNumber,kills:siege.kills,flux:siege.flux,orbitMask:table.orbitMask};
 }
@@ -159,7 +171,9 @@ export function readFleetCheckpoint(storage,slot='fleet') {
     if(record?.version!==1||!Number.isInteger(record.index)||!ships[record.index]||
       !['pulse','lance','fan','bank','chain'].includes(record.armament))return null;
     const valid=(value,low,high)=>Number.isFinite(value)&&value>=low&&value<=high;
-    if(!valid(record.maxHull,100,160)||!valid(record.hull,1,record.maxHull)||
+    const keel=record.ticket?.fit?.keel;
+    const limit=160+(Number.isInteger(keel)&&valid(keel,1,3)?keel*12:0);
+    if(!valid(record.maxHull,100,limit)||!valid(record.hull,1,record.maxHull)||
       !valid(record.score,0,1e9)||!valid(record.seed,0,0xffffffff)||
       !valid(record.multiplier,1,5)||!valid(record.ball,1,5)||!valid(record.kills,0,500))return null;
     const upgrades={};
@@ -201,7 +215,10 @@ export function storeFleetCheckpoint(storage,table,slot=table?.fleet?.slot??'fle
   const key=slotKey(slot);
   if(!key||table?.tour?.league||table?.fleet?.challenge)return;
   try {
-    if(table)storage.setItem(key,JSON.stringify(fleetCheckpoint(table)));
+    if(table){
+      postScore(storage,table);
+      storage.setItem(key,JSON.stringify(fleetCheckpoint(table)));
+    }
     else storage.removeItem(key);
   }catch{/* The current run still works without storage. */}
 }
@@ -215,7 +232,7 @@ export function stepFleet(table,dt,control) {
     if(flight.time<1)return;
     const returning=fleet.visit;
     if(flight.lane){
-      fleet.visit={id:flight.lane<0?0:1,seconds:22,hits:0,complete:false};
+      fleet.visit={id:routeId(fleet,flight.lane<0?0:1),seconds:22+(table.fit?.scope||0)*3,hits:0,complete:false};
     }else{
       if(!returning){fleet.index++;table.spine=null;}
       fleet.visit=null;fleet.forwardOnly=false;
@@ -234,10 +251,18 @@ export function stepFleet(table,dt,control) {
     if(returning){
       if(returning.success){
         fleet.captured??=[0,0];
-        fleet.captured[returning.id]||=siege.wave;
+        fleet.captured[returning.id%2]||=siege.wave;
         table.score+=2500*table.multiplier;
+        siege.overload=(siege.overload||0)+3*(table.fit?.cargo||0);
         if(returning.id===0)siege.hull=Math.min(siege.maxHull,siege.hull+50);
+        else if(returning.id===2)siege.flux=100;
         else siege.upgrades.escort=Math.min(3,(siege.upgrades.escort??0)+1);
+        if(table.fit?.relay){
+          table.focus=1;table.focusLock=false;
+          siege.hull=Math.min(siege.maxHull,siege.hull+25);
+          for(const sign of [-1,1])table.echoes.push({x:223+sign*64,y:203,vx:sign*277,vy:347});
+          table.events.push({type:'multiball'});
+        }
       }
       fleet.departure=fleet.forwardOnly=!fleet.opening;
       fleet.opening=false;
@@ -255,6 +280,14 @@ export function stepFleet(table,dt,control) {
         siege.enemies.push({type:'scout',clamp:true,id:++siege.sequence,phase:n*Math.PI/2,
           x,y,anchorX:x,anchorY:y,hp:5,maxHp:5,radius:16,ramAt:0,age:0,stagger:0});
       }
+      // The inner pair counter-rotate. A bank shot through the two rings
+      // can break both assemblies, and a fast ram bypasses the stalks.
+      if(fleet.visit.id===3)for(let n=0;n<4;n++){
+        const radius=n<2?154:72,phase=n*Math.PI+(n<2?0:Math.PI/2);
+        siege.enemies.push({type:'scout',clamp:true,tower:true,id:++siege.sequence,phase,
+          x:223+Math.cos(phase)*radius,y:253+Math.sin(phase)*radius,orbit:radius,
+          hp:7,maxHp:7,radius:21,ramAt:0,age:0,stagger:0});
+      }
       table.events.push({type:'tender-arrived'});
       return;
     }
@@ -269,7 +302,17 @@ export function stepFleet(table,dt,control) {
   if(fleet.visit&&!fleet.visit.complete){
     const mission=fleet.visit;
     if(table.phase==='playing')mission.seconds=Math.max(0,mission.seconds-dt);
-    if(mission.hits>=4||mission.seconds===0)completeVisit(table,mission.hits>=4);
+    if(mission.id===2&&table.phase==='playing'&&!table.inShooter&&!table.orbit){
+      const target=tenders[2].beacons[mission.hits];
+      if(target&&Math.hypot(ball.x-target.x,ball.y-target.y)<=31){
+        mission.hits++;
+        const points=1250*table.multiplier;
+        table.score+=points;table.flashes.push({...target,points,t:table.t});
+        table.events.push({type:'aster-star',count:mission.hits});
+      }
+    }
+    const cleared=mission.hits>=(mission.id===2?3:4);
+    if(cleared||mission.seconds===0)completeVisit(table,cleared);
     return;
   }
   const towing=fleet.departure&&control.fire&&!control.aim&&!table.inShooter&&!table.orbit&&table.phase==='playing';

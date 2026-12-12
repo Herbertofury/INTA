@@ -11,14 +11,15 @@ import {armour,fittings,wake,dryDock,cosmos,starChart} from './pinball-hull.mjs'
 import * as T from './assets/cyber-survivors/renderer-vendor.mjs';
 import {solidRails,launchGateSegment,flippers,flipperLength,flipperAngle,slingSegments,orbitWires,bumpers,rollovers} from './pinball-table.mjs';
 import {crewKit} from './pinball-locker.mjs';
+import {createPortArt} from './pinball-port-art.mjs';
 import {createHangar} from './pinball-hangar.mjs';
-import {shipFor,ships,destination,tenders,lanes,slipstream,ringOffset} from './pinball-fleet.mjs';
+import {shipFor,ships,destination,tenders,routeId,lanes,slipstream,ringOffset} from './pinball-fleet.mjs';
 import {surface,radial,printDeck,stars,word} from './pinball-art.mjs';
 
 const TAU=2*Math.PI;
 import {traceKick} from './pinball-thrust.mjs';
 const gun='#27304c',ink='#080f24',silver='#b1c7dc',brass='#ed9950',white='#fff8d4',ice='#67faff',hot='#ff357b';
-const palettes={solace:['#87ffc4','#3fc7d7'],kestrel:['#ffde79','#ed6156'],classic:[ice,hot],siege:['#45ffd0','#ff506b'],daily:['#9de8ff','#a06bff'],
+const palettes={aster:['#ac99ff','#38ecc8'],ember:['#ff6a5a','#ffca5a'],solace:['#87ffc4','#3fc7d7'],kestrel:['#ffde79','#ed6156'],classic:[ice,hot],siege:['#45ffd0','#ff506b'],daily:['#9de8ff','#a06bff'],
   endless:['#dd99ff','#ff6832'],lantern:['#52ffdf','#ff9e53'],copperwake:['#ffb13e','#dc4540'],nightglass:['#b181ff','#37e7ff']};
 
 // All pieces use table coordinates (x, down-table, elevation). Batch the
@@ -401,7 +402,7 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
     camera.position.set(cx,Math.cos(angle)*dist,z+Math.sin(angle)*dist);
     camera.lookAt(cx,0,z);camera.updateMatrixWorld();
   }
-  let hangar;
+  let hangar,portArt;
   function transit(s,t,motion){
     const {index,flight,visit}=s.fleet;
     const {origin,lane,aiming,power}=flight;
@@ -413,7 +414,7 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
     const dist=dir=>dir===0?2630:dir===-1?2000:2380;
     const offset=dir=>dir*(wide?982:655);
     for(const dir of available){
-      const group=dir===0?arrival:sideDock(dir<0?0:1);
+      const group=dir===0?arrival:sideDock(routeId(s.fleet,dir<0?0:1));
       group.visible=true;
       // The flotilla is staggered in altitude and depth. Roll around each
       // ship's receiving lane, then level the chase camera for touchdown.
@@ -448,7 +449,7 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
     for(const direction of available){
       const dest=destination(s.fleet,direction),cx=240+offset(direction);
       // Attach the exhaust to the banked hull in world space.
-      const group=direction===0?arrival:sideDock(direction<0?0:1);
+      const group=direction===0?arrival:sideDock(routeId(s.fleet,direction<0?0:1));
       group.updateMatrixWorld();
       for(const d of [-1,1]){
         vec.set(240+d*316,3,502).applyMatrix4(group.matrixWorld);
@@ -545,6 +546,12 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
   }
   function draw(s,mode,view,motion,aim){
     frames++;renderer.info.reset();fit(view,s,motion);
+    if(s.station){
+      hud.clearRect(0,0,width,height);
+      portArt??=createPortArt(T,batching,geos,mats,dust,makeTexture);
+      portArt.draw(s.station,width,height,expose);
+      return;
+    }
     if(s.locker){
       hud.clearRect(0,0,width,height);
       kit.draw(s.locker,width,height,expose,hud);
@@ -574,10 +581,10 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
     hud.clearRect(0,0,width,height);
     const t=motion?s.t:0,b=s.ball,g=s.siege;
     arrival.visible=!!s.fleet?.flight;
-    for(const dock of tendersInView)dock.group.visible=false;
+    for(const dock of tendersInView)if(dock)dock.group.visible=false;
     if(s.fleet?.departure&&!arrival.visible){
       prepareDestination(destination(s.fleet));
-      if(!s.fleet.visit){sideDock(0);sideDock(1);}
+      if(!s.fleet.visit){sideDock(routeId(s.fleet,0));sideDock(routeId(s.fleet,1));}
     }
     ball.visible=s.phase!=='over';
     for(const [i,mesh] of echoes.entries()){
@@ -746,12 +753,26 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
     if(g.aid){
       const f=g.aid.until-g.elapsed;
       bar(-86,86,55,x,y,24,3*f,3,ice,'light');glow(x,y,36,110*f,'#53ffaa');
-      ring(x,y,23,21+45*(1-f),ice);label('SOLACE  +',x,y+54,32,13,ice);
+      ring(x,y,23,21+45*(1-f),ice);label(g.aid.aster?'ASTER  +':'SOLACE  +',x,y+54,32,13,ice);
     }
     if(g.elapsed-g.salvo<1){
       for(let j=0;j<3;j++)fighter(moving,491+36*j,96+j*58+115*(g.elapsed-g.salvo),63,19,'gunner','#ffca75',Math.PI*.63);
       label('KESTREL',395,230,80,13,'#ffca75');
     }
+    if(g.deflector)ring(s.ball.x,s.ball.y,19,16,ice);
+    if(g.flashUntil>s.t)glow(s.ball.x,s.ball.y,22,63,ice);
+    if(ship?.beacons&&s.fleet.visit&&!s.fleet.visit.complete)ship.beacons.forEach(({x:bx,y:by},n)=>{
+      const lit=n===s.fleet.visit.hits,done=n<s.fleet.visit.hits;
+      const color=lit?white:done?ice:'#987cde',r=lit?29:19;
+      ring(bx,by,12,r,color);ring(bx,by,9,r+5,color);
+      if(lit)glow(bx,by,14,78,'#ba82ff');
+      for(let i=0;i<4;i++){
+        const q=t*1.42+i*TAU/4,u=Math.cos(q),v=Math.sin(q);
+        bar(bx+r*u,by+r*v,14,bx+(r+7)*u,by+(r+7)*v,14,3,2,color,'light');
+      }
+      label(done?'✓':String(n+1),bx,by+3,22,16,color);
+    });
+    if(g.ember&&g.stage==='combat')fighter(moving,g.ember.x,g.ember.y,43,14,'gunner','#ff7655',Math.PI);
     if(g.escort)fighter(moving,g.escort.x,g.escort.y,31,11,'scout','#6aff82',Math.PI);
     if(aim&&s.phase==='playing'){
       ring(aim.x,aim.y,9,11,white);
@@ -768,6 +789,16 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
       if(e.parts){commandShip(moving,e,g,t,motion);continue;}
       const main=e.stagger>0?white:e.type==='carrier'?'#ffa44b':e.type==='gunner'?'#dc77ff':'#ff3861';
       shade(e.x,e.y,e.radius*3.1);
+      if(e.tower){
+        disc(e.x,e.y,11,23,18,gun,'metal','stud');ring(e.x,e.y,19,22,a);
+        disc(e.x,e.y,26,16,18,'#943832','metal','stud');ring(e.x,e.y,34,15,white);
+        for(let j=0;j<10;j++){
+          const q=t*1.7+j*TAU/10,dx=Math.cos(q),dy=Math.sin(q);
+          bar(e.x+dx*6,e.y+dy*6,36,e.x+dx*15-dy*5,e.y+dy*15+dx*5,40,4,3,j%2?brass:a);
+          if(j<e.hp)disc(e.x+dx*19,e.y+dy*19,28,2.5,8,white,'light','stud');
+        }
+        glow(e.x,e.y,40,52,'#ff4c12');continue;
+      }
       if(e.clamp){
         for(const d of [-1,1]){
           bar(e.x+d*16,e.y-13,29,e.x+d*16,e.y+13,29,6,7,brass);
@@ -831,8 +862,8 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
     destroy(){
       canvas.removeEventListener('webglcontextlost',lost);
       canvas.removeEventListener('webglcontextrestored',onRestored);
-      hangar?.destroy();kit.destroy();optics?.destroy();
-      for(const dock of tendersInView)dock.dispose();
+      portArt?.destroy();hangar?.destroy();kit.destroy();optics?.destroy();
+      for(const dock of tendersInView)dock?.dispose();
       receivingInlay.material.map.dispose();receivingInlay.material.dispose();
       fixed.destroy();moving.destroy();landing.destroy();receivingHull.geometry.dispose();landingSkin.map.dispose();landingSkin.dispose();
       for(const g of Object.values(geos))g.dispose();

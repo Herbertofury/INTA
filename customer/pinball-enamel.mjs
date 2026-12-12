@@ -7,7 +7,9 @@ const plates={
   copperwake:{base:'#27151b',mid:'#6c2c22',trim:'#ff7535',edge:'#fac275',inlay:'#ffad45'},
   nightglass:{base:'#180f32',mid:'#382568',trim:'#b278ff',edge:'#d4c7ff',inlay:'#7fddff'},
   solace:{base:'#0a2430',mid:'#236360',trim:'#7fffbb',edge:'#d6fff4',inlay:'#65ffd4'},
-  kestrel:{base:'#181c27',mid:'#39475c',trim:'#e98b2a',edge:'#ffd575',inlay:'#fff4b2'}
+  kestrel:{base:'#181c27',mid:'#39475c',trim:'#e98b2a',edge:'#ffd575',inlay:'#fff4b2'},
+  aster:{base:'#131532',mid:'#393967',trim:'#beadff',edge:'#daebff',inlay:'#5fffea'},
+  ember:{base:'#250e28',mid:'#77393b',trim:'#ff7d53',edge:'#fed69d',inlay:'#ffd354'}
 };
 
 function seed(n){
@@ -144,6 +146,22 @@ function iris(c,p){
 }
 
 function tender(c,p,deck){
+  if(deck==='aster'){
+    dot(c,95,p.base);ring(c,86,p.trim,2);
+    repeat(c,24,()=>path(c,'M-1 -78L-2 -90L2 -90L1 -78Z',p.edge));
+    repeat(c,3,()=>{
+      c.beginPath();c.ellipse(0,0,112,34,.25,0,Math.PI*2);
+      c.strokeStyle=p.inlay;c.lineWidth=1.75;c.stroke();
+      path(c,'M0 -112L-6 -99L0 -87L6 -99Z',p.edge);
+    });
+    repeat(c,4,()=>path(c,'M0 -62L14 0L-14 0Z',p.trim));
+    dot(c,11,p.edge);return;
+  }
+  if(deck==='ember'){
+    repeat(c,8,()=>path(c,'M-8 -11L-53 -83L-26 -114L6 -27Z',p.trim,ink,3));
+    dot(c,45,ink);ring(c,38,p.inlay,3);
+    path(c,'M0 -27Q0 0 19 -6Q28 15 1 26Q-37 14 0 -27Z',p.edge);return;
+  }
   const med=deck==='solace';
   if(med){
     dot(c,90,p.base);ring(c,84,p.inlay,2);ring(c,80,p.inlay,1);
