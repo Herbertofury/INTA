@@ -84,6 +84,21 @@ reference links, but label unqualified tools and hide their automated
 actions until their required operations pass. Desktop, Mobile and agents
 share the same capability list; no generated command text runs remotely.
 
+For the INTA CLI harness, test the real subprocess contract: one JSON result
+and the documented exit code on valid requests and refusals, no rejected
+argument values in either stream, and a separate human-readable help path. A wrapper
+test does not qualify a native backend or expand its approved scope.
+
+For changed Rust components, use the applicable [OhMyRust review
+guidance](https://github.com/agnogad/ohmyrust/blob/0b252c59fd1a447b57bc8d80824c3019a5ae9c75/skills/ohmyrust/SKILL.md)
+with the existing locked workspace and its own format, lint and test gates.
+Use Fast Anything for a measured bottleneck, Shrink Anything for a proven
+no-loss removal, and Rust Anything for a justified port. Record comparable
+baseline and candidate workloads, size or runtime deltas and retained
+behavior; report a skipped or unavailable gate, not a pass. Do not install a
+new build wrapper, widen a cache, or rewrite a stable shim just to satisfy a
+tool label.
+
 Treat this as an acceptance gate, not a writing preference. Do not add a new
 catalog recommendation before every promised operation is verified on the
 same reviewed platform, version and artifact. Keep existing tool links while

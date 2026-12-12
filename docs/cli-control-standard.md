@@ -61,6 +61,34 @@ hash. It is never counted as full coverage or automatically accepted for a
 Desktop, Mobile or agent repair. Expired previews remain visible for history
 but are refused for use.
 
+### One JSON refusal an agent can act on
+
+Give the operation and its documented flags. JSON is the default; the global
+`--json` flag also works before the operation. Inspect the exit code and the
+single stdout object together: 0 is ready, 1 is non-ready, and 2 is refused.
+An argument error returns `reason: "invalid-arguments"` and the recognized
+operation name (or `null` if none was recognized). It never echoes rejected
+values. A valid invocation refused later by local validation or its backend keeps the
+existing `status: "refused"` without an argument-error reason. Stop on either
+refusal; do not silently retry, switch tools, or infer a successful read.
+
+This no-backend example deliberately leaves out the required flags:
+
+```sh
+python3 scripts/cli-anything-inta.py --json power-plans
+```
+
+Exit 2, stdout:
+
+```json
+{"operation": "power-plans", "status": "refused", "reason": "invalid-arguments"}
+```
+
+Use `python3 scripts/cli-anything-inta.py power-plans --help` for human-readable
+usage. Explicit help exits 0 without running an operation and is not a JSON result.
+Run the actual CLI subprocess checks with
+`python3 -m unittest discover -s tests -p test_cli_anything_contract.py`.
+
 ### [Windows](https://www.microsoft.com/windows) startup registration preview
 
 ```text
