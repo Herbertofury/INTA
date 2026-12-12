@@ -111,20 +111,17 @@ def copy(source, dest):
     state = manage.within(dst.parent, staging.name + ".json")
     with manage.locked(src):
         dirs, files = inventory(src, skip_lock=True)
-        if staging.exists():
-            if not state.is_file() or manage.data(state) != {
-                "schemaVersion": 1,
-                "toolboxId": key,
-                "destination": dst.name,
-            }:
-                raise manage.Failure("Staging destination has no matching copy receipt")
-        else:
-            if state.exists():
+        receipt = {"schemaVersion": 1, "toolboxId": key, "destination": dst.name}
+        if state.exists():
+            if not state.is_file() or manage.data(state) != receipt:
                 raise manage.Failure("An unmatched copy receipt is present")
-            staging.mkdir()
-            manage.dump(
-                state, {"schemaVersion": 1, "toolboxId": key, "destination": dst.name}
-            )
+        elif staging.exists():
+            raise manage.Failure("Staging destination has no matching copy receipt")
+        else:
+            # Persist ownership before creating the directory. If interrupted
+            # here, the same source and destination can safely create it on retry.
+            manage.dump(state, receipt)
+        staging.mkdir(exist_ok=True)
         staged_dirs, staged_files = inventory(staging)
         if staged_dirs - dirs or staged_files.keys() - files.keys():
             raise manage.Failure(
