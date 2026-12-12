@@ -115,6 +115,7 @@ public final class JobActivity extends Activity {
         optics.addAppearanceButton(body);
         selectJob = button(body, "Switch or create job", this::openJobs);
         button(body, "Open INTA News", () -> startActivity(new Intent(this, NewsActivity.class)));
+        button(body, "Open offline field guides", () -> startActivity(new Intent(this, FieldGuidesActivity.class)));
         LinearLayout timerCard = card(body);
         label(timerCard, "RECORDED TIME", 12, MUTED, true);
         clock = label(timerCard, "00:00:00", 38, WHITE, true);

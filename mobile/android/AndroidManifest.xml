@@ -7,6 +7,7 @@
     <application android:label="INTA Mobile" android:icon="@mipmap/inta_application" android:allowBackup="false"
         android:theme="@android:style/Theme.Material.NoActionBar" android:usesCleartextTraffic="false">
         <activity android:name=".NewsActivity" android:exported="false" />
+        <activity android:name=".FieldGuidesActivity" android:exported="false" />
         <activity android:name=".JobsActivity" android:exported="false" />
         <activity android:name=".RepairDraftActivity" android:exported="false" />
         <activity android:name=".DiagnosticHandoffActivity" android:exported="false" />

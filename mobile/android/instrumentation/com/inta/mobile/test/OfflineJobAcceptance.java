@@ -52,7 +52,9 @@ public final class OfflineJobAcceptance extends Instrumentation {
                     ? "com.inta.mobile.RepairDraftActivity" : "com.inta.mobile.JobActivity")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             require(!NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted(), "cleartext disabled policy not applied");
-            if ("news-offline".equals(stage)) {
+            if ("field-guides-offline".equals(stage)) {
+                verifyOfflineFieldGuides(activity);
+            } else if ("news-offline".equals(stage)) {
                 verifyOfflineNews(activity);
             } else if ("diagnostic-import".equals(stage)) {
                 verifyDiagnosticImport(activity);
@@ -204,6 +206,74 @@ public final class OfflineJobAcceptance extends Instrumentation {
             result.putString("stream", "\nINTA_ANDROID_ACCEPTANCE_FAILED " + stage + " " + failure + "\n");
             finish(Activity.RESULT_CANCELED, result);
         }
+    }
+
+    private void verifyOfflineFieldGuides(Activity workspace) throws Exception {
+        ActivityMonitor monitor = addMonitor("com.inta.mobile.FieldGuidesActivity", null, false);
+        press(workspace, "Open offline field guides");
+        Activity guides = waitForMonitorWithTimeout(monitor, 7000);
+        require(guides != null, "the job workspace did not open Field Guides");
+        find(guides, "95 of 95 bundled guides", false);
+        runOnMainSync(() -> {
+            View root = guides.getWindow().getDecorView();
+            EditText query = (EditText) byDescription(root, "Search field guides");
+            require(query != null && query.isEnabled(), "offline search is not ready");
+            query.setText("My print job is stuck in the print queue on Windows 11");
+        });
+        find(guides, "1 of 95 bundled guides", false);
+        runOnMainSync(() -> {
+            View root = guides.getWindow().getDecorView();
+            var results = (android.widget.ListView) byDescription(root, "Matching local field guides");
+            require(results != null && results.getAdapter().getCount() == 1, "not the exact queue result");
+            require(results.performItemClick(results.getChildAt(0), 0, results.getItemIdAtPosition(0)),
+                "the queue result did not open");
+        });
+        requireGuideDialogText("Windows 11");
+        requireGuideDialogText("Windows 10");
+        clickDialog("Review Microsoft reference", "android:id/button1");
+        requireGuideDialogText("https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows");
+        clickDialog("Stay in the guide", "android:id/button2");
+        clickDialog("Close guide", "android:id/button2");
+        press(guides, "Review bundled recovery playbook");
+        org.json.JSONObject bundle;
+        try (InputStream in = getTargetContext().getAssets().open("inta-reviewed-fix.json");
+             var bytes = new java.io.ByteArrayOutputStream()) {
+            byte[] chunk = new byte[4096];
+            for (int count; (count = in.read(chunk)) != -1;) {
+                require(bytes.size() + count <= 600 * 1024, "reviewed asset exceeded its bound");
+                bytes.write(chunk, 0, count);
+            }
+            bundle = new org.json.JSONObject(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
+        }
+        var editions = bundle.getJSONObject("revisions");
+        var current = editions.getJSONObject(bundle.getString("latest"));
+        String label = "withdrawn".equals(current.getString("state"))
+            ? "withdrawn \u2022 read-only" : "current in this bundle";
+        tapOption("Revision " + current.getInt("revision") + " (" + label + ")");
+        requireGuideDialogText("Bundled Mobile preview");
+        requireGuideDialogText(current.getJSONObject("playbook").getString("title"));
+        clickDialog("Close", "android:id/button1");
+        for (var ids = editions.keys(); ids.hasNext();) {
+            var older = editions.getJSONObject(ids.next());
+            if (older.getInt("revision") == current.getInt("revision")) continue;
+            String historical = "withdrawn".equals(older.getString("state"))
+                ? "withdrawn \u2022 read-only" : "historical \u2022 read-only";
+            press(guides, "Review bundled recovery playbook");
+            tapOption("Revision " + older.getInt("revision") + " (" + historical + ")");
+            requireGuideDialogText(historical);
+            clickDialog("Close", "android:id/button1");
+            break;
+        }
+    }
+
+    private void requireGuideDialogText(String part) {
+        long deadline = SystemClock.uptimeMillis() + 6000;
+        do {
+            var root = getUiAutomation().getRootInActiveWindow();
+            if (root != null && !root.findAccessibilityNodeInfosByText(part).isEmpty()) return;
+            SystemClock.sleep(75);
+        } while (SystemClock.uptimeMillis() < deadline);
+        throw new AssertionError("missing text in the offline guide: " + part);
     }
 
     private void verifyOfflineNews(Activity workspace) {

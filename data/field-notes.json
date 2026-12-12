@@ -2150,24 +2150,23 @@
     {
       "id": "printer-stuck-job-blocks-the-queue",
       "jobId": "printer-repair",
-      "title": "Clear a print job that blocks later documents",
-      "symptom": "New documents remain behind one stuck job even though the printer is reachable.",
-      "firstAction": "Open Settings > Bluetooth & devices > Printers & scanners, select the affected printer, and open its print queue.",
+      "title": "Clear a stuck Windows print job",
+      "symptom": "A print job is stuck in the print queue on Windows 11 or Windows 10, blocking later documents.",
+      "firstAction": "Windows 11: Open Settings → Bluetooth & devices → Printers & scanners. Select your exact printer.",
       "steps": [
-        "Record the failed document and cancel that job; check whether the next small test document prints.",
-        "If jobs remain stuck, arrange the brief interruption with anyone using this computer as a print host, then restart Print Spooler in services.msc.",
-        "If cancellation still fails, stop Print Spooler and clear files inside C:\\Windows\\System32\\spool\\PRINTERS only after confirming all affected pending jobs can be discarded; start the service again. The spool directory belongs to the host, not just the selected printer.",
-        "Resubmit one known-good document before the original large or complex job."
+        "On Windows 10: Open Settings → Devices → Printers & scanners. Select your exact printer.",
+        "Open its queue and cancel only your stuck jobs; they will need to be sent again. On a shared work printer, check with its owner first.",
+        "Try printing a small text document and confirm that the selected destination is your printer, not a PDF printer."
       ],
-      "expected": "The queue empties and a new document physically prints once.",
-      "ifUnresolved": "If the service stops again or one document repeatedly stalls it, retain the error and investigate the exact driver/document; do not keep clearing every queue.",
+      "expected": "The new job leaves the queue and a page prints. If not, record the queue’s error.",
+      "ifUnresolved": "If the new page still does not print, keep the exact queue error. Ask the printer owner or a technician before changing a shared queue or restarting any service.",
       "toolIds": [
         "get-help"
       ],
       "sourceUrls": [
         "https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows"
       ],
-      "reviewedAt": "2026-11-26"
+      "reviewedAt": "2026-11-30"
     },
     {
       "id": "printer-guest-wifi-isolates-the-device",

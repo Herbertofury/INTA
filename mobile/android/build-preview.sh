@@ -19,6 +19,7 @@ install -m 644 "$brand/application-192.png" "$scratch/res/mipmap-xxxhdpi/inta_ap
 "$tools/aapt2" compile --dir "$scratch/res" -o "$scratch/resources.zip"
 mkdir -p "$scratch/assets"
 install -m 644 "$root/../../data/field-notes.json" "$scratch/assets/inta-field-notes.json"
+install -m 644 "$root/../../data/reviewed-fix-preview.json" "$scratch/assets/inta-reviewed-fix.json"
 mkdir -p "$scratch/assets/news"
 install -m 644 "$root/../../data/news-sources.json" "$scratch/assets/news/sources.json"
 install -m 644 "$root/../../data/news-digest.json" "$scratch/assets/news/digest.json"
@@ -27,10 +28,13 @@ install -m 644 "$root/news/index.html" "$root/news/mobile-news.js" "$scratch/ass
 "$tools/aapt2" link --manifest "$root/AndroidManifest.xml" -I "$jar" --java "$scratch/gen" -A "$scratch/assets" -o "$scratch/base.apk" "$scratch/resources.zip"
 javac --release 11 -Xlint:all -Werror -classpath "$jar" -d "$scratch/classes" "$scratch/gen/com/inta/mobile/R.java" "$root"/src/com/inta/mobile/*.java
 javac --release 11 -Xlint:all -Werror -d "$scratch/test" \
-  "$root"/src/com/inta/mobile/{JobTimer,JobStore,JobBook,RepairDraft,InvoiceDraft,JobHandoff,JobTimeline}.java "$root"/tests/com/inta/mobile/JobStateTest.java "$root"/tests/com/inta/mobile/JobBookTest.java "$root"/tests/com/inta/mobile/JobTimelineTest.java
+  "$root"/src/com/inta/mobile/{JobTimer,JobStore,JobBook,RepairDraft,InvoiceDraft,JobHandoff,JobTimeline,FieldGuides,ReviewedGuidePolicy}.java "$root"/tests/com/inta/mobile/{JobStateTest,JobBookTest,JobTimelineTest,FieldGuidesTest,ReviewedGuidePolicyTest}.java
 java -cp "$scratch/test" com.inta.mobile.JobStateTest "$scratch/fixture"
 java -cp "$scratch/test" com.inta.mobile.JobBookTest "$scratch/fixture-book"
 java -cp "$scratch/test" com.inta.mobile.JobTimelineTest "$scratch/fixture-timeline"
+python3 -I -B "$root/field-guide-witness.py" "$scratch/assets" "$root/src/com/inta/mobile/ReviewedRecoveryRelease.java" "$scratch"
+java -cp "$scratch/test" com.inta.mobile.FieldGuidesTest "$scratch/guide-witness.tsv"
+java -cp "$scratch/test" com.inta.mobile.ReviewedGuidePolicyTest "$scratch/reviewed-guide-witness.tsv"
 bash "$root/build-optics.sh" "$scratch"
 (cd -- "$scratch"; export TZ=UTC; touch -t 198001010000 lib/*/libinta_optics.so; zip -q -0 -X base.apk lib/*/libinta_optics.so)
 mapfile -d '' -t classes < <(find "$scratch/classes" -name '*.class' -print0 | sort -z)
