@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "asOf": "2026-12-08",
+  "asOf": "2026-12-12",
   "structuralStatus": "passed",
   "counts": {
     "serviceAreas": 8,
@@ -11,7 +11,7 @@
     "researchItems": 58,
     "scenarioToolChoices": 72,
     "reviewedRecords": 1026,
-    "dueReviews": 0
+    "dueReviews": 4
   },
   "coverage": [
     {
@@ -147,7 +147,48 @@
       "decisions": 6
     }
   ],
-  "dueReviews": [],
+  "dueReviews": [
+    {
+      "kind": "tool",
+      "id": "prx-sd",
+      "title": "PRX-SD",
+      "reviewedAt": "2026-11-26",
+      "dueAt": "2026-12-10",
+      "status": "overdue",
+      "daysOverdue": 2,
+      "url": "https://github.com/openprx/prx-sd"
+    },
+    {
+      "kind": "tool",
+      "id": "rustinel",
+      "title": "Rustinel",
+      "reviewedAt": "2026-11-26",
+      "dueAt": "2026-12-10",
+      "status": "overdue",
+      "daysOverdue": 2,
+      "url": "https://github.com/Karib0u/rustinel"
+    },
+    {
+      "kind": "tool",
+      "id": "sentinella",
+      "title": "Sentinella",
+      "reviewedAt": "2026-11-26",
+      "dueAt": "2026-12-10",
+      "status": "overdue",
+      "daysOverdue": 2,
+      "url": "https://github.com/LeewayOpenSoftware/Sentinella"
+    },
+    {
+      "kind": "tool",
+      "id": "winsat",
+      "title": "WinSAT (legacy)",
+      "reviewedAt": "2026-11-26",
+      "dueAt": "2026-12-10",
+      "status": "overdue",
+      "daysOverdue": 2,
+      "url": "https://learn.microsoft.com/en-us/windows/win32/winsat/windows-system-assessment-tool-portal"
+    }
+  ],
   "reviews": [
     {
       "kind": "tool",
@@ -1405,8 +1446,8 @@
       "title": "WinSAT (legacy)",
       "reviewedAt": "2026-11-26",
       "dueAt": "2026-12-10",
-      "status": "current",
-      "daysOverdue": 0,
+      "status": "overdue",
+      "daysOverdue": 2,
       "url": "https://learn.microsoft.com/en-us/windows/win32/winsat/windows-system-assessment-tool-portal"
     },
     {
@@ -3275,8 +3316,8 @@
       "title": "Rustinel",
       "reviewedAt": "2026-11-26",
       "dueAt": "2026-12-10",
-      "status": "current",
-      "daysOverdue": 0,
+      "status": "overdue",
+      "daysOverdue": 2,
       "url": "https://github.com/Karib0u/rustinel"
     },
     {
@@ -3305,8 +3346,8 @@
       "title": "PRX-SD",
       "reviewedAt": "2026-11-26",
       "dueAt": "2026-12-10",
-      "status": "current",
-      "daysOverdue": 0,
+      "status": "overdue",
+      "daysOverdue": 2,
       "url": "https://github.com/openprx/prx-sd"
     },
     {
@@ -3335,8 +3376,8 @@
       "title": "Sentinella",
       "reviewedAt": "2026-11-26",
       "dueAt": "2026-12-10",
-      "status": "current",
-      "daysOverdue": 0,
+      "status": "overdue",
+      "daysOverdue": 2,
       "url": "https://github.com/LeewayOpenSoftware/Sentinella"
     },
     {
@@ -4002,9 +4043,9 @@
     {
       "kind": "tool",
       "id": "windows-point-in-time-restore",
-      "title": "Windows point-in-time restore (preview)",
-      "reviewedAt": "2026-11-26",
-      "dueAt": "2026-12-10",
+      "title": "Windows point-in-time restore",
+      "reviewedAt": "2026-12-12",
+      "dueAt": "2026-12-26",
       "status": "current",
       "daysOverdue": 0,
       "url": "https://learn.microsoft.com/en-us/windows/configuration/point-in-time-restore"
@@ -4012,9 +4053,9 @@
     {
       "kind": "acquisition",
       "id": "windows-point-in-time-restore/0",
-      "title": "Review preview requirements and restore scope",
-      "reviewedAt": "2026-11-26",
-      "dueAt": "2026-12-26",
+      "title": "Check Windows 11 availability and restore scope",
+      "reviewedAt": "2026-12-12",
+      "dueAt": "2027-01-11",
       "status": "current",
       "daysOverdue": 0,
       "url": "https://learn.microsoft.com/en-us/windows/configuration/point-in-time-restore"

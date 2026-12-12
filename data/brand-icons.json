@@ -7085,8 +7085,9 @@
     {
       "id": "windows-point-in-time-restore",
       "toolId": "windows-point-in-time-restore",
-      "name": "Windows point-in-time restore (preview)",
+      "name": "Windows point-in-time restore",
       "names": [
+        "Windows point-in-time restore",
         "Windows point-in-time restore (preview)"
       ],
       "urls": [

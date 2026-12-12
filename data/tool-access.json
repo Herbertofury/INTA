@@ -3031,14 +3031,14 @@
       "officialUrl": "https://learn.microsoft.com/en-us/windows/configuration/point-in-time-restore",
       "primary": {
         "kind": "builtin",
-        "label": "Review preview requirements and restore scope",
+        "label": "Check Windows 11 availability and restore scope",
         "url": "https://learn.microsoft.com/en-us/windows/configuration/point-in-time-restore",
-        "platform": "Windows",
+        "platform": "Windows 11",
         "evidenceUrl": "https://learn.microsoft.com/en-us/windows/configuration/point-in-time-restore",
-        "checkedAt": "2026-11-26"
+        "checkedAt": "2026-12-12"
       },
       "alternates": [],
-      "note": "No separate installer. Preview evaluation only; preserve post-snapshot files before any rollback."
+      "note": "No separate installer. Check Settings → System → Recovery for the feature and confirm a usable point exists. Availability does not mean enabled: Microsoft says Windows 11 26H2 is off by default. For managed devices, confirm with IT before changing settings."
     },
     "setupdiag": {
       "officialUrl": "https://learn.microsoft.com/en-us/windows/deployment/upgrade/setupdiag",

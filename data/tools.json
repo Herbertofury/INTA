@@ -3556,10 +3556,10 @@
   },
   {
     "id": "windows-point-in-time-restore",
-    "name": "Windows point-in-time restore (preview)",
+    "name": "Windows point-in-time restore",
     "category": "windows",
-    "summary": "Preview Windows recovery feature that rolls the system volume back to a recent locally captured state.",
-    "bestFor": "A controlled evaluation of whole-system rollback on an eligible machine with an existing restore point and independently preserved current files.",
+    "summary": "Generally available on supported Windows 11 devices. Restores the OS volume, including local user files, to a recent automatic restore point.",
+    "bestFor": "Assessing whether a recent local restore point can undo a bad update or change after preserving current files separately.",
     "platforms": [
       "Windows 11"
     ],
@@ -3569,18 +3569,19 @@
     "downloadUrl": "https://learn.microsoft.com/en-us/windows/configuration/point-in-time-restore",
     "docsUrl": "https://learn.microsoft.com/en-us/windows/configuration/point-in-time-restore",
     "sourceUrl": "https://learn.microsoft.com/en-us/windows/configuration/point-in-time-restore",
-    "reviewedAt": "2026-11-26",
+    "reviewedAt": "2026-12-12",
     "tier": "evaluate",
     "tags": [
-      "preview",
+      "winre",
       "rollback",
       "recovery",
       "vss",
       "built-in"
     ],
-    "cautions": "Preview: rollback includes local user files, apps, settings, passwords, certificates and keys; changes after the selected point can be lost. The documented local restore runs in the recovery environment and needs the BitLocker recovery key on encrypted volumes. Local snapshots depend on disk space and idle time; they are not an independent backup.",
+    "cautions": "This is not classic System Restore. Only the OS volume is rolled back, including local files, apps, settings, passwords, certificates and keys. Copy newer files to an independent backup and confirm the selected point before continuing. Start locally in WinRE; encrypted volumes require the BitLocker recovery key. Local points depend on disk space and idle time and are not a backup.",
     "provenance": [
       "Current Microsoft recovery guidance",
+      "https://techcommunity.microsoft.com/blog/windows-itpro-blog/point-in-time-restore-for-windows-11-is-now-generally-available/4508101",
       "https://learn.microsoft.com/en-us/windows/configuration/point-in-time-restore",
       "https://learn.microsoft.com/en-us/windows/configuration/windows-device-recovery-framework"
     ],

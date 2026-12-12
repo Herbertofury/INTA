@@ -42,6 +42,21 @@ class ScenarioToolChoices(unittest.TestCase):
             value['actionId'] = action_id
         return value
 
+    def test_point_in_time_restore_preserves_access_and_recovery_boundaries(self):
+        identity = 'windows-point-in-time-restore'
+        tool, access = self.by_id[identity], self.access[identity]
+        self.assertEqual((tool['name'], tool['platforms'], tool['tier']),
+                         ('Windows point-in-time restore', ['Windows 11'], 'evaluate'))
+        self.assertEqual(access['primary']['kind'], 'builtin')
+        self.assertEqual(access['primary']['url'], tool['docsUrl'])
+        self.assertFalse(access['alternates'])
+        self.assertNotIn('preview', access['primary']['label'].lower())
+        self.assertIn('26H2', access['note'])
+        for fact in ('OS volume', 'local files', 'independent backup', 'BitLocker', 'WinRE'):
+            self.assertIn(fact, tool['cautions'])
+        self.assertIn('no INTA boot or restore test', tool['evidenceStatus'])
+        self.assertTrue(any('is-now-generally-available' in source for source in tool['provenance']))
+
     def test_authored_order_and_original_primary_route_are_preserved(self):
         item = copy.deepcopy(next(row for row in self.quick['items'] if row['jobId'] == 'malware-removal'))
         item['choices'] = [self.choice(identity) for identity in ['malwarebytes', 'adwcleaner', 'bitdefender-free']]
