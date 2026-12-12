@@ -157,3 +157,33 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('Windows display scaling and resolution do not suggest blank-screen recovery',()=>{
+  for(const os of ['windows11','windows10']){
+    const guide=buildHelpGuide({issue:'My display text and apps are too small',os});
+    assert.equal(guide.steps[0].id,'display-layout');
+    assert.match(guide.steps[0].instructions.join(' '),os==='windows11'?/Scale & layout/:/Change the size of text, apps, and other items/);
+    assert.ok(guide.sources.some(s=>s.url.endsWith('/change-your-screen-resolution-and-layout-in-windows')));
+    assert.equal(buildHelpGuide({issue:'My screen resolution is wrong; the picture is stretched',os}).steps[0].id,'display-layout');
+    assert.equal(buildHelpGuide({issue:'No signal after I changed display resolution',os}).steps[0].id,'display-input');
+  }
+  assert.equal(buildHelpGuide('Windows 11 display scaling is wrong').steps[0].id,'display-layout');
+  assert.equal(buildHelpGuide('Display scaling is wrong on my MacBook').steps[0].id,'display-input');
+  assert.equal(buildHelpGuide('Windows 11 screen is showing smoke and the display resolution changed').category,'power');
+});
+test('editing display symptoms keeps ordinary checks but clears results for a different workflow',()=>{
+  const start=recordHelpOutcome(createHelpState('My Windows 11 monitor says No signal'),'solved');
+  const layout='My Windows 11 screen resolution is wrong';
+  for(const intent of ['message','schedule']){
+    const draft=helpDraftRequest(start,layout,intent);
+    assert.equal(draft.resolved,false);
+    assert.deepEqual(draft.attemptedSteps,[]);
+  }
+  const next=updateHelpState(start,{issue:layout});
+  assert.equal(next.guide.steps[0].id,'display-layout');
+  assert.deepEqual(next.outcomes,{});
+  const tried=recordHelpOutcome(next,'still');
+  assert.deepEqual(updateHelpState(tried,{issue:layout+' on the external monitor'}).outcomes,tried.outcomes);
+  assert.deepEqual(helpDraftRequest(tried,layout+' after docking').attemptedSteps,Object.values(tried.outcomes));
+  assert.deepEqual(helpDraftRequest(tried,'Windows 11 monitor goes black after I changed the resolution').attemptedSteps,[]);
+});

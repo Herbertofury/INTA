@@ -70,6 +70,35 @@ def check(page,url,width,touch):
     assert not errors,errors
     print(f'PASS {width}px: exact device icons, keyboard and searchable choices, known+custom app handoff, reviewed printer+browser source, unmatched/reset, no requests or raw-text events during edits',flush=True)
 
+
+def check_display(page,url,width):
+    requests=[]
+    page.on('request',lambda request: requests.append(request.method))
+    page.goto(url);page.wait_for_load_state('networkidle')
+    home=page.locator('#home-problem-text')
+    home.fill('My Windows 11 monitor says No signal')
+    page.locator('#home-problem button').click()
+    guide=page.locator('#help-dialog')
+    expect(guide).to_contain_text('Check the screen and input')
+    guide.locator('[data-help-outcome=solved]').click()
+    expect(guide).to_contain_text('Glad that helped.')
+    text=guide.locator('[name=helpIssue]')
+    layout='My Windows 11 display resolution is wrong and the picture is stretched'
+    text.fill(layout)
+    guide.locator('#help-root').get_by_role('button',name='Message INTA',exact=True).click()
+    request=page.locator('#request-dialog')
+    expect(request).to_be_visible()
+    sent=request.locator('[name=message]').input_value()
+    assert layout in sent and 'reported resolved' not in sent and 'Check the screen and input' not in sent,sent
+    request.locator('#request-issue-tip').get_by_role('button',name='See all steps').click()
+    expect(guide).to_be_visible()
+    expect(guide).to_contain_text('Select the affected display')
+    expect(guide).to_contain_text('Scale & layout')
+    link=guide.get_by_role('link',name='Microsoft display scale and resolution').first
+    expect(link).to_have_attribute('href','https://support.microsoft.com/en-us/windows/hardware/display-graphics/change-your-screen-resolution-and-layout-in-windows')
+    assert 'POST' not in requests,requests
+    print(f'PASS {width}px: display route, official source, no stale resolved result or submission',flush=True)
+
 def main():
     p=argparse.ArgumentParser();p.add_argument('--browser',required=True);p.add_argument('--served-root',type=Path,default=Path(__file__).resolve().parents[1]);args=p.parse_args()
     service=ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Handler,directory=str(args.served_root)))
@@ -81,6 +110,8 @@ def main():
                 ctxt=browser.new_context(viewport={'width':width,'height':height},has_touch=touch,reduced_motion='reduce')
                 page=ctxt.new_page()
                 check(page,f'http://127.0.0.1:{service.server_port}/',width,touch)
+                page.close()
+                check_display(ctxt.new_page(),f'http://127.0.0.1:{service.server_port}/',width)
                 ctxt.close()
             browser.close()
     finally: service.shutdown();service.server_close()
