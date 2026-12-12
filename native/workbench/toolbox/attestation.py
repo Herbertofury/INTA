@@ -67,6 +67,7 @@ def main():
                         "--homedir",
                         ".",
                         "--batch",
+                        "--no-autostart",
                         "--no-auto-key-retrieve",
                         *params,
                     ],
@@ -78,13 +79,18 @@ def main():
 
             (work / "key.asc").write_bytes(key)
             (work / "SHA256SUMS").write_bytes(sums)
-            imported = gpg("--import", "key.asc")
-            if imported.returncode:
-                raise manage.Failure(
-                    "Unable to import upstream public key: "
-                    + imported.stderr.decode(errors="replace")[-500:]
-                )
-            args_verify = ["--status-fd", "1", "--verify"]
+            # Import can require gpg-agent even when the input contains only
+            # public keys. Use the upstream key packets as a temporary keyring
+            # so this read-only signature check needs no agent or user keyring.
+            decoded = gpg("--dearmor", "--output", "publisher.gpg", "key.asc")
+            if decoded.returncode:
+                raise manage.Failure("Unable to decode upstream public key")
+            args_verify = [
+                "--no-default-keyring",
+                "--keyring", "./publisher.gpg",
+                "--status-fd", "1",
+                "--verify",
+            ]
             if sig:
                 (work / "SHA256SUMS.asc").write_bytes(sig)
                 args_verify.append("SHA256SUMS.asc")
