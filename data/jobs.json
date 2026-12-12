@@ -1630,7 +1630,8 @@
       },
       {
         "title": "Microsoft: print jobs stuck in the queue",
-        "url": "https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows"
+        "url": "https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows",
+        "primary": true
       }
     ],
     "related": [

@@ -395,11 +395,37 @@ namespace Inta.Desktop
             return words.Length == 0 ? words : Char.ToUpperInvariant(words[0]) + words.Substring(1);
         }
 
+        private void AddReviewedGuideAction(Dictionary<string, object> data)
+        {
+            var sources = Json.Get(data, "sources") as IList;
+            if (sources == null) return;
+            var reviewed = sources.Cast<object>().OfType<Dictionary<string, object>>().Where(row => {
+                var primary = Json.Get(row, "primary");
+                return primary is bool && (bool)primary;
+            }).Take(2).ToList();
+            if (reviewed.Count != 1) return;
+            string label = Json.Text(reviewed[0], "title");
+            Uri target;
+            if (String.IsNullOrWhiteSpace(label) ||
+                !Uri.TryCreate(Json.Text(reviewed[0], "url"), UriKind.Absolute, out target) ||
+                target.Scheme != Uri.UriSchemeHttps || !String.IsNullOrEmpty(target.UserInfo) ||
+                target.HostNameType != UriHostNameType.Dns || !target.Host.Contains(".")) return;
+            var guide = Action(detailActions, "Review official guide", delegate {
+                var choice = MessageBox.Show(window, "This opens your browser and requires internet. Nothing runs a repair or download here.\n\n" +
+                    target.AbsoluteUri, label, MessageBoxButton.YesNo, MessageBoxImage.Information, MessageBoxResult.No);
+                if (choice == MessageBoxResult.Yes) OpenWeb(target);
+            });
+            guide.ToolTip = target.AbsoluteUri;
+            AutomationProperties.SetName(guide, "Review official guide: " + label);
+            AutomationProperties.SetHelpText(guide, target.AbsoluteUri);
+        }
+
         private void RenderRecord(Entry item, Dictionary<string, object> data)
         {
             ResetDetail(); Title(item.Title);
             string summary = Json.Text(data, "summary");
             if (summary.Length > 0) Note(summary);
+            if (item.Kind == "job") AddReviewedGuideAction(data);
             if (item.Kind == "tool") Action(detailActions, "Check in toolbox", delegate { LocatePackage(item); });
             if (item.Kind == "tool" || item.Kind == "job" || item.Kind == "method")
                 Action(detailActions, "Explain locally\u2026", delegate { ReviewExplanation(item); });
@@ -472,7 +498,7 @@ namespace Inta.Desktop
             if (map != null)
             {
                 foreach (var pair in map) {
-                    if (pair.Key == "anchor") continue;
+                    if (pair.Key == "anchor" || (sourceLinks && pair.Key == "primary")) continue;
                     if (pair.Key != "title" && pair.Key != "detail") {
                         var key = Paragraph(Label(pair.Key), "Muted", 12, true);
                         key.Margin = new Thickness(0, 1, 0, 2);

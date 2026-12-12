@@ -90,11 +90,12 @@ try {
         $row.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
         $null = Wait-For { Named 'Reviewed platform compatibility' } 'reviewed Windows version instructions'
         $null = Wait-For { Named "Windows $windowsVersion" } "the exact version label in the native record"
-        # Inspect the real link and its affordance without invoking a browser or opening anything.
+        # Inspect the actual accessible action and approved address without invoking it.
         $null = Wait-For {
-            $link = Named $queueUrl
-            if ($null -ne $link -and $link.Current.ControlType -eq [Windows.Automation.ControlType]::Hyperlink) { $link }
-        } 'the exact official Microsoft documentation hyperlink'
+            $guide = Named 'Review official guide: Microsoft: print jobs stuck in the queue'
+            if ($null -ne $guide -and $guide.Current.HelpText -ceq $queueUrl -and
+                $guide.Current.ControlType -eq [Windows.Automation.ControlType]::Button) { $guide }
+        } 'the accessible official Microsoft documentation action and its exact address'
     }
     if ($PlaybooksOnly) {
         Add-Type -AssemblyName System.Windows.Forms
@@ -105,7 +106,7 @@ try {
             $entry = Named 'Search all tools, playbooks and methods'
             if ($entry -and $entry.Current.HasKeyboardFocus) { $entry }
         } 'native Control+K keyboard focus in Playbooks'
-        'Actual native Playbooks: Windows 11 and 10 searches, exact official link and Control+K focus passed; nothing opened.'
+        'Actual native Playbooks: Windows 11 and 10 searches, exact official guide action and Control+K focus passed; nothing opened.'
         return
     }
     $diag = Named 'Diagnostics'
