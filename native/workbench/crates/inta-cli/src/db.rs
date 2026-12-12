@@ -137,26 +137,99 @@ fn collect_text(v: &Value, out: &mut String) {
         _ => (),
     }
 }
+fn prefix_catalog_words(words: &[&str]) -> String {
+    words.iter().map(|w| format!("\"{w}\"*")).collect::<Vec<_>>().join(" AND ")
+}
+
+fn conversational_catalog_words<'a>(words: &[&'a str]) -> Option<Vec<&'a str>> {
+    if !(5..=64).contains(&words.len()) {
+        return None;
+    }
+    const FILLER: &[&str] = &[
+        "a", "an", "are", "do", "does", "has", "have", "how", "i", "in", "is",
+        "it", "my", "of", "on", "the", "to", "was", "were", "you", "your",
+    ];
+    let mut meaningful = Vec::<&str>::new();
+    let mut removed = 0;
+    for &word in words {
+        // Do not interpret negative descriptions, constraints, platforms or versions.
+        if ["no", "not", "never", "without"].iter().any(|v| word.eq_ignore_ascii_case(v)) {
+            return None;
+        }
+        if FILLER.iter().any(|v| word.eq_ignore_ascii_case(v)) {
+            removed += 1;
+        } else if !meaningful.iter().any(|v| word.eq_ignore_ascii_case(v)) {
+            meaningful.push(word);
+        }
+    }
+    (removed >= 2 && meaningful.len() >= 3).then_some(meaningful)
+}
+
+fn catalog_platform_words<'a>(tokens: &[&'a str], terms: &[&'a str]) -> Option<(String, Vec<&'a str>)> {
+    let mut pairs = tokens.windows(2).filter(|pair|
+        pair[0].bytes().all(|b| b.is_ascii_alphabetic()) &&
+        (1..=4).contains(&pair[1].len()) && pair[1].bytes().all(|b| b.is_ascii_digit()));
+    let pair = pairs.next()?;
+    if pairs.next().is_some() || tokens.iter().filter(|word| word.bytes().all(|b| b.is_ascii_digit())).count() != 1 {
+        return None;
+    }
+    // Keep the platform name in FTS. Match its complete version separately,
+    // as an exact reviewed payload key rather than a generic numeric prefix.
+    let remaining = terms.iter().copied().filter(|word| *word != pair[1]).collect::<Vec<_>>();
+    (remaining.len() >= 3).then(|| (format!("{} {}", pair[0], pair[1]), remaining))
+}
+
 pub fn catalog(c: &Connection, q: &str) -> Result<Value> {
     anyhow::ensure!(q.len() < 4096, "Search is limited to 4095 bytes");
-    let words = q
-        .split(|v: char| !v.is_alphanumeric())
-        .filter(|s| !s.is_empty())
-        .map(|s| format!("\"{s}\"*"))
-        .collect::<Vec<_>>()
-        .join(" AND ");
+    let tokens = q.split(|v: char| !v.is_alphanumeric())
+        .filter(|s| !s.is_empty()).collect::<Vec<_>>();
+    let words = prefix_catalog_words(&tokens);
     if words.is_empty() && !q.trim().is_empty() {
         return Ok(json!([]));
     }
+    let exact = catalog_rows(c, &words, None)?;
+    // Exact matches, order and empty-list behavior always win. A bounded prose
+    // fallback removes grammar only, never guesses synonyms or weakens AND.
+    if exact.is_empty() {
+        if let Some(terms) = conversational_catalog_words(&tokens) {
+            let prose = catalog_rows(c, &prefix_catalog_words(&terms), None)?;
+            if prose.is_empty() {
+                if let Some((platform, remaining)) = catalog_platform_words(&tokens, &terms) {
+                    return Ok(json!(catalog_rows(c, &prefix_catalog_words(&remaining), Some(&platform))?));
+                }
+            }
+            return Ok(json!(prose));
+        }
+    }
+    Ok(json!(exact))
+}
+
+fn catalog_rows(c: &Connection, words: &str, platform: Option<&str>) -> Result<Vec<Value>> {
     let all = words.is_empty();
-    let mut s=c.prepare(if all {"SELECT kind,id,title,summary,category FROM records ORDER BY title COLLATE NOCASE,id"}else{"SELECT kind,records.id,records.title,summary,category FROM search JOIN records ON records.rowid=search.rowid WHERE search MATCH ?1 ORDER BY bm25(search,8,5,1),records.title COLLATE NOCASE,kind,records.id"})?;
-    let mut rs = if all { s.query([])? } else { s.query([words])? };
+    let mut s=c.prepare(if platform.is_some() {
+        "SELECT kind,records.id,records.title,summary,category FROM search JOIN records ON records.rowid=search.rowid WHERE search MATCH ?1 AND kind='job' AND EXISTS (SELECT 1 FROM json_each(records.payload, '$.platformCompatibility') AS platform WHERE platform.key = ?2 COLLATE NOCASE AND platform.type = 'text') ORDER BY bm25(search,8,5,1),records.title COLLATE NOCASE,kind,records.id"
+    } else if all {"SELECT kind,id,title,summary,category FROM records ORDER BY title COLLATE NOCASE,id"}else{"SELECT kind,records.id,records.title,summary,category FROM search JOIN records ON records.rowid=search.rowid WHERE search MATCH ?1 ORDER BY bm25(search,8,5,1),records.title COLLATE NOCASE,kind,records.id"})?;
+    let mut rs = if let Some(platform) = platform {
+        s.query([words, platform])?
+    } else if all {
+        s.query([])?
+    } else {
+        s.query([words])?
+    };
     let mut res = Vec::new();
     while let Some(row) = rs.next()? {
         res.push(json!({"kind":row.get::<_,String>(0)?,"id":row.get::<_,String>(1)?,"title":row.get::<_,String>(2)?,"summary":row.get::<_,String>(3)?,"category":row.get::<_,String>(4)?}));
     }
-    Ok(json!(res))
+    Ok(res)
 }
+pub(crate) fn playbook_title(id: &str) -> Result<String> {
+    serde_json::from_str::<Vec<Value>>(JOBS)?
+        .into_iter()
+        .find(|entry| entry["id"].as_str() == Some(id))
+        .and_then(|entry| entry["title"].as_str().map(str::to_owned))
+        .context("The chosen local playbook no longer exists")
+}
+
 pub fn record(c: &Connection, kind: &str, id: &str) -> Result<Value> {
     let payload: String = c
         .query_row(
@@ -190,6 +263,56 @@ pub fn history(c: &Connection) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn catalog_only_broadens_a_missed_sentence_by_removing_grammar() -> Result<()> {
+        let mut c = Connection::open_in_memory()?;
+        prepare(&mut c)?;
+        for q in [
+            "print queue",
+            "print job stuck in queue",
+            "Defender Offline",
+            "BitLocker recovery key",
+            "printer",
+            "",
+        ] {
+            let tokens = q.split(|v: char| !v.is_alphanumeric())
+                .filter(|s| !s.is_empty()).collect::<Vec<_>>();
+            assert_eq!(catalog(&c, q)?, json!(catalog_rows(&c, &prefix_catalog_words(&tokens), None)?), "{q}");
+        }
+        for q in [
+            "My print job is stuck in the print queue on Windows 11",
+            "I have a print job stuck in the queue on Windows 11",
+            "I have a print job stuck in the queue on Windows 10",
+            "On Windows 10, the print job is stuck in my queue",
+            "My printer queue is stuck",
+        ] {
+            let tokens = q.split(|v: char| !v.is_alphanumeric())
+                .filter(|s| !s.is_empty()).collect::<Vec<_>>();
+            assert!(catalog_rows(&c, &prefix_catalog_words(&tokens), None)?.is_empty(), "{q}");
+            let results = catalog(&c, q)?;
+            let jobs = results.as_array().unwrap().iter().filter(|row| row["kind"] == "job")
+                .map(|row| row["id"].as_str().unwrap()).collect::<Vec<_>>();
+            assert_eq!(jobs, ["printer-repair"], "{q}");
+            assert_eq!(results[0]["id"], "printer-repair", "{q}");
+        }
+        for q in [
+            "a printer is",
+            "my printer is not stuck in the print queue",
+            "My print job is stuck in the print queue on Windows 999",
+            "My print job is stuck in the print queue on Windows 100",
+            "My print job is stuck in the print queue on Windows 10 build 999",
+            "My print job is stuck in the print queue with orbitaldinosaur",
+        ] {
+            let tokens = q.split(|v: char| !v.is_alphanumeric())
+                .filter(|s| !s.is_empty()).collect::<Vec<_>>();
+            assert_eq!(catalog(&c, q)?, json!(catalog_rows(&c, &prefix_catalog_words(&tokens), None)?), "{q}");
+        }
+        let doc = record(&c, "job", "printer-repair")?;
+        assert!(doc["sources"].as_array().unwrap().iter().any(|v| v["url"] ==
+            "https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows"));
+        Ok(())
+    }
+
     #[test]
     fn ingestion_is_idempotent_and_complete() -> Result<()> {
         let mut c = Connection::open_in_memory()?;

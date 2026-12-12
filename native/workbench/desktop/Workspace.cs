@@ -41,7 +41,7 @@ namespace Inta.Desktop
     internal sealed partial class Workspace
     {
         private static readonly string[] Sections = {
-            "Directory", "News", "Remote PCs", "Tools", "Playbooks", "Methods", "Diagnostics", "Scenarios",
+            "Directory", "News", "Remote PCs", "Tools", "Playbooks", "Saved jobs", "Methods", "Diagnostics", "Scenarios",
             "Managed toolbox", "Rescue media", "Virtual machines", "Local AI", "Activity"
         };
         private static readonly string[] BrushKeys = { "Canvas", "Rail", "Surface", "Hover", "Select", "Border", "Muted", "Text", "Accent" };
@@ -314,8 +314,9 @@ namespace Inta.Desktop
             count.Text = ""; Status("Loading\u2026");
             var maintenance = MaintenanceIdentityFor(section);
             SetMaintenanceSearch(maintenance);
-            Find<FrameworkElement>("WorkspaceSearchBar").Visibility = section == "News" || section == "Remote PCs" ? Visibility.Collapsed : Visibility.Visible;
-            Split(IsCatalog || maintenance != null || section == "Diagnostics" || section == "Scenarios" || section == "Managed toolbox");
+            Find<FrameworkElement>("WorkspaceSearchBar").Visibility =
+                section == "News" || section == "Remote PCs" || section == "Saved jobs" ? Visibility.Collapsed : Visibility.Visible;
+            Split(IsCatalog || maintenance != null || section == "Diagnostics" || section == "Scenarios" || section == "Managed toolbox" || section == "Saved jobs");
             try
             {
                 if (IsCatalog)
@@ -332,6 +333,7 @@ namespace Inta.Desktop
                         Status("Search complete.");
                     }
                 }
+                else if (section == "Saved jobs") await LoadSavedJobs(token);
                 else if (section == "News") await LoadNewsPage(token);
                 else if (section == "Remote PCs") await LoadRemotePage(token);
                 else if (maintenance != null) await LoadMaintenancePage(maintenance, token);
@@ -358,6 +360,10 @@ namespace Inta.Desktop
             ResetDetail(); Status("Loading " + item.Title + "\u2026");
             try
             {
+                if (item.Kind == "saved-job") {
+                    await ShowSavedJob(item.Id, token);
+                    return;
+                }
                 if (!IsCatalog) {
                     await ShowOperation(item, token);
                     if (item.Kind == "package" && !token.IsCancellationRequested) await ShowToolActions(item, operation, token);
@@ -387,6 +393,7 @@ namespace Inta.Desktop
                 case "sourceUrl": return "Source"; case "sourceUrls": return "Sources"; case "relativePath": return "Relative path";
                 case "sha256": return "SHA-256"; case "cpus": return "Virtual CPUs";
                 case "url": return "Reference"; case "stopIf": return "Stop conditions"; case "when": return "When to use";
+                case "platformCompatibility": return "Reviewed platform compatibility";
                 case "reviewedAt": return "Editorial review"; case "observedAt": return "Observed at";
             }
             string words = Regex.Replace(key ?? "", "([a-z0-9])([A-Z])", "$1 $2").Replace("_", " ").Replace("-", " ")
@@ -394,15 +401,44 @@ namespace Inta.Desktop
             return words.Length == 0 ? words : Char.ToUpperInvariant(words[0]) + words.Substring(1);
         }
 
+        private void AddReviewedGuideAction(Dictionary<string, object> data)
+        {
+            var sources = Json.Get(data, "sources") as IList;
+            if (sources == null) return;
+            var reviewed = sources.Cast<object>().OfType<Dictionary<string, object>>().Where(row => {
+                var primary = Json.Get(row, "primary");
+                return primary is bool && (bool)primary;
+            }).Take(2).ToList();
+            if (reviewed.Count != 1) return;
+            string label = Json.Text(reviewed[0], "title");
+            Uri target;
+            if (String.IsNullOrWhiteSpace(label) ||
+                !Uri.TryCreate(Json.Text(reviewed[0], "url"), UriKind.Absolute, out target) ||
+                target.Scheme != Uri.UriSchemeHttps || !String.IsNullOrEmpty(target.UserInfo) ||
+                target.HostNameType != UriHostNameType.Dns || !target.Host.Contains(".")) return;
+            var guide = Action(detailActions, "Review official guide", delegate {
+                var choice = MessageBox.Show(window, "This opens your browser and requires internet. Nothing runs a repair or download here.\n\n" +
+                    target.AbsoluteUri, label, MessageBoxButton.YesNo, MessageBoxImage.Information, MessageBoxResult.No);
+                if (choice == MessageBoxResult.Yes) OpenWeb(target);
+            });
+            guide.ToolTip = target.AbsoluteUri;
+            AutomationProperties.SetName(guide, "Review official guide: " + label);
+            AutomationProperties.SetHelpText(guide, target.AbsoluteUri);
+        }
+
         private void RenderRecord(Entry item, Dictionary<string, object> data)
         {
             ResetDetail(); Title(item.Title);
             string summary = Json.Text(data, "summary");
             if (summary.Length > 0) Note(summary);
+            if (item.Kind == "job") {
+                AddReviewedGuideAction(data);
+                Action(detailActions, "Save local job...", delegate { CreateSavedJob(item); });
+            }
             if (item.Kind == "tool") Action(detailActions, "Check in toolbox", delegate { LocatePackage(item); });
             if (item.Kind == "tool" || item.Kind == "job" || item.Kind == "method")
                 Action(detailActions, "Explain locally\u2026", delegate { ReviewExplanation(item); });
-            string[] priority = { "startHere", "steps", "verify", "stopIf", "bestFor", "when", "proof", "platforms", "mode", "pricing", "cautions", "evidenceStatus", "homepage", "downloadUrl", "docsUrl", "sourceUrl" };
+            string[] priority = { "startHere", "platformCompatibility", "steps", "verify", "stopIf", "bestFor", "when", "proof", "platforms", "mode", "pricing", "cautions", "evidenceStatus", "homepage", "downloadUrl", "docsUrl", "sourceUrl" };
             foreach (var pair in data.OrderBy(p => {
                 int rank = Array.IndexOf(priority,p.Key); return rank < 0 ? priority.Length : rank;
             }))
@@ -471,7 +507,7 @@ namespace Inta.Desktop
             if (map != null)
             {
                 foreach (var pair in map) {
-                    if (pair.Key == "anchor") continue;
+                    if (pair.Key == "anchor" || (sourceLinks && pair.Key == "primary")) continue;
                     if (pair.Key != "title" && pair.Key != "detail") {
                         var key = Paragraph(Label(pair.Key), "Muted", 12, true);
                         key.Margin = new Thickness(0, 1, 0, 2);

@@ -129,7 +129,27 @@ namespace Inta.Desktop
             }
         }
 
-        internal async Task<object> Read(string[] arguments, CancellationToken cancellation)
+        internal Task<object> Read(string[] arguments, CancellationToken cancellation)
+        {
+            return Run(arguments, cancellation, null);
+        }
+
+        internal Task<object> SaveLocalJob(string requestJson, CancellationToken cancellation)
+        {
+            // Job text stays on a bounded private stdin pipe, not in a process command line.
+            byte[] input = Encoding.UTF8.GetBytes(requestJson);
+            if (input.Length > 32768) throw new InvalidDataException("The local job request is too large.");
+            return Run(new[] { "saved-jobs", "create", "--approve" }, cancellation, input);
+        }
+
+        private static async Task WriteRequestAndClose(Process process, byte[] input)
+        {
+            var stream = process.StandardInput.BaseStream;
+            try { await stream.WriteAsync(input, 0, input.Length).ConfigureAwait(false); }
+            finally { stream.Dispose(); }
+        }
+
+        private async Task<object> Run(string[] arguments, CancellationToken cancellation, byte[] input)
         {
             if (!File.Exists(executable)) throw new FileNotFoundException("The INTA core is missing. Repair this installation to restore inta.exe.");
             cancellation.ThrowIfCancellationRequested();
@@ -147,6 +167,7 @@ namespace Inta.Desktop
                     FileName = executable, Arguments = String.Join(" ", arguments.Select(Quote)),
                     WorkingDirectory = Path.GetDirectoryName(executable), UseShellExecute = false,
                     CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true,
+                    RedirectStandardInput = input != null,
                     StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
                 };
                 process.EnableRaisingEvents = true;
@@ -173,7 +194,8 @@ namespace Inta.Desktop
                     }
                     var output = ReadBounded(process.StandardOutput, 8 * 1024 * 1024);
                     var errors = ReadBounded(process.StandardError, 256 * 1024);
-                    await Task.WhenAll(completion.Task, output, errors).ConfigureAwait(false);
+                    Task request = input == null ? (Task)Task.FromResult(0) : WriteRequestAndClose(process, input);
+                    await Task.WhenAll(completion.Task, output, errors, request).ConfigureAwait(false);
                     cancellation.ThrowIfCancellationRequested();
                     if (timeout.IsCancellationRequested) throw new TimeoutException("The operation exceeded the desktop time limit.");
                     if (process.ExitCode == 3 && arguments.Length > 0 && arguments[0] == "scenario")

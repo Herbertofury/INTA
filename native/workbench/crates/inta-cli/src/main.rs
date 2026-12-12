@@ -8,6 +8,7 @@ mod inspect;
 mod knowledge;
 mod linux_tools;
 mod news;
+mod saved_jobs;
 mod scenario;
 #[cfg(windows)]
 mod startup;
@@ -33,6 +34,7 @@ const HELP: &str = "INTA technician CLI. Results are JSON.
   rescue volumes (Windows; read-only USB discovery)
   ai forge MODEL MODEL_DIGEST REQUEST NEW_ABSOLUTE_RECIPE.json --approve
   catalog [query] | record tool|job|method ID
+  saved-jobs list | saved-jobs show ID | saved-jobs create --approve (JSON on stdin)
   tool actions [ID] | tool install|launch ID --approve | tool bind ID FILE.exe --approve
   tool configure ID HTTPS_URL --approve | tool workflow|terminal|linux ID --approve [--root DIRECTORY]
   assistant prepare MODEL_STORE --approve | assistant server-status | assistant server-plan
@@ -205,6 +207,10 @@ fn main() {
         && op == "search"
     {
         knowledge::search(&words.join(" "))
+    } else if let [k, operations @ ..] = args.as_slice()
+        && k == "saved-jobs"
+    {
+        saved_jobs::command(operations)
     } else if args == ["build-info"] {
         build_info()
     } else if args == ["version"] || args == ["--version"] {
