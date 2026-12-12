@@ -178,6 +178,12 @@ const NOTIFICATION_SETTINGS=Object.freeze({chrome:'chrome://settings/content/not
 export function notificationSettingAddress(browser,os){
   return ['windows11','windows10','macos','chromeos','linux'].includes(os)&&Object.hasOwn(NOTIFICATION_SETTINGS,browser)?NOTIFICATION_SETTINGS[browser]:null;
 }
+// Firefox for Android keeps saved site exceptions separate from the browser-wide default.
+const FIREFOX_ANDROID_NOTIFICATION_STEPS=[
+  'On Android in Firefox, open its menu → Settings → Site settings (called Site permissions in some versions) → Exceptions.',
+  'Choose the exact website that sent the alert, open Notification, then select Blocked. Leave other websites alone. If you cannot identify the site, do not reopen the warning to find it.',
+  'Optional: To stop prompts from other websites too, go back to Site settings → Notification and choose Blocked as the browser-wide default.',
+];
 function notificationStep(c){
   if(c.os==='ios')return step('notification','Use your iPhone or iPad’s controls',[
     'Read the app or website named on the notification without opening its buttons.',
@@ -187,7 +193,7 @@ function notificationStep(c){
   if(c.os==='android'){
     const instructions=['Read which app or website sends the alert without opening its buttons.'];
     if(c.browser==='chrome')instructions.push('In Chrome, open its menu → Settings → Site settings → Notifications. Select the unwanted website and block its notifications.');
-    else if(c.browser==='firefox')instructions.push('In Firefox, open its menu → Settings → Site permissions → Notification. Choose Blocked to stop new notification requests.');
+    else if(c.browser==='firefox')instructions.push(...FIREFOX_ANDROID_NOTIFICATION_STEPS);
     else if(c.browser==='opera')instructions.push('In Opera’s main menu, open Settings → Notifications. Review and clear the unwanted website notifications there.');
     else instructions.push('Open your browser’s settings and find Site permissions or Notifications. If those controls are missing, use the app notification settings on your phone.');
     instructions.push('For alerts from an installed app, press and hold its notification and open its notification settings. Disable only the source you no longer want.');
@@ -196,7 +202,7 @@ function notificationStep(c){
   if(c.os==='mobile'){
     const instructions=['Read which app or website sends the alert without opening its buttons.'];
     if(c.browser==='chrome')instructions.push('On Android in Chrome, open its menu → Settings → Site settings → Notifications and review the allowed websites.');
-    else if(c.browser==='firefox')instructions.push('On Android in Firefox, open its menu → Settings → Site permissions → Notification. Blocked stops notification requests for that browser.');
+    else if(c.browser==='firefox')instructions.push(...FIREFOX_ANDROID_NOTIFICATION_STEPS);
     instructions.push('On an iPhone, open the phone’s Settings → Notifications. Select the app named on the alert and review Allow Notifications. This controls that app’s alerts, not just one website.');
     if(c.browser==='safari')instructions.push('For windows opening inside Safari on iPhone or iPad, use Settings → Apps → Safari → Block Pop-ups instead.');
     else instructions.push('If these menus do not match your phone or tablet, tell INTA its model and the alert’s app name. Do not use the desktop browser menu steps.');

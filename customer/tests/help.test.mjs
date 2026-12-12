@@ -91,6 +91,26 @@ test('mobile help distinguishes Android and iPhone without desktop or other-plat
   assert.equal(a.settingsAddress,undefined);assert.equal(i.settingsAddress,undefined);
   assert.equal(android.tools.length,0);assert.equal(iphone.tools.length,0);
 });
+test('Firefox phone guidance blocks one known website before offering the global default',()=>{
+  for(const os of ['android','mobile']){
+    const guide=buildHelpGuide({category:'popup',os,browser:'firefox',popup:'notification'});
+    const notification=guide.steps.find(step=>step.id==='notification');
+    const single=notification.instructions.findIndex(text=>text.includes('Exceptions'));
+    const global=notification.instructions.findIndex(text=>text.includes('browser-wide default'));
+    assert.ok(single>=0&&global>single,os);
+    assert.match(notification.instructions[single],/Site settings.*Site permissions.*Exceptions/);
+    assert.match(notification.instructions[single+1],/exact website.*Notification.*Blocked/);
+    assert.match(notification.instructions[global],/Optional.*other websites/);
+    assert.ok(notification.sources.includes('firefoxAndroid'));
+    assert.equal(notification.settingsAddress,undefined);
+  }
+  const desktop=buildHelpGuide({category:'popup',os:'windows11',browser:'firefox',popup:'notification'}).steps.find(step=>step.id==='notification');
+  assert.ok(desktop.sources.includes('firefoxNotifications'));
+  assert.doesNotMatch(desktop.instructions.join(' '),/Exceptions|On Android/);
+  const chrome=buildHelpGuide({category:'popup',os:'android',browser:'chrome',popup:'notification'}).steps.find(step=>step.id==='notification');
+  assert.ok(chrome.sources.includes('chromeAndroid'));
+  assert.doesNotMatch(chrome.instructions.join(' '),/Exceptions|Firefox/);
+});
 test('copiable notification addresses are fixed browser settings, never arbitrary navigation',()=>{
   assert.equal(notificationSettingAddress('chrome','windows11'),'chrome://settings/content/notifications');
   assert.equal(notificationSettingAddress('edge','windows10'),'edge://settings/content/notifications');
