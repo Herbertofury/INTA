@@ -1,0 +1,101 @@
+// Exercise the visible controls and the cabinet clock, including a real
+// save, page reload, and protection of the existing fleet checkpoint.
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+const {chromium}=process.env.INTA_PLAYWRIGHT_MODULE?
+  await import(pathToFileURL(process.env.INTA_PLAYWRIGHT_MODULE).href):await import('playwright');
+const url=process.env.INTA_PINBALL_QA_URL||'http://127.0.0.1:4893/#arcade';
+const dir='outputs/packet-pinball/';
+await mkdir(dir,{recursive:true});
+const browser=await chromium.launch({headless:true,channel:process.env.INTA_PINBALL_BROWSER||(process.platform==='win32'?'msedge':undefined)});
+const errors=[];
+async function run(width,height,touch){
+  const page=await browser.newPage({viewport:{width,height},isMobile:touch,hasTouch:touch});
+  page.setDefaultTimeout(8500);
+  page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,220));});
+  page.on('pageerror',e=>errors.push(e.message));
+  const on=()=>page.waitForSelector('.inta-pinball-cabinet[data-view=track][data-engine=rapier]');
+  const btn=s=>page.locator(s).first();
+  const click=async s=>{const b=btn(s);if(touch)await b.tap();else await b.click();};
+  const state=()=>page.evaluate(()=>JSON.parse(window.render_game_to_text()));
+  const step=async ms=>{await page.evaluate(n=>window.advanceTime(n),ms);return state();};
+  const shot=name=>btn('.inta-pinball-cabinet').screenshot({path:dir+'duel-'+width+'-'+name+'.png'});
+  const save=()=>page.evaluate(()=>localStorage.getItem('inta.arcade.relay-fleet.v1'));
+  await page.goto(url,{waitUntil:'domcontentloaded'});await on();
+  await click('[data-fleet-deploy]');await step(420);
+  const old=await save();assert.ok(old);
+  await page.reload({waitUntil:'domcontentloaded'});await on();
+  await click('[data-duel]');
+  await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).render?.danger==='rigged');
+  await shot('playbill');
+  const geometry=async()=>{
+    const clipped=await btn('.inta-danger-content').evaluate(node=>node.scrollHeight>node.clientHeight+1||node.scrollWidth>node.clientWidth+1);
+    assert.equal(clipped,false,'clipped controls at '+width);
+  };
+  await geometry();
+  assert.equal((await step(5300)).deck.time,0);
+  await click('[data-technique="2"]');
+  assert.match(await btn('[data-tech-tip]').textContent(),/both wings/);
+  await click('[data-duel-area="2"]');
+  await shot('elite');await geometry();
+  await click('[data-duel-go]');
+  let s=await step(420);
+  assert.equal(s.deck.targets[0].hp,64);
+  assert.equal(s.deck.duel.limit,45);
+  assert.equal(s.deck.drones,1);
+  await shot('combat');
+  await click('[data-pause]');
+  const paused=await state();
+  assert.equal((await step(3000)).deck.time,paused.deck.time);
+  await click('[data-start]');
+  for(let i=0;i<6&&s.running;i++)s=await step(10000);
+  assert.ok(!s.running&&!s.deck.duel.result.won,'passive player must lose');
+  await shot('loss');
+  await click('[data-duel-retry]');
+  assert.equal((await state()).deck.targets[0].hp,64);
+  await click('[data-restart]');
+  assert.equal(await save(),old);
+  await click('[data-duel]');await click('[data-duel-go]');
+  const touchControl=async fn=>{
+    const cdp=await page.context().newCDPSession(page);
+    const box=await btn('[data-hold=fire]').boundingBox();
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:box.x+box.width/2,y:box.y+box.height/2}]});
+    try{await fn();}finally{
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await cdp.detach();}
+  };
+  const hold=async ms=>{
+    if(touch)await touchControl(async()=>{s=await step(ms);});
+    else{await page.keyboard.down('x');s=await step(ms);await page.keyboard.up('x');}
+  };
+  await hold(810);
+  assert.equal(s.deck.targets[0].ward,true);
+  assert.equal(s.deck.targets[0].hp,48);
+  await shot('guard');
+  if(touch){
+    await click('[data-wave]');
+  }else{
+    await page.keyboard.press('c');
+  }
+  s=await step(40);
+  assert.equal(s.deck.targets[0].ward,false);
+  await hold(6100);
+  assert.ok(!s.running&&s.deck.duel.result.won,'fire should beat Danger at '+width+' '+JSON.stringify(s.deck));
+  await shot('victory');
+  await click('[data-duel-exit]');
+  await page.reload({waitUntil:'domcontentloaded'});await on();
+  assert.equal(await save(),old);
+  await click('[data-duel]');
+  assert.match(await btn('.inta-danger-content').textContent(),/Best /);
+  await click('[data-view="flat"]');await click('[data-duel-go]');
+  await step(470);await shot('flat');assert.equal((await state()).view,'flat');
+  await click('[data-restart]');assert.equal(await save(),old);
+  console.log({width,touch,result:s.deck.duel.result,shots:s.deck.shots});
+  await page.close();
+}
+try{
+  for(const width of (process.env.INTA_DUEL_WIDTHS||'1366,390,844').split(',').map(Number)){
+    await run(width,width===1366?900:width===390?844:390,width<1000);
+  }
+  assert.deepEqual(errors,[]);
+}finally{await browser.close();}

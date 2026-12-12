@@ -1,3 +1,4 @@
+import {settleDuel,wardHit} from './pinball-duel.mjs';
 import {dangerFrame,dangerStep,dangerTargets,sever,disrupt} from './pinball-danger.mjs';
 import {grabTarget,salvage} from './pinball-salvage.mjs';
 // The cabinet stays frozen from dismount through re-entry. World coordinates
@@ -61,6 +62,7 @@ function mark(d,e,n,color,kill){
 }
 function hit(s,d,e,amount,color,style){
   if(e.hp<=0)return;
+  if(e.ward)wardHit(s,d,e,true);
   e.hp-=amount;e.hurt=d.hitAt=d.t;
   d.lastStyle=style;
   mark(d,e,amount,color,e.hp<=0);
@@ -146,13 +148,14 @@ function shoot(s,d,k,room){
       reach-=t;
       if(victim){
         pass.add(victim.i);
+        const amount=spec.hit+(d.weapon==='bank'?n:0)+(gear.capacitor||0);
+        if(wing)sever(s,d,victim,wing,amount);
+        if(victim.ward&&wardHit(s,d,victim))break;
         if(perfect){
           d.coreAt=d.t;d.critical++;
           d.charge=Math.min(100,d.charge+7);
           s.events.push({type:'deck-core'});
         }
-        const amount=spec.hit+(d.weapon==='bank'?n:0)+(gear.capacitor||0);
-        if(wing)sever(s,d,victim,wing,amount);
         hit(s,d,victim,amount+(perfect?Math.ceil(spec.hit*.66):0),perfect?'#ffdc7c':color,d.weapon);
         if(links){
           for(let i=0;i<2;i++){
@@ -300,11 +303,12 @@ function deflect(s,d,room,o){
 }
 
 function damage(s,d,orb){
-  if(d.safe>d.t||d.t-d.hurt<.36)return;
+  if((d.duel&&d.dangerWon)||d.safe>d.t||d.t-d.hurt<.36)return;
   d.shield=Math.max(0,d.shield-orb.dmg);d.hurt=d.t;d.streak=0;
   d.incoming=Math.atan2(-orb.vx,orb.vz);
   s.events.push({type:'deck-hurt'});
   if(d.shield===0){
+    if(d.duel){d.falls++;d.safe=Infinity;return;}
     Object.assign(d,{x:0,y:0,z:hatch.z-3,vx:0,vy:0,vz:0,yaw:0,pitch:0,dash:0,charge:100,
       grounded:true,shield:100,respawn:1.35,orbs:[],breakers:[],safe:d.t+3,falls:d.falls+1});
   }
@@ -348,6 +352,12 @@ function takeCell(s,d,room,cell){
   spawn(d,room,room.reserve[d.wave-1]);
 }
 export function stepDeck(s,dt,k){
+  const q=s.deck.duel;
+  if(q?.preview||q?.result)return;
+  stepEncounter(s,dt,q?.hit?{}:k);
+  if(q)settleDuel(s);
+}
+function stepEncounter(s,dt,k){
   const d=s.deck,room=roomFor(d);
   d.t+=dt;
   if(d.respawn>0){d.respawn=Math.max(0,d.respawn-dt);return;}
@@ -402,7 +412,7 @@ export function stepDeck(s,dt,k){
   const next=grabTarget(d,room)?.i??null;
   if(next!==d.grab||d.t>=d.gripUntil)d.gripUntil=d.t+.45;
   d.grab=next;
-  if(d.execution)return;
+  if(d.execution||d.duel)return;
   for(let i=d.cells.length-1;i>=0;i--){
     const cell=d.cells[i];
     if(distance(cell,d)>1.36||d.y>cell.y+2.7)continue;
@@ -440,9 +450,10 @@ export function plotDeck(ctx,d,u,v,size){
     ctx.strokeStyle='#ff487d';ctx.lineWidth=.34;ctx.beginPath();ctx.arc(r.x,r.z,r.r,0,Math.PI*2);ctx.stroke();
   }
   const radius=Math.max(.72,2.95/scale);
-  dot(hatch.x,hatch.z,1.45*radius,'#ffad67');dot(hatch.x,hatch.z,.88*radius,'#101934');
+  if(!d.duel){dot(hatch.x,hatch.z,1.45*radius,'#ffad67');dot(hatch.x,hatch.z,.88*radius,'#101934');}
   for(const cell of d.cells)dot(cell.x,cell.z,radius,'#69ffe0');
   for(const e of d.drones){
+    if(e.ward)dot(e.x,e.z,Math.max(radius,e.r+1),'#54eee4');
     if(e.aim)line(e.x,e.z,e.aim.x,e.aim.z,'#ff875977',.15);
     if(d.grab===e.i)dot(e.x,e.z,e.r+1.02,'#ffc070');
     dot(e.x,e.z,Math.max(radius*.6,e.r),'#ff476e');
@@ -464,7 +475,7 @@ export function mapDeck(ctx,d){
   ctx.textAlign='center';
   ctx.font='bold 25px system-ui';ctx.fillStyle='#b9eeff';ctx.fillText(roomFor(d).title,240,71);
   ctx.font='bold 16px system-ui';ctx.fillStyle='#f1fcff';
-  ctx.fillText(d.execution?'Pulling the core':d.grab!=null?'R · Rip core':d.cells.length?'Collect the green fuel cells':'Return to the orange hatch',240,608);
+  ctx.fillText(d.execution?'Pulling the core':d.grab!=null?'R · Rip core':d.drones[0]?.ward?'Use Wave or dash into the guard':d.duel?'Defeat Danger   /   '+Math.max(0,Math.ceil(d.duel.limit-d.t))+' s':d.cells.length?'Collect the green fuel cells':'Return to the orange hatch',240,608);
   ctx.fillText('WASD or drag left to move  ·  X to fire',240,638);
   ctx.restore();
 }

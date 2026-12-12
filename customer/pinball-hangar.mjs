@@ -69,13 +69,14 @@ function effects(b,d,room,motion,t){
   for(const l of d.traces)tracer(b,l,d,motion,t);
 }
 
-export function createHangar(T,batch,geos,mats,expose,kit){
+export function createHangar(T,batch,geos,mats,expose,kit,repaint){
   geos.shell??=rounded(T);
   geos.spark??=new T.IcosahedronGeometry(1,1);
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(70,1,.041,175);
   scene.background=new T.Color('#071529');
   const live=batch(scene,geos,mats,false,true);
   const rig=dangerRig(T,scene);
+  rig.ready.then(repaint);
   const suit=makeSleeve(T,batch,geos,mats,kit);
   const point=new T.Vector3();
   let atrium,room;
@@ -84,6 +85,27 @@ export function createHangar(T,batch,geos,mats,expose,kit){
       atrium?.destroy();room=roomFor(d);
       atrium=buildAtrium(T,scene,batch,geos,mats,room,d.late);
       renderer.shadowMap.needsUpdate=true;
+    }
+    if(d.duel?.preview){
+      // Frame the actual opponent in the chosen room. The pose is frozen
+      // until the player starts, including on a slow first asset load.
+      const e=d.drones[0],narrow=w/h<1.1,t=1.37;
+      const hero={...e,angle:-.28+d.duel.angle,h:2.27};
+      const display={...d,t};
+      const az=narrow?.21:.31,distance=narrow?6.1:5.22;
+      camera.position.set(e.x+Math.sin(az)*distance,1.49,e.z+Math.cos(az)*distance);
+      camera.lookAt(e.x,narrow?2.42:2.06,e.z);
+      camera.fov=narrow?Math.min(81,48*h/w):50;
+      camera.setViewOffset(w,h,narrow?0:-w*.196,narrow?h*.235:0,w,h);
+      camera.updateMatrixWorld();
+      atrium.draw(live,display,t);rig.begin();
+      dangerArt(live,rig,hero,display,room,t,motion,0,floorAt);
+      live.piece('plane',e.x,e.z,.064,3.44,1,3.44,'#000000','shade');
+      const pilot=kit.attach(scene);
+      pilot.root.visible=false;
+      try{live.end();expose(scene,camera,true);}
+      finally{pilot.root.visible=true;camera.clearViewOffset();}
+      return;
     }
     const t=motion?d.t:0,s=Math.sin(d.yaw),c=Math.cos(d.yaw);
     const at=(x,z,y)=>[d.x+x*c+z*s,d.z+x*s-z*c,d.y+y];
@@ -105,7 +127,7 @@ export function createHangar(T,batch,geos,mats,expose,kit){
       return [(point.x+1)*.5*w,(1-point.y)*.5*h];
     };
     atrium.draw(live,d,t);
-    beacon(live,0,10,0,t,!!d.cells.length,{hidden:Math.hypot(d.x,d.z-10)<1.37});
+    if(!d.duel)beacon(live,0,10,0,t,!!d.cells.length,{hidden:Math.hypot(d.x,d.z-10)<1.37});
     for(const b of d.cells)beacon(live,b.x,b.z,b.y,t,true,false);
     rig.begin();
     if(d.execution?.remnant)dangerArt(live,rig,d.execution.remnant,d,room,t,motion,d.execution.progress,floorAt);
@@ -176,7 +198,7 @@ function overlay(ctx,d,w,h,project,room,motion){
     }
     if(e.type==='danger'){
       ctx.fillStyle=ink;ctx.fillRect(x-46.5,y-16,93,16);
-      const sign=e.stun>d.t?(e.elite&&!e.lost&&!e.cracked&&!e.parried?'ARMORED':'STAGGER'):e.aim?.strike?'EVADE':e.aim?'VOLLEY':e.cracked?'EXPOSED':'DANGER';
+      const sign=e.stun>d.t?(e.elite&&!e.lost&&!e.cracked&&!e.parried?'ARMORED':'STAGGER'):e.aim?.strike?'EVADE':e.aim?'VOLLEY':e.ward?'GUARD':e.cracked?'EXPOSED':'DANGER';
       word(ctx,sign,x,y-5,10,e.aim?amber:white,1);
       for(const side of [-1,1]){
         ctx.fillStyle=(e.lost&(side<0?1:2))?'#4b4c58':fuel;
@@ -231,11 +253,11 @@ function overlay(ctx,d,w,h,project,room,motion){
   }
   ctx.restore();
   ctx.fillStyle=hit?amber:white;ctx.fillRect(px-1.5,py-1.5,3,3);
-  const target=goal(d),distance=Math.ceil(Math.hypot(d.x-target.x,d.z-target.z));
+  const target=d.duel?d.drones[0]??d.lastBreak??d:goal(d),distance=Math.ceil(Math.hypot(d.x-target.x,d.z-target.z));
   const angle=Math.atan2(target.x-d.x,d.z-target.z)-d.yaw;
   const show=compact?75:59,top=h<370?53:show;
   const color=d.cells.length?fuel:amber;
-  const text=d.respawn?'SUIT RESTART':d.t-d.lastCell<.95?'CELL RECOVERED':(d.cells.length?'FUEL CELL':'REJOIN BALL')+'   '+distance+' m';
+  const text=d.duel?(d.dangerWon?'DANGER DOWN':target.ward?(distance<=12?'WAVE   /   '+distance+' m':'CLOSE TO 12 m'):'DANGER   '+distance+' m'):d.respawn?'SUIT RESTART':d.t-d.lastCell<.95?'CELL RECOVERED':(d.cells.length?'FUEL CELL':'REJOIN BALL')+'   '+distance+' m';
   plate(px-88,top-15,176,28);
   ctx.save();ctx.translate(px-66,top);ctx.rotate(angle);
   ctx.beginPath();ctx.moveTo(0,-8);ctx.lineTo(6,6);ctx.lineTo(0,3);ctx.lineTo(-6,6);ctx.fillStyle=color;ctx.fill();ctx.restore();
@@ -251,11 +273,11 @@ function overlay(ctx,d,w,h,project,room,motion){
   ctx.fillStyle=d.charge===100?spec.color:amber;ctx.fillRect(x+13,z+22,(width-26)*d.charge/100,4);
   word(ctx,(d.charge===100?'WAVE READY':'WAVE  '+Math.floor(d.charge)+'%')+'   ·   '+d.kills+' KO',x+width/2,z+(compact?36:42),compact?8:10,spec.color,1);
   if(d.overdrive>d.t){
-    const txt=d.overdrive-d.t>4.2?'+6 CHARGED VOLLEYS':'OVERDRIVE   '+(d.overdrive-d.t).toFixed(1)+' s';
+    const txt=!d.duel&&d.overdrive-d.t>4.2?'+6 CHARGED VOLLEYS':'OVERDRIVE   '+(d.overdrive-d.t).toFixed(1)+' s';
     plate(px-82,h-49,164,30);word(ctx,txt,px,h-30,11,amber,.6);
   }else if(!compact&&d.t<5.6){
     plate(px-192,h-49,384,30);
-    word(ctx,'WASD MOVE   /   SPACE DASH   /   SHIFT JUMP   /   C WAVE',px,h-30,10,white,.65);
+    word(ctx,d.drones[0]?.ward?'BREAK GUARD   /   C WAVE, DASH OR CUT A WING':'WASD MOVE   /   SPACE DASH   /   SHIFT JUMP   /   C WAVE',px,h-30,10,white,.65);
   }
   ctx.restore();
 }

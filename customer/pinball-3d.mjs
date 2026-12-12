@@ -550,7 +550,7 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
       return;
     }
     if(s.deck){
-      hangar??=createHangar(T,batching,geos,mats,expose,kit);
+      hangar??=createHangar(T,batching,geos,mats,expose,kit,repaint);
       hud.clearRect(0,0,width,height);
       hangar.draw(renderer,hud,s.deck,width,height,motion);
       return;

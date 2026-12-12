@@ -1,3 +1,4 @@
+import {duelMoves,prepareDuel,readDuels,saveDuel} from './pinball-duel.mjs';
 import {commandPanel,flatCommand} from './pinball-command-panel.mjs';
 import {flatChips,trackScore} from './pinball-reel.mjs';
 import {cards,capsuleShot,createTour,openTour,recordNames,sendWave,shotPaid} from './pinball-scoring.mjs';
@@ -489,6 +490,11 @@ function audioSystem() {
       note(at,pitch,end,dur,.064,voice);note(at,155,46,.13,.097);
       if(id==='fan')note(at+.015,349,49,.17,.038,'triangle');
       if(id==='chain'||id==='bank')note(at+.061,end*1.5,pitch*.67,.059,.025);
+    }else if(id==='guard'){
+      note(at,503,189,.1,.059,'triangle');note(at+.04,1172,694,.17,.036);
+    }else if(id==='shatter'){
+      [1226,1603,2180,2645,3010].forEach((p,i)=>note(at+.029*i,p,p*.23,.28,.049));
+      note(at,232,52,.32,.091,'triangle');
     }else if(id==='grab'){
       note(at,97,301,.23,.12,'triangle');note(at+.032,1720,131,.17,.044);
       note(at+.081,449,69,.155,.06,'triangle');
@@ -1016,7 +1022,7 @@ function mountPinball(host,options) {
     loading=true;
     import('./pinball-3d.mjs').then(({mountFoundry})=>{
       if(destroyed)return;
-      foundry=mountFoundry(rendererCanvas,()=>{lost=true;syncView();paint();},()=>{lost=false;syncView();paint();},()=>{if(!destroyed&&s.locker){updateLocker();paint();}});
+      foundry=mountFoundry(rendererCanvas,()=>{lost=true;syncView();paint();},()=>{lost=false;syncView();paint();},()=>{if(destroyed)return;if(s.locker){updateLocker();paint();}else if(s.deck&&!running)paint();});
       try{if(localStorage.getItem('inta.arcade.optics')==='off')foundry.lights(false);}catch{}
       syncView();paint();
     }).catch(err=>{
@@ -1114,10 +1120,11 @@ function mountPinball(host,options) {
       waveButton.disabled=deck.charge<100;
       waveButton.textContent=waveButton.disabled?Math.floor(deck.charge)+'%':'Wave';
       waveButton.setAttribute('aria-label',waveButton.disabled?'Wave charging, '+Math.floor(deck.charge)+' percent':'Discharge wave');
-      radar.textContent=deck.cells.length?'FUEL   '+(3-deck.cells.length)+' / 3':'RETURN TO BALL';
+      const duel=deck.duel,foe=duel&&deck.drones[0];
+      radar.textContent=duel?Math.max(0,Math.ceil(duel.limit-(duel.grip??duel.hit??deck.t)))+' s   /   '+roomFor(deck).name:deck.cells.length?'FUEL   '+(3-deck.cells.length)+' / 3':'RETURN TO BALL';
       q('[data-score]').textContent=String(s.score).padStart(6,'0');
       q('[data-ball-label]').textContent='SUIT';q('[data-ball]').textContent=deck.shield+'%';
-      q('[data-boost-label]').textContent='DRONES';q('[data-boost]').textContent=deck.drones.length;
+      q('[data-boost-label]').textContent=duel?'DANGER':'DRONES';q('[data-boost]').textContent=duel?(foe?.hp??0):deck.drones.length;
       novaButton.disabled=!running||lost;novaButton.hidden=false;
       novaButton.textContent=deck.camera==='third'?'1st person':'3rd person';
       novaButton.title='Switch view (V)';novaButton.setAttribute('aria-label',novaButton.textContent);
@@ -1125,7 +1132,7 @@ function mountPinball(host,options) {
       q('[data-launch]').title='Dash · Space';q('[data-launch]').disabled=!running;
       q('[data-hold=fire]').disabled=!running;
       q('[data-hold=left]').textContent='Move left';q('[data-hold=right]').textContent='Move right';
-      q('[data-pause]').disabled=false;q('[data-pause]').textContent=running?'Pause':'Resume';
+      q('[data-pause]').disabled=!!(duel?.preview||duel?.result);q('[data-pause]').textContent=running?'Pause':'Resume';
       q('[data-nudge]').disabled=true;
       return;
     }
@@ -1222,6 +1229,7 @@ function mountPinball(host,options) {
     if(host.contains(document.activeElement))overlay.querySelector('button').focus({preventScroll:true});
   }
   function fresh(){
+    delete cabinet.dataset.duelScreen;
     toastUntil=-1;
     s=createPinballState();
     if(mode!=='classic') {
@@ -1238,13 +1246,14 @@ function mountPinball(host,options) {
     begun=false;
   }
   function resume(){
-    if(destroyed||s.locker||s.siege?.stage==='draft')return;
+    if(destroyed||s.locker||s.deck?.duel?.preview||s.deck?.duel?.result||s.siege?.stage==='draft')return;
     if(s.phase==='over'||(!begun&&s.siege?.day&&s.siege.day!==new Date().toISOString().slice(0,10)))fresh();
-    if(!begun){begun=true;options.react?.('start',{mode});if(s.fleet&&!s.fleet.slot&&!s.tour?.league)storeFleetCheckpoint(localStorage,s);}
+    if(!begun){begun=true;options.react?.('start',{mode});if(s.fleet&&!s.fleet.challenge&&!s.fleet.slot&&!s.tour?.league)storeFleetCheckpoint(localStorage,s);}
     q('[data-arsenal]').hidden=true;
     running=true;overlay.hidden=true;updateScore();options.audio.unlock();clock.start();canvas.focus({preventScroll:true});
   }
   function saveHigh(){
+    if(s.fleet?.challenge)return;
     const scoreImproved=s.score>bestScore();
     const waveImproved=s.siege?.endless&&begun&&s.siege.wave>record.endlessWave;
     if(!scoreImproved&&!waveImproved)return;
@@ -1308,8 +1317,78 @@ function mountPinball(host,options) {
     drag=null;delete s.locker;delete cabinet.dataset.locker;
     menu();paint();q('[data-fit-suit]')?.focus({preventScroll:true});
   }
+  function showDuel(index=0,weapon=s.siege.armament){
+    fresh();
+    s.siege.armament=weapon;
+    s.fleet.index=index;s.fleet.challenge=true;
+    s.phase='playing';dismount(s);s.events.length=0;
+    prepareDuel(s.deck);menu();updateScore();paint();
+    q('[data-duel-go]').focus({preventScroll:true});
+  }
+  function duelCard(){
+    const d=s.deck,log=readDuels(localStorage),best=log[+d.late],mask=best.mask;
+    cabinet.dataset.duelScreen='choice';
+    const names=duelMoves.map(([name],i)=>
+      `<button type="button" data-technique="${i}" aria-pressed="false" data-earned="${!!(mask&1<<i)}" aria-label="${name}${mask&1<<i?', earned':''}">${name}</button>`).join('');
+    overlay.innerHTML=`<section class="inta-danger" aria-label="Duel Danger">
+      <div class="inta-danger-content">
+        <small>ONE LIFE &nbsp; / &nbsp; ${d.duel.limit} S &nbsp; / &nbsp; ${esc(armaments[d.weapon].name)}</small>
+        <h4>Danger</h4>
+        <div class="inta-danger-field" role="group" aria-label="Arena">
+          <button type="button" data-duel-area="0" aria-pressed="${!d.late}">Sunwell</button>
+          <button type="button" data-duel-area="2" aria-pressed="${d.late}">Nightglass · Elite</button>
+        </div>
+        <span>Finishers &nbsp; ${duelMoves.filter((_,i)=>mask&1<<i).length}/4${best.ms?' &nbsp; · &nbsp; Best '+(best.ms/1000).toFixed(2)+' s':''}</span>
+        <div class="inta-danger-moves" role="group" aria-label="Finisher instructions">${names}</div>
+        <p data-tech-tip aria-live="polite"></p>
+        <div class="inta-danger-enter">
+          <button class="inta-arcade-primary" data-duel-go type="button">Start duel</button>
+          <button data-duel-exit type="button">Back</button>
+        </div>
+      </div>
+      <label class="inta-danger-spin">Rotate<input type="range" min="-180" max="180" value="${Math.round(d.duel.angle*180/Math.PI)}" aria-label="Rotate Danger"></label>
+    </section>`;
+    q('.inta-danger-spin input').addEventListener('input',e=>{
+      d.duel.angle=e.target.value*Math.PI/180;paint();
+    });
+    duelTip(Math.max(0,duelMoves.findIndex((_,i)=>!(mask&1<<i))));
+  }
+  function duelTip(i){
+    for(const b of overlay.querySelectorAll('[data-technique]'))b.setAttribute('aria-pressed',String(+b.dataset.technique===i));
+    q('[data-tech-tip]').textContent=duelMoves[i][1];
+  }
+  function startDuel(){
+    delete cabinet.dataset.duelScreen;
+    s.deck.duel.preview=false;resume();
+    notice='Defeat Danger before time runs out. Fire with X, use C for Wave and R to rip her core.';
+    q('[data-notice]').textContent=notice;paint();
+  }
+  function duelResult(){
+    const d=s.deck,{ms,won,finish}=d.duel.result;
+    const {record,unsaved}=d.duel;
+    cabinet.dataset.duelScreen='result';
+    overlay.innerHTML=`<section class="inta-danger-result" aria-label="Duel results">
+      <small>${roomFor(d).title} &nbsp; / &nbsp; ${won?'VICTORY':'DEFEAT'}</small>
+      <h4>${esc(finish)}</h4>
+      <p>${(ms/1000).toFixed(2)} s${unsaved?' · Could not save locally':record?' · New best time':''} &nbsp; / &nbsp; ${s.score.toLocaleString()} points</p>
+      <div class="inta-danger-enter"><button class="inta-arcade-primary" data-duel-retry type="button">Rematch</button>
+      <button data-duel-area="${s.fleet.index}" type="button">Setup</button><button data-duel-exit type="button">Back</button></div>
+    </section>`;
+  }
+  function exitDuel(){
+    const weapon=s.siege.armament;
+    stop();fresh();s.siege.armament=weapon;showMode();
+    q('[data-notice]').textContent='Ready to play.';
+    q('[data-duel]').focus({preventScroll:true});
+  }
   function menu(){
     overlay.hidden=false;
+    delete cabinet.dataset.duelScreen;
+    if(s.deck?.duel){
+      q('[data-arsenal]').hidden=true;
+      if(s.deck.duel.preview){duelCard();return;}
+      if(s.deck.duel.result){duelResult();return;}
+    }
     if(s.siege?.stage==='draft'){draft();return;}
     const {title,guide,start}=PINBALL_MODES[mode];
     q('[data-arsenal]').hidden=!s.fleet||begun;
@@ -1319,7 +1398,7 @@ function mountPinball(host,options) {
         const label=slot==='fleet'?'Resume':approachNames[slot];
         return `<button type="button" data-fleet-continue="${slot}" title="${score.toLocaleString()} points">${label} at ${ships[index].name}</button>`;
       }).join('');
-      overlay.innerHTML=`<button class="inta-arcade-primary" data-fleet-deploy="pulse" type="button">Launch fleet run</button><div class="inta-start-options"><button data-rally type="button">Score run</button><button data-raid type="button">Raid a ship</button><button data-walk type="button">Fuel run</button><button data-fit-suit type="button" ${!foundry||lost||view==='flat'?'hidden':''}>Flight suit</button></div>${slots.length?`<div class="inta-resume-list" role="group" aria-label="Continue a saved run">${checkpoints}</div>`:''}`;
+      overlay.innerHTML=`<button class="inta-arcade-primary" data-fleet-deploy="pulse" type="button">Launch fleet run</button><div class="inta-start-options"><button data-rally type="button">Score run</button><button data-raid type="button">Raid a ship</button><button data-walk type="button">Fuel run</button><button data-duel type="button">Duel Danger</button><button data-fit-suit type="button" ${!foundry||lost||view==='flat'?'hidden':''}>Flight suit</button></div>${slots.length?`<div class="inta-resume-list" role="group" aria-label="Continue a saved run">${checkpoints}</div>`:''}`;
       chooseWeapon(s.siege.armament);
       return;
     }
@@ -1381,13 +1460,24 @@ function mountPinball(host,options) {
         case 'solace-rescue':announce('Solace recovered your ball');break;
         case 'dismount':clearControls();notice='On foot! Retrieve three cells and bring them to the ball.';break;
         case 'deck-diving':notice='Danger is diving. Dodge across the marked path or dash into her.';break;
+        case 'deck-guard':notice='Break the guard with Wave, dash or a wing hit.';break;
+        case 'deck-shatter':notice='Guard down. Close in for a finisher.';break;
         case 'deck-shear':notice='Wing severed. The fan is weaker. Close in to rip the core.';break;
         case 'deck-stagger':notice='Shot returned. Danger is staggered!';break;
         case 'deck-breach':notice='Danger exposed. Close in and use Wingbreaker.';break;
-        case 'deck-flight':notice='Danger defeated. Shield repaired and six overload volleys stored.';break;
+        case 'duel-complete':{
+          stop();options.audio.stop();
+          const {record,unsaved}=saveDuel(localStorage,s.deck);
+          Object.assign(s.deck.duel,{record,unsaved});
+          options.react?.(e.won?'victory':'defeat',{mode,score:s.score});
+          options.audio.play(e.won?'siege-victory':'over');
+          notice=e.finish+' · '+(e.ms/1000).toFixed(2)+' seconds.';
+          menu();q('[data-duel-retry]').focus({preventScroll:true});break;
+        }
+        case 'deck-flight':notice=s.deck?.duel?'Danger defeated.':'Danger defeated. Shield repaired and six overload volleys stored.';break;
         case 'deck-wind':notice='Warden shockwave. Jump, dash or use your Wave to clear it.';break;
-        case 'deck-rip':notice=e.style+' +'+e.score+' · Shield recovered. Charged volleys stored.';break;
-        case 'deck-motor':notice='Overdrive for six seconds. Six charged volleys stored for the ball.';break;
+        case 'deck-rip':notice=s.deck?.duel?e.style+' +'+e.score:e.style+' +'+e.score+' · Shield recovered. Charged volleys stored.';break;
+        case 'deck-motor':notice=s.deck?.duel?'Overdrive for six seconds.':'Overdrive for six seconds. Six charged volleys stored for the ball.';break;
         case 'deck-cell':notice=s.deck?.cells.length?'Cell recovered. Follow the fuel signal.':'All three cells secured. Head back to the ball.';break;
         case 'refuelled':
           if(s.fleet.slot==='fuel'&&s.siege.wave===1)storeFleetCheckpoint(localStorage,s);
@@ -1476,6 +1566,14 @@ function mountPinball(host,options) {
   function click(e){
     const button=e.target.closest('button');if(!button||!host.contains(button))return;
     if(button===startWave){fightNow();return;}
+    if(button.hasAttribute('data-duel')){showDuel();return;}
+    if(s.deck?.duel){
+      if(button.hasAttribute('data-duel-exit')){exitDuel();return;}
+      if(button.dataset.duelArea!=null){showDuel(+button.dataset.duelArea);return;}
+      if(button.hasAttribute('data-duel-retry')){showDuel(s.fleet.index);startDuel();return;}
+      if(button.hasAttribute('data-duel-go')){startDuel();return;}
+      if(button.dataset.technique!=null){duelTip(+button.dataset.technique);return;}
+    }
     if(button.hasAttribute('data-rally')&&s.fleet){selectScoreShip();return;}
     if(button.hasAttribute('data-score-back')){fresh();showMode();overlay.querySelector('[data-rally]')?.focus({preventScroll:true});return;}
     if(button.dataset.scoreShip!=null){startScoreRun(Number(button.dataset.scoreShip));return;}
@@ -1641,6 +1739,9 @@ function mountPinball(host,options) {
   }
   const keyActions={arrowleft:'left',a:'left',arrowright:'right',d:'right',' ':'charge',x:'fire',c:'nova',p:'pause',shift:'nudge'};
   function key(e){
+    if(s.deck?.duel&&!running&&host.contains(document.activeElement)&&e.type==='keydown'&&e.key==='Escape'&&!expanded){
+      e.preventDefault();exitDuel();return;
+    }
     if(s.locker&&host.contains(document.activeElement)){
       if(e.type==='keydown'&&e.key==='Escape'){e.preventDefault();closeLocker();}
       return;
@@ -1795,9 +1896,9 @@ function mountPinball(host,options) {
     mode,tour:s.tour,multiplier:s.multiplier,charge:s.charge,chargeHits:s.chargeHits,overdrive:s.t<s.overdriveUntil,
     deck:s.deck&&{room:roomFor(s.deck).name,x:s.deck.x,y:s.deck.y,z:s.deck.z,yaw:s.deck.yaw,pitch:s.deck.pitch,
       time:s.deck.t,grab:s.deck.grab,finisher:s.deck.execution?.type,technique:s.deck.execution?.route,execution:s.deck.execution?.progress,finishes:s.deck.finishes,reclaimed:s.deck.reclaimed,
-      view:s.deck.camera,overdrive:s.deck.overdrive-s.deck.t,bonus:s.deck.bonus,breakers:s.deck.breakers.length,drones:s.deck.drones.length,cells:s.deck.cells,hp:s.deck.shield,weapon:s.deck.weapon,
+      view:s.deck.camera,duel:s.deck.duel,overdrive:s.deck.overdrive-s.deck.t,bonus:s.deck.bonus,breakers:s.deck.breakers.length,drones:s.deck.drones.length,cells:s.deck.cells,hp:s.deck.shield,weapon:s.deck.weapon,
       charge:s.deck.charge,shots:s.deck.shots,zoom:s.deck.zoom,critical:s.deck.critical,parries:s.deck.parries,kills:s.deck.kills,dash:s.deck.dash,grounded:s.deck.grounded,locked,
-      targets:s.deck.drones.map(({i,type,x,z,h,hp,aim,stun,swoop,lost,angle,fold,fray,parried})=>({i,type,x,z,h,hp,alert:!!aim,stun:stun>s.deck.t,diving:!!swoop,lost,...(type==='danger'?{angle,fold,fray,parried}:{})})),incoming:s.deck.orbs.length},
+      targets:s.deck.drones.map(({i,type,x,z,h,hp,aim,stun,swoop,lost,angle,fold,fray,parried,ward})=>({i,type,x,z,h,hp,alert:!!aim,stun:stun>s.deck.t,diving:!!swoop,lost,...(type==='danger'?{angle,fold,fray,parried,ward}:{})})),incoming:s.deck.orbs.length},
     fleet:s.fleet&&{captured:s.fleet.captured,support:[supportRank(s,0),supportRank(s,1)],fuel:s.fleet.fuel,forwardOnly:s.fleet.forwardOnly,ship:shipFor(s.fleet).name,index:s.fleet.index,departure:s.fleet.departure,gate:shipFor(s.fleet).gate,flight:s.fleet.flight?.time,aiming:s.fleet.flight?.aiming,course:s.fleet.flight?.lane,power:s.fleet.flight?.power,drift:s.fleet.flight?.drift,rings:s.fleet.flight?.rings,visit:s.fleet.visit,armament:s.siege.armament},
     siege:s.siege&&{stage:s.siege.stage,wave:s.siege.wave,day:s.siege.day,endless:s.siege.endless,hull:s.siege.hull,kills:s.siege.kills,shots:s.siege.shots,
       rounds:s.siege.rounds,capacity:capacity(s.siege),reloads:s.siege.reloads||0,overload:s.siege.overload,

@@ -229,6 +229,20 @@ export function dangerArt(live,rig,e,d,room,t,motion,progress,floorAt){
       piece('gem',...end,.32,.25,.155,spark,'glass');
     }
   }
+  if(!d.duel?.preview&&(e.ward||d.t-e.shed<.45)){
+    const f=e.ward?0:clamp((d.t-e.shed)/.45);
+    const ping=motion&&d.t-e.blockedAt<.126;
+    const tint=ping?'#fff7cb':'#67ede5';
+    // A segmented iris leaves both wing hinges exposed.
+    for(let i=0;i<12;i++){
+      const a=i*Math.PI/6+t*.5,cos=Math.cos(a),sin=Math.sin(a);
+      const r=.74+(ping?.07:0)+f*(1+.18*(i%4));
+      const p=pt(cos*r,.63+.19*f,sin*r-.09-f*f);
+      const b=pt(cos*r-sin*.18,.63+.19*f,sin*r+cos*.18-.09-f*f);
+      bar(...p,...b,.031*(1-f),.039*(1-f),tint,'light');
+      pose('gem',...p,.095*(1-f),.126*(1-f),.06,tint,'glass',a,e.angle,a+f*6);
+    }
+  }
   if(progress<.47){
     const heart=pt(.013,.286+.084*Math.sin(progress*5),.019);
     pose('ring',...heart,.127,.07,.127,spark,'light',Math.PI/2,e.angle);
@@ -242,7 +256,7 @@ export function dangerArt(live,rig,e,d,room,t,motion,progress,floorAt){
     if(tt>.74||progress>.86)continue;
     const range=(1-.59*(e.fold||0)),w=v*(1.58*range+tt*1.43);
     const pin=pt(w,-.71,.51-tt*tt*4);
-    if(!lost&&(aim||e.fray?.[k])&&progress===0){
+    if(!lost&&(aim||e.fray?.[k]||e.ward&&!d.duel?.preview)&&progress===0){
       const r=.31+.062*prime;
       pose('ring',...pin,r,.26,r,spark,'light',Math.PI/2,e.angle);
       pose('plane',...pin,1.47*pulse,1,1.47*pulse,spark,'bloom',Math.PI/2,e.angle);
