@@ -1,6 +1,7 @@
 import {gameSaves} from './pinball-saves.mjs';
 import {logFlight} from './pinball-flight-log.mjs';
 import {debrief} from './pinball-debrief.mjs';
+import {beginLesson,flyLesson,mountSchool,sightRing,lessons} from './pinball-school.mjs';
 import {bridge,updateKit} from './pinball-bridge.mjs';
 import {captureFinish,startReview} from './pinball-replay.mjs';
 import {batContact,checkClimb,clearStreak,recoilRam,stuntPanel} from './pinball-kinetics.mjs';
@@ -973,11 +974,19 @@ function mountPinball(host,options) {
   const takes=new WeakMap();
   let review=null,restoreScreen=null,port=null;
   const controls={left:false,right:false,charge:false,fire:false,aim:null,nova:false};
+  // A phone tap can begin and end between two renders. Give digital
+  // presses a short mechanical stroke. Analogue triggers keep their
+  // full travel, including an intentionally soft cradle.
+  const flick={left:0,right:0};
+  function pressBat(side){
+    if(!s.deck&&running&&(side==='left'||side==='right')&&s.phase==='playing'&&!s.fleet?.flight)flick[side]=5;
+  }
   const gamepadAim={x:0,y:0};
   const cabinet=q('.inta-pinball-cabinet');
   cabinet.querySelector('.inta-pinball-controls').append(q('[data-fullscreen]'));
   const screen=q('.inta-pinball-screen');
   const startWave=q('[data-next-wave]');
+  const school=mountSchool(screen,q('.inta-pinball-controls'),gameSaves);
   let music=gameSaves.getItem('inta.arcade.music')!=='off',cursor=null;
   let hover=null,queued=null,keyboardTarget=null;
   function queueVolley(aim=null){
@@ -1030,7 +1039,7 @@ function mountPinball(host,options) {
   screen.append(launchHud);
   function updateLaunch(){
     const f=s.fleet?.flight;
-    toast.hidden=s.t>=toastUntil||!!s.deck||!!f||!running;
+    toast.hidden=!!s.school||s.t>=toastUntil||!!s.deck||!!f||!running;
     launchHud.hidden=!f?.aiming;
     if(!f?.aiming)return;
     const to=destination(s.fleet,f.lane);
@@ -1192,6 +1201,27 @@ function mountPinball(host,options) {
     </section>`;
     overlay.querySelector('[data-score-ship]').focus({preventScroll:true});
   }
+  function lesson(index){
+    if(!s.fleet||!lessons[index]||(!s.school&&cabinet.dataset.duelScreen!=='bridge'))return;
+    const restore=s.school?.restore||s.siege.armament;
+    stop();fresh();s.physics=physics;
+    beginLesson(s,index,restore,stepPinball);
+    updateFleetRoute();resume();paint();
+    q('[data-notice]').textContent='Recoil school. Practice does not affect your run.';
+  }
+  function graduate(){
+    if(!s.school)return;
+    const restore=s.school.restore;
+    stop();fresh();s.siege.armament=restore;showMode();
+    q('[data-notice]').textContent=school.record.first()<0?'All six tricks cleared.':'Ready to play.';
+    q('[data-school]').focus({preventScroll:true});
+  }
+  function nextLesson(){
+    const p=s.school;
+    if(!p)return;
+    const next=p.stage==='done'?school.record.first(p.index+1):(p.index+1)%lessons.length;
+    if(next<0)graduate();else lesson(next);
+  }
   function startScoreRun(index){
     if(!s.fleet||!Number.isInteger(index)||!ships[index])return;
     const weapon=s.siege.armament;
@@ -1297,7 +1327,7 @@ function mountPinball(host,options) {
     }
     q('[data-pause]').disabled=s.phase==='over'||siege?.stage==='draft'||!begun;
     q('[data-pause]').textContent=running?'Pause':'Resume';
-    q('[data-nudge]').disabled=s.phase!=='playing'||!running;
+    q('[data-nudge]').disabled=!!s.school||s.phase!=='playing'||!running;
   }
   function perks(){
     const traits=[
@@ -1324,6 +1354,9 @@ function mountPinball(host,options) {
   function paint(){
     if(destroyed)return;
     updateLaunch();
+    const studying=!!s.school&&running;
+    if(cabinet.hasAttribute('data-practice')!==studying)cabinet.toggleAttribute('data-practice',studying);
+    school.update(s,device,running,cabinet.dataset.duelScreen==='bridge');
     const aim=controls.aim||keyboardTarget||(!controls.fire&&running&&hover&&s.siege&&!s.deck&&s.phase==='playing'?point(hover):null);
     if(foundry&&!lost&&view!=='flat'){
       try{foundry.draw(review?.deck?{...s,deck:review.deck}:s,mode,view,settings.motion!==false,aim);return;}
@@ -1342,12 +1375,17 @@ function mountPinball(host,options) {
     ctx.restore();
     if(s.fleet?.flight)return;
     chambers(ctx,s,480,680,settings.motion!==false);
+    if(s.school){
+      const [zoom,cx,cy]=mapOffset(s);
+      sightRing(ctx,s,480,680,(x,y)=>[240+zoom*(x-cx),340+zoom*(y-cy)]);
+      return;
+    }
     stuntPanel(ctx,s,480,680,settings.motion!==false);
     trackScore(ctx,s,480,680);commandPanel(ctx,s,480,680);
     if(!isLong(s)||s.ball.y>280)options.character?.draw(ctx,350,470,64,s.t*1000,s.phase==='over'?(s.siege?.stage==='victory'?'celebrate':'recover'):s.phase==='ready'?'think':'idle',settings.motion!==false);
   }
   function clearControls(){
-    hover=queued=keyboardTarget=null;
+    hover=queued=keyboardTarget=null;flick.left=flick.right=0;
     releaseLook();
     sightToggle=mouseAim=mouseTrigger=false;
     controls.sight=false;controls.course=null;cursor=null;keys.clear();pointerHolds.clear();pads.clear();
@@ -1364,7 +1402,7 @@ function mountPinball(host,options) {
     running=false;clock.stop();last=0;acc=0;clearControls();saveHigh();updateScore();paint();
   }
   function openStation(){
-    if(!s.fleet||running||review||s.locker||port)return;
+    if(!s.fleet||running||review||s.locker||port||s.school)return;
     options.audio.stop();
     restoreScreen={children:[...overlay.childNodes],screen:cabinet.dataset.duelScreen};
     cabinet.dataset.duelScreen='port';
@@ -1414,7 +1452,7 @@ function mountPinball(host,options) {
     if(review){review.halt();return;}
     if(!running)return;
     stop();notice=reason;q('[data-notice]').textContent=notice;overlay.hidden=false;
-    overlay.innerHTML=`<h4>Game paused.</h4><p>${esc(reason)}</p><button type="button" data-start class="inta-arcade-primary">Resume ${modeName()}</button>${replayButton()}${portButton(gameSaves,s)}`;
+    overlay.innerHTML=`<h4>Game paused.</h4><p>${esc(reason)}</p><button type="button" data-start class="inta-arcade-primary">Resume ${modeName()}</button>${replayButton()}${s.school?'<button type="button" data-exit-school>Exit lesson</button>':portButton(gameSaves,s)}`;
     options.audio.stop();
     if(host.contains(document.activeElement))overlay.querySelector('button').focus({preventScroll:true});
   }
@@ -1443,6 +1481,7 @@ function mountPinball(host,options) {
     if(destroyed||port||review||s.locker||s.deck?.duel?.preview||s.deck?.duel?.result||s.siege?.stage==='draft')return;
     if(s.phase==='over'||(!begun&&s.siege?.day&&s.siege.day!==new Date().toISOString().slice(0,10)))fresh();
     leaveBridge();
+    if(s.school)begun=true;
     if(!begun){
       begun=true;options.react?.('start',{mode});boardFlight(gameSaves,s);
       if(s.fleet&&!s.fleet.challenge&&!s.fleet.slot&&!s.tour?.league)storeFleetCheckpoint(gameSaves,s);
@@ -1451,6 +1490,7 @@ function mountPinball(host,options) {
     running=true;overlay.hidden=true;updateScore();options.audio.unlock();clock.start();canvas.focus({preventScroll:true});
   }
   function saveHigh(){
+    if(s.school)return;
     if(begun&&s.log)postScore(gameSaves,s);
     if(s.fleet?.challenge)return;
     const scoreImproved=s.score>bestScore();
@@ -1663,6 +1703,10 @@ function mountPinball(host,options) {
   }
   function events(){
     if(!s.events.length)return;
+    if(s.school){
+      for(const e of s.events.splice(0))options.audio.play(e.type);
+      return;
+    }
     for(const e of s.events.splice(0)){
       if(s.log){
         const goal=stationMilestone(s,e);
@@ -1803,7 +1847,22 @@ function mountPinball(host,options) {
     if(queued&&(!play||s.t>queued.until||s.t<s.tiltUntil))queued=null;
     const tap=queued&&s.siege.elapsed+1/120>=s.siege.cooldown;
     const aim=controls.aim||keyboardTarget||(tap&&queued.aim);
-    stepPinball(s,1/120,tap||keyboardTarget?{...controls,aim,fire:!!tap||controls.fire}:controls);
+    let input=tap||keyboardTarget?{...controls,aim,fire:!!tap||controls.fire}:controls;
+    if(flick.left||flick.right){
+      if(!s.deck&&s.phase==='playing'){
+        if(input===controls)input={...input};
+        if(flick.left){input.left=true;input.leftPower=1;flick.left--;}
+        if(flick.right){input.right=true;input.rightPower=1;flick.right--;}
+      }else flick.left=flick.right=0;
+    }
+    if(s.school){
+      const stage=s.school.stage;
+      flyLesson(s,1/120,input,stepPinball);
+      if(s.school.stage==='done'&&stage!=='done')school.record.mark(s.school.index);
+      if(tap)queued=null;
+      events();return;
+    }
+    stepPinball(s,1/120,input);
     if(settings.motion!==false&&!s.deck&&s.phase==='playing')chronicle(s);
     if(tap)queued=null;
     if(s.deck?.execution?.progress===0&&s.deck.execution.type==='danger'){
@@ -1818,6 +1877,9 @@ function mountPinball(host,options) {
     while(acc>=1/120&&running){acc-=1/120;step();}
     last=0;updateScore();paint();
   }
+  function wakeLesson(){
+    if(running&&s.school)clock.start();
+  }
   function loop(now){
     if(!host.isConnected){destroy();return;}
     readGamepad();
@@ -1826,9 +1888,15 @@ function mountPinball(host,options) {
     if(music)options.audio.score(s);
     if(cursor&&controls.aim&&controls.aim!==gamepadAim)controls.aim=point(cursor);
     acc+=Math.min(.08,last?(now-last)/1000:0);last=now;
+    const stepped=acc>=1/120;
     while(acc>=1/120&&running){acc-=1/120;step();}
 
     paint();if(now-scoreStamp>180){updateScore();scoreStamp=now;}
+    // An idle shot cue needs no world simulation or GPU frames. Pads
+    // must still be sampled because the browser has no button events.
+    if(s.school&&gamepadIndex===null&&stepped&&s.school.stage!=='fired'&&s.school.stage!=='stroke'){
+      last=acc=0;clock.stop();
+    }
   }
   function launch(){if(!running)return;options.audio.unlock();if(launchPinball(s)){events();updateScore();}}
   function click(e){
@@ -1837,6 +1905,14 @@ function mountPinball(host,options) {
       if(overlay.contains(button)){port.act(button);return;}
       if(button.dataset.mode||button.hasAttribute('data-restart'))closeStation();
       else if(!button.dataset.view&&!button.hasAttribute('data-optics')&&!button.hasAttribute('data-soundtrack')&&!button.hasAttribute('data-fullscreen'))return;
+    }
+    if(button.hasAttribute('data-school')){lesson(Math.max(0,school.record.first()));return;}
+    if(s.school){
+      if(button.hasAttribute('data-exit-school')){graduate();return;}
+      if(button.hasAttribute('data-replay-lesson')){lesson(s.school.index);return;}
+      if(button.hasAttribute('data-next-lesson')){nextLesson();return;}
+      if(button.dataset.drill!=null){lesson(+button.dataset.drill);return;}
+      if(button.hasAttribute('data-nudge'))return;
     }
     if(button.hasAttribute('data-station')){openStation();return;}
     if(button.hasAttribute('data-again')&&report){flyAgain();return;}
@@ -1957,6 +2033,7 @@ function mountPinball(host,options) {
       controls.fire||=controls.manual;
     }
     if(!held('aim'))controls.aim=stick;
+    wakeLesson();
   }
   function syncControllerClock(){
     if(destroyed||running)return;
@@ -1968,6 +2045,7 @@ function mountPinball(host,options) {
     if(e.type==='gamepadconnected'&&e.gamepad.mapping==='standard'&&gamepadIndex===null)gamepadIndex=e.gamepad.index;
     if(e.type==='gamepaddisconnected'&&e.gamepad.index===gamepadIndex){controls.stickX=controls.stickZ=controls.tilt=0;gamepadIndex=null;gamepadButtons=padConsumed=0;gamepadCharge=false;refreshInput(0,null);}
     q('[data-gamepad-guide]').hidden=gamepadIndex===null;
+    wakeLesson();
     syncControllerClock();
   }
   function readGamepad(){
@@ -1984,6 +2062,9 @@ function mountPinball(host,options) {
     gamepadButtons=buttons;
     if(device!=='pad'&&(pressed||pad.axes.some(x=>Math.abs(x)>.22)))inputFrom('pad');
     if(!running){
+      if(pressed&8&&cabinet.dataset.duelScreen==='bridge'){
+        padConsumed|=raw;gamepadButtons=0;lesson(Math.max(0,school.record.first()));return;
+      }
       if(review&&!overlay.hidden)review.pad(pad,performance.now());
       if(!pressed||overlay.hidden)return;
       const left=pressed&(1<<14),right=pressed&(1<<15);
@@ -2028,6 +2109,16 @@ function mountPinball(host,options) {
       return;
     }
     if(pressed&PINBALL_PAD.start){pause();return;}
+    if(s.school){
+      if(pressed&(1|2|8|1<<14|1<<15)){
+        padConsumed|=raw;gamepadButtons=0;
+        if(pressed&2)graduate();
+        else if(pressed&8)lesson(s.school.index);
+        else if(pressed&(1<<14))lesson((s.school.index+lessons.length-1)%lessons.length);
+        else nextLesson();
+        return;
+      }
+    }
     if(!startWave.hidden&&(pressed&PINBALL_PAD.up)){fightNow();return;}
     if(s.deck){
       if(pressed&8)flipCamera();
@@ -2044,7 +2135,9 @@ function mountPinball(host,options) {
       if(buttons&(1<<7)){controls.auto=false;controls.manual=true;controls.fire=true;}
       return;
     }
-    if(pressed&PINBALL_PAD.nudge){nudgePinball(s,s.ball.x<240?1:-1);events();}
+    if(pressed&16)pressBat('left');
+    if(pressed&32)pressBat('right');
+    if(!s.school&&pressed&PINBALL_PAD.nudge){nudgePinball(s,s.ball.x<240?1:-1);events();}
     if((pressed&PINBALL_PAD.action)&&(s.phase==='ready'||s.fleet?.flight?.aiming))gamepadCharge=true;
     if(gamepadCharge&&!(buttons&PINBALL_PAD.action)){gamepadCharge=false;launch();}
     const x=pad.axes[2]||0,y=pad.axes[3]||0;
@@ -2099,7 +2192,16 @@ function mountPinball(host,options) {
       else if(e.key.toLowerCase()==='p'){e.preventDefault();review.play();}
       return;
     }
+    if(s.school&&running&&e.type==='keydown'&&!e.repeat&&host.contains(document.activeElement)){
+      const k=e.key.toLowerCase();
+      if(k==='escape'&&!expanded&&document.fullscreenElement!==cabinet){e.preventDefault();graduate();return;}
+      if(k==='r'){e.preventDefault();lesson(s.school.index);return;}
+      if(k==='enter'&&e.target===canvas){e.preventDefault();nextLesson();return;}
+    }
     if(s.bridge&&host.contains(document.activeElement)&&e.type==='keydown'&&!e.repeat){
+      if(e.key.toLowerCase()==='t'&&cabinet.dataset.duelScreen==='bridge'){
+        e.preventDefault();lesson(Math.max(0,school.record.first()));return;
+      }
       if(['ArrowLeft','ArrowRight'].includes(e.key)){
         e.preventDefault();cycleWeapon(e.key==='ArrowLeft'?-1:1);return;
       }
@@ -2131,11 +2233,12 @@ function mountPinball(host,options) {
     const steer=s.siege&&!s.deck&&e.target===canvas&&({i:'north',j:'west',k:'south',l:'east'}[symbol]);
     const action=walk||steer||(e.key===' '&&focused.hold?focused.hold:keyActions[symbol]);
     if(!action||e.target.matches('input,select,textarea')||(e.target.matches('button')&&!focused.hold&&!e.target.hasAttribute('data-launch')&&action!=='pause'))return;
-    if(action==='fire'&&!s.siege)return;
+    if(action==='fire'&&!s.siege||s.school&&action==='nudge')return;
     e.preventDefault();
     if(e.type==='keydown'){
       if(action==='pause'&&!e.repeat){running?pause():resume();return;}
       if(!running)return;
+      if(!e.repeat)pressBat(action);
       if(action==='fire'&&!s.deck&&!e.repeat)queueVolley(keyAim(keys,s.ball));
       if(s.deck&&!e.repeat){
         if(action==='charge')controls.tapDash=true;
@@ -2177,6 +2280,7 @@ function mountPinball(host,options) {
     if(port){port.pointer(e);return;}
     if(e.pointerType==='mouse'&&e.type==='pointermove'&&!s.deck&&s.siege&&running){
       hover=e.target===canvas?{clientX:e.clientX,clientY:e.clientY}:null;
+      wakeLesson();
     }
     if(s.locker){
       if(e.type==='pointerdown'&&overlay.contains(e.target)&&!e.target.closest('button,label,input')){
@@ -2223,6 +2327,7 @@ function mountPinball(host,options) {
       const plunger=aim&&s.phase==='ready'&&aim.x>shooter.railX&&aim.y>shooter.y-35;
       const action=aim&&s.fleet?.flight?'course':plunger?'charge':aim&&s.siege&&s.phase==='playing'?'aim':button?.disabled?null:button?.dataset.hold||(button?'charge':null);
       if(!action)return;
+      pressBat(action);
       pointerHolds.set(e.pointerId,action);
       e.target.setPointerCapture?.(e.pointerId);
       if(button)button.dataset.held='true';
@@ -2260,7 +2365,7 @@ function mountPinball(host,options) {
   const subscriptions=new AbortController();
   const opts={signal:subscriptions.signal};
   canvas.addEventListener('contextmenu',e=>{if(s.deck&&running)e.preventDefault();},opts);
-  canvas.addEventListener('pointerleave',()=>{hover=null;},opts);
+  canvas.addEventListener('pointerleave',()=>{hover=null;wakeLesson();},opts);
   canvas.addEventListener('mousedown',chord,opts);document.addEventListener('mouseup',chord,opts);
   host.addEventListener('click',click,opts);
   for(const type of ['pointerdown','pointerup','pointermove','pointercancel','lostpointercapture'])host.addEventListener(type,pointer,opts);
@@ -2274,13 +2379,13 @@ function mountPinball(host,options) {
   window.addEventListener('gamepaddisconnected',controllerConnection,opts);
   window.addEventListener('focus',syncControllerClock,opts);
   try{for(const pad of navigator.getGamepads?.()||[])if(pad?.connected&&pad.mapping==='standard')controllerConnection({type:'gamepadconnected',gamepad:pad});}catch{/* Gamepad permission can be unavailable. */}
-  const observer=new ResizeObserver(()=>{if(!running&&screen.clientWidth)paint();});
+  const observer=new ResizeObserver(()=>{if((!running||s.school)&&screen.clientWidth)paint();});
   observer.observe(screen);
   function destroy(){if(destroyed)return;stop();clock.destroy();destroyed=true;subscriptions.abort();observer.disconnect();physics?.destroy();foundry?.destroy();}
   loadArt(['vpe-flipper','vpe-pop-bumper']);
   fresh();showMode();syncView();initGraphics();
   return{destroy,pause(){if(expanded){expanded=false;syncFullscreen();}pause();},refreshCharacter:paint,advance,inspect:()=>({
-    refit:s.refit?.items,station:port?.inspect(),fit:s.fit,pull:!!s.pull,banked:s.log?.posted,review:review?.status(),locker:s.locker&&{...s.locker,...foundry.kit.look,status:foundry.kit.status},coords:s.deck?'metres (+x right, +y up, -z forward)':isLong(s)?'Starship x -86 to 532, y -1774 to 652, +y down':'480 × 680 • origin upper left • +x right • +y down',spine:s.spine,view:cabinet.dataset.view,engine:cabinet.dataset.engine,render:foundry?.stats(),orbit:s.orbit,orbitMask:s.orbitMask,flux:s.siege?.flux,focus:s.focus,slowed:s.slowed,echoes:s.echoes.length,left:s.left,right:s.right,phase:s.phase,running,ball:{...s.ball},ballNumber:s.ballNumber,inShooter:s.inShooter,score:s.score,
+    school:s.school&&{...s.school,ticking:clock.running},refit:s.refit?.items,station:port?.inspect(),fit:s.fit,pull:!!s.pull,banked:s.log?.posted,review:review?.status(),locker:s.locker&&{...s.locker,...foundry.kit.look,status:foundry.kit.status},coords:s.deck?'metres (+x right, +y up, -z forward)':isLong(s)?'Starship x -86 to 532, y -1774 to 652, +y down':'480 × 680 • origin upper left • +x right • +y down',spine:s.spine,view:cabinet.dataset.view,engine:cabinet.dataset.engine,render:foundry?.stats(),orbit:s.orbit,orbitMask:s.orbitMask,flux:s.siege?.flux,focus:s.focus,slowed:s.slowed,echoes:s.echoes.length,left:s.left,right:s.right,phase:s.phase,running,ball:{...s.ball},ballNumber:s.ballNumber,inShooter:s.inShooter,score:s.score,
     result:s.result,mode,tour:s.tour,multiplier:s.multiplier,charge:s.charge,chargeHits:s.chargeHits,overdrive:s.t<s.overdriveUntil,
     device,deck:s.deck&&{room:roomFor(s.deck).name,x:s.deck.x,y:s.deck.y,z:s.deck.z,yaw:s.deck.yaw,pitch:s.deck.pitch,
       time:s.deck.t,grab:s.deck.grab,finisher:s.deck.execution?.type,technique:s.deck.execution?.route,execution:s.deck.execution?.progress,finishes:s.deck.finishes,reclaimed:s.deck.reclaimed,

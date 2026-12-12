@@ -1238,3 +1238,60 @@ body:has(#view-arcade:not([hidden]) [data-arcade-game=pinball]:not([hidden])) #m
   .inta-arcade:has([data-arcade-game=pinball]:not([hidden])) .inta-arcade-companion{grid-column:1/-1;grid-row:4}
   .inta-pinball .inta-orbit-toolbar button{font-size:clamp(10.5px,3.2vw,13px);padding:.35rem .12rem}
 }
+
+/* Recoil school uses the cabinet's own controls and touch surface. */
+.inta-pinball .inta-pinball-cabinet[data-duel-screen=bridge] .inta-pinball-controls button:not([data-fullscreen],[data-school]),
+.inta-pinball .inta-pinball-cabinet[data-practice] :is(.inta-pinball-scoreboard,.inta-orbit-radar),
+.inta-pinball .inta-pinball-cabinet[data-practice] .inta-pinball-controls :is([data-hold=fire],[data-hold=nova],[data-launch],[data-hold=right]) {display:none}
+.inta-pinball .inta-pinball-cabinet[data-duel-screen=bridge] .inta-pinball-controls button[data-school] {
+  display:flex;align-items:center;justify-content:center;gap:.85em;visibility:visible;
+  background:linear-gradient(109deg,#18303d66,#07162b);border:1px solid #39516b;color:#fff;
+  font-weight:650;flex:0 1 19em;font-size:.8rem
+}
+.inta-pinball .inta-pinball-cabinet[data-duel-screen=bridge] .inta-pinball-controls [data-fullscreen]{flex:0 1 14em;margin-left:auto}
+.inta-pinball .inta-pinball-controls [data-school] i {
+  color:#72f9de;width:1.22em;height:1.22em;border:1.5px solid;border-radius:50%;
+  outline:1.5px solid;outline-offset:-.41em
+}
+.inta-pinball-controls [data-school] span {color:#80efde;font-weight:500;white-space:nowrap}
+.inta-pinball .inta-pinball-cabinet[data-duel-screen=bridge] .inta-pinball-controls button[data-school]:is(:hover,:focus-visible),
+.inta-pinball .inta-pinball-cabinet[data-practice] .inta-pinball-controls button[data-gold]{
+  border-color:#60dbd3;background:#66ffe3;color:#0b1632
+}
+.inta-pinball .inta-pinball-controls button[data-school]:is(:hover,:focus-visible) :is(i,span){color:inherit}
+.inta-school{
+  position:absolute;z-index:4;top:clamp(6px,2.6%,25px);left:50%;transform:translateX(-50%);
+  width:min(30em,96%);padding:.8em 1.15em .55em;box-sizing:border-box;
+  color:#f0f8ff;text-align:center;background:linear-gradient(114deg,#09152bfa,#05112af2);
+  border-radius:.72em;border:1px solid #8dc7ff5c;box-shadow:0 .8em 2em #060a2040;
+  font:500 clamp(11.5px,1.16vw,16px)/1.3 'Segoe UI',sans-serif;
+  pointer-events:none;--lesson-tone:#66ffe3
+}
+.inta-school[data-stage=retry]{--lesson-tone:#ffab77}
+.inta-school[data-stage=done]{--lesson-tone:#fff29e;border-color:#f9dc83aa}
+.inta-school-title {display:flex;align-items:center;text-align:left;gap:.63em}
+.inta-school-title span {color:var(--lesson-tone);font:800 1.15em Oxanium,sans-serif}
+.inta-school-title strong {font:800 1.18em Oxanium,sans-serif;letter-spacing:-.025em}
+.inta-school-title b {margin-left:auto;color:var(--lesson-tone);font-size:.97em;font-weight:650}
+.inta-pinball .inta-school p {margin:.42em 0;font:inherit;color:#def2ff;line-height:1.35;letter-spacing:0}
+.inta-school [role=group] {display:flex;gap:.39em;justify-content:center;pointer-events:auto}
+.inta-pinball .inta-school button{
+  background:#c4e5ff0f;color:#c3cedd;border:1px solid #92c9f72b;border-radius:.4em;
+  flex:1;min-width:24px;min-height:27px;padding:.22em .5em;line-height:1;font-weight:750;font-size:.91em
+}
+.inta-pinball .inta-school button[data-pass] {color:#6bffe6;background:#244646}
+.inta-pinball .inta-school button:is(:focus-visible,:hover,[aria-pressed=true]) {color:#0a1625;background:var(--lesson-tone)}
+@media (max-width:580px){
+  .inta-pinball .inta-pinball-cabinet[data-duel-screen=bridge] .inta-pinball-controls button[data-school] {flex:1.9;gap:.45em;font-size:.7rem}
+  .inta-pinball .inta-pinball-cabinet[data-duel-screen=bridge] .inta-pinball-controls [data-fullscreen] {flex:1}
+  .inta-school {padding:.65em .65em .52em}
+  .inta-school-title {gap:.36em}
+  .inta-school-title b {font-size:.91em}
+}
+@media (max-height:440px) and (orientation:landscape){
+  .inta-school {left:1%;top:3%;transform:none;width:min(28vw,20em);font-size:clamp(10px,1.43vw,13px);padding:.52em}
+  .inta-school-title {flex-wrap:wrap;gap:.32em}
+  .inta-school-title b {width:100%;text-align:center}
+  .inta-school [role=group] {gap:2px}
+  .inta-pinball .inta-school button {min-width:0;padding:.15em}
+}

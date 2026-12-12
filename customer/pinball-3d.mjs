@@ -19,6 +19,7 @@ import {shipFor,ships,destination,tenders,routeId,lanes,slipstream,ringOffset} f
 import {surface,radial,printDeck,stars,word} from './pinball-art.mjs';
 
 const TAU=2*Math.PI;
+import {sightRing} from './pinball-school.mjs';
 import {stuntPanel} from './pinball-kinetics.mjs';
 import {compass,gimbal} from './pinball-gyro.mjs';
 const gun='#27304c',ink='#080f24',silver='#b1c7dc',brass='#ed9950',white='#fff8d4',ice='#67faff',hot='#ff357b';
@@ -393,7 +394,7 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
     if(camera.view?.enabled)camera.clearViewOffset();
     const wide=aspect>1.06;
     const flight=!!s.fleet?.flight;
-    const long=isLong(s)&&!flight,overview=long&&(view==='table'||view==='top'||!motion);
+    const long=isLong(s)&&!flight,overview=!s.school&&long&&(view==='table'||view==='top'||!motion);
     const follow=motion&&(view==='track'&&wide||long&&!overview)&&s.phase==='playing';
     // Bias an active duel toward the space between both subjects. The
     // lead stays bounded, even when the ball flies across several decks.
@@ -401,14 +402,14 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
     const gap=flagship?flagship.y-s.ball.y:0;
     const duel=flagship?Math.min(1,flagship.age*1.52)*Math.max(0,Math.min(1,(814-Math.abs(gap))/365)):0;
     const focus=duel*Math.max(-123,Math.min(91,.42*gap-35));
-    const target=overview?-561:follow?Math.max(long?-1570:163,Math.min(wide?489:330,s.ball.y+s.ball.vy*.083+focus)):340;
+    const target=s.school?Math.max(174,Math.min(473,s.ball.y-23)):overview?-561:follow?Math.max(long?-1570:163,Math.min(wide?489:330,s.ball.y+s.ball.vy*.083+focus)):340;
     const elapsed=s.t-prevTime;
-    const k=elapsed<0||view!==cam||!motion||prevTime<0||flight||resize||overview?1:1-Math.exp(-elapsed*(long?12:10));
+    const k=s.school||elapsed<0||view!==cam||!motion||prevTime<0||flight||resize||overview?1:1-Math.exp(-elapsed*(long?12:10));
     track+=(target-track)*k;
     sky.offset.set(.5*(1-sx),(1-sy)*(.5+(motion?Math.max(-.2,Math.min(.2,track/4300)):0)));
     prevTime=s.t;
     angle=flight?.32:view==='top'?.0001:overview?.4:view==='low'?.78:.565;
-    const wideHeight=flight?798:follow?Math.max(475+duel*(69+Math.min(216,Math.abs(gap)*.49)),675/aspect):693;
+    const wideHeight=s.school?Math.max(526,625/aspect):flight?798:follow?Math.max(475+duel*(69+Math.min(216,Math.abs(gap)*.49)),675/aspect):693;
     const upstairs=long?Math.max(0,Math.min(1,(250-track)/330)):0;
     const span=overview?Math.max(2630,957/aspect):wide?Math.max(wideHeight,upstairs*824/aspect):Math.max(702,(526+210*upstairs)/aspect);
     const dist=overview?4060:wide?1030:1630;
@@ -702,9 +703,9 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
     if(g){
       combat(s,ship,aim,t,motion);coils(moving,s,t);
       chambers(hud,s,width,height,motion);
-      stuntPanel(hud,s,width,height,motion);
+      if(!s.school)stuntPanel(hud,s,width,height,motion);
       revealBall(hud,s,project);
-      trackScore(hud,s,width,height);
+      if(!s.school)trackScore(hud,s,width,height);
       commandPanel(hud,s,width,height);
     }
     if(hull.visible){
@@ -742,6 +743,7 @@ export function mountFoundry(canvas,onLost,onRestored,repaint=()=>{}){
     }
     if(s.bridge)hud.clearRect(0,0,width,height);
     else if(g)compass(hud,s,aim,motion,project,width,height);
+    if(s.school)sightRing(hud,s,width,height,project);
     moving.end();expose(scene,camera);
   }
 
