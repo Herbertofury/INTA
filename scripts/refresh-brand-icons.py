@@ -159,6 +159,20 @@ def urls_in(value):
 def norm_url(u):
     p=urlsplit(u);return urlunsplit((p.scheme,p.netloc,p.path.rstrip('/'),p.query,''))
 
+def write_json_atomic(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = None
+    try:
+        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent,
+                                         prefix=f'.{path.name}.', delete=False) as staged:
+            temp = Path(staged.name)
+            json.dump(value, staged, indent=2, ensure_ascii=False)
+            staged.write('\n')
+        temp.replace(path)
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
+
 def main():
     ap=argparse.ArgumentParser();ap.add_argument('--only',nargs='*');ap.add_argument('--force',action='store_true',help='Reacquire selected publisher icons instead of reusing verified cached assets');args=ap.parse_args()
     OUT.mkdir(parents=True,exist_ok=True)
@@ -296,13 +310,11 @@ def main():
         if old and old.get('assetId'):b['assetId']=old['assetId'];return b,None
         return b,None
     assets=dict(previous['assets']);out=[{**b, **({'assetId':prevby[b['id']]['assetId']} if prevby.get(b['id'],{}).get('assetId') else {})} for b in brands]
-    def checkpoint():
+    def make_manifest():
         used={b.get('assetId') for b in out}
-        partial={'schemaVersion':1,'checkedAt':DATE,'assets':{k:v for k,v in assets.items() if k in used},'brands':out,'coverage':{'tools':len(tools),'brands':len(out),'assets':len(assets),'unresolved':[b['id'] for b in out if not b.get('assetId')]},'failures':list(FAILURES),'failureHistory':failure_history}
-        # Keep the complete last-known-good public registry throughout refresh.
-        # Partial progress is a diagnostic, never a published replacement.
-        if not partial['coverage']['unresolved']:
-            temp=ROOT/'data/brand-icons.json.tmp';temp.write_text(json.dumps(partial,indent=2,ensure_ascii=False)+'\n');temp.replace(ROOT/'data/brand-icons.json')
+        selected={k:v for k,v in assets.items() if k in used}
+        unresolved=[b['id'] for b in out if b.get('assetId') not in selected]
+        return {'schemaVersion':1,'checkedAt':DATE,'policy':'Authentic publisher website/app icons, cached locally; publisher favicon cache only when recorded; no generated placeholders. Downloads remain separate from evidence links.','assets':selected,'brands':out,'coverage':{'tools':len(tools),'brands':len(out),'assets':len(selected),'unresolved':unresolved},'failures':list(FAILURES),'failureHistory':failure_history}
     with concurrent.futures.ThreadPoolExecutor(max_workers=20) as ex:
         pending={ex.submit(update,b):i for i,b in enumerate(brands)}
         for n,future in enumerate(concurrent.futures.as_completed(pending),1):
@@ -310,15 +322,16 @@ def main():
             # Identical bytes can be declared by multiple publisher sites.
             # Preserve the established source instead of racing to replace it.
             if r:assets.setdefault(r['assetId'],r['asset'])
-            if n%25==0:checkpoint();print('Resolved',n,'/',len(brands),flush=True)
-    used={b.get('assetId') for b in out};assets={k:v for k,v in assets.items() if k in used}
-    unresolved=[b['id'] for b in out if not b.get('assetId')]
-    manifest={'schemaVersion':1,'checkedAt':DATE,'policy':'Authentic publisher website/app icons, cached locally; publisher favicon cache only when recorded; no generated placeholders. Downloads remain separate from evidence links.','assets':assets,'brands':out,'coverage':{'tools':len(tools),'brands':len(out),'assets':len(assets),'unresolved':unresolved},'failures':FAILURES,'failureHistory':failure_history}
-    if unresolved:
-        report=ROOT/'reports/brand-icon-refresh.json';report.parent.mkdir(exist_ok=True)
-        report.write_text(json.dumps(manifest,indent=2,ensure_ascii=False)+'\n')
-    else:
-        temp=ROOT/'data/brand-icons.json.tmp';temp.write_text(json.dumps(manifest,indent=2,ensure_ascii=False)+'\n');temp.replace(ROOT/'data/brand-icons.json')
+            if n%25==0:
+                # Old asset IDs make provisional rows look complete. Never
+                # publish them before every worker has returned.
+                write_json_atomic(report_path, {**make_manifest(),'stage':'in-progress','completed':n})
+                print('Resolved',n,'/',len(brands),flush=True)
+    manifest=make_manifest()
+    unresolved=manifest['coverage']['unresolved']
+    write_json_atomic(report_path, {**manifest,'stage':'unresolved' if unresolved else 'complete','completed':len(out)})
+    if not unresolved:
+        write_json_atomic(ROOT/'data/brand-icons.json', manifest)
     print(json.dumps(manifest['coverage']),flush=True)
     return bool(unresolved)
 GENERIC=set()
