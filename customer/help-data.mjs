@@ -58,6 +58,7 @@ export const SOURCES = Object.freeze({
   bitdefender:{label:'Bitdefender Antivirus Free official page',url:'https://www.bitdefender.com/en-us/consumer/free-antivirus'},
   printerWindows:{label:'Microsoft printer connection and printing help',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-printer-connection-and-printing-problems-in-windows'},
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
+  scannerWindows:{label:'Microsoft: check and use a scanner in Windows',url:'https://support.microsoft.com/en-us/windows/hardware/printer/install-and-use-a-scanner-in-windows'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
@@ -254,6 +255,32 @@ export function buildHelpGuide(input={}){
       step('printer-driver','Use the exact model’s official software',[printer.match?`Open the verified ${printer.match.model} page below.`:'Use the manufacturer lookup below and match every character of the model on the printer label.',c.os==='unknown'?'Select the operating-system version of the computer that will use the printer.':`On that page, select ${osLabel(c)} and its exact version. Do not trust automatic detection if you are browsing on another device.`,'Choose the recommended driver or setup package only when the vendor lists it for that model and OS. Follow its connection timing; a driver cannot fix a paper jam.'],'The matching vendor setup completes and a small test document prints. If the OS is not listed, ask INTA about a supported alternative.',['printerWindows','printerMac'])];
     base.tools=printer.match?[{label:`${printer.match.model} — official drivers & downloads`,url:printer.match.url,detail:printer.note}]:printer.manufacturers.map(m=>({label:`${m.label} — official model lookup`,url:m.url,detail:'Enter your exact model, then choose the operating system. This is a lookup page, not an installer.'}));
     base.escalation='Still offline or no matching driver? Send the full model, device, connection type, exact error and completed checks to INTA.';
+    const printingWorks=/\b(?:printing works|can print|prints (?:fine|normally|ok(?:ay)?)|printer works)\b/iu.test(c.issue)&&!/\b(?:can['’]?t|cannot) print\b/iu.test(c.issue);
+    const scanningFails=/\b(?:won['’]?t|can['’]?t|cannot|unable to|doesn['’]?t) scan\b|\b(?:scanner|scanning)\b[^.!?;]{0,28}\b(?:not detected|not showing|not working|missing|fails?|won['’]?t connect)\b/iu.test(c.issue);
+    const panelDestination=/\bscan(?:ning)?[ -]+to[ -]+(?:email|e-mail|folder|network|pc|computer)\b/iu.test(c.issue);
+    if(c.os==='windows11'&&printingWorks&&scanningFails&&!panelDestination){
+      base.intro='Printing can work even when Windows does not recognize the scanning part. Leave the working print queue in place.';
+      base.firstActions=['Choose the exact device in Windows Printers & scanners.','Look for Scanner settings, or try one page in a scanning app you already use.','If the scanner is missing, check the manufacturer’s scanner support for your exact model.'];
+      base.steps=[
+        step('printer-scan-detect','Check whether Windows sees the scanner',[
+          'Open Settings → Bluetooth & devices → Printers & scanners, then select the exact printer.',
+          'On a multifunction model, look for Scanner settings. A printer entry alone does not confirm scanning support.',
+          'Record whether Scanner settings is present. Do not remove the working printer or clear its print queue.',
+        ],'You know whether Windows lists the scanning part separately from printing.',['scannerWindows']),
+        step('printer-scan-test','Try one page without changing the printer',[
+          'Use Windows Scan if it is already installed, or your existing manufacturer scanning app.',
+          'Select the exact scanner. Try one non-sensitive page and check that the saved file opens.',
+          'If the scanner is not listed, use the exact-model scanner support in the next step. If only one app fails, note which app and its error.',
+        ],'The scan saves and opens, or you have a specific detection or app error.',['scannerWindows']),
+        step('printer-scan-driver','Check official scanner support for your exact model',[
+          'Use the manufacturer link below. Check that the exact model supports scanning and that the vendor lists Windows 11 for it.',
+          'Look for scanner software or a full package that explicitly includes scanning. A print-only driver may not provide it.',
+          'On a managed computer, ask its administrator before installing anything. If a compatible scanner package is not listed, contact INTA without removing the working printer.',
+        ],'The exact model and supported scan option are confirmed, or INTA receives the model and the error to check next.',['scannerWindows']),
+      ];
+      base.escalation='Send INTA the full model, connection type, whether Scanner settings appears, and the exact scanning app and error.';
+    }
+
   }else if(c.category==='wifi'){
     base.questions=['os'];base.title='Find where the connection stops.';base.firstActions=['Check one other device on the same Wi-Fi.','Read the router or modem’s status lights.','Tell us whether one device or every device is affected.'];
     base.steps=[step('wifi-scope','Compare two devices',['On the affected device, try two familiar websites.','Try the same sites on another device using the same Wi-Fi, with mobile data off for the comparison.','If only one website fails, note that name; it may be a site issue.'],'One-device trouble points toward that device; multiple devices suggest the router or service.',['wifi']),step('wifi-radio','Check the affected device',[isWindows(c)?'Open Settings → Network & internet. Make sure Airplane mode is off and Wi-Fi is on.':'Open the device’s network settings. Make sure Wi-Fi is enabled and airplane mode is off.','Choose the network you recognize and check its connection status.','Move closer to the router for a quick signal comparison.'],'The device joins the intended network with a usable signal.',['wifi']),step('wifi-router','Check the shared connection',['Check the cables between modem, router and wall connection.','If all devices are affected, check your provider’s outage page using mobile data.','If the provider reports no outage, follow your router’s normal restart instructions when others are ready. A restart interrupts connected calls; avoid the factory-reset button.'],'Devices reconnect after the router finishes starting, or an outage is confirmed.',['wifi']),step('wifi-next','Run the appropriate guided check',[c.os==='windows11'?'Open the Get Help app and search for the Network and Internet troubleshooter.':c.os==='windows10'?'Open Settings → Network & Internet → Status → Network troubleshooter.':'Use the device or router manufacturer’s connection guide, or ask INTA for the exact next step.','Record the result and whether a wired connection works if you can test one.','Send those details to INTA if the issue continues.'],'You have a specific failed connection stage, not just “the internet is broken.”',['wifi'])];
@@ -283,6 +310,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(base.steps[0]?.id==='printer-scan-detect')base.key+='|win11-scan-only';
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}

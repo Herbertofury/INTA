@@ -157,3 +157,21 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('Windows 11 scanning-only reports keep a working print queue intact',()=>{
+  const issue="My Brother MFC-L2750DW prints fine but won't scan on Windows 11";
+  const guide=buildHelpGuide(issue);
+  assert.deepEqual(guide.steps.map(step=>step.id),['printer-scan-detect','printer-scan-test','printer-scan-driver']);
+  assert.match(JSON.stringify(guide.steps[0]),/Scanner settings/);
+  assert.match(JSON.stringify(guide.steps[0]),/Do not remove the working printer/);
+  assert.equal(guide.sources[0].url,SOURCES.scannerWindows.url);
+  assert.equal(guide.printer.match.id,'brother-mfcl2750dw');
+  for(const generic of ["My printer can't print or scan on Windows 11","The printer prints fine but scan to email is not working on Windows 11","My Mac printer prints fine but won't scan","My Windows 11 printer is offline"]){
+    assert.equal(buildHelpGuide(generic).steps[0].id,'printer-ready',generic);
+  }
+  const state=recordHelpOutcome(createHelpState(issue),'still');
+  assert.ok(Object.keys(state.outcomes).length);
+  const changed=updateHelpState(state,{issue:'My Brother MFC-L2750DW is offline on Windows 11'});
+  assert.deepEqual(changed.outcomes,{});
+  assert.equal(changed.index,0);
+});

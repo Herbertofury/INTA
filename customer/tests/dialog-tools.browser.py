@@ -67,6 +67,19 @@ def check(page,url,width,touch):
     requestTip.get_by_role('button',name='See all steps').click()
     expect(guide).to_be_visible();expect(request).to_be_hidden()
     expect(guide.locator('[name=helpIssue]')).to_have_value(__import__('re').compile('PROOF_PRIVATE'))
+    io.clear()
+    description=guide.locator('[name=helpIssue]')
+    description.fill("My Brother MFC-L2750DW prints fine but won't scan on Windows 11")
+    guide.get_by_role('button',name='Find my next step').click()
+    current=guide.locator('.help-current')
+    expect(current).to_contain_text('Check whether Windows sees the scanner')
+    expect(current).to_contain_text('Scanner settings')
+    expect(current).to_contain_text('Do not remove the working printer')
+    assert guide.get_by_role('link',name='Microsoft: check and use a scanner in Windows').first.get_attribute('href') == 'https://support.microsoft.com/en-us/windows/hardware/printer/install-and-use-a-scanner-in-windows'
+    description.fill('My Windows 11 printer is offline')
+    guide.get_by_role('button',name='Find my next step').click()
+    expect(current).to_contain_text('Check the printer itself')
+    assert not io,io
     assert not errors,errors
     print(f'PASS {width}px: exact device icons, keyboard and searchable choices, known+custom app handoff, reviewed printer+browser source, unmatched/reset, no requests or raw-text events during edits',flush=True)
 
