@@ -91,6 +91,28 @@ A["Windows"] --> B["PowerShell"]
         self.assertTrue(any('unlinked' in x for x in result['errors']))
         self.assertTrue(any('missing Wiki page' in x for x in result['errors']))
 
+    def test_inline_command_heading_resolves_without_scanning_code_as_a_link(self):
+        guide = (
+            "## Check the `Get-Printer` command\n"
+            "## Check the `Get-Printer` command\n"
+            "A literal `[not a route](Missing-Example)` is not a destination.\n"
+            "```text\n## Hidden sample heading\n```\n"
+        )
+        cases = {
+            "wiki/Home.md": (
+                "[First](Guide#check-the-get-printer-command)\n"
+                "[Second](Guide#check-the-get-printer-command-1)\n"
+            ),
+            "wiki/Guide.md": guide,
+        }
+        result = audit.inspect(cases, {}, [])
+        self.assertEqual(result["errors"], [])
+        self.assertEqual(result["inlineLinks"], 2)
+        cases["wiki/Home.md"] += "[Missing](Guide#hidden-sample-heading)\n"
+        self.assertEqual(audit.inspect(cases, {}, [])["errors"], [
+            "Home: missing anchor Guide#hidden-sample-heading",
+        ])
+
     def test_sidebar_exposes_every_scenario_and_tool_category_without_expansion(self):
         output = build.build_outputs()
         sidebar = brand_markup.strip_icons(output['wiki/_Sidebar.md'])

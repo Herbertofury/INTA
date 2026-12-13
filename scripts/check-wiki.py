@@ -24,7 +24,7 @@ def load_module(filename):
 links = load_module("wiki_links.py")
 
 
-def without_code(text):
+def without_code(text, *, keep_inline=False):
     lines, marker, length = [], None, 0
     for line in text.splitlines(keepends=True):
         fence = re.match(r"^[ >\t]*(`{3,}|~{3,})(.*)$", line.rstrip("\r\n"))
@@ -39,7 +39,8 @@ def without_code(text):
             lines.append("\n")
         else:
             lines.append(line)
-    return re.sub(r"(`+).*?\1", "", "".join(lines), flags=re.S)
+    prose = "".join(lines)
+    return prose if keep_inline else re.sub(r"(`+).*?\1", "", prose, flags=re.S)
 
 
 def destinations(text):
@@ -62,7 +63,9 @@ def destinations(text):
 def anchors(text):
     result = set(re.findall(r'<a\s+(?:id|name)=["\']([^"\']+)["\']', text))
     seen = {}
-    for title in re.findall(r"^#{1,6}\s+(.+)$", without_code(text), flags=re.M):
+    # GitHub includes visible inline code text in heading slugs. This differs
+    # from link discovery, which must ignore examples inside code spans.
+    for title in re.findall(r"^#{1,6}\s+(.+)$", without_code(text, keep_inline=True), flags=re.M):
         title = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", title).lower()
         title = re.sub(r"<[^>]+>", "", title)
         slug = "".join(c for c in title if unicodedata.category(c)[0] in "LNM" or c in "_ -")
