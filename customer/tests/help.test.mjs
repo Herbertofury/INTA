@@ -157,3 +157,32 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('Windows webcam symptoms start with Camera instead of generic performance or display checks',()=>{
+  const issue='My webcam shows a black screen in Teams on Windows 11';
+  const win11=buildHelpGuide(issue);
+  assert.equal(win11.steps[0].id,'camera-compare');
+  assert.match(win11.steps[0].instructions.join(' '),/Start.*Camera/);
+  assert.match(win11.steps[1].instructions.join(' '),/Privacy & security → Camera/);
+  assert.match(win11.steps[1].instructions.join(' '),/desktop apps.*all desktop apps/i);
+  assert.match(win11.steps[1].instructions.join(' '),/managed|administrator/i);
+  assert.equal(win11.tools.length,0);
+  const win10=buildHelpGuide('My webcam is not working on Windows 10');
+  assert.match(win10.steps[1].instructions.join(' '),/Privacy → Camera/);
+  assert.doesNotMatch(win10.steps[1].instructions.join(' '),/Privacy & security/);
+  assert.notEqual(buildHelpGuide('My screen is black on Windows 11').steps[0].id,'camera-compare');
+  assert.notEqual(buildHelpGuide('Webcam will not turn on on my Mac').steps[0].id,'camera-compare');
+  assert.equal(buildHelpGuide('My webcam is sparking on Windows 11').steps[0].id,'power-damage');
+  assert.equal(buildHelpGuide('A browser pop-up says my webcam is hacked on Windows 11').steps[0].id,'close-warning');
+});
+
+test('changing a resolved slow-PC issue to a Windows webcam problem clears unrelated outcomes',()=>{
+  const s=recordHelpOutcome(createHelpState('My laptop is slow on Windows 11'),'solved');
+  const next=updateHelpState(s,{issue:'My webcam is not working'});
+  assert.equal(next.context.os,'windows11');
+  assert.equal(next.context.category,'performance');
+  assert.equal(next.guide.steps[0].id,'camera-compare');
+  assert.equal(next.resolved,false);
+  assert.deepEqual(next.outcomes,{});
+  assert.deepEqual(helpRequestContext(next).attemptedSteps,[]);
+});

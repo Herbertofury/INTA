@@ -67,8 +67,20 @@ def check(page,url,width,touch):
     requestTip.get_by_role('button',name='See all steps').click()
     expect(guide).to_be_visible();expect(request).to_be_hidden()
     expect(guide.locator('[name=helpIssue]')).to_have_value(__import__('re').compile('PROOF_PRIVATE'))
+    io.clear()
+    guide.locator('[name=helpIssue]').fill('My webcam shows a black screen in Teams on Windows 11 CAMERA_PRIVATE')
+    guide.get_by_role('button',name='Find my next step').click()
+    expect(guide.locator('#help-step-title')).to_have_text('Compare the Windows Camera preview')
+    camera_link=guide.locator('.help-step-sources').get_by_role('link')
+    expect(camera_link).to_have_attribute('href','https://support.microsoft.com/en-us/windows/hardware/camera/camera-doesn-t-work-in-windows')
+    guide.get_by_role('button',name='Check the camera selection and access').click()
+    expect(guide.locator('.help-current')).to_contain_text('Privacy & security → Camera')
+    expect(guide.locator('.help-current')).to_contain_text('all desktop apps as a group')
+    expect(guide.locator('.help-current')).to_contain_text('contact your administrator')
+    assert not io,io
+    assert 'CAMERA_PRIVATE' not in str(page.evaluate('guidanceReceipts'))
     assert not errors,errors
-    print(f'PASS {width}px: exact device icons, keyboard and searchable choices, known+custom app handoff, reviewed printer+browser source, unmatched/reset, no requests or raw-text events during edits',flush=True)
+    print(f'PASS {width}px: exact device icons, keyboard and searchable choices, known+custom app handoff, reviewed printer, webcam and browser sources, unmatched/reset, no requests or raw-text events during edits',flush=True)
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('--browser',required=True);p.add_argument('--served-root',type=Path,default=Path(__file__).resolve().parents[1]);args=p.parse_args()
