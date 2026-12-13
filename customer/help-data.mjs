@@ -59,6 +59,7 @@ export const SOURCES = Object.freeze({
   printerWindows:{label:'Microsoft printer connection and printing help',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-printer-connection-and-printing-problems-in-windows'},
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
+  printerMacQueue:{label:'Apple Print Center: pause and resume printing',url:'https://support.apple.com/en-ie/guide/mac-help/mchl33bd189d/27/mac/27'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
@@ -253,6 +254,18 @@ export function buildHelpGuide(input={}){
       isWindows(c)?step('printer-queue','Clear a blocked job',[(c.os==='windows11'?'Open Settings → Bluetooth & devices → Printers & scanners.':'Open Settings → Devices → Printers & scanners.')+' Select your exact printer.','Open its queue and cancel only your stuck jobs; they will need to be sent again. On a shared work printer, check with its owner first.','Try printing a small text document and confirm that the selected destination is your printer, not a PDF printer.'],'The new job leaves the queue and a page prints. If not, record the queue’s error.',['printerQueue']):c.os==='macos'?step('printer-queue','Check the Mac print queue',['Open Print Center and select the correct printer.','Resume a paused queue or remove only your failed job. Check with the owner before changing a shared printer.','Try a short document from another app.'],'A new job prints, or you learn that the issue affects only one app.',['printerMac']):step('printer-queue','Check the print destination',['Choose your operating system above for its exact queue steps.','In the app’s print dialog, choose the physical printer rather than Save as PDF or an old duplicate.','Try one small document; note whether it stays queued or shows a connection error.'],'You have identified where the job stops.',['printerWindows','printerMac']),
       step('printer-driver','Use the exact model’s official software',[printer.match?`Open the verified ${printer.match.model} page below.`:'Use the manufacturer lookup below and match every character of the model on the printer label.',c.os==='unknown'?'Select the operating-system version of the computer that will use the printer.':`On that page, select ${osLabel(c)} and its exact version. Do not trust automatic detection if you are browsing on another device.`,'Choose the recommended driver or setup package only when the vendor lists it for that model and OS. Follow its connection timing; a driver cannot fix a paper jam.'],'The matching vendor setup completes and a small test document prints. If the OS is not listed, ask INTA about a supported alternative.',['printerWindows','printerMac'])];
     base.tools=printer.match?[{label:`${printer.match.model} — official drivers & downloads`,url:printer.match.url,detail:printer.note}]:printer.manufacturers.map(m=>({label:`${m.label} — official model lookup`,url:m.url,detail:'Enter your exact model, then choose the operating system. This is a lookup page, not an installer.'}));
+    const explicitPause=/\b(?:print queue|print job|printer|printing|print center)[^.!?;]{0,24}\b(?:paused|on hold)\b|\b(?:paused|on hold)\s+(?:print queue|print job|printer)\b/iu.test(c.issue)
+      && !/\b(?:not|isn['’]?t|wasn['’]?t|no longer)\s+(?:(?:currently|actually)\s+)?(?:paused|on hold)\b|\b(?:offline|jamm?ed|paper jam)\b/iu.test(c.issue);
+    if(c.os==='macos'&&explicitPause){
+      const first=step('printer-mac-resume','Resume the paused print job or queue',[
+        'Open Print Center from Applications → Utilities and select your exact printer. If it is shared, check with its owner before resuming the whole queue.',
+        'If only your job is held, select that job and choose Resume Job. If the whole printer queue is paused, select the printer and choose Resume in the toolbar.',
+        'Watch for the existing job to print before sending another copy. If Print Center says Offline instead, continue with the connection checks below.',
+      ],'The original job leaves the queue and the page prints. If it pauses again, keep the job and note the message shown in Print Center.',['printerMacQueue']);
+      base.intro='Find out whether one print job or the whole queue is paused before changing drivers.';
+      base.firstActions=['Open Print Center and select your exact printer.','Check whether one job or the whole queue is paused.','Resume the matching item and wait for the original page before sending another copy.'];
+      base.steps=[first,...base.steps.filter(item=>item.id!=='printer-queue')];
+    }
     base.escalation='Still offline or no matching driver? Send the full model, device, connection type, exact error and completed checks to INTA.';
   }else if(c.category==='wifi'){
     base.questions=['os'];base.title='Find where the connection stops.';base.firstActions=['Check one other device on the same Wi-Fi.','Read the router or modem’s status lights.','Tell us whether one device or every device is affected.'];
@@ -283,6 +296,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(base.steps[0]?.id==='printer-mac-resume')base.key+='|mac-print-resume';
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}

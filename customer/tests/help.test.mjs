@@ -157,3 +157,22 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('a clearly paused Mac print queue leads with scoped Resume, preserving normal printer checks',()=>{
+  for(const issue of ['My Mac print queue says Paused','One print job is on hold on my Mac']){
+    const guide=buildHelpGuide(issue);
+    assert.deepEqual(guide.steps.map(x=>x.id),['printer-mac-resume','printer-ready','printer-connection','printer-driver']);
+    assert.match(JSON.stringify(guide.steps[0]),/Resume Job/);
+    assert.match(JSON.stringify(guide.steps[0]),/whole printer queue/);
+    assert.equal(guide.sources[0].url,SOURCES.printerMacQueue.url);
+  }
+  for(const issue of ['My Mac printer is offline','My Mac printer is not paused','My Mac printer is not currently paused','I paused my video to check the Mac printer','My Mac printer is paused with a paper jam','Windows 11 print queue is paused']){
+    assert.equal(buildHelpGuide(issue).steps[0].id,'printer-ready',issue);
+  }
+  let state=recordHelpOutcome(createHelpState('My Mac print queue is paused'),'still');
+  assert.ok(Object.keys(state.outcomes).length);
+  state=updateHelpState(state,{issue:'My Mac print queue is offline'});
+  assert.equal(state.guide.steps[0].id,'printer-ready');
+  assert.equal(state.index,0);
+  assert.deepEqual(state.outcomes,{});
+});

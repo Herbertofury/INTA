@@ -67,6 +67,20 @@ def check(page,url,width,touch):
     requestTip.get_by_role('button',name='See all steps').click()
     expect(guide).to_be_visible();expect(request).to_be_hidden()
     expect(guide.locator('[name=helpIssue]')).to_have_value(__import__('re').compile('PROOF_PRIVATE'))
+    io.clear()
+    desc=guide.locator('[name=helpIssue]')
+    desc.fill('My Mac print queue says Paused')
+    guide.get_by_role('button',name='Find my next step').click()
+    current=guide.locator('.help-current')
+    expect(current).to_contain_text('Resume the paused print job or queue')
+    expect(current).to_contain_text('Resume Job')
+    expect(current).to_contain_text('before sending another copy')
+    assert guide.get_by_role('link',name='Apple Print Center: pause and resume printing').first.get_attribute('href') == 'https://support.apple.com/en-ie/guide/mac-help/mchl33bd189d/27/mac/27'
+    desc=guide.locator('[name=helpIssue]')
+    desc.fill('My Mac printer is offline')
+    guide.get_by_role('button',name='Find my next step').click()
+    expect(current).to_contain_text('Check the printer itself')
+    assert not io,io
     assert not errors,errors
     print(f'PASS {width}px: exact device icons, keyboard and searchable choices, known+custom app handoff, reviewed printer+browser source, unmatched/reset, no requests or raw-text events during edits',flush=True)
 
