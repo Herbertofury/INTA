@@ -56,6 +56,9 @@ def check(page,url,width,touch):
     requestText.fill(issue);expect(requestTip).to_contain_text('Brother HL-L2350DW')
     href=requestTip.get_by_role('link').get_attribute('href')
     assert href.startswith('https://support.brother.com/') and 'hll2350dw' in href,href
+    requestText.fill('Windows 11 says No audio output device is installed')
+    expect(requestTip).to_contain_text('System → Sound')
+    expect(requestTip.get_by_role('link')).to_have_attribute('href',__import__('re').compile('fix-missing-or-undetected-audio-output-device-in-windows$'))
     requestText.fill('');expect(requestTip).to_be_hidden()
     requestText.fill('Qzxvo lunch sometime PROOF_PRIVATE');expect(requestTip).to_contain_text('Start with one example.')
     assert requestTip.get_by_role('link').count()==0

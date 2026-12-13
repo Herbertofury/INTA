@@ -157,3 +157,32 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+test('missing Windows sound output goes to device detection, not generic slowdown or display repair',()=>{
+  for(const issue of ['Windows 11 says No audio output device is installed','No output devices found in Windows 10 sound settings','My monitor speakers are missing from the sound output list on Windows 11']){
+    const g=buildHelpGuide(issue);
+    assert.equal(g.steps[0].id,'audio-output-list');
+    assert.match(g.steps[0].instructions.join(' '),/Settings → System → Sound/);
+    assert.match(g.steps[1].instructions.join(' '),/Sound, video and game controllers/);
+    assert.equal(g.tools[0].url,SOURCES.windowsMissingAudio.url);
+    assert.doesNotMatch(JSON.stringify(g.steps),/uninstall|Task Manager/i);
+  }
+  for(const issue of ['I have no microphone input in Windows 11','My Mac shows no output devices found','My monitor has no signal','My speakers are missing from the sound output list and the laptop smells of burning','I have no sound in just one app on Windows 11']){
+    assert.notEqual(buildHelpGuide(issue).steps[0].id,'audio-output-list');
+  }
+  const unknown=buildHelpGuide('No audio output device is installed');
+  assert.equal(unknown.steps[0].id,'audio-output-list');
+  assert.match(unknown.firstActions[0],/Choose/);
+  assert.doesNotMatch(JSON.stringify(unknown.steps),/Device Manager/);
+});
+test('new missing audio symptoms clear stale slowdown checks but edits to the same check keep them',()=>{
+  const issue='Windows 11 says No audio output device is installed';
+  const before=recordHelpOutcome(createHelpState('My Windows 11 laptop is slow'),'solved');
+  for(const intent of ['message','schedule']){
+    const draft=helpDraftRequest(before,issue,intent);
+    assert.deepEqual(draft.attemptedSteps,[]);
+    assert.equal(draft.resolved,false);
+  }
+  const audio=recordHelpOutcome(createHelpState(issue),'still');
+  assert.equal(helpDraftRequest(audio,issue+' after unplugging my dock').attemptedSteps.length,1);
+  assert.deepEqual(updateHelpState(audio,{issue:before.context.issue}).outcomes,{});
+});

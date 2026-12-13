@@ -62,6 +62,8 @@ export const SOURCES = Object.freeze({
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
+  windowsMissingAudio:{label:'Microsoft: missing audio output devices',url:'https://support.microsoft.com/en-us/windows/hardware/audio/fix-missing-or-undetected-audio-output-device-in-windows'},
+  windowsSilentAudio:{label:'Microsoft: speakers or headphones listed but silent',url:'https://support.microsoft.com/en-us/windows/hardware/audio/fix-audio-issues-when-no-sound-plays-from-speakers-or-headphones-in-windows'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
@@ -119,6 +121,11 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function missingWindowsAudioOutput(issue,os='unknown'){
+  if(!['unknown','windows10','windows11'].includes(os))return false;
+  const text=issue.toLowerCase();
+  return /\bno audio output device(?: is)? installed\b|\bno (?:audio )?output devices? found\b|\b(?:speakers?|headphones?|headset)\b.{0,25}\bmissing from (?:the )?(?:sound |audio )?output\b/u.test(text);
+}
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
@@ -129,6 +136,7 @@ export function inferCategory(text='',part=''){
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
+  if(missingWindowsAudioOutput(s))return 'performance';
   if(/monitor|display|screen|graphics|\bgpu\b/u.test(s))return 'display';
   if(/\bpsu\b|power supply|won.t (?:turn|power|start)|no power|battery/u.test(s))return 'power';
   if(/\bssd\b|\bhdd\b|storage|hard.?drive|disk|files/u.test(s))return 'storage';
@@ -272,6 +280,17 @@ export function buildHelpGuide(input={}){
     const damage=/smoke|spark|burning|swollen|liquid|spill/u.test(c.issue.toLowerCase());
     base.questions=['model'];base.title=damage?'Stop using the damaged equipment.':'Check the power path.';base.firstActions=damage?['Stop using the affected equipment.','Disconnect external power only if you can do so safely.','Tell INTA about the smell, spill, swelling or damage.']:['Check the outlet, power strip and cable.','Look for charging or power lights.','Note any beep or flashing-light pattern.'];
     base.steps=damage?[step('power-damage','Leave damaged parts alone',['Do not keep trying to start equipment that is smoking, sparking, swollen or liquid-damaged.','Do not open a power supply or puncture a battery.','Keep clear of an active electrical hazard and seek local emergency assistance if there is fire or immediate danger.'],'The damaged equipment is out of use while the situation is assessed.'),step('power-record','Describe the event',['Tell INTA the device model, what happened and whether it was connected to power.','Keep valuable files in mind; tell us if they have a separate backup.','Use the request controls below to arrange an assessment.'],'INTA can plan an appropriate hardware and data check.')]:[step('power-cable','Check external power',['Check that the cable or correct-rated charger is fully seated and the power strip is switched on.','Try an outlet you know works, if it is safe and accessible.','For a desktop, check the external power-supply switch; do not open the supply.'],'Power reaches the device or a particular outlet, adapter or cable is suspect.'),step('power-signs','Read the startup clues',['Press the normal power button once and observe lights, fans, beeps and the screen.','Record the exact beep or flashing pattern and the computer model.','If it sounds as though it starts but the screen is blank, use the Monitor & graphics guide.'],'You distinguish no power from a computer starting without a picture.',['display']),step('power-request','Match the replacement correctly',['Send INTA the computer model and the label from its charger or power supply, without serial numbers you do not need to share.','Connector shape alone does not establish electrical compatibility.','Ask for a checked replacement or diagnostic visit before purchasing parts.'],'The requested part can be checked against the real computer.')];
+  }else if(c.category==='performance'&&missingWindowsAudioOutput(c.issue,c.os)){
+    const windows=isWindows(c);
+    base.questions=['os','model'];
+    base.title='Check whether the sound output is missing or just silent.';
+    base.intro='A speaker or headset that is not listed needs different checks from one that is listed but quiet.';
+    base.firstActions=[windows?'Open Settings → System → Sound and check the Output list.':'Choose the affected device above for the matching steps.','Note whether the intended speaker or headset is missing, listed but silent, or replaced by a monitor or dock output.','Record the exact message and PC model; avoid generic driver downloads.'];
+    base.steps=[
+      step('audio-output-list','Check which output the device sees',[windows?'Open Settings → System → Sound. Under Output, look for the speaker, headset, or monitor you actually want.':'Select the affected device above before following any Windows-specific instructions.','If the intended device is listed, select it, check mute and volume, then try a known-good audio clip. Follow the silent-audio guide if it stays silent.','If an external speaker or wired headset is missing, check its power and connection. Note whether the problem started when a monitor or dock was connected.'],'You know whether the intended output is missing or already available.',['windowsMissingAudio','windowsSilentAudio']),
+      step('audio-device-observe','Record a device that still does not appear',[windows?'Open Device Manager and expand Sound, video and game controllers. Note the device name, any warning icon, and the status shown under Properties.':'Record the exact message and whether the intended sound output appears on your device.','If the output is missing, record the PC or sound card model and whether it started after an update or hardware change. Do not remove devices or install a driver from a generic download site.','On a managed PC, give the result to your IT team; otherwise send it to INTA so the exact manufacturer route can be checked.'],'You have the device detection evidence and can request a driver check without guessing.',['windowsMissingAudio'])
+    ];
+    base.tools=[SOURCES.windowsMissingAudio,SOURCES.windowsSilentAudio];
   }else if(c.category==='memory'||c.category==='performance'||c.category==='hardware'){
     base.questions=c.category==='performance'?['os','model','app']:['os','model'];base.title=c.category==='memory'?'Find out whether memory is the bottleneck.':c.category==='hardware'?'Choose parts that fit the real computer.':'Let’s find what is slowing things down.';
     base.firstActions=['Save your work and note when the problem happens.','Check which resource is busy during the slowdown.','Tell us the computer model and any recent changes.'];
@@ -282,7 +301,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||'',c.category==='performance'&&missingWindowsAudioOutput(c.issue,c.os)].join('|');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -317,7 +336,8 @@ export function helpDraftRequest(state,draft,intent='message'){
   const model=changedCategory||ambiguousPrinter?inferred.model:inferred.model||prior.model;
   const os=inferred.os==='unknown'?prior.os:inferred.os;
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
-  const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
+  const changedAudioRoute=category==='performance'&&missingWindowsAudioOutput(issue,os)!==missingWindowsAudioOutput(prior.issue,prior.os);
+  const changed=changedCategory||changedAudioRoute||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
   return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
 }
