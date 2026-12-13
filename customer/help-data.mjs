@@ -97,10 +97,10 @@ const printerBrands=value=>PRINTER_MANUFACTURERS.filter(m=>new RegExp(`\\b${m.id
 // These patterns copy a visitor's model text, not a verified catalog match or URL.
 // Require one named manufacturer and one complete model; keep uncertain input in the issue.
 const PRINTER_MENTIONS={
-  hp:/\b(?:hp\s+(?:(?:officejet|deskjet|laserjet|envy|smart\s+tank|designjet)(?:\s+(?:pro|plus|inspire|photo|enterprise))?\s+)?|(?:officejet|deskjet|laserjet|envy|smart\s+tank|designjet)(?:\s+(?:pro|plus|inspire|photo|enterprise))?\s+)[a-z]{0,3}[- ]?\d{3,6}[a-z0-9]*(?:-[a-z0-9]+)*\b/giu,
-  brother:/\b(?:brother\s+)?(?:hl|mfc|dcp|ads|ds|ql|pt|rj|td|fax)[- ]?[a-z]{0,2}\d{3,6}[a-z0-9]*(?:-[a-z0-9]+)*(?:\s+xl)?\b/giu,
-  epson:/\b(?:epson\s+)?(?:(?:ecotank|workforce(?:\s+pro)?|expression(?:\s+(?:home|photo))?|surecolor)\s+)?(?:et|wf|xp|l|sc)[- ]?\d{3,6}[a-z0-9]*(?:-[a-z0-9]+)*\b/giu,
-  canon:/\b(?:canon\s+)?(?:(?:pixma|maxify|imageclass|i-sensys|imageprograf)\s+)?(?:tr|ts|mg|mx|mp|mb|mf|lbp|gx|g|ip|ix)[- ]?\d{3,6}[a-z0-9]*(?:-[a-z0-9]+)*\b/giu,
+  hp:/\b(?:hp\s+(?:(?:officejet|deskjet|laserjet|envy|smart\s+tank|designjet)(?:\s+(?:pro|plus|inspire|photo|enterprise))?\s+)?|(?:officejet|deskjet|laserjet|envy|smart\s+tank|designjet)(?:\s+(?:pro|plus|inspire|photo|enterprise))?\s+)[a-z]{0,3}[- \u2010\u2011]?\d{3,6}[a-z0-9]*(?:[-\u2010\u2011][a-z0-9]+)*\b/giu,
+  brother:/\b(?:brother\s+)?(?:hl|mfc|dcp|ads|ds|ql|pt|rj|td|fax)[- \u2010\u2011]?[a-z]{0,2}\d{3,6}[a-z0-9]*(?:[-\u2010\u2011][a-z0-9]+)*(?:\s+xl)?\b/giu,
+  epson:/\b(?:epson\s+)?(?:(?:ecotank|workforce(?:\s+pro)?|expression(?:\s+(?:home|photo))?|surecolor)\s+)?(?:et|wf|xp|l|sc)[- \u2010\u2011]?\d{3,6}[a-z0-9]*(?:[-\u2010\u2011][a-z0-9]+)*\b/giu,
+  canon:/\b(?:canon\s+)?(?:(?:pixma|maxify|imageclass|i-sensys|imageprograf)\s+)?(?:tr|ts|mg|mx|mp|mb|mf|lbp|gx|g|ip|ix)[- \u2010\u2011]?\d{3,6}[a-z0-9]*(?:[-\u2010\u2011][a-z0-9]+)*\b/giu,
 };
 function printerMention(value){
   const text=clean(value),brands=printerBrands(text);
@@ -110,12 +110,25 @@ function printerMention(value){
   return {manufacturer,model:models.size===1?clean([...models.values()][0],160):'',ambiguous:models.size>1};
 }
 export function identifyPrinter(value){
-  const words=modelWords(value),compact=words.join('');
+  const text=clean(value,160).toLowerCase(),parts=[...text.matchAll(/[a-z0-9]+/gu)];
+  const words=parts.map(part=>part[0]),compact=words.join('');
   const brands=PRINTER_MANUFACTURERS.filter(m=>words.includes(m.id));
   const hits=PRINTERS.filter(p=>{
     if(brands.length&&brands.some(m=>m.id!==p.manufacturer))return false;
-    // Match a contiguous run of complete words; never a substring of a longer model.
-    return p.tokens.some(token=>words.some((_,i)=>{let candidate='';for(let j=i;j<Math.min(words.length,i+6);j++){candidate+=words[j];if(candidate===token)return true;if(candidate.length>=token.length)break;}return false;}))||p.tokens.includes(compact);
+    // A dash directly joining the next token can be a model suffix, not a word boundary.
+    // Keep scanning for a fully known variant (such as a Brother XL); never use its prefix.
+    return p.tokens.some(token=>parts.some((_,i)=>{
+      let candidate='';
+      for(let j=i;j<Math.min(parts.length,i+6);j++){
+        const [word]=parts[j];candidate+=word;
+        if(candidate===token){
+          const end=parts[j].index+word.length;
+          return !/^[-\u2010\u2011][a-z0-9]/u.test(text.slice(end));
+        }
+        if(candidate.length>=token.length)break;
+      }
+      return false;
+    }))||p.tokens.includes(compact);
   });
   return hits.length===1?hits[0]:null;
 }

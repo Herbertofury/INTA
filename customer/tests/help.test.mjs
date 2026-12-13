@@ -10,6 +10,19 @@ test('exact printer model matching preserves suffixes and rejects ambiguous or c
   assert.equal(identifyPrinter('HP 9015e')?.id,'hp-9015e');
   for(const model of ['HP 9015','HP 9015es','Epson ET-2850U','Epson ET-28500','Canon HL-L2350DW','HL-L2350D','Canon TR8620','HP 6055','HL-L2350DW and ET-2850'])assert.equal(identifyPrinter(model),null,model);
 });
+test('attached dash suffixes cannot turn a different printer into a verified base model',()=>{
+  for(const model of ['Epson ET-2850-U','Epson ET-3850-U','Epson ET-2850‑U','Canon TR8620a-Z','Brother HL-L2350DW-ALT']){
+    assert.equal(identifyPrinter(model),null,model);
+    for(const state of [createHelpState(`My ${model} printer is offline on Windows 11`),createHelpState({category:'printer',model,os:'windows11'})]){
+      assert.equal(state.guide.printer.url,null,model);
+      assert.equal(state.guide.printer.kind,'manufacturer-lookup',model);
+      assert.ok(state.context.model.endsWith(model.split(' ').at(-1)),state.context.model);
+    }
+  }
+  assert.equal(identifyPrinter('Epson ET-2850 - offline')?.id,'epson-et2850');
+  assert.equal(identifyPrinter('Epson ET‑2850')?.id,'epson-et2850');
+  assert.equal(identifyPrinter('Brother HL-L2460DW-XL')?.id,'brother-hll2460dw');
+});
 test('unknown printer routes only to official lookups and never guesses a direct file',()=>{
   const known=resolvePrinter('Brother HL-L2350DW','windows11');assert.equal(known.kind,'verified-model-page');assert.equal(known.os,'windows11');assert.match(known.url,/downloadtop/);assert.match(known.note,/exact operating-system/);
   const unknown=resolvePrinter('Brother HL-L2405W','macos');assert.equal(unknown.match,null);assert.equal(unknown.url,null);assert.equal(unknown.kind,'manufacturer-lookup');assert.deepEqual(unknown.manufacturers.map(m=>m.id),['brother']);
