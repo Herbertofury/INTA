@@ -157,3 +157,34 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('missing Gmail alerts get delivery-versus-notification guidance, not scam steps',()=>{
+  for(const issue of ['Gmail desktop notifications stopped','No new-mail notifications in Gmail on Windows 11',"Gmail alerts aren't showing in Firefox"]){
+    const g=buildHelpGuide(issue);
+    assert.equal(g.category,'email',issue);
+    assert.deepEqual(g.steps.map(s=>s.id),['gmail-alerts-inbox','gmail-alerts-setting','gmail-alerts-check']);
+    assert.equal(g.firstActions.length,3);
+    assert.match(g.steps[1].instructions.join(' '),/See all settings.*mail\.google\.com/u);
+    assert.ok(g.sources.some(s=>s.url===SOURCES.gmailDesktopNotifications.url));
+  }
+  for(const issue of ['Fake Gmail notifications from a site in Firefox','Suspicious Gmail alerts from a website I do not recognize','Gmail virus warning notifications stopped']){
+    assert.equal(buildHelpGuide(issue).category,'popup',issue);
+  }
+  assert.equal(buildHelpGuide('Gmail is not receiving email').steps[0].id,'email-web');
+  for(const [os,source] of [['Android','gmailAndroidNotifications'],['iPhone','gmailIosNotifications']]){
+    const g=buildHelpGuide(`Gmail notifications stopped on my ${os}`);
+    assert.ok(g.steps[1].sources.includes(source));
+    assert.doesNotMatch(g.steps[1].instructions.join(' '),/See all settings|Firefox|Desktop notifications/u);
+  }
+});
+
+test('changing from missing Gmail alerts to missing mail cannot carry a resolved check',()=>{
+  const old=recordHelpOutcome(createHelpState('Gmail alerts stopped on Windows 11'),'solved');
+  const request=helpDraftRequest(old,'Gmail stopped receiving new mail on Windows 11');
+  assert.equal(request.category,'email');assert.equal(request.resolved,false);
+  assert.deepEqual(request.attemptedSteps,[]);
+  const edited=updateHelpState(old,{issue:'Gmail stopped receiving new mail on Windows 11'});
+  assert.equal(edited.guide.steps[0].id,'email-web');
+  assert.equal(edited.resolved,false);
+  assert.equal(helpDraftRequest(old,'Gmail alerts stopped again on Windows 11').attemptedSteps.length,1);
+});

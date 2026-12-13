@@ -61,6 +61,9 @@ export const SOURCES = Object.freeze({
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
+  gmailDesktopNotifications:{label:'Official Gmail notification settings for computers',url:'https://support.google.com/mail/answer/1075549?co=GENIE.Platform%3DDesktop&hl=en'},
+  gmailAndroidNotifications:{label:'Official Gmail notification settings for Android',url:'https://support.google.com/mail/answer/1075549?co=GENIE.Platform%3DAndroid&hl=en'},
+  gmailIosNotifications:{label:'Official Gmail notification settings for iPhone and iPad',url:'https://support.google.com/mail/answer/1075549?co=GENIE.Platform%3DiOS&hl=en'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
@@ -119,11 +122,18 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function gmailMissingAlerts(issue=''){
+  const s=issue.toLowerCase();
+  return /\bgmail\b/u.test(s) && /\b(?:notifications?|alerts?)\b/u.test(s)
+    && /\b(?:no|not|never|missing|stopped|disabled|off|gone|aren.t|don.t|won.t|isn.t|can.t)\b/u.test(s)
+    && !/\b(?:fake|spam|scam|virus|malware|trojan|spyware|hijack|warning|phishing|suspicious)\b|pop.?up/u.test(s);
+}
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
   if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
-  if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
+  if(gmailMissingAlerts(s))return 'email';
+  if(/pop.?up|notif|scam|suspicious.{0,32}alerts?|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
@@ -257,6 +267,16 @@ export function buildHelpGuide(input={}){
   }else if(c.category==='wifi'){
     base.questions=['os'];base.title='Find where the connection stops.';base.firstActions=['Check one other device on the same Wi-Fi.','Read the router or modem’s status lights.','Tell us whether one device or every device is affected.'];
     base.steps=[step('wifi-scope','Compare two devices',['On the affected device, try two familiar websites.','Try the same sites on another device using the same Wi-Fi, with mobile data off for the comparison.','If only one website fails, note that name; it may be a site issue.'],'One-device trouble points toward that device; multiple devices suggest the router or service.',['wifi']),step('wifi-radio','Check the affected device',[isWindows(c)?'Open Settings → Network & internet. Make sure Airplane mode is off and Wi-Fi is on.':'Open the device’s network settings. Make sure Wi-Fi is enabled and airplane mode is off.','Choose the network you recognize and check its connection status.','Move closer to the router for a quick signal comparison.'],'The device joins the intended network with a usable signal.',['wifi']),step('wifi-router','Check the shared connection',['Check the cables between modem, router and wall connection.','If all devices are affected, check your provider’s outage page using mobile data.','If the provider reports no outage, follow your router’s normal restart instructions when others are ready. A restart interrupts connected calls; avoid the factory-reset button.'],'Devices reconnect after the router finishes starting, or an outage is confirmed.',['wifi']),step('wifi-next','Run the appropriate guided check',[c.os==='windows11'?'Open the Get Help app and search for the Network and Internet troubleshooter.':c.os==='windows10'?'Open Settings → Network & Internet → Status → Network troubleshooter.':'Use the device or router manufacturer’s connection guide, or ask INTA for the exact next step.','Record the result and whether a wired connection works if you can test one.','Send those details to INTA if the issue continues.'],'You have a specific failed connection stage, not just “the internet is broken.”',['wifi'])];
+  }else if(c.category==='email'&&gmailMissingAlerts(c.issue)){
+    base.questions=['os'];base.title='Get your Gmail alerts back.';
+    const phone=isMobile(c),android=c.os==='android',ios=c.os==='ios';
+    const sources=android?['gmailAndroidNotifications']:ios?['gmailIosNotifications']:phone?['gmailAndroidNotifications','gmailIosNotifications']:['gmailDesktopNotifications'];
+    base.firstActions=['Confirm a new message actually arrived in the right Gmail inbox.',phone?'Check Gmail’s notification settings for that account.':'Keep Gmail open in a browser Google lists for desktop alerts.','Check whether your device is allowing alerts from that app or browser.'];
+    base.steps=[
+      step('gmail-alerts-inbox','Check whether the message arrived',['Open the affected Gmail account using your usual bookmark or the Gmail app.','Look for a new expected message in the inbox. If the message itself is missing, troubleshoot mail delivery first.',phone?'Use the account the expected message was sent to.':'If you use inbox categories, use a test message that lands in Primary.'],'A message that arrived without a banner points to notifications, not missing mail.',sources),
+      step('gmail-alerts-setting','Review Gmail notification settings',phone?['Use the official phone guide below for the affected Gmail account and device.','Check both Gmail’s per-account notification settings and whether your phone allows alerts from Gmail.','Do not change other apps or accounts.']:['Google documents desktop alerts in Chrome, Firefox and Safari while Gmail is open and signed in.','In Gmail, open Settings → See all settings, find Desktop notifications and choose new-mail or important-mail alerts as preferred. Save the change at the bottom.','Check that the browser allows alerts for mail.google.com and that your device allows that browser to show them. Do not grant permissions to an unrelated site.'],'The affected account and device are configured for only the alerts you want.',sources),
+      step('gmail-alerts-check','Verify one new alert',['Keep the affected device in its normal use state and wait for a new expected message in the selected notification category.','Compare inbox arrival with the alert. If the message arrives without an alert, note the device, browser or app and what the notification controls show.','Do not share your password or email contents in a support request.'],'You see the expected alert, or have a specific notification failure to report.',sources)
+    ];
   }else if(c.category==='email'){
     base.questions=['os','app'];base.title='Separate the account from the app.';base.firstActions=['Keep the exact error message.','Try the provider’s official webmail site.','Do not send INTA your password or recovery codes.'];
     base.steps=[step('email-web','Check webmail first',['Open your email provider’s official website from your own bookmark or typed address.','Check whether you can sign in and see recent mail.','If webmail fails too, record that error; changing the desktop app may not help.'],'You know whether the account works independently of the app.',['outlook']),step('email-quota','Check storage and stuck mail',['Check mailbox and cloud-storage limits in the provider’s account settings.','Look in Outbox for a stuck large attachment. Save its contents before removing or changing it.','Try a small message to an address you own, if you want to test sending.'],'The mailbox has space and a small test can send and arrive.',['outlook','outlookWeb']),step('email-sync','Check the app connection',['In classic Outlook, check whether the status says Working Offline; the Send/Receive tab’s Work Offline control toggles that mode.','In new Outlook, use View → Sync when that option is available for your account. Other providers may use different controls.','If you recently changed the account password, sign in through the app’s official account prompt. Keep the password private.'],'The app reconnects and new messages appear.',['outlook']),step('email-handoff','Keep the account data safe',['If problems remain, record the app name, device and exact error.','Do not remove an account or delete its profile before checking that local mail and drafts are backed up.','Message INTA with the results of the webmail and app checks.'],'INTA can narrow the next step without risking locally stored messages.',['outlook'])];
@@ -282,7 +302,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,c.category==='email'&&gmailMissingAlerts(c.issue)?'gmail-alerts':'',base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -317,7 +337,7 @@ export function helpDraftRequest(state,draft,intent='message'){
   const model=changedCategory||ambiguousPrinter?inferred.model:inferred.model||prior.model;
   const os=inferred.os==='unknown'?prior.os:inferred.os;
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
-  const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
+  const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser||(category==='email'&&gmailMissingAlerts(issue)!==gmailMissingAlerts(prior.issue));
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
   return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
 }
