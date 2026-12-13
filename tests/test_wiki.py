@@ -91,6 +91,21 @@ A["Windows"] --> B["PowerShell"]
         self.assertTrue(any('unlinked' in x for x in result['errors']))
         self.assertTrue(any('missing Wiki page' in x for x in result['errors']))
 
+    def test_ambiguous_wiki_page_filenames_are_reported_before_publication(self):
+        pages = {
+            'wiki/Printer.md': '# Print queue\n',
+            'wiki/printer.md': '# Scanner setup\n',
+            'wiki/Café.md': '# First page\n',
+            'wiki/Cafe\u0301.md': '# Second page\n',
+            'wiki/Printer-Scanner.md': '# Separate page\n',
+        }
+        errors = audit.inspect(pages, self.registry, [])['errors']
+        collisions = [message for message in errors if 'colliding Wiki page filenames' in message]
+        self.assertEqual(len(collisions), 2, errors)
+        self.assertTrue(any('wiki/Printer.md' in row and 'wiki/printer.md' in row for row in collisions))
+        self.assertTrue(any('wiki/Café.md' in row and 'wiki/Cafe\u0301.md' in row for row in collisions))
+        self.assertFalse(any('wiki/Printer-Scanner.md' in row for row in collisions))
+
     def test_sidebar_exposes_every_scenario_and_tool_category_without_expansion(self):
         output = build.build_outputs()
         sidebar = brand_markup.strip_icons(output['wiki/_Sidebar.md'])

@@ -75,6 +75,16 @@ def anchors(text):
 
 def inspect(pages, registry, jobs):
     errors, count_links, count_diagrams = [], 0, 0
+    # Reject names that can refer to the same file on different filesystems.
+    # Continue checking every distinct page so one failure does not hide others.
+    equivalents = {}
+    for path in sorted(pages):
+        stem = Path(path).stem
+        key = unicodedata.normalize("NFC", stem.casefold())
+        equivalents.setdefault(key, []).append(path)
+    for paths in equivalents.values():
+        if len(paths) > 1:
+            errors.append(f"colliding Wiki page filenames: {', '.join(paths)}")
     page_names = {Path(path).stem: text for path, text in pages.items()}
     page_anchors = {name: anchors(text) for name, text in page_names.items()}
     for name, text in page_names.items():
