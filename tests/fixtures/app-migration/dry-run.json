@@ -1,0 +1,31 @@
+{
+  "source": {
+    "unigetuiRelease": "v2027.1.0",
+    "unigetuiCommit": "986b9230f19b73cc7180134fb2f5dda63567de34"
+  },
+  "requiredApps": [
+    {"name": "Example Writer", "id": "Example.Writer", "manager": "WinGet", "source": "winget"},
+    {"name": "Example Signer", "id": "Example.Signer", "manager": "WinGet", "source": "winget"},
+    {"name": "Example CAD", "id": "Example.CAD", "manager": "WinGet", "source": "winget"}
+  ],
+  "wingetExport": {
+    "Sources": [{
+      "SourceDetails": {"Name": "winget"},
+      "Packages": [
+        {"PackageIdentifier": "Example.Writer", "Version": "1.2.3"},
+        {"PackageIdentifier": "Example.Unused", "Version": "2.0"}
+      ]
+    }]
+  },
+  "unigetuiBundle": {
+    "export_version": 3,
+    "packages": [
+      {"Id": "Example.Writer", "Name": "Example Writer", "ManagerName": "WinGet", "Source": "winget", "Version": "1.2.3"},
+      {"Id": "Example.Signer", "Name": "Example Signer", "ManagerName": "WinGet", "Source": "alternate-example-source", "Version": "4.0", "InstallationOptions": {"PreInstallCommand": "NOT-AN-EXECUTABLE-FIXTURE-MARKER"}},
+      {"Id": "Example.Unused", "Name": "Example Unused", "ManagerName": "WinGet", "Source": "winget", "Version": "2.0"}
+    ],
+    "incompatible_packages": [
+      {"Id": "Example.CAD", "Name": "Example CAD", "Source": "Local PC", "Version": "9"}
+    ]
+  }
+}

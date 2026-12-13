@@ -1759,13 +1759,13 @@
         "anchor": "step-02"
       },
       {
-        "title": "Install the approved application set",
-        "detail": "Use official installers or reviewed WinGet package IDs. An exported WinGet list can help migration, but unmatched apps, settings, licenses, and data still need separate handling. Review the package list before importing; do not blindly reproduce obsolete or unwanted software.",
+        "title": "Review the application inventory before installation",
+        "detail": "On a replacement, open the old inventory without importing it. Compare the source app list and export warnings with the required apps. For each app, verify the exact package ID, package manager, source, and version: record one decision to install after approval, hold for manual verification, or omit. WinGet export can miss unmatched apps. The reviewed UniGetUI v2027.1.0 bundle format is separate and can contain an incompatible package list and installation options. Hold unknown sources, custom installer arguments, or install hooks for a separate review; do not run them from the bundle. Use approved official installers or a separately reviewed WinGet import only after review.",
         "anchor": "step-03"
       },
       {
         "title": "Migrate and verify data",
-        "detail": "Restore approved user data from a validated backup or migration source. Preserve folder structure and permissions, and open the client’s important files. Do not overwrite the source computer until the new device has passed acceptance.",
+        "detail": "Restore approved user data, preferences, and app-specific files from a validated backup or migration source. Obtain licenses and activation through the approved provider process; package lists do not transfer application data, preferences, or licenses. Preserve folder structure and permissions, and open representative files in the actual apps. Keep the source computer intact until the new device passes acceptance.",
         "anchor": "step-04"
       },
       {
@@ -1781,6 +1781,7 @@
     ],
     "verify": [
       "The employee completes the agreed business tasks.",
+      "Every required app is accounted for, including held or unmatched entries; license, app settings, and data are verified separately from package installation.",
       "Encryption recovery, backup restore, and approved remote support are verified.",
       "The old source remains available until the migration is accepted."
     ],
@@ -1796,6 +1797,14 @@
       {
         "title": "Microsoft: WinGet import",
         "url": "https://learn.microsoft.com/en-us/windows/package-manager/winget/import"
+      },
+      {
+        "title": "Devolutions: UniGetUI v2027.1.0 release",
+        "url": "https://github.com/Devolutions/UniGetUI/releases/tag/v2027.1.0"
+      },
+      {
+        "title": "Devolutions: pinned UniGetUI bundle schema",
+        "url": "https://github.com/Devolutions/UniGetUI/blob/986b9230f19b73cc7180134fb2f5dda63567de34/src/UniGetUI.PackageEngine.Serializable/SerializableBundle.cs"
       }
     ],
     "related": [
@@ -1804,7 +1813,7 @@
       "remote-support",
       "client-handoff"
     ],
-    "reviewedAt": "2026-11-26"
+    "reviewedAt": "2026-12-13"
   },
   {
     "id": "client-handoff",

@@ -1207,7 +1207,7 @@
       "firstStep": "Confirm the owner, approved applications, identity setup and recovery requirements before installing software.",
       "quickSteps": [
         "Complete the approved Windows and device-driver updates and check basic hardware operation.",
-        "Use WinGet for approved available packages, reviewing the package identity and each application’s license.",
+        "Review exported package IDs and sources before installation; list unmatched apps, settings, licenses and data separately.",
         "Verify sign-in, encryption recovery, backup and the user’s daily tasks before handoff."
       ],
       "aliases": [

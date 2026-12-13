@@ -2231,6 +2231,26 @@
           "checkedAt": "2026-11-26"
         },
         {
+          "id": "winget-export-review",
+          "label": "WinGet export and missing-package warnings",
+          "url": "https://learn.microsoft.com/en-us/windows/package-manager/winget/export",
+          "kind": "guide",
+          "group": "Applications",
+          "description": "Review the old app list as inventory only. Keep warnings and account separately for software that did not match.",
+          "sourceUrl": "https://learn.microsoft.com/en-us/windows/package-manager/winget/export",
+          "checkedAt": "2026-12-13"
+        },
+        {
+          "id": "unigetui-bundle-review",
+          "label": "UniGetUI v2027.1.0 bundle format reference",
+          "url": "https://github.com/Devolutions/UniGetUI/releases/tag/v2027.1.0",
+          "kind": "reference",
+          "group": "Applications",
+          "description": "Reference only. A bundle is not a WinGet export, a recovered application, or a user-data backup. Review its package manager, source, version, incompatible entries and options without importing it.",
+          "sourceUrl": "https://github.com/Devolutions/UniGetUI/blob/986b9230f19b73cc7180134fb2f5dda63567de34/src/UniGetUI.PackageEngine.Serializable/SerializableBundle.cs",
+          "checkedAt": "2026-12-13"
+        },
+        {
           "id": "winget-import",
           "label": "WinGet import review",
           "url": "https://learn.microsoft.com/en-us/windows/package-manager/winget/import",
@@ -2278,8 +2298,13 @@
           "expected": "The intended identity and basic hardware work without unexplained device faults."
         },
         {
+          "symptom": "An old computer supplies a package export or bundle",
+          "action": "Review it as text. Compare exact IDs, managers and sources with the required app list. Preserve unmatched and incompatible apps as manual decisions; hold unapproved sources and installation options.",
+          "expected": "Every required app has a disposition before anything is installed; data, settings, and licensing have their own checks."
+        },
+        {
           "symptom": "Approved applications must be installed",
-          "action": "Use WinGet search/show to confirm package identity and review installation or the approved import list.",
+          "action": "After separate approval, use WinGet search/show to confirm package identity and install only the approved set.",
           "expected": "Each required app launches with the correct license and user context."
         },
         {
@@ -2295,6 +2320,7 @@
       ],
       "doneWhen": [
         "The owner can sign in and complete the agreed daily tasks.",
+        "Each required app has a verified outcome; its data, settings, and activation are checked separately.",
         "Recovery material and a tested backup are accessible through the approved private process."
       ],
       "escalateWhen": [

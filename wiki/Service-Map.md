@@ -268,7 +268,7 @@ Build a dependable workstation and keep it dependable.
 
 **First move:** Confirm the owner, organization enrollment method, required apps and migrated data. Check Settings > System > About for the actual [Windows](https://www.microsoft.com/windows) version and architecture.
 
-**[Working view](https://herbertofury.github.io/INTA/#job/new-pc)** · **[Full guide](https://github.com/Herbertofury/INTA/wiki/Job-new-pc)** · 4 specific fixes · 5 official resources
+**[Working view](https://herbertofury.github.io/INTA/#job/new-pc)** · **[Full guide](https://github.com/Herbertofury/INTA/wiki/Job-new-pc)** · 4 specific fixes · 7 official resources
 
 - **[Restore network access during device setup](https://herbertofury.github.io/INTA/#job/new-pc?section=fix-newpc-network-missing-during-setup)** — A newly installed PC has no working network adapter during [Windows](https://www.microsoft.com/windows) setup.
 - **[Make the package manager available to the user](https://herbertofury.github.io/INTA/#job/new-pc?section=fix-newpc-winget-not-found)** — The <a href="https://github.com/microsoft/winget-cli/releases/latest" title="Open Windows Package Manager (WinGet) official download or service page" aria-label="Open Windows Package Manager (WinGet) official download or service page" data-inta-brand="web-app-winget"><img src="https://raw.githubusercontent.com/Herbertofury/INTA/main/assets/brand-icons/4538691198fe0ea7526e.png" alt="Windows Package Manager (WinGet) official page" width="18" height="18" valign="middle" /></a> [winget](https://learn.microsoft.com/en-us/windows/package-manager/winget/) command is not recognized on a newly prepared supported [Windows](https://www.microsoft.com/windows) PC.

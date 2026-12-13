@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "asOf": "2026-12-08",
+  "asOf": "2026-12-13",
   "structuralStatus": "passed",
   "counts": {
     "serviceAreas": 8,
@@ -10,8 +10,8 @@
     "fieldNotes": 95,
     "researchItems": 58,
     "scenarioToolChoices": 72,
-    "reviewedRecords": 1026,
-    "dueReviews": 0
+    "reviewedRecords": 1028,
+    "dueReviews": 5
   },
   "coverage": [
     {
@@ -119,8 +119,8 @@
     {
       "jobId": "new-pc",
       "fieldNotes": 4,
-      "resources": 5,
-      "decisions": 4
+      "resources": 7,
+      "decisions": 5
     },
     {
       "jobId": "client-handoff",
@@ -147,7 +147,58 @@
       "decisions": 6
     }
   ],
-  "dueReviews": [],
+  "dueReviews": [
+    {
+      "kind": "tool",
+      "id": "prx-sd",
+      "title": "PRX-SD",
+      "reviewedAt": "2026-11-26",
+      "dueAt": "2026-12-10",
+      "status": "overdue",
+      "daysOverdue": 3,
+      "url": "https://github.com/openprx/prx-sd"
+    },
+    {
+      "kind": "tool",
+      "id": "rustinel",
+      "title": "Rustinel",
+      "reviewedAt": "2026-11-26",
+      "dueAt": "2026-12-10",
+      "status": "overdue",
+      "daysOverdue": 3,
+      "url": "https://github.com/Karib0u/rustinel"
+    },
+    {
+      "kind": "tool",
+      "id": "sentinella",
+      "title": "Sentinella",
+      "reviewedAt": "2026-11-26",
+      "dueAt": "2026-12-10",
+      "status": "overdue",
+      "daysOverdue": 3,
+      "url": "https://github.com/LeewayOpenSoftware/Sentinella"
+    },
+    {
+      "kind": "tool",
+      "id": "windows-point-in-time-restore",
+      "title": "Windows point-in-time restore (preview)",
+      "reviewedAt": "2026-11-26",
+      "dueAt": "2026-12-10",
+      "status": "overdue",
+      "daysOverdue": 3,
+      "url": "https://learn.microsoft.com/en-us/windows/configuration/point-in-time-restore"
+    },
+    {
+      "kind": "tool",
+      "id": "winsat",
+      "title": "WinSAT (legacy)",
+      "reviewedAt": "2026-11-26",
+      "dueAt": "2026-12-10",
+      "status": "overdue",
+      "daysOverdue": 3,
+      "url": "https://learn.microsoft.com/en-us/windows/win32/winsat/windows-system-assessment-tool-portal"
+    }
+  ],
   "reviews": [
     {
       "kind": "tool",
@@ -1405,8 +1456,8 @@
       "title": "WinSAT (legacy)",
       "reviewedAt": "2026-11-26",
       "dueAt": "2026-12-10",
-      "status": "current",
-      "daysOverdue": 0,
+      "status": "overdue",
+      "daysOverdue": 3,
       "url": "https://learn.microsoft.com/en-us/windows/win32/winsat/windows-system-assessment-tool-portal"
     },
     {
@@ -3275,8 +3326,8 @@
       "title": "Rustinel",
       "reviewedAt": "2026-11-26",
       "dueAt": "2026-12-10",
-      "status": "current",
-      "daysOverdue": 0,
+      "status": "overdue",
+      "daysOverdue": 3,
       "url": "https://github.com/Karib0u/rustinel"
     },
     {
@@ -3305,8 +3356,8 @@
       "title": "PRX-SD",
       "reviewedAt": "2026-11-26",
       "dueAt": "2026-12-10",
-      "status": "current",
-      "daysOverdue": 0,
+      "status": "overdue",
+      "daysOverdue": 3,
       "url": "https://github.com/openprx/prx-sd"
     },
     {
@@ -3335,8 +3386,8 @@
       "title": "Sentinella",
       "reviewedAt": "2026-11-26",
       "dueAt": "2026-12-10",
-      "status": "current",
-      "daysOverdue": 0,
+      "status": "overdue",
+      "daysOverdue": 3,
       "url": "https://github.com/LeewayOpenSoftware/Sentinella"
     },
     {
@@ -4005,8 +4056,8 @@
       "title": "Windows point-in-time restore (preview)",
       "reviewedAt": "2026-11-26",
       "dueAt": "2026-12-10",
-      "status": "current",
-      "daysOverdue": 0,
+      "status": "overdue",
+      "daysOverdue": 3,
       "url": "https://learn.microsoft.com/en-us/windows/configuration/point-in-time-restore"
     },
     {
@@ -7463,8 +7514,8 @@
       "kind": "guide",
       "id": "new-pc",
       "title": "Set up a dependable new workstation",
-      "reviewedAt": "2026-11-26",
-      "dueAt": "2027-01-25",
+      "reviewedAt": "2026-12-13",
+      "dueAt": "2027-02-11",
       "status": "current",
       "daysOverdue": 0,
       "url": "https://github.com/Herbertofury/INTA/wiki/Job-new-pc"
@@ -9468,6 +9519,26 @@
       "status": "current",
       "daysOverdue": 0,
       "url": "https://learn.microsoft.com/en-us/windows/package-manager/winget/install"
+    },
+    {
+      "kind": "resource",
+      "id": "new-pc/winget-export-review",
+      "title": "WinGet export and missing-package warnings",
+      "reviewedAt": "2026-12-13",
+      "dueAt": "2027-02-11",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://learn.microsoft.com/en-us/windows/package-manager/winget/export"
+    },
+    {
+      "kind": "resource",
+      "id": "new-pc/unigetui-bundle-review",
+      "title": "UniGetUI v2027.1.0 bundle format reference",
+      "reviewedAt": "2026-12-13",
+      "dueAt": "2027-02-11",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://github.com/Devolutions/UniGetUI/blob/986b9230f19b73cc7180134fb2f5dda63567de34/src/UniGetUI.PackageEngine.Serializable/SerializableBundle.cs"
     },
     {
       "kind": "resource",
