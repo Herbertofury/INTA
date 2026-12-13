@@ -57,6 +57,7 @@ export const SOURCES = Object.freeze({
   malwarebytes:{label:'Malwarebytes official download page',url:'https://www.malwarebytes.com/mwb-download'},
   bitdefender:{label:'Bitdefender Antivirus Free official page',url:'https://www.bitdefender.com/en-us/consumer/free-antivirus'},
   printerWindows:{label:'Microsoft printer connection and printing help',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-printer-connection-and-printing-problems-in-windows'},
+  printerAppTest:{label:'Microsoft Windows print test and app comparison',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-printing-problems-in-word-excel-or-other-apps'},
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
@@ -171,6 +172,12 @@ export function resolvePrinter(value,os='unknown',issue=''){
 const step=(id,title,instructions,expected,sources=[],extra={})=>({id,title,instructions,expected,sources,...extra});
 const sourceLinks=(ids)=>ids.map(id=>SOURCES[id]).filter(Boolean);
 const isWindows=c=>c.os==='windows11'||c.os==='windows10';
+function garbledPrint(c){
+  if(c.category!=='printer'||!isWindows(c))return false;
+  const issue=c.issue.toLowerCase();
+  if(/\b(?:off ?line|jam(?:med)?|no paper|print preview)\b/u.test(issue))return false;
+  return /\b(?:gibberish|garbled (?:text|characters|letters)|(?:random|unrecognizable) (?:characters|letters|symbols))\b/u.test(issue);
+}
 const isMobile=c=>['mobile','android','ios'].includes(c.os);
 const osLabel=c=>HELP_OS.find(o=>o.id===c.os)?.label||'your device';
 const NOTIFICATION_SETTINGS=Object.freeze({chrome:'chrome://settings/content/notifications',edge:'edge://settings/content/notifications',brave:'brave://settings/content/notifications',opera:'opera://settings/content/notifications'});
@@ -254,6 +261,15 @@ export function buildHelpGuide(input={}){
       step('printer-driver','Use the exact model’s official software',[printer.match?`Open the verified ${printer.match.model} page below.`:'Use the manufacturer lookup below and match every character of the model on the printer label.',c.os==='unknown'?'Select the operating-system version of the computer that will use the printer.':`On that page, select ${osLabel(c)} and its exact version. Do not trust automatic detection if you are browsing on another device.`,'Choose the recommended driver or setup package only when the vendor lists it for that model and OS. Follow its connection timing; a driver cannot fix a paper jam.'],'The matching vendor setup completes and a small test document prints. If the OS is not listed, ask INTA about a supported alternative.',['printerWindows','printerMac'])];
     base.tools=printer.match?[{label:`${printer.match.model} — official drivers & downloads`,url:printer.match.url,detail:printer.note}]:printer.manufacturers.map(m=>({label:`${m.label} — official model lookup`,url:m.url,detail:'Enter your exact model, then choose the operating system. This is a lookup page, not an installer.'}));
     base.escalation='Still offline or no matching driver? Send the full model, device, connection type, exact error and completed checks to INTA.';
+    if(garbledPrint(c)){
+      base.title='Find where the garbled print starts.';
+      base.intro='Compare a page from the printer, a Windows test page, and a known-good file before changing drivers.';
+      base.firstActions=['Stop resending the job. Cancel only your own jobs that are still feeding unwanted pages.','If the printer has a built-in test page, use it to check whether the printer can print readable text without the PC.','If that page looks right, use one Windows test page to check the selected print queue.'];
+      const path=c.os==='windows11'?'Settings → Bluetooth & devices → Printers & scanners. Select the exact printer and open Printer properties.':'Settings → Devices → Printers & scanners. Select the exact printer, then Manage → Printer properties.';
+      base.steps=[step('printer-garbled-stop','Stop sending the garbled job',['Cancel your own repeating job from the print queue. For a shared printer, leave other people’s jobs alone.','Print the printer’s built-in test page from its control panel if the model provides one.','If the built-in page is also garbled, stop there. Use the printer’s manual or contact INTA instead of reinstalling Windows drivers.'],'You have a readable built-in page, or you know the problem also occurs without Windows.',['printerQueue','printerWindows']),
+        step('printer-garbled-compare','Compare a Windows test page with a known-good file',[path+' On the General tab, select Print Test Page once.','If the Windows test page is readable, print a short known-good file from another app to the same queue. If only one file or app is affected, compare its print preview and printer selection first.','If the built-in page is readable but the Windows test page is garbled, record the printer model and selected queue. Check those against the model’s official support page below before changing anything.'],'The comparison points to the printer, the Windows queue or driver, or a single file or app without assuming the cause.',['printerAppTest'])];
+      base.escalation='Send the exact model, the queue name, and which pages were readable. Do not include private documents in a support message.';
+    }
   }else if(c.category==='wifi'){
     base.questions=['os'];base.title='Find where the connection stops.';base.firstActions=['Check one other device on the same Wi-Fi.','Read the router or modem’s status lights.','Tell us whether one device or every device is affected.'];
     base.steps=[step('wifi-scope','Compare two devices',['On the affected device, try two familiar websites.','Try the same sites on another device using the same Wi-Fi, with mobile data off for the comparison.','If only one website fails, note that name; it may be a site issue.'],'One-device trouble points toward that device; multiple devices suggest the router or service.',['wifi']),step('wifi-radio','Check the affected device',[isWindows(c)?'Open Settings → Network & internet. Make sure Airplane mode is off and Wi-Fi is on.':'Open the device’s network settings. Make sure Wi-Fi is enabled and airplane mode is off.','Choose the network you recognize and check its connection status.','Move closer to the router for a quick signal comparison.'],'The device joins the intended network with a usable signal.',['wifi']),step('wifi-router','Check the shared connection',['Check the cables between modem, router and wall connection.','If all devices are affected, check your provider’s outage page using mobile data.','If the provider reports no outage, follow your router’s normal restart instructions when others are ready. A restart interrupts connected calls; avoid the factory-reset button.'],'Devices reconnect after the router finishes starting, or an outage is confirmed.',['wifi']),step('wifi-next','Run the appropriate guided check',[c.os==='windows11'?'Open the Get Help app and search for the Network and Internet troubleshooter.':c.os==='windows10'?'Open Settings → Network & Internet → Status → Network troubleshooter.':'Use the device or router manufacturer’s connection guide, or ask INTA for the exact next step.','Record the result and whether a wired connection works if you can test one.','Send those details to INTA if the issue continues.'],'You have a specific failed connection stage, not just “the internet is broken.”',['wifi'])];
@@ -282,7 +298,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||'',garbledPrint(c)?'garbled':''].join('|');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -319,5 +335,6 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const changedPrint=garbledPrint(context)!==garbledPrint(prior);
+  return helpRequestContext(changed||changedPrint?createHelpState(context):{...state,context},intent);
 }

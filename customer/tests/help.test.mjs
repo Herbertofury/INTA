@@ -157,3 +157,36 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('garbled printed characters use the Windows test-page workflow without replacing verified model links',()=>{
+  for(const os of ['windows11','windows10']){
+    const guide=buildHelpGuide({issue:'My Brother HL-L2350DW printer prints gibberish',os});
+    assert.equal(guide.steps[0].id,'printer-garbled-stop');
+    const comparison=guide.steps.find(s=>s.id==='printer-garbled-compare').instructions.join(' ');
+    assert.match(comparison,os==='windows11'?/Bluetooth & devices/:/Manage → Printer properties/);
+    assert.match(comparison,/Print Test Page/);
+    assert.match(comparison,/only one file or app/);
+    assert.equal(guide.tools[0].url,identifyPrinter('HL-L2350DW').url);
+    assert.ok(guide.sources.some(s=>s.url.endsWith('/fix-printing-problems-in-word-excel-or-other-apps')));
+  }
+  for(const issue of ['Printer offline; it used to print gibberish on Windows 11','Print preview shows garbled text in Windows 11','Printer prints random characters on macOS','Printer output is streaky on Windows 11']){
+    assert.equal(buildHelpGuide(issue).steps[0].id,'printer-ready',issue);
+  }
+  assert.equal(buildHelpGuide('My Windows 11 printer prints gibberish and smells like burning').category,'power');
+});
+
+test('changing between offline and garbled print drafts clears stale checks without losing the model',()=>{
+  const old=recordHelpOutcome(createHelpState('My Brother HL-L2350DW printer is offline on Windows 11'),'solved');
+  const issue='My Brother HL-L2350DW printer now prints random characters on Windows 11';
+  const next=updateHelpState(old,{issue});
+  assert.equal(next.guide.steps[0].id,'printer-garbled-stop');
+  assert.deepEqual(next.outcomes,{});
+  for(const intent of ['message','schedule']){
+    const draft=helpDraftRequest(old,issue,intent);
+    assert.equal(draft.model,'Brother HL-L2350DW');
+    assert.equal(draft.resolved,false);
+    assert.deepEqual(draft.attemptedSteps,[]);
+  }
+  const checked=recordHelpOutcome(next,'still');
+  assert.deepEqual(helpDraftRequest(checked,issue+' from Word').attemptedSteps,Object.values(checked.outcomes));
+});

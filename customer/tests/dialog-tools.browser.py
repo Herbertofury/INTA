@@ -70,6 +70,36 @@ def check(page,url,width,touch):
     assert not errors,errors
     print(f'PASS {width}px: exact device icons, keyboard and searchable choices, known+custom app handoff, reviewed printer+browser source, unmatched/reset, no requests or raw-text events during edits',flush=True)
 
+
+def check_garbled_print(page,url,width):
+    requests=[]
+    page.on('request',lambda request: requests.append(request.method))
+    page.goto(url);page.wait_for_load_state('networkidle')
+    home=page.locator('#home-problem-text')
+    home.fill('My Brother HL-L2350DW printer is offline on Windows 11')
+    page.locator('#home-problem button').click()
+    guide=page.locator('#help-dialog')
+    expect(guide).to_contain_text('Check the printer itself')
+    guide.locator('[data-help-outcome=solved]').click()
+    expect(guide).to_contain_text('Glad that helped.')
+    issue='My Brother HL-L2350DW printer now prints random characters on Windows 11'
+    guide.locator('[name=helpIssue]').fill(issue)
+    guide.locator('#help-root').get_by_role('button',name='Message INTA',exact=True).click()
+    request=page.locator('#request-dialog')
+    expect(request).to_be_visible()
+    draft=request.locator('[name=message]').input_value()
+    assert issue in draft and 'Model: Brother HL-L2350DW' in draft and 'reported resolved' not in draft,draft
+    request.locator('#request-issue-tip').get_by_role('button',name='See all steps').click()
+    expect(guide).to_contain_text('Stop sending the garbled job')
+    expect(guide).to_contain_text('Compare a Windows test page with a known-good file')
+    guide.get_by_role('button',name='Compare a Windows test page with a known-good file').click()
+    expect(guide.locator('.help-current')).to_contain_text('Print Test Page')
+    official=guide.get_by_role('link',name='Microsoft Windows print test and app comparison').first
+    expect(official).to_have_attribute('href','https://support.microsoft.com/en-us/windows/hardware/printer/fix-printing-problems-in-word-excel-or-other-apps')
+    assert any('hll2350dw' in href for href in guide.locator('a').evaluate_all('(links)=>links.map(a=>a.href)'))
+    assert 'POST' not in requests,requests
+    print(f'PASS {width}px: garbled-text route, exact model, correct source and clean draft',flush=True)
+
 def main():
     p=argparse.ArgumentParser();p.add_argument('--browser',required=True);p.add_argument('--served-root',type=Path,default=Path(__file__).resolve().parents[1]);args=p.parse_args()
     service=ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Handler,directory=str(args.served_root)))
@@ -81,6 +111,8 @@ def main():
                 ctxt=browser.new_context(viewport={'width':width,'height':height},has_touch=touch,reduced_motion='reduce')
                 page=ctxt.new_page()
                 check(page,f'http://127.0.0.1:{service.server_port}/',width,touch)
+                page.close()
+                check_garbled_print(ctxt.new_page(),f'http://127.0.0.1:{service.server_port}/',width)
                 ctxt.close()
             browser.close()
     finally: service.shutdown();service.server_close()
