@@ -62,6 +62,9 @@ export const SOURCES = Object.freeze({
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
+  windowsUpdateScreen:{label:'Microsoft: recognize the Windows update screen during restart',url:'https://learn.microsoft.com/en-us/troubleshoot/windows-client/installing-updates-features-roles/windows-update-hangs-updates-uninstalled'},
+  windowsUpdate:{label:'Microsoft Windows Update troubleshooting',url:'https://support.microsoft.com/en-us/windows/deployment/updates-lifecycle/troubleshoot-problems-updating-windows'},
+  windowsUpdateTroubleshooter:{label:'Microsoft Windows Update troubleshooter',url:'https://support.microsoft.com/en-us/windows/experience/windows-update-troubleshooter'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
@@ -90,7 +93,7 @@ export const PRINTERS = Object.freeze([
 const LIMIT=1200, clean=(s,n=LIMIT)=>typeof s==='string'?s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/gu,'').trim().slice(0,n):'';
 const enumId=(value,options,fallback='unknown')=>options.some(x=>x.id===value)?value:fallback;
 export function safeHelpURL(url){
-  try {const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&['support.google.com','support.microsoft.com','support.mozilla.org','support.apple.com','support.brave.app','help.opera.com','help.vivaldi.com','www.malwarebytes.com','help.malwarebytes.com','www.bitdefender.com','support.hp.com','support.brother.com','epson.com','support.epson.com','www.usa.canon.com','www.seagate.com','www.intel.com'].includes(u.hostname)?u.href:null;}catch{return null;}
+  try {const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&['support.google.com','support.microsoft.com','learn.microsoft.com','support.mozilla.org','support.apple.com','support.brave.app','help.opera.com','help.vivaldi.com','www.malwarebytes.com','help.malwarebytes.com','www.bitdefender.com','support.hp.com','support.brother.com','epson.com','support.epson.com','www.usa.canon.com','www.seagate.com','www.intel.com'].includes(u.hostname)?u.href:null;}catch{return null;}
 }
 const modelWords=value=>clean(value,160).toLowerCase().replace(/[^a-z0-9]+/gu,' ').trim().split(/\s+/u).filter(Boolean);
 const printerBrands=value=>PRINTER_MANUFACTURERS.filter(m=>new RegExp(`\\b${m.id}\\b`,'iu').test(clean(value)));
@@ -119,6 +122,15 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function windowsUpdateStage(issue,os='unknown'){
+  if(!['unknown','windows10','windows11'].includes(os))return '';
+  const text=issue.toLowerCase().replace(/[’‘]/gu,"'");
+  if(/\b(?:bios|uefi|firmware)\b|\b(?:bitlocker|automatic repair)\b/u.test(text))return '';
+  if(/\b(?:working on updates|updates are underway|configuring windows updates|getting windows ready)\b/u.test(text)
+    && /\b(?:don'?t turn off|do not turn off|keep your (?:computer|device|pc) on|stuck|\d{1,3}\s*%)/u.test(text))return 'screen';
+  if(/\bwindows updates?\b/u.test(text)&&/\b(?:fail(?:s|ed|ing|ure)?|stuck|not (?:installing|downloading)|won'?t (?:install|download)|error|0x[0-9a-f]{8})\b/u.test(text))return 'settings';
+  return '';
+}
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
@@ -126,6 +138,7 @@ export function inferCategory(text='',part=''){
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
+  if(windowsUpdateStage(s))return 'performance';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
@@ -272,6 +285,29 @@ export function buildHelpGuide(input={}){
     const damage=/smoke|spark|burning|swollen|liquid|spill/u.test(c.issue.toLowerCase());
     base.questions=['model'];base.title=damage?'Stop using the damaged equipment.':'Check the power path.';base.firstActions=damage?['Stop using the affected equipment.','Disconnect external power only if you can do so safely.','Tell INTA about the smell, spill, swelling or damage.']:['Check the outlet, power strip and cable.','Look for charging or power lights.','Note any beep or flashing-light pattern.'];
     base.steps=damage?[step('power-damage','Leave damaged parts alone',['Do not keep trying to start equipment that is smoking, sparking, swollen or liquid-damaged.','Do not open a power supply or puncture a battery.','Keep clear of an active electrical hazard and seek local emergency assistance if there is fire or immediate danger.'],'The damaged equipment is out of use while the situation is assessed.'),step('power-record','Describe the event',['Tell INTA the device model, what happened and whether it was connected to power.','Keep valuable files in mind; tell us if they have a separate backup.','Use the request controls below to arrange an assessment.'],'INTA can plan an appropriate hardware and data check.')]:[step('power-cable','Check external power',['Check that the cable or correct-rated charger is fully seated and the power strip is switched on.','Try an outlet you know works, if it is safe and accessible.','For a desktop, check the external power-supply switch; do not open the supply.'],'Power reaches the device or a particular outlet, adapter or cable is suspect.'),step('power-signs','Read the startup clues',['Press the normal power button once and observe lights, fans, beeps and the screen.','Record the exact beep or flashing pattern and the computer model.','If it sounds as though it starts but the screen is blank, use the Monitor & graphics guide.'],'You distinguish no power from a computer starting without a picture.',['display']),step('power-request','Match the replacement correctly',['Send INTA the computer model and the label from its charger or power supply, without serial numbers you do not need to share.','Connector shape alone does not establish electrical compatibility.','Ask for a checked replacement or diagnostic visit before purchasing parts.'],'The requested part can be checked against the real computer.')];
+  }else if(c.category==='performance'&&windowsUpdateStage(c.issue,c.os)){
+    const stage=windowsUpdateStage(c.issue,c.os);
+    base.questions=['os','model'];
+    if(stage==='screen'){
+      base.title='Check whether Windows is still applying updates.';
+      base.intro='This is the restart screen, not the Windows Update page in Settings.';
+      base.firstActions=['Keep the computer connected to power and follow the on-screen instruction not to turn it off.','Note the exact message, percentage and whether it changes.','If it remains unchanged or repeats at every restart, contact INTA from another device.'];
+      base.steps=[
+        step('update-screen-observe','Observe the restart screen without interrupting it',['Keep the computer connected to power. Do not force it off based on the percentage alone.','Note the exact text, visible percentage and when you first saw it. A single reading cannot establish that it has stopped.'],'You can tell whether the message is changing or has stayed the same.',['windowsUpdateScreen']),
+        step('update-screen-handoff','Report a repeated or unchanged screen',['If Windows eventually opens, write down whether the update completed or Windows reports that it was undone.','If the screen does not clear, repeats, or changes to a recovery prompt, use another device to ask INTA for help. Include the message, elapsed time and model. Do not send passwords or recovery keys.'],'INTA can distinguish an active update from a repeated restart or a recovery prompt.',['windowsUpdateScreen'])
+      ];
+      base.tools=[SOURCES.windowsUpdateScreen];
+    }else{
+      const settings=c.os==='windows10'?'Settings → Update & Security → Windows Update':c.os==='windows11'?'Settings → Windows Update':'Windows Update in Settings';
+      base.title='Find the Windows Update error before retrying.';
+      base.intro='Use these checks only if Windows is open. If you are on a full-screen update during restart, follow the instructions on that screen instead.';
+      base.firstActions=['Open Update history and note the failed update and error code.','Check whether the update is downloading, installing, or waiting for a restart.','Use Microsoft’s Windows Update troubleshooter if the same error persists.'];
+      base.steps=[
+        step('update-settings-status','Record the exact update and status',[`If the desktop opens, go to ${settings} and open Update history. Copy the KB number and error code when shown.`,'Check whether Windows is still downloading, actively installing, or explicitly asking you to restart. If it asks for a restart, save your work before using its normal restart control.'],'You know which update failed and whether Windows is waiting for you.',['windowsUpdate']),
+        step('update-settings-troubleshoot','Use Microsoft’s built-in check for a repeated error',['Check that you have a working connection and enough free storage. On a work or school computer, ask its IT team before changing any update settings.','With Windows open, follow the official Windows Update troubleshooter for your Windows version. Then check Update history again; report the exact result if it still fails.'],'Update history records a successful installation, or you have the repeated error for support.',['windowsUpdateTroubleshooter','windowsUpdate'])
+      ];
+      base.tools=[SOURCES.windowsUpdate,SOURCES.windowsUpdateTroubleshooter];
+    }
   }else if(c.category==='memory'||c.category==='performance'||c.category==='hardware'){
     base.questions=c.category==='performance'?['os','model','app']:['os','model'];base.title=c.category==='memory'?'Find out whether memory is the bottleneck.':c.category==='hardware'?'Choose parts that fit the real computer.':'Let’s find what is slowing things down.';
     base.firstActions=['Save your work and note when the problem happens.','Check which resource is busy during the slowdown.','Tell us the computer model and any recent changes.'];
@@ -282,7 +318,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||'',c.category==='performance'?windowsUpdateStage(c.issue,c.os):''].join('|');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -317,7 +353,8 @@ export function helpDraftRequest(state,draft,intent='message'){
   const model=changedCategory||ambiguousPrinter?inferred.model:inferred.model||prior.model;
   const os=inferred.os==='unknown'?prior.os:inferred.os;
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
-  const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
+  const changedUpdateStage=category==='performance'&&windowsUpdateStage(issue,os)!==windowsUpdateStage(prior.issue,prior.os);
+  const changed=changedCategory||changedUpdateStage||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
   return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
 }

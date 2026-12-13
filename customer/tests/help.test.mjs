@@ -157,3 +157,33 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+test('an active Windows restart applying updates does not suggest desktop settings or a forced restart',()=>{
+  for(const issue of ["Working on updates, 37% complete, don't turn off your computer",'Windows 11 is stuck on Updates are underway. Please keep your computer on.']){
+    const g=buildHelpGuide(issue);
+    assert.equal(g.service,'windows');
+    assert.equal(g.steps[0].id,'update-screen-observe');
+    assert.match(g.firstActions[0],/power/i);
+    assert.doesNotMatch(JSON.stringify(g.steps),/Task Manager|Get Help|Windows Update settings/i);
+  }
+  for(const issue of ['Windows 11 is slow after the update','A graphics driver update failed on Windows 11','The BIOS update failed on Windows 11','My Windows Update is stuck and the laptop smells of burning','I lost files after Windows Update failed']){
+    assert.notEqual(buildHelpGuide(issue).steps[0].id,'update-screen-observe');
+    assert.notEqual(buildHelpGuide(issue).steps[0].id,'update-settings-status');
+  }
+  assert.equal(buildHelpGuide({issue:"Working on updates, don't turn off your computer",os:'macos'}).steps[0].id,'resource-observe');
+});
+test('Windows Update errors in Settings have their own checks and drop stale slowdown results',()=>{
+  const issue='Windows 11 Windows Update failed with 0x80070005';
+  const g=buildHelpGuide(issue);
+  assert.equal(g.steps[0].id,'update-settings-status');
+  assert.match(g.steps[0].instructions.join(' '),/Update history/);
+  assert.ok(g.steps.some(s=>s.sources.includes('windowsUpdateTroubleshooter')));
+  const slow=recordHelpOutcome(createHelpState('My Windows 11 computer is slow'),'solved');
+  for(const intent of ['message','schedule']){
+    const req=helpDraftRequest(slow,issue,intent);
+    assert.deepEqual(req.attemptedSteps,[]);
+    assert.equal(req.resolved,false);
+  }
+  const retry=recordHelpOutcome(createHelpState(issue),'still');
+  assert.equal(helpDraftRequest(retry,issue+' again').attemptedSteps.length,1);
+  assert.deepEqual(updateHelpState(retry,{issue:"Working on updates, don't turn off your computer"}).outcomes,{});
+});
