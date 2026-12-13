@@ -57,6 +57,7 @@ export const SOURCES = Object.freeze({
   malwarebytes:{label:'Malwarebytes official download page',url:'https://www.malwarebytes.com/mwb-download'},
   bitdefender:{label:'Bitdefender Antivirus Free official page',url:'https://www.bitdefender.com/en-us/consumer/free-antivirus'},
   printerWindows:{label:'Microsoft printer connection and printing help',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-printer-connection-and-printing-problems-in-windows'},
+  hpPaperMismatch:{label:'HP: Paper Mismatch on Windows and Mac',url:'https://support.hp.com/us-en/document/ish_2041502-1777828-16'},
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
@@ -119,13 +120,15 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+const paperMismatchText=s=>/\bpaper(?: (?:size|type))? mismatch\b|\b(?:paper size|paper type) (?:does not|doesn['’]t) match\b/iu.test(s);
+const paperRoute=c=>c.category==='printer'&&paperMismatchText(c.issue)?'printer-paper-mismatch':null;
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
   if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
-  if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
+  if(paperMismatchText(s)||/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
@@ -243,6 +246,18 @@ export function buildHelpGuide(input={}){
       {...SOURCES.malwarebytes,detail:'Official Windows download page. A trial or paid protection offer may appear; review the edition before accepting.'},
       {...SOURCES.bitdefender,detail:'Optional Windows antivirus. Check its current terms; do not run competing real-time antivirus products together.'},
     ];
+  }else if(paperRoute(c)){
+    base.variant=paperRoute(c);
+    const printer=resolvePrinter(c.model,c.os,c.issue);base.printer=printer;base.questions=['model','os'];
+    base.title='Match the print job to the paper in the tray';
+    base.intro='A Paper Mismatch warning can mean the job requests a different size, paper type or tray than the one the printer has loaded.';
+    base.firstActions=['Read the exact warning and identify the affected tray.','Compare the paper loaded in that tray with the size and type shown on the printer.','Open the document’s print dialog and compare its paper size, type and source with the selected tray.'];
+    const sources=printer.manufacturers.length===1&&printer.manufacturers[0].id==='hp'?['hpPaperMismatch']:[];
+    base.steps=[
+      step('printer-paper-compare','Compare the job, loaded paper and tray settings',base.firstActions.concat(c.os==='macos'?'On a Mac, use File → Print and check Paper Size and the feed source.':isWindows(c)?'On Windows, open the app’s Print dialog and the selected printer’s Properties or Printing Preferences for paper size and source.':'Use the app’s print dialog. The exact controls depend on the device and printer.'),'The requested paper size, type and source match what the printer reports. Letter and A4 are different sizes.',sources),
+      step('printer-paper-confirm','Continue without printing duplicates',['If the printer is waiting for the correct paper, load it and follow the printer’s prompt for the existing job.','If you must change the job settings, check whether the original is still pending. Stop or clear only your own original job before resending, and ask the owner if it’s a shared printer. If the original is still pending, don’t send a duplicate.','Try one page. If the warning returns, note the app, requested size, loaded paper and selected tray.'],'One page prints on the intended paper, or the mismatch is documented.',sources),
+    ];
+    base.escalation='Tell INTA the exact model and warning, paper size and type, and which tray the print job selected.';
   }else if(c.category==='printer'){
     const printer=resolvePrinter(c.model,c.os,c.issue);base.printer=printer;base.questions=['model','os','connection'];
     base.title=printer.match?`Let’s help your ${printer.match.model}.`:'Let’s get that printer working.';
@@ -283,6 +298,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(base.variant)base.key+='|'+base.variant;
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -319,5 +335,6 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const paperRouteChanged=(state.guide.variant??null)!==paperRoute(context);
+  return helpRequestContext(changed||paperRouteChanged?createHelpState(context):{...state,context},intent);
 }

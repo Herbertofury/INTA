@@ -157,3 +157,36 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('paper mismatch checks the loaded paper, tray and print job before resending',()=>{
+  for(const input of ['My HP OfficeJet Pro 9015e printer says Paper Mismatch on Windows 11','A4 paper size mismatch on my Mac','The printer shows Paper Size Mismatch']){
+    const g=buildHelpGuide(input);
+    assert.equal(g.category,'printer');
+    assert.equal(g.steps[0].id,'printer-paper-compare');
+    assert.equal(g.firstActions.length,3);
+    assert.match(g.firstActions.join(' '),/tray.*print dialog/);
+    assert.match(g.steps[1].instructions.join(' '),/still pending.*don’t send a duplicate/);
+    assert.doesNotMatch(JSON.stringify(g.steps),/reinstall|cancel only your stuck jobs/);
+  }
+  const win=buildHelpGuide('My HP OfficeJet Pro 9015e printer says Paper Mismatch on Windows 11');
+  assert.equal(win.printer.match.id,'hp-9015e');
+  assert.equal(win.sources[0].url,'https://support.hp.com/us-en/document/ish_2041502-1777828-16');
+  assert.equal(safeHelpURL(win.sources[0].url),win.sources[0].url);
+  const mac=buildHelpGuide('My HP printer has a paper size mismatch on my Mac');
+  assert.match(mac.steps[0].instructions.join(' '),/File → Print/);
+  assert.doesNotMatch(mac.steps[0].instructions.join(' '),/Printing Preferences/);
+  for(const issue of ['Printer is offline','HP printer has a paper jam','HP printer prints blank pages','HP printer says Paper Mismatch and smells of burning']){
+    assert.notEqual(buildHelpGuide(issue).steps[0].id,'printer-paper-compare',issue);
+  }
+});
+
+test('paper mismatch and offline printer cases never share an old resolved outcome',()=>{
+  const mismatch='My HP OfficeJet Pro 9015e printer says Paper Mismatch on Windows 11';
+  const offline='My HP OfficeJet Pro 9015e printer is offline on Windows 11';
+  for(const [first,next] of [[mismatch,offline],[offline,mismatch]]){
+    const state=recordHelpOutcome(createHelpState(first),'solved');
+    assert.equal(helpDraftRequest(state,first+' today').resolved,true);
+    assert.equal(helpDraftRequest(state,next).resolved,false);
+    assert.deepEqual(updateHelpState(state,{issue:next}).outcomes,{});
+  }
+});

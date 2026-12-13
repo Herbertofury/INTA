@@ -67,6 +67,21 @@ def check(page,url,width,touch):
     requestTip.get_by_role('button',name='See all steps').click()
     expect(guide).to_be_visible();expect(request).to_be_hidden()
     expect(guide.locator('[name=helpIssue]')).to_have_value(__import__('re').compile('PROOF_PRIVATE'))
+    io.clear()
+    desc.fill('My HP OfficeJet Pro 9015e printer says Paper Mismatch on Windows 11 PROOF_PRIVATE')
+    guide.locator('.help-issue-form button[type=submit]').click()
+    expect(guide.get_by_role('heading',name='Compare the job, loaded paper and tray settings')).to_be_visible()
+    hp_source='https://support.hp.com/us-en/document/ish_2041502-1777828-16'
+    assert set(guide.get_by_role('link',name='HP: Paper Mismatch on Windows and Mac').evaluate_all('(links) => links.map(link => link.href)'))=={hp_source}
+    guide.get_by_role('button',name='Continue without printing duplicates').click()
+    expect(guide.get_by_role('heading',name='Continue without printing duplicates')).to_be_visible()
+    expect(guide.get_by_text('If you must change the job settings',exact=False)).to_contain_text('don’t send a duplicate')
+    desc.fill('My HP OfficeJet Pro 9015e printer is offline on Windows 11')
+    guide.locator('.help-issue-form button[type=submit]').click()
+    expect(guide.get_by_role('heading',name='Check the printer itself')).to_be_visible()
+    assert not [r for r in io if r[0]!='GET' or 'PROOF_PRIVATE' in str(r)],io
+    assert 'PROOF_PRIVATE' not in str(page.evaluate('guidanceReceipts'))
+    print(f'PASS {width}px: paper mismatch checks exact HP source, preserves offline route, no issue transfer',flush=True)
     assert not errors,errors
     print(f'PASS {width}px: exact device icons, keyboard and searchable choices, known+custom app handoff, reviewed printer+browser source, unmatched/reset, no requests or raw-text events during edits',flush=True)
 
