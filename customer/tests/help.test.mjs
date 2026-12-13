@@ -157,3 +157,40 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('same-topic scam drafts do not carry an earlier resolved outcome into a new exposure',()=>{
+  const notification='Chrome fake virus notifications on Windows 11';
+  const remote='Chrome fake warning on Windows 11 and I let the caller connect through AnyDesk';
+  const download='Chrome fake warning on Windows 11 and I downloaded the file';
+  for(const [before,after,popup] of [[notification,remote,'remote'],[notification,download,'downloaded'],[remote,notification,'notification']]){
+    const state=recordHelpOutcome(createHelpState(before),'solved');
+    for(const intent of ['message','schedule']){
+      const request=helpDraftRequest(state,after,intent);
+      assert.equal(request.category,'popup');
+      assert.equal(request.popup,popup);
+      assert.equal(request.intent,intent);
+      assert.equal(request.resolved,false);
+      assert.deepEqual(request.attemptedSteps,[]);
+      assert.doesNotMatch(request.summary,/reported resolved/);
+      assert.match(request.summary,/Windows 11/);
+    }
+    assert.equal(state.resolved,true);
+  }
+  const malware=recordHelpOutcome(createHelpState('Chrome malware on Windows 11'),'solved');
+  assert.equal(helpDraftRequest(malware,'Chrome malware on Windows 11 after I let the caller connect').popup,'remote');
+  assert.equal(helpDraftRequest(malware,'Chrome malware on Windows 11 after I let the caller connect').resolved,false);
+});
+
+test('a wording-only or ambiguous draft keeps the selected scam type and action history',()=>{
+  const notice='Chrome fake virus notifications on Windows 11';
+  const state=recordHelpOutcome(createHelpState(notice),'solved');
+  for(const revised of [notice+'. It stopped this morning.', 'Something weird in the Chrome browser', 'More details follow.']){
+    const request=helpDraftRequest(state,revised);
+    assert.equal(request.popup,'notification');
+    assert.equal(request.resolved,true);
+    assert.equal(request.attemptedSteps.length,1);
+  }
+  const selected=recordHelpOutcome(createHelpState({category:'popup',os:'windows11',popup:'remote'}),'still');
+  assert.equal(helpDraftRequest(selected,'More details follow.').popup,'remote');
+  assert.equal(helpDraftRequest(selected,'More details follow.').attemptedSteps[0].title,'End the unwanted remote session');
+});

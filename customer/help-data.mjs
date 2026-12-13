@@ -317,7 +317,11 @@ export function helpDraftRequest(state,draft,intent='message'){
   const model=changedCategory||ambiguousPrinter?inferred.model:inferred.model||prior.model;
   const os=inferred.os==='unknown'?prior.os:inferred.os;
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
-  const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
-  const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
+  // A bare browser mention is not evidence that a notification or remote-access case became a tab-only warning.
+  const specificPopup=inferred.popup!=='unknown'&&(inferred.popup!=='tab'||/\b(?:pop[ -]?up|web ?page|tab)\b/iu.test(issue));
+  const sameScamTopic=!changedCategory&&(category==='popup'||category==='malware');
+  const popup=changedCategory||(sameScamTopic&&specificPopup)?inferred.popup:prior.popup;
+  const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser||popup!==prior.popup;
+  const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:''}:{}),issue,category,model,os,browser,popup});
   return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
 }

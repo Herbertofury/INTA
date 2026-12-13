@@ -67,6 +67,21 @@ def check(page,url,width,touch):
     requestTip.get_by_role('button',name='See all steps').click()
     expect(guide).to_be_visible();expect(request).to_be_hidden()
     expect(guide.locator('[name=helpIssue]')).to_have_value(__import__('re').compile('PROOF_PRIVATE'))
+    desc.fill('Chrome fake virus notifications on Windows 11')
+    guide.locator('.help-issue-form button[type=submit]').click()
+    guide.locator('[data-help-outcome=solved]').click()
+    expect(guide.locator('.help-success')).to_be_visible()
+    io.clear()
+    remote='Chrome fake warning on Windows 11 and I let the caller connect through AnyDesk PROOF_PRIVATE'
+    desc.fill(remote)
+    guide.locator('.help-contact [data-help-action=message]').click()
+    expect(request).to_be_visible()
+    expect(requestText).to_have_value(__import__('re').compile('AnyDesk PROOF_PRIVATE'))
+    assert 'reported resolved' not in requestText.input_value()
+    assert 'Checks:' not in requestText.input_value()
+    assert not [r for r in io if r[0]!='GET' or 'PROOF_PRIVATE' in str(r)],io
+    assert 'PROOF_PRIVATE' not in str(page.evaluate('guidanceReceipts'))
+    print(f'PASS {width}px: unsent remote-access draft does not inherit a resolved browser warning',flush=True)
     assert not errors,errors
     print(f'PASS {width}px: exact device icons, keyboard and searchable choices, known+custom app handoff, reviewed printer+browser source, unmatched/reset, no requests or raw-text events during edits',flush=True)
 
