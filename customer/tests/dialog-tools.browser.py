@@ -67,6 +67,23 @@ def check(page,url,width,touch):
     requestTip.get_by_role('button',name='See all steps').click()
     expect(guide).to_be_visible();expect(request).to_be_hidden()
     expect(guide.locator('[name=helpIssue]')).to_have_value(__import__('re').compile('PROOF_PRIVATE'))
+    io.clear()
+    desc.fill('The system clock is wrong on Windows 11 PROOF_PRIVATE')
+    guide.locator('.help-issue-form button[type=submit]').click()
+    expect(guide.get_by_role('heading',name='Check the Windows date, time and time zone')).to_be_visible()
+    expect(guide.get_by_role('heading',name='Check the time zone first')).to_be_visible()
+    clock_source='https://support.microsoft.com/en-us/windows/experience/personalization/set-time-date-and-time-zone-settings-in-windows'
+    assert set(guide.get_by_role('link',name='Microsoft date, time and time zone settings').evaluate_all('(links) => links.map(link => link.href)'))=={clock_source}
+    guide.get_by_role('button',name='Check clock synchronization').click()
+    expect(guide.get_by_role('heading',name='Check clock synchronization')).to_be_visible()
+    expect(guide.get_by_text('If the time zone is right',exact=False)).to_contain_text('Sync now')
+    expect(guide.get_by_text('On a work or school PC',exact=False)).to_contain_text('administrator')
+    desc.fill('My Windows 11 computer is slow')
+    guide.locator('.help-issue-form button[type=submit]').click()
+    expect(guide.get_by_role('heading',name='Observe before changing things')).to_be_visible()
+    assert not [r for r in io if r[0]!='GET' or 'PROOF_PRIVATE' in str(r)],io
+    assert 'PROOF_PRIVATE' not in str(page.evaluate('guidanceReceipts'))
+    print(f'PASS {width}px: Windows clock → timezone → synchronization → generic slowdown; no issue transfer',flush=True)
     assert not errors,errors
     print(f'PASS {width}px: exact device icons, keyboard and searchable choices, known+custom app handoff, reviewed printer+browser source, unmatched/reset, no requests or raw-text events during edits',flush=True)
 

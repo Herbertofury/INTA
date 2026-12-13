@@ -157,3 +157,34 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('Windows system clock guidance separates time-zone and synchronization checks',()=>{
+  for(const issue of ['My Windows 11 clock is wrong','The time zone is wrong on Windows 10','Wrong system date on Windows 11','My Windows 11 date and time are wrong','The taskbar clock is an hour behind on Windows 11']){
+    const g=buildHelpGuide(issue);
+    assert.equal(g.steps[0].id,'clock-zone',issue);
+    assert.equal(g.steps[1].id,'clock-sync',issue);
+    assert.equal(g.firstActions.length,3);
+    assert.match(g.steps[0].instructions.join(' '),/Time & language → Date & time/);
+    assert.match(g.steps[1].instructions.join(' '),/If the time zone is right.*Sync now/);
+    assert.match(g.steps[0].instructions.join(' '),/work or school.*administrator/);
+    assert.ok(g.sources.some(s=>s.url===SOURCES.windowsClock.url));
+    assert.ok(g.sources.every(s=>safeHelpURL(s.url)===s.url));
+    assert.equal(g.tools.length,0);
+  }
+  assert.equal(buildHelpGuide({issue:'The system clock is wrong',os:'windows11'}).steps[0].id,'clock-zone');
+  for(const issue of ['The clock is wrong','The clock is wrong on my Mac','The Clock app shows wrong time on Windows 11','My Outlook calendar time zone is wrong on Windows 11','The clock is wrong on Windows 11 after a liquid spill','The monitor is blank on Windows 11','The PC is slow on Windows 11']){
+    assert.notEqual(buildHelpGuide(issue).steps[0].id,'clock-zone',issue);
+  }
+});
+
+test('new Windows clock and slowdown cases do not inherit each other’s solved state',()=>{
+  const clock='My Windows 11 clock is wrong',slow='My Windows 11 computer is slow';
+  const start=recordHelpOutcome(createHelpState(clock),'solved');
+  assert.equal(helpDraftRequest(start,'The time zone is wrong on Windows 11').resolved,true);
+  assert.deepEqual(updateHelpState(start,{issue:slow}).outcomes,{});
+  for(const [prior,draft] of [[start,slow],[recordHelpOutcome(createHelpState(slow),'solved'),clock]]){
+    const request=helpDraftRequest(prior,draft);
+    assert.equal(request.resolved,false);
+    assert.deepEqual(request.attemptedSteps,[]);
+  }
+});

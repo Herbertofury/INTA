@@ -62,6 +62,8 @@ export const SOURCES = Object.freeze({
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
+  windowsClock:{label:'Microsoft date, time and time zone settings',url:'https://support.microsoft.com/en-us/windows/experience/personalization/set-time-date-and-time-zone-settings-in-windows'},
+  windowsClockSync:{label:'Microsoft clock synchronization steps',url:'https://support.microsoft.com/en-us/windows/deployment/updates-lifecycle/troubleshoot-problems-updating-windows'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
@@ -119,6 +121,13 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+const SYSTEM_TIME_FIELD='(?:clock|time zone|timezone|system (?:time|date)|date and time)';
+const WRONG_SYSTEM_TIME=new RegExp(`(?:\\b(?:wrong|incorrect) ${SYSTEM_TIME_FIELD}\\b|\\b${SYSTEM_TIME_FIELD} (?:is |are |shows? |keeps )?(?:wrong|incorrect|off by|(?:an? |one |\\d+ )(?:hours?|minutes?) (?:ahead|behind)|reset(?:s|ting)?)\\b)`,'u');
+function wrongSystemTime(value){
+  const issue=clean(value).toLowerCase();
+  if(/\b(?:clock app|alarm|calendar|meeting|appointment|outlook|gmail|timestamp|event log|browser)\b/u.test(issue))return false;
+  return WRONG_SYSTEM_TIME.test(issue);
+}
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
@@ -133,7 +142,7 @@ export function inferCategory(text='',part=''){
   if(/\bpsu\b|power supply|won.t (?:turn|power|start)|no power|battery/u.test(s))return 'power';
   if(/\bssd\b|\bhdd\b|storage|hard.?drive|disk|files/u.test(s))return 'storage';
   if(/cpu|processor|motherboard|case|cooling|fan|upgrade|build|hardware/u.test(s))return 'hardware';
-  if(/slow|freez|crash|update|windows|laptop|computer|boot|software|\bapp\b/u.test(s))return 'performance';
+  if(wrongSystemTime(s)||/slow|freez|crash|update|windows|laptop|computer|boot|software|\bapp\b/u.test(s))return 'performance';
   return 'other';
 }
 export function normalizeHelpContext(input={}){
@@ -171,6 +180,7 @@ export function resolvePrinter(value,os='unknown',issue=''){
 const step=(id,title,instructions,expected,sources=[],extra={})=>({id,title,instructions,expected,sources,...extra});
 const sourceLinks=(ids)=>ids.map(id=>SOURCES[id]).filter(Boolean);
 const isWindows=c=>c.os==='windows11'||c.os==='windows10';
+const clockRoute=c=>c.category==='performance'&&isWindows(c)&&wrongSystemTime(c.issue)?'windows-clock':null;
 const isMobile=c=>['mobile','android','ios'].includes(c.os);
 const osLabel=c=>HELP_OS.find(o=>o.id===c.os)?.label||'your device';
 const NOTIFICATION_SETTINGS=Object.freeze({chrome:'chrome://settings/content/notifications',edge:'edge://settings/content/notifications',brave:'brave://settings/content/notifications',opera:'opera://settings/content/notifications'});
@@ -223,7 +233,19 @@ function malwareSteps(c){
 export function buildHelpGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
-  if(c.category==='popup'||c.category==='malware'){
+  const variant=clockRoute(c);
+  if(variant){
+    base.variant=variant;
+    base.questions=['os'];
+    base.title='Check the Windows date, time and time zone';
+    base.intro='A correct clock can still show the wrong local time if Windows has the wrong time zone.';
+    base.firstActions=['Compare the date and time with a trusted device in the same location.','Open Settings → Time & language → Date & time and check the time zone first.','If it’s a work or school PC or the controls are locked by your administrator, note what you see and contact IT before making changes.'];
+    base.steps=[
+      step('clock-zone','Check the time zone first',base.firstActions.concat('On your own unmanaged PC, if the time zone is wrong, choose the time zone for your current location. If you prefer automatic detection, use Set time zone automatically and verify the result.'),'The time zone is correct. If the local time or date is still wrong, check synchronization next.',['windowsClock']),
+      step('clock-sync','Check clock synchronization',['On a work or school PC, or if a setting is locked, stop and send the observed date, time zone and any error to your administrator.','If the time zone is right but the clock is wrong on your own unmanaged PC, check that Set time automatically is on. With an internet connection, choose Sync now if Windows shows it.','Compare the date and time again. If sync fails or the time resets after a normal shutdown, note the error or pattern and ask for help rather than changing firmware settings.'],'The date and time agree with a trusted clock, or you have a specific discrepancy to report.',['windowsClock','windowsClockSync']),
+    ];
+    base.escalation='Tell INTA which time zone is selected, whether the clock disagrees with a trusted device and whether the problem returns after shutdown.';
+  }else if(c.category==='popup'||c.category==='malware'){
     base.title=c.popup==='remote'?'Let’s secure the computer first.':c.category==='malware'?'Check suspicious software.':'Let’s stop those unwanted alerts.';
     base.intro='A website notification can look alarming without proving an infection. The kind of alert decides the next step.';
     base.questions=['os','browser','popup'];
@@ -283,6 +305,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(base.variant)base.key+='|'+base.variant;
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -319,5 +342,6 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const clockRouteChanged=(state.guide.variant??null)!==clockRoute(context);
+  return helpRequestContext(changed||clockRouteChanged?createHelpState(context):{...state,context},intent);
 }
