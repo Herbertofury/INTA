@@ -64,6 +64,7 @@ export const SOURCES = Object.freeze({
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
+  oneDriveOffline:{label:'Microsoft: OneDrive Files On-Demand for Windows',url:'https://support.microsoft.com/en-us/onedrive/save-disk-space-with-onedrive-files-on-demand-for-windows'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
   memory:{label:'Intel memory form factor and compatibility guide',url:'https://www.intel.com/content/www/us/en/gaming/resources/how-much-ram-gaming.html'},
   processor:{label:'Intel processor upgrade compatibility',url:'https://www.intel.com/content/www/us/en/support/articles/000005682/processors.html'},
@@ -119,6 +120,11 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function oneDriveOfflineText(issue){
+  return /\bonedrive\b/iu.test(issue)&&
+    !/\b(?:lost|missing|deleted|recover|ransomware|encrypted|grind(?:ing)?|clicking|sync error|quota|(?:storage|disk) (?:is )?full)\b/iu.test(issue)&&
+    /\b(?:online[ -]only|(?:blue )?cloud icon|always keep on this device|(?:file|document|folder)s?\b.{0,55}\b(?:offline|(?:wi[ -]?fi|internet) (?:is )?(?:off|unavailable)))\b/iu.test(issue);
+}
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
@@ -126,6 +132,7 @@ export function inferCategory(text='',part=''){
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
+  if(oneDriveOfflineText(s))return 'storage';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
@@ -171,6 +178,7 @@ export function resolvePrinter(value,os='unknown',issue=''){
 const step=(id,title,instructions,expected,sources=[],extra={})=>({id,title,instructions,expected,sources,...extra});
 const sourceLinks=(ids)=>ids.map(id=>SOURCES[id]).filter(Boolean);
 const isWindows=c=>c.os==='windows11'||c.os==='windows10';
+const offlineFileRoute=c=>c.category==='storage'&&isWindows(c)&&oneDriveOfflineText(c.issue)?'onedrive-offline-file':null;
 const isMobile=c=>['mobile','android','ios'].includes(c.os);
 const osLabel=c=>HELP_OS.find(o=>o.id===c.os)?.label||'your device';
 const NOTIFICATION_SETTINGS=Object.freeze({chrome:'chrome://settings/content/notifications',edge:'edge://settings/content/notifications',brave:'brave://settings/content/notifications',opera:'opera://settings/content/notifications'});
@@ -261,6 +269,17 @@ export function buildHelpGuide(input={}){
     base.questions=['os','app'];base.title='Separate the account from the app.';base.firstActions=['Keep the exact error message.','Try the provider’s official webmail site.','Do not send INTA your password or recovery codes.'];
     base.steps=[step('email-web','Check webmail first',['Open your email provider’s official website from your own bookmark or typed address.','Check whether you can sign in and see recent mail.','If webmail fails too, record that error; changing the desktop app may not help.'],'You know whether the account works independently of the app.',['outlook']),step('email-quota','Check storage and stuck mail',['Check mailbox and cloud-storage limits in the provider’s account settings.','Look in Outbox for a stuck large attachment. Save its contents before removing or changing it.','Try a small message to an address you own, if you want to test sending.'],'The mailbox has space and a small test can send and arrive.',['outlook','outlookWeb']),step('email-sync','Check the app connection',['In classic Outlook, check whether the status says Working Offline; the Send/Receive tab’s Work Offline control toggles that mode.','In new Outlook, use View → Sync when that option is available for your account. Other providers may use different controls.','If you recently changed the account password, sign in through the app’s official account prompt. Keep the password private.'],'The app reconnects and new messages appear.',['outlook']),step('email-handoff','Keep the account data safe',['If problems remain, record the app name, device and exact error.','Do not remove an account or delete its profile before checking that local mail and drafts are backed up.','Message INTA with the results of the webmail and app checks.'],'INTA can narrow the next step without risking locally stored messages.',['outlook'])];
     base.tools=[{...SOURCES.outlook,detail:'Steps are separated for new and classic Outlook.'}];
+  }else if(offlineFileRoute(c)){
+    base.variant=offlineFileRoute(c);
+    base.questions=['os'];
+    base.title='Make a OneDrive file available offline';
+    base.intro='A blue cloud means the file is listed in File Explorer but its contents are online only. It does not mean the file was deleted.';
+    base.firstActions=['In File Explorer, find the exact item in your OneDrive folder and check its Status icon.','If it shows a blue cloud, reconnect to a trusted network before trying to open it.','For a work or school file, confirm that your organization allows offline copies on this PC.'];
+    base.steps=[
+      step('onedrive-file-status','Check whether the file is online only',base.firstActions,'You know whether there is a blue cloud, a local copy or a sync error. A red error badge is a different problem.',['oneDriveOffline']),
+      step('onedrive-keep-one','Keep just the file you need on this PC',['While online and if allowed, right-click one needed file in OneDrive and choose Always keep on this device.','Wait for the solid green circle with a white check mark. It takes local disk space, so avoid downloading an entire library for a one-file problem.','When safely offline, open that same file to verify the local copy. If it is missing, the menu is unavailable or a sync error appears, stop and record the status.'],'The same authorized file opens without an internet connection.',['oneDriveOffline']),
+    ];
+    base.escalation='Report the Status icon and any sync error without sending the file or its contents.';
   }else if(c.category==='storage'){
     const loss=/missing|lost|delete|recover|click|grind|encrypt|ransom/u.test(c.issue.toLowerCase());
     base.questions=['os'];base.title=loss?'Protect the files before trying repairs.':'Let’s check your storage.';base.firstActions=['Tell us which drive or files are affected.','Check whether you have a separate working backup.','If files are missing or the drive is noisy, stop adding data to that drive.'];
@@ -283,6 +302,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(base.variant)base.key+='|'+base.variant;
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -319,5 +339,6 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const offlineFileRouteChanged=(state.guide.variant??null)!==offlineFileRoute(context);
+  return helpRequestContext(changed||offlineFileRouteChanged?createHelpState(context):{...state,context},intent);
 }

@@ -157,3 +157,31 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('OneDrive cloud-only files need a selective download before offline use',()=>{
+  for(const issue of ['My OneDrive files won’t open offline on Windows 11','A OneDrive file has a blue cloud icon on Windows 10','OneDrive online-only document won’t open when Wi-Fi is off on Windows 11']){
+    const g=buildHelpGuide(issue);
+    assert.equal(g.category,'storage',issue);
+    assert.equal(g.steps[0].id,'onedrive-file-status',issue);
+    assert.equal(g.firstActions.length,3);
+    assert.match(g.steps[1].instructions.join(' '),/Always keep on this device.*solid green/);
+    assert.match(g.steps[1].instructions.join(' '),/one needed file/);
+    assert.match(g.steps[0].instructions.join(' '),/organization allows offline copies/);
+    assert.equal(safeHelpURL(g.sources[0].url),g.sources[0].url);
+    assert.equal(g.tools.length,0);
+  }
+  for(const issue of ['OneDrive files won’t open offline on my Mac','OneDrive files won’t open offline','Deleted OneDrive files are missing while offline on Windows 11','OneDrive quota is full and a file won’t open offline on Windows 11','OneDrive sync error and cloud icon on Windows 11','My disk is grinding and OneDrive files won’t open offline on Windows 11']){
+    assert.notEqual(buildHelpGuide(issue).steps[0].id,'onedrive-file-status',issue);
+  }
+});
+
+test('offline OneDrive and general storage cases do not inherit old outcomes',()=>{
+  const onlineOnly='My OneDrive files won’t open offline on Windows 11';
+  const storage='My Windows 11 PC drive is out of storage';
+  for(const [first,next] of [[onlineOnly,storage],[storage,onlineOnly]]){
+    const state=recordHelpOutcome(createHelpState(first),'solved');
+    assert.equal(helpDraftRequest(state,first+' today').resolved,true);
+    assert.equal(helpDraftRequest(state,next).resolved,false);
+    assert.deepEqual(updateHelpState(state,{issue:next}).outcomes,{});
+  }
+});

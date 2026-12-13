@@ -67,6 +67,21 @@ def check(page,url,width,touch):
     requestTip.get_by_role('button',name='See all steps').click()
     expect(guide).to_be_visible();expect(request).to_be_hidden()
     expect(guide.locator('[name=helpIssue]')).to_have_value(__import__('re').compile('PROOF_PRIVATE'))
+    io.clear()
+    desc.fill('My OneDrive files will not open offline on Windows 11 PROOF_PRIVATE')
+    guide.locator('.help-issue-form button[type=submit]').click()
+    expect(guide.get_by_role('heading',name='Check whether the file is online only')).to_be_visible()
+    ms_source='https://support.microsoft.com/en-us/onedrive/save-disk-space-with-onedrive-files-on-demand-for-windows'
+    assert set(guide.get_by_role('link',name='Microsoft: OneDrive Files On-Demand for Windows').evaluate_all('(links) => links.map(link => link.href)'))=={ms_source}
+    guide.get_by_role('button',name='Keep just the file you need on this PC').click()
+    expect(guide.get_by_role('heading',name='Keep just the file you need on this PC')).to_be_visible()
+    expect(guide.get_by_text('While online and if allowed',exact=False)).to_contain_text('Always keep on this device')
+    desc.fill('Deleted OneDrive files are missing while offline on Windows 11')
+    guide.locator('.help-issue-form button[type=submit]').click()
+    expect(guide.get_by_role('heading',name='Preserve the affected drive')).to_be_visible()
+    assert not [r for r in io if r[0]!='GET' or 'PROOF_PRIVATE' in str(r)],io
+    assert 'PROOF_PRIVATE' not in str(page.evaluate('guidanceReceipts'))
+    print(f'PASS {width}px: OneDrive online-only path, exact Microsoft link, deleted-file fallback, no issue transfer',flush=True)
     assert not errors,errors
     print(f'PASS {width}px: exact device icons, keyboard and searchable choices, known+custom app handoff, reviewed printer+browser source, unmatched/reset, no requests or raw-text events during edits',flush=True)
 
