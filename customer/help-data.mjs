@@ -63,6 +63,7 @@ export const SOURCES = Object.freeze({
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
+  keyboardAccessibility:{label:'Microsoft keyboard accessibility settings',url:'https://support.microsoft.com/en-us/accessibility/windows/make-your-mouse-keyboard-and-other-input-devices-easier-to-use'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
   memory:{label:'Intel memory form factor and compatibility guide',url:'https://www.intel.com/content/www/us/en/gaming/resources/how-much-ram-gaming.html'},
@@ -171,6 +172,13 @@ export function resolvePrinter(value,os='unknown',issue=''){
 const step=(id,title,instructions,expected,sources=[],extra={})=>({id,title,instructions,expected,sources,...extra});
 const sourceLinks=(ids)=>ids.map(id=>SOURCES[id]).filter(Boolean);
 const isWindows=c=>c.os==='windows11'||c.os==='windows10';
+function keyboardVariant(c){
+  if(!isWindows(c)||!['performance','other'].includes(c.category))return '';
+  const issue=c.issue.toLowerCase();
+  const filter=/\bfilter keys\b|\b(?:ignor(?:e[sd]?|ing)|miss(?:es|ed|ing)?)\s+(?:short|quick|repeated)\s+(?:key(?:strokes?| presses?)|presses)\b|\b(?:short|quick|repeated)\s+(?:key(?:strokes?| presses?)|presses)\s+(?:are\s+)?(?:ignored|missed)\b/u.test(issue);
+  const sticky=/\bsticky keys\b|\bshift\s+(?:five|5)\s+times\b/u.test(issue);
+  return filter===sticky?'':filter?'filter':'sticky';
+}
 const isMobile=c=>['mobile','android','ios'].includes(c.os);
 const osLabel=c=>HELP_OS.find(o=>o.id===c.os)?.label||'your device';
 const NOTIFICATION_SETTINGS=Object.freeze({chrome:'chrome://settings/content/notifications',edge:'edge://settings/content/notifications',brave:'brave://settings/content/notifications',opera:'opera://settings/content/notifications'});
@@ -223,7 +231,28 @@ function malwareSteps(c){
 export function buildHelpGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
-  if(c.category==='popup'||c.category==='malware'){
+  const keyboard=keyboardVariant(c);
+  if(keyboard){
+    const filter=keyboard==='filter', setting=filter?'Filter Keys':'Sticky Keys';
+    const path=c.os==='windows11'?'Settings → Accessibility → Keyboard':'Settings → Ease of Access → Keyboard';
+    const detail=filter?'Filter Keys can ignore brief or repeated presses.':'Sticky Keys lets you press shortcut keys one at a time.';
+    const check=filter?'In Notepad, try the same short or repeated presses again.':'In Notepad, try the same shortcut with a new, unsaved sample.';
+    base.questions=['os','model'];
+    base.title=filter?'Check why Windows ignores some key presses.':'Check why Windows shortcut keys stay active.';
+    base.firstActions=[`Open ${path}.`,`Check whether ${setting} is on. Leave it on if you use it.`,check];
+    base.steps=[
+      step(`keyboard-${keyboard}`,`Check ${setting}`,[
+        `Use the mouse to open ${path} if the keyboard is hard to use.`,
+        `${detail} Leave it on if you use it. Change only this setting if it was turned on unintentionally.`,
+        check,
+      ],'You know whether this setting explains the symptom without changing other accessibility options.',['keyboardAccessibility']),
+      step('keyboard-compare','Compare a second way to type',[
+        'Try a different app. If you have another keyboard, compare it with the original on the same device.',
+        'If physical keys still fail, you can open the On-Screen Keyboard from the same settings page.',
+        'Tell INTA which keys and apps were affected and what changed in the comparison.',
+      ],'You have a comparison to share without uninstalling a driver or resetting settings.',['keyboardAccessibility']),
+    ];
+  }else if(c.category==='popup'||c.category==='malware'){
     base.title=c.popup==='remote'?'Let’s secure the computer first.':c.category==='malware'?'Check suspicious software.':'Let’s stop those unwanted alerts.';
     base.intro='A website notification can look alarming without proving an infection. The kind of alert decides the next step.';
     base.questions=['os','browser','popup'];
@@ -282,7 +311,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||'',keyboard].join('|');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -300,11 +329,14 @@ export function recordHelpOutcome(state,outcome){
   return {...state,outcomes,resolved:outcome==='solved',index:outcome==='solved'?state.index:Math.min(state.index+1,state.guide.steps.length-1)};
 }
 export function helpRequestContext(state,intent='message'){
-  const attemptedSteps=Object.values(state.outcomes).map(x=>({...x}));
-  const status={done:'completed',still:'tried; issue remains',skip:'not tried',solved:'reported resolved'};
   const c=state.context;
+  // An unsent edit can change the keyboard symptom before the displayed guide updates.
+  const previousKeyboard=/^keyboard-(filter|sticky)$/u.exec(state.guide.steps[0]?.id)?.[1]||'';
+  const matchingKeyboard=keyboardVariant(c)===previousKeyboard;
+  const attemptedSteps=matchingKeyboard?Object.values(state.outcomes).map(x=>({...x})):[];
+  const status={done:'completed',still:'tried; issue remains',skip:'not tried',solved:'reported resolved'};
   const summary=[c.issue||`Help with ${state.guide.title}`,c.part?`Selected part: ${c.part}`:'',c.model?`Model: ${c.model}`:'',c.os!=='unknown'?`Device: ${osLabel(c)}`:'',c.browser!=='unknown'?`Browser: ${HELP_BROWSERS.find(b=>b.id===c.browser)?.label}`:'',c.connection!=='unknown'?`Connection: ${c.connection}`:'',c.app?`App: ${c.app}`:'',c.buildSummary?`Virtual build notes (not detected hardware): ${c.buildSummary}`:'',attemptedSteps.length?'Checks:\n'+attemptedSteps.map(x=>`• ${x.title}: ${status[x.outcome]}`).join('\n'):''].filter(Boolean).join('\n');
-  return {...c,service:state.guide.service,intent:intent==='schedule'?'schedule':'message',attemptedSteps,resolved:state.resolved,summary};
+  return {...c,service:state.guide.service,intent:intent==='schedule'?'schedule':'message',attemptedSteps,resolved:matchingKeyboard&&state.resolved,summary};
 }
 /** A visitor can contact INTA before pressing Find my next step again. */
 export function helpDraftRequest(state,draft,intent='message'){

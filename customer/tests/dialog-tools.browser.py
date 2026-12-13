@@ -70,6 +70,26 @@ def check(page,url,width,touch):
     assert not errors,errors
     print(f'PASS {width}px: exact device icons, keyboard and searchable choices, known+custom app handoff, reviewed printer+browser source, unmatched/reset, no requests or raw-text events during edits',flush=True)
 
+def check_keyboard(page,url,width):
+    page.goto(url)
+    page.locator('#home-problem-text').fill('Windows 11 ignores repeated keystrokes')
+    page.locator('#home-problem button').click()
+    guide=page.locator('#help-dialog')
+    expect(guide).to_be_visible()
+    guide.locator('[name=helpIssue]').fill('Windows 11 ignores repeated keystrokes')
+    guide.get_by_role('button',name='Find my next step').click()
+    expect(guide.get_by_role('heading',name='Check Filter Keys')).to_be_visible()
+    expect(guide.locator('.help-first')).to_contain_text('Accessibility → Keyboard')
+    guide.get_by_role('button',name='That fixed it').click()
+    expect(guide.get_by_role('heading',name='Glad that helped.')).to_be_visible()
+    guide.locator('[name=helpIssue]').fill('Sticky Keys after pressing Shift five times on Windows 10')
+    guide.get_by_role('button',name='Find my next step').click()
+    expect(guide.get_by_role('heading',name='Check Sticky Keys')).to_be_visible()
+    expect(guide.locator('.help-first')).to_contain_text('Ease of Access → Keyboard')
+    expect(guide.get_by_role('heading',name='Glad that helped.')).to_have_count(0)
+    expect(guide.get_by_role('link',name='Microsoft keyboard accessibility settings').first).to_be_visible()
+    print(f'PASS {width}px: Filter Keys vs Sticky Keys, OS-specific settings, no stale resolution',flush=True)
+
 def main():
     p=argparse.ArgumentParser();p.add_argument('--browser',required=True);p.add_argument('--served-root',type=Path,default=Path(__file__).resolve().parents[1]);args=p.parse_args()
     service=ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Handler,directory=str(args.served_root)))
@@ -81,6 +101,8 @@ def main():
                 ctxt=browser.new_context(viewport={'width':width,'height':height},has_touch=touch,reduced_motion='reduce')
                 page=ctxt.new_page()
                 check(page,f'http://127.0.0.1:{service.server_port}/',width,touch)
+                page.close()
+                check_keyboard(ctxt.new_page(),f'http://127.0.0.1:{service.server_port}/',width)
                 ctxt.close()
             browser.close()
     finally: service.shutdown();service.server_close()

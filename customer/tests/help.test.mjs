@@ -3,6 +3,37 @@ import assert from 'node:assert/strict';
 import {HELP_CATEGORIES,HELP_OS,HELP_BROWSERS,SOURCES,PRINTERS,PRINTER_MANUFACTURERS,safeHelpURL,identifyPrinter,inferCategory,normalizeHelpContext,resolvePrinter,buildHelpGuide,createHelpState,updateHelpState,recordHelpOutcome,helpRequestContext,helpDraftRequest,notificationSettingAddress} from '../help-data.mjs';
 import {escapeHTML} from '../domain.mjs';
 
+test('Windows keyboard guides distinguish missed presses from accidental shortcut latching',()=>{
+  const filter=createHelpState('Windows 11 ignores repeated keystrokes');
+  const sticky=createHelpState('Sticky Keys turned on after I pressed Shift five times on Windows 10');
+  assert.equal(filter.guide.steps[0].id,'keyboard-filter');
+  assert.equal(sticky.guide.steps[0].id,'keyboard-sticky');
+  assert.match(filter.guide.steps[0].instructions.join(' '),/Accessibility → Keyboard/u);
+  assert.match(sticky.guide.steps[0].instructions.join(' '),/Ease of Access → Keyboard/u);
+  assert.match(filter.guide.steps[0].instructions.join(' '),/leave it on if you use it/iu);
+  assert.match(sticky.guide.steps[0].instructions.join(' '),/leave it on if you use it/iu);
+  for(const state of [filter,sticky]){
+    assert.equal(state.context.category,'performance');
+    assert.ok(state.guide.sources.some(source=>source.url.endsWith('/make-your-mouse-keyboard-and-other-input-devices-easier-to-use')));
+  }
+});
+
+test('keyboard correction resets outcomes for the old variant without masking unrelated advice',()=>{
+  const original=recordHelpOutcome(createHelpState('Windows 11 ignores repeated keystrokes'),'solved');
+  const corrected=updateHelpState(original,{issue:'Sticky Keys turned on after I pressed Shift five times'});
+  assert.equal(corrected.guide.steps[0].id,'keyboard-sticky');
+  assert.deepEqual(corrected.outcomes,{});
+  assert.equal(corrected.resolved,false);
+  const draft=helpDraftRequest(original,'Sticky Keys turned on after I pressed Shift five times');
+  assert.equal(draft.resolved,false);
+  assert.deepEqual(draft.attemptedSteps,[]);
+  assert.doesNotMatch(draft.summary,/reported resolved|Check Filter Keys/u);
+  assert.equal(helpDraftRequest(original,'Windows 11 still ignores repeated keystrokes').resolved,true);
+  for(const issue of ['Mac keyboard ignores repeated keystrokes','Windows 11 types the wrong symbol','Windows 11 shows a fake virus pop-up about Sticky Keys','Windows 11 keyboard skips letters after a liquid spill','Windows 11 laptop is slow']){
+    assert.ok(!createHelpState(issue).guide.steps.some(step=>step.id.startsWith('keyboard-')),issue);
+  }
+});
+
 test('exact printer model matching preserves suffixes and rejects ambiguous or conflicting brands',()=>{
   for(const printer of PRINTERS)assert.equal(identifyPrinter(printer.model)?.id,printer.id);
   assert.equal(identifyPrinter('My Brother HL L2350DW is offline')?.id,'brother-hll2350dw');
