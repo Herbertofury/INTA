@@ -27,6 +27,29 @@ test('unlisted models in a typed issue retain their full text and use the named 
   const noModel=createHelpState('My Epson printer is offline');assert.equal(noModel.context.model,'');assert.equal(noModel.guide.printer.needsModel,true);
   assert.deepEqual(noModel.guide.tools.map(t=>t.url),[PRINTER_MANUFACTURERS.find(m=>m.id==='epson').url]);
 });
+test('Mac Spotlight separates a search miss from a genuinely missing file',()=>{
+  const issue='On my Mac, Spotlight cannot find a file that opens in Finder';
+  const state=createHelpState(issue);
+  assert.equal(state.guide.steps[0].id,'mac-search-check');
+  assert.match(state.guide.firstActions[0],/open its known folder/u);
+  const text=state.guide.steps.flatMap(step=>step.instructions).join(' ');
+  assert.match(text,/Leave any existing private or managed exclusions in place/u);
+  assert.match(text,/never reindex a drive that is failing or disappearing/u);
+  assert.ok(state.guide.sources.some(source=>source.url==='https://support.apple.com/en-us/102321'));
+  const recovered='On my Mac, Spotlight cannot find deleted files and they are gone from Finder';
+  assert.equal(createHelpState(recovered).guide.steps[0].id,'storage-preserve');
+  assert.notEqual(createHelpState('Windows 11 Spotlight cannot find files in Finder').guide.steps[0].id,'mac-search-check');
+  assert.notEqual(createHelpState('On my Mac, Spotlight photos are missing and the drive is clicking').guide.steps[0].id,'mac-search-check');
+});
+
+test('a changed Mac Spotlight issue drops draft search results when a file is actually missing',()=>{
+  const state=recordHelpOutcome(createHelpState('On my Mac, Spotlight cannot find a file that opens in Finder'),'solved');
+  const issue='I deleted files on my Mac and cannot open them in Finder';
+  assert.deepEqual(helpDraftRequest(state,issue).attemptedSteps,[]);
+  assert.equal(helpDraftRequest(state,issue).resolved,false);
+  assert.equal(updateHelpState(state,{issue}).guide.steps[0].id,'storage-preserve');
+});
+
 test('manufacturer hints do not choose between ambiguous models or override corrected printer details',()=>{
   for(const issue of ['My Epson ET-4850 and ET-2850 will not print','My Brother HL-L2405W and Epson ET-2850 will not print']){
     const state=createHelpState(issue);assert.equal(state.context.model,'');assert.equal(state.guide.printer.match,null);assert.equal(state.guide.printer.url,null);assert.equal(state.guide.printer.needsConfirmation,true);

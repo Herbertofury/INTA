@@ -48,6 +48,7 @@ export const SOURCES = Object.freeze({
   operaAndroid:{label:'Opera for Android website notifications',url:'https://help.opera.com/en/mobile/android/'},
   vivaldiNotifications:{label:'Vivaldi website permissions',url:'https://help.vivaldi.com/desktop/privacy/website-permissions/'},
   iphoneNotifications:{label:'iPhone app notification settings',url:'https://support.apple.com/guide/iphone/change-notification-settings-iph7c3d96bab/ios'},
+  appleSpotlight:{label:'Apple Spotlight indexing and search',url:'https://support.apple.com/en-us/102321'},
   safariPopups:{label:'Apple pop-up and unwanted software guide',url:'https://support.apple.com/en-am/102524'},
   safariNotifications:{label:'Safari website notification settings',url:'https://support.apple.com/guide/safari/customize-website-notifications-sfri40734/mac'},
   scam:{label:'Microsoft guidance on fake support warnings',url:'https://support.microsoft.com/en-us/support/protect-yourself-from-online-scams-and-attacks'},
@@ -119,6 +120,9 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+const spotlightSymptom=issue=>/\bspotlight\b/iu.test(issue)&&/\b(?:cannot find|can[’']t find|not finding|no results?|doesn[’']t find|search results?|won[’']t find|not showing)\b/iu.test(issue);
+const spotlightRisk=issue=>/\b(?:deleted|erased|unreadable|ransomware|lost|recovery|encrypted|clicking|grinding|unmounted|disappearing)\b|\bgone from\b/iu.test(issue);
+const isMacSpotlight=c=>c.os==='macos'&&c.category==='storage'&&spotlightSymptom(c.issue)&&!spotlightRisk(c.issue);
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
@@ -131,7 +135,7 @@ export function inferCategory(text='',part=''){
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
   if(/monitor|display|screen|graphics|\bgpu\b/u.test(s))return 'display';
   if(/\bpsu\b|power supply|won.t (?:turn|power|start)|no power|battery/u.test(s))return 'power';
-  if(/\bssd\b|\bhdd\b|storage|hard.?drive|disk|files/u.test(s))return 'storage';
+  if(/\bssd\b|\bhdd\b|storage|hard.?drive|disk|files/u.test(s)||spotlightSymptom(s))return 'storage';
   if(/cpu|processor|motherboard|case|cooling|fan|upgrade|build|hardware/u.test(s))return 'hardware';
   if(/slow|freez|crash|update|windows|laptop|computer|boot|software|\bapp\b/u.test(s))return 'performance';
   return 'other';
@@ -261,6 +265,21 @@ export function buildHelpGuide(input={}){
     base.questions=['os','app'];base.title='Separate the account from the app.';base.firstActions=['Keep the exact error message.','Try the provider’s official webmail site.','Do not send INTA your password or recovery codes.'];
     base.steps=[step('email-web','Check webmail first',['Open your email provider’s official website from your own bookmark or typed address.','Check whether you can sign in and see recent mail.','If webmail fails too, record that error; changing the desktop app may not help.'],'You know whether the account works independently of the app.',['outlook']),step('email-quota','Check storage and stuck mail',['Check mailbox and cloud-storage limits in the provider’s account settings.','Look in Outbox for a stuck large attachment. Save its contents before removing or changing it.','Try a small message to an address you own, if you want to test sending.'],'The mailbox has space and a small test can send and arrive.',['outlook','outlookWeb']),step('email-sync','Check the app connection',['In classic Outlook, check whether the status says Working Offline; the Send/Receive tab’s Work Offline control toggles that mode.','In new Outlook, use View → Sync when that option is available for your account. Other providers may use different controls.','If you recently changed the account password, sign in through the app’s official account prompt. Keep the password private.'],'The app reconnects and new messages appear.',['outlook']),step('email-handoff','Keep the account data safe',['If problems remain, record the app name, device and exact error.','Do not remove an account or delete its profile before checking that local mail and drafts are backed up.','Message INTA with the results of the webmail and app checks.'],'INTA can narrow the next step without risking locally stored messages.',['outlook'])];
     base.tools=[{...SOURCES.outlook,detail:'Steps are separated for new and classic Outlook.'}];
+  }else if(isMacSpotlight(c)){
+    base.questions=['os'];base.title='Check whether the file is missing or just not in Spotlight.';
+    base.firstActions=['In Finder, open its known folder directly instead of searching.','If the file opens, check what Spotlight is allowed to search.','If the file is gone or the drive reports errors, stop and preserve it before making changes.'];
+    base.steps=[
+      step('mac-search-check','Open the file from its known folder',[
+        'Go to the folder directly in Finder and try opening the file. Compare with another known file in that folder.',
+        'If the original file is absent, cannot be opened, or the drive has new errors, stop here. Check a separate backup or ask INTA for recovery help, and never reindex a drive that is failing or disappearing.',
+        'If both files open but Spotlight misses them, check the name and the search location before changing settings.',
+      ],'You know whether the file still works outside of Spotlight.',['appleSpotlight']),
+      step('mac-search-settings','Review Spotlight search settings',[
+        'On current macOS, open System Settings → Spotlight (or Siri & Spotlight) and review the result categories.',
+        'Check Search Privacy (or Spotlight Privacy) for the exact folder. Leave any existing private or managed exclusions in place.',
+        'If the folder is healthy and allowed, but results remain missing after indexing finishes, use Apple’s instructions to reindex only the affected folder. Do not change permissions or reindex the whole drive to make one file appear.',
+      ],'Search finds the confirmed file, or you can report exactly which folder and setting were checked.',['appleSpotlight']),
+    ];
   }else if(c.category==='storage'){
     const loss=/missing|lost|delete|recover|click|grind|encrypt|ransom/u.test(c.issue.toLowerCase());
     base.questions=['os'];base.title=loss?'Protect the files before trying repairs.':'Let’s check your storage.';base.firstActions=['Tell us which drive or files are affected.','Check whether you have a separate working backup.','If files are missing or the drive is noisy, stop adding data to that drive.'];
@@ -290,7 +309,7 @@ export function updateHelpState(state,patch={}){
   const context=normalizeHelpContext({...state.context,...patch});
   // A category change starts a clean case, retaining only the issue and device context.
   if(context.category!==state.context.category){context.model='';context.part='';context.popup='unknown';context.connection='unknown';context.app='';}
-  const guide=buildHelpGuide(context),changed=guide.key!==state.guide.key;
+  const guide=buildHelpGuide(context),changed=guide.key!==state.guide.key||isMacSpotlight(context)!==isMacSpotlight(state.context);
   return {context,guide,index:changed?0:Math.min(state.index,guide.steps.length-1),outcomes:changed?{}:{...state.outcomes},resolved:changed?false:state.resolved};
 }
 export function recordHelpOutcome(state,outcome){
@@ -311,6 +330,11 @@ export function helpDraftRequest(state,draft,intent='message'){
   const issue=clean(draft);
   if(issue===state.context.issue)return helpRequestContext(state,intent);
   const inferred=normalizeHelpContext({issue}),prior=state.context;
+  const proposedOS=inferred.os==='unknown'?prior.os:inferred.os;
+  if(isMacSpotlight({...inferred,os:proposedOS})!==isMacSpotlight(prior)){
+    // A confirmed search miss and a missing file don't share outcomes.
+    state={...state,index:0,outcomes:{},resolved:false};
+  }
   const category=inferred.category==='other'?prior.category:inferred.category;
   const changedCategory=category!==prior.category;
   const ambiguousPrinter=category==='printer'&&printerMention(issue).ambiguous;
