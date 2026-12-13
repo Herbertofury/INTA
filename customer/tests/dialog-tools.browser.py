@@ -67,6 +67,22 @@ def check(page,url,width,touch):
     requestTip.get_by_role('button',name='See all steps').click()
     expect(guide).to_be_visible();expect(request).to_be_hidden()
     expect(guide.locator('[name=helpIssue]')).to_have_value(__import__('re').compile('PROOF_PRIVATE'))
+    io.clear()
+    desc.fill('The taskbar disappeared on Windows 11 PROOF_PRIVATE')
+    guide.locator('.help-issue-form button[type=submit]').click()
+    expect(guide.get_by_role('heading',name='Find the missing Windows taskbar')).to_be_visible()
+    expect(guide.get_by_role('heading',name='See whether the taskbar is just hidden')).to_be_visible()
+    guide.get_by_role('button',name='Keep the taskbar visible').click()
+    expect(guide.get_by_role('heading',name='Keep the taskbar visible')).to_be_visible()
+    expect(guide.get_by_text('Open Personalization',exact=False)).to_contain_text('Automatically hide the taskbar')
+    assert set(guide.get_by_role('link',name='Microsoft Windows taskbar settings').evaluate_all('(links) => links.map(link => link.href)'))=={
+        'https://support.microsoft.com/en-us/windows/experience/personalization/customize-the-taskbar-in-windows'}
+    desc.fill('My Windows 11 computer is slow')
+    guide.locator('.help-issue-form button[type=submit]').click()
+    expect(guide.get_by_role('heading',name='Observe before changing things')).to_be_visible()
+    assert not [r for r in io if r[0]!='GET' or 'PROOF_PRIVATE' in str(r)],io
+    assert 'PROOF_PRIVATE' not in str(page.evaluate('guidanceReceipts'))
+    print(f'PASS {width}px: missing taskbar → visibility → exact Microsoft link → ordinary slowdown, no issue transfer',flush=True)
     assert not errors,errors
     print(f'PASS {width}px: exact device icons, keyboard and searchable choices, known+custom app handoff, reviewed printer+browser source, unmatched/reset, no requests or raw-text events during edits',flush=True)
 

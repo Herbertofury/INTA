@@ -62,6 +62,7 @@ export const SOURCES = Object.freeze({
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
+  taskbar:{label:'Microsoft Windows taskbar settings',url:'https://support.microsoft.com/en-us/windows/experience/personalization/customize-the-taskbar-in-windows'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
@@ -119,6 +120,11 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+const taskbarMissing=text=>{
+  const issue=clean(text).toLowerCase().replace(/’/gu,"'");
+  if(/\b(?:second|secondary|external) (?:monitor|screen|display)\b|\b(?:black|blank) (?:monitor|screen|display)\b|\b(?:monitor|screen|display) (?:is |went )?(?:black|blank)\b/u.test(issue))return false;
+  return /\btaskbar (?:has |is |went |keeps )?(?:gone|missing|disappear(?:ed|s|ing)?|hidden|hiding|not (?:showing|visible))\b|\b(?:missing taskbar(?! (?:icons?|buttons?|shortcuts?|pins?)\b)|(?:can't|cannot|can not|don't) see (?:the |my )?taskbar)\b/u.test(issue);
+};
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
@@ -133,7 +139,7 @@ export function inferCategory(text='',part=''){
   if(/\bpsu\b|power supply|won.t (?:turn|power|start)|no power|battery/u.test(s))return 'power';
   if(/\bssd\b|\bhdd\b|storage|hard.?drive|disk|files/u.test(s))return 'storage';
   if(/cpu|processor|motherboard|case|cooling|fan|upgrade|build|hardware/u.test(s))return 'hardware';
-  if(/slow|freez|crash|update|windows|laptop|computer|boot|software|\bapp\b/u.test(s))return 'performance';
+  if(taskbarMissing(s)||/slow|freez|crash|update|windows|laptop|computer|boot|software|\bapp\b/u.test(s))return 'performance';
   return 'other';
 }
 export function normalizeHelpContext(input={}){
@@ -171,6 +177,7 @@ export function resolvePrinter(value,os='unknown',issue=''){
 const step=(id,title,instructions,expected,sources=[],extra={})=>({id,title,instructions,expected,sources,...extra});
 const sourceLinks=(ids)=>ids.map(id=>SOURCES[id]).filter(Boolean);
 const isWindows=c=>c.os==='windows11'||c.os==='windows10';
+const taskbarRoute=c=>c.category==='performance'&&c.os==='windows11'&&taskbarMissing(c.issue)?'windows11-taskbar-missing':null;
 const isMobile=c=>['mobile','android','ios'].includes(c.os);
 const osLabel=c=>HELP_OS.find(o=>o.id===c.os)?.label||'your device';
 const NOTIFICATION_SETTINGS=Object.freeze({chrome:'chrome://settings/content/notifications',edge:'edge://settings/content/notifications',brave:'brave://settings/content/notifications',opera:'opera://settings/content/notifications'});
@@ -223,7 +230,19 @@ function malwareSteps(c){
 export function buildHelpGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
-  if(c.category==='popup'||c.category==='malware'){
+  const variant=taskbarRoute(c);
+  if(variant){
+    base.variant=variant;
+    base.questions=['os'];
+    base.title='Find the missing Windows taskbar';
+    base.intro='A hidden taskbar is different from a blank screen or a frozen desktop. Start with the checks that don’t change anything.';
+    base.firstActions=['If one app is in full screen, use its full-screen exit control first.','Move your pointer to the bottom edge and see whether the taskbar appears.','Press the Windows key once and note whether Start opens.'];
+    base.steps=[
+      step('taskbar-visibility','See whether the taskbar is just hidden',base.firstActions,'If the taskbar appears at the edge and hides when the pointer leaves, check its auto-hide setting. If neither Start nor the taskbar responds, stop and tell INTA what still responds.',['taskbar']),
+      step('taskbar-auto-hide','Keep the taskbar visible',['If Start responds but the taskbar won’t stay in view, press Windows + I to open Settings.','Open Personalization → Taskbar → Taskbar behaviors. If Automatically hide the taskbar is checked and you want the bar to stay visible, uncheck it.','Move the pointer away, then switch between two open windows. If the bar is still gone, leave other settings alone.'],'The taskbar stays visible outside full screen, or you have a clear result to report.',['taskbar']),
+    ];
+    base.escalation='If the taskbar stays missing with auto-hide off, or Start does not open, tell INTA what happened at the screen edge and what still responds.';
+  }else if(c.category==='popup'||c.category==='malware'){
     base.title=c.popup==='remote'?'Let’s secure the computer first.':c.category==='malware'?'Check suspicious software.':'Let’s stop those unwanted alerts.';
     base.intro='A website notification can look alarming without proving an infection. The kind of alert decides the next step.';
     base.questions=['os','browser','popup'];
@@ -283,6 +302,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(base.variant)base.key+='|'+base.variant;
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -319,5 +339,6 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const taskbarRouteChanged=(state.guide.variant??null)!==taskbarRoute(context);
+  return helpRequestContext(changed||taskbarRouteChanged?createHelpState(context):{...state,context},intent);
 }

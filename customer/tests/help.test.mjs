@@ -157,3 +157,41 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('missing Windows 11 taskbar checks visibility before changing settings',()=>{
+  for(const issue of ['The taskbar disappeared on Windows 11','My Windows 11 taskbar keeps hiding','Missing taskbar on Win 11','I can’t see my taskbar on Windows 11']){
+    const guide=buildHelpGuide(issue);
+    assert.equal(guide.category,'performance',issue);
+    assert.equal(guide.steps[0].id,'taskbar-visibility',issue);
+    assert.equal(guide.firstActions.length,3);
+    assert.match(guide.steps[0].instructions.join(' '),/bottom edge.*Windows key/);
+    assert.match(guide.steps[1].instructions.join(' '),/Taskbar behaviors.*Automatically hide the taskbar/);
+    assert.equal(guide.sources[0].url,SOURCES.taskbar.url);
+    assert.equal(safeHelpURL(guide.sources[0].url),guide.sources[0].url);
+    assert.doesNotMatch(JSON.stringify(guide),/registry|reinstall|Restart normally|Task Manager/i);
+  }
+  assert.equal(buildHelpGuide({issue:'My taskbar is gone',os:'windows11'}).steps[0].id,'taskbar-visibility');
+  for(const issue of ['My taskbar is gone','The taskbar is missing on Windows 10','My taskbar is missing on my Mac',
+    'Taskbar icons are missing on Windows 11','Missing taskbar icons on Windows 11','The taskbar is frozen on Windows 11','I want to hide the taskbar in Windows 11',
+    'Taskbar is missing on my second monitor in Windows 11','The screen is black and the taskbar disappeared on Windows 11',
+    'Windows 11 taskbar is not missing but the PC is slow','The taskbar disappeared after a liquid spill on Windows 11']){
+    assert.notEqual(buildHelpGuide(issue).steps[0].id,'taskbar-visibility',issue);
+  }
+});
+
+test('switching between missing taskbar and slowdown does not reuse a resolved outcome',()=>{
+  const issue='My taskbar is gone on Windows 11',slow='My Windows 11 computer is slow';
+  const prior=recordHelpOutcome(createHelpState(issue),'solved');
+  assert.equal(helpDraftRequest(prior,'Windows 11 taskbar disappeared again').resolved,true);
+  for(const state of [updateHelpState(prior,{issue:slow}),createHelpState(slow)]){
+    assert.deepEqual(state.outcomes,{});
+    assert.equal(state.resolved,false);
+    assert.equal(state.guide.steps[0].id,'resource-observe');
+  }
+  for(const [state,draft] of [[prior,slow],[recordHelpOutcome(createHelpState(slow),'solved'),issue]]){
+    const submitted=helpDraftRequest(state,draft);
+    assert.equal(submitted.resolved,false);
+    assert.deepEqual(submitted.attemptedSteps,[]);
+    assert.doesNotMatch(submitted.summary,/reported resolved/);
+  }
+});
