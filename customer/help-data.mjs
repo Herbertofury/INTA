@@ -62,6 +62,7 @@ export const SOURCES = Object.freeze({
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
+  windowsPin:{label:'Microsoft Windows Hello PIN help',url:'https://support.microsoft.com/en-us/windows/security/change-or-reset-your-pin-in-windows'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
@@ -171,6 +172,13 @@ export function resolvePrinter(value,os='unknown',issue=''){
 const step=(id,title,instructions,expected,sources=[],extra={})=>({id,title,instructions,expected,sources,...extra});
 const sourceLinks=(ids)=>ids.map(id=>SOURCES[id]).filter(Boolean);
 const isWindows=c=>c.os==='windows11'||c.os==='windows10';
+function windowsPinTrouble(c){
+  const issue=c.issue.toLowerCase();
+  if(c.category!=='performance'||!(isWindows(c)||(c.os==='unknown'&&/\bwindows\b/u.test(issue))))return false;
+  if(/\b(?:bitlocker|sim|bank|atm|card|pre.?boot|taskbar|start menu)\b/u.test(issue))return false;
+  return /\b(?:forgot(?:ten)? (?:my |the )?pin|pin (?:isn.t|is not) available|pin (?:stopped working|won.t work|doesn.t work|does not work|is unavailable|is incorrect|won.t be accepted))\b/u.test(issue)
+    || (/\bpin\b/u.test(issue)&&/\b(?:can.t|cannot|unable to) (?:sign|log) in\b/u.test(issue));
+}
 const isMobile=c=>['mobile','android','ios'].includes(c.os);
 const osLabel=c=>HELP_OS.find(o=>o.id===c.os)?.label||'your device';
 const NOTIFICATION_SETTINGS=Object.freeze({chrome:'chrome://settings/content/notifications',edge:'edge://settings/content/notifications',brave:'brave://settings/content/notifications',opera:'opera://settings/content/notifications'});
@@ -272,6 +280,13 @@ export function buildHelpGuide(input={}){
     const damage=/smoke|spark|burning|swollen|liquid|spill/u.test(c.issue.toLowerCase());
     base.questions=['model'];base.title=damage?'Stop using the damaged equipment.':'Check the power path.';base.firstActions=damage?['Stop using the affected equipment.','Disconnect external power only if you can do so safely.','Tell INTA about the smell, spill, swelling or damage.']:['Check the outlet, power strip and cable.','Look for charging or power lights.','Note any beep or flashing-light pattern.'];
     base.steps=damage?[step('power-damage','Leave damaged parts alone',['Do not keep trying to start equipment that is smoking, sparking, swollen or liquid-damaged.','Do not open a power supply or puncture a battery.','Keep clear of an active electrical hazard and seek local emergency assistance if there is fire or immediate danger.'],'The damaged equipment is out of use while the situation is assessed.'),step('power-record','Describe the event',['Tell INTA the device model, what happened and whether it was connected to power.','Keep valuable files in mind; tell us if they have a separate backup.','Use the request controls below to arrange an assessment.'],'INTA can plan an appropriate hardware and data check.')]:[step('power-cable','Check external power',['Check that the cable or correct-rated charger is fully seated and the power strip is switched on.','Try an outlet you know works, if it is safe and accessible.','For a desktop, check the external power-supply switch; do not open the supply.'],'Power reaches the device or a particular outlet, adapter or cable is suspect.'),step('power-signs','Read the startup clues',['Press the normal power button once and observe lights, fans, beeps and the screen.','Record the exact beep or flashing pattern and the computer model.','If it sounds as though it starts but the screen is blank, use the Monitor & graphics guide.'],'You distinguish no power from a computer starting without a picture.',['display']),step('power-request','Match the replacement correctly',['Send INTA the computer model and the label from its charger or power supply, without serial numbers you do not need to share.','Connector shape alone does not establish electrical compatibility.','Ask for a checked replacement or diagnostic visit before purchasing parts.'],'The requested part can be checked against the real computer.')];
+  }else if(windowsPinTrouble(c)){
+    base.questions=['os'];base.title='Get back to your Windows sign-in safely.';
+    base.intro='Your Windows Hello PIN is different from your account password. Start with the sign-in options the PC offers.';
+    base.firstActions=['Check that you selected the correct Windows account.','For a device managed by work or school, use your usual IT help desk.','For a personal PC, check Sign-in options on the Windows screen before changing anything.'];
+    base.steps=[step('windows-pin-signin','Try the sign-in options Windows offers',['Check that the sign-in screen is for your own Windows account. For a work or school device, contact your usual IT help desk before trying to reset credentials.','On a personal PC, select Sign-in options. If Password is offered and you know it, try it instead of the device PIN.','If you sign in, use Settings → Accounts → Sign-in options → PIN (Windows Hello). Do not reset the PC to fix the PIN.'],'You are signed in or know which official sign-in options are available.',['windowsPin']),
+      step('windows-pin-reset','Use the recovery option for your account',['On a personal PC using a Microsoft account, use I forgot my PIN on the Windows screen if it is offered, then follow the verification prompts there.','A local account does not have that Microsoft-account PIN reset on the sign-in screen. Use the known local password if offered, then reset the PIN after signing in.','If neither recovery option is available, follow Microsoft’s account-specific guide or ask your usual IT help desk. Do not share a password, PIN or verification code with INTA.'],'You found the official path for the account without changing unrelated settings.',['windowsPin'])];
+    base.escalation='Tell INTA the exact wording on the Windows sign-in screen and which options are visible. Do not send passwords, PINs or verification codes.';
   }else if(c.category==='memory'||c.category==='performance'||c.category==='hardware'){
     base.questions=c.category==='performance'?['os','model','app']:['os','model'];base.title=c.category==='memory'?'Find out whether memory is the bottleneck.':c.category==='hardware'?'Choose parts that fit the real computer.':'Let’s find what is slowing things down.';
     base.firstActions=['Save your work and note when the problem happens.','Check which resource is busy during the slowdown.','Tell us the computer model and any recent changes.'];
@@ -282,7 +297,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||'',windowsPinTrouble(c)?'windows-pin':''].join('|');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -319,5 +334,6 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const changedPin=windowsPinTrouble(context)!==windowsPinTrouble(prior);
+  return helpRequestContext(changed||changedPin?createHelpState(context):{...state,context},intent);
 }

@@ -157,3 +157,37 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('Windows Hello PIN trouble uses official sign-in options, not slowdown or a reset of the PC',()=>{
+  for(const issue of ['My PIN isn’t available on Windows 11','I forgot my PIN and cannot sign in on Windows 10','Windows Hello PIN stopped working']){
+    const guide=buildHelpGuide(issue);
+    assert.equal(guide.steps[0].id,'windows-pin-signin',issue);
+    const text=guide.steps.flatMap(s=>s.instructions).join(' ');
+    assert.match(text,/Sign-in options/);
+    assert.match(text,/Microsoft account/);
+    assert.match(text,/local account/);
+    assert.match(text,/work or school/);
+    assert.match(text,/do not reset the PC/i);
+    assert.ok(guide.sources.some(s=>s.url.endsWith('/change-or-reset-your-pin-in-windows')));
+  }
+  for(const issue of ['Windows 11 is slow after I pin an app to the taskbar','Windows 11 BitLocker PIN isn’t available','Android SIM PIN is unavailable','My bank PIN stopped working on Windows 11']){
+    assert.notEqual(buildHelpGuide(issue).steps[0].id,'windows-pin-signin',issue);
+  }
+  assert.equal(buildHelpGuide('Windows Hello PIN stopped working on a laptop with a swollen battery').category,'power');
+});
+
+test('Windows PIN lockout draft changes do not inherit solved slowdown checks',()=>{
+  const old=recordHelpOutcome(createHelpState('My Windows 11 laptop is slow'),'solved');
+  const issue='My Windows 11 PIN stopped working and I can’t sign in';
+  for(const intent of ['message','schedule']){
+    const draft=helpDraftRequest(old,issue,intent);
+    assert.equal(draft.resolved,false);
+    assert.deepEqual(draft.attemptedSteps,[]);
+  }
+  const next=updateHelpState(old,{issue});
+  assert.equal(next.guide.steps[0].id,'windows-pin-signin');
+  assert.deepEqual(next.outcomes,{});
+  const tried=recordHelpOutcome(next,'still');
+  assert.deepEqual(helpDraftRequest(tried,issue+' since restarting').attemptedSteps,Object.values(tried.outcomes));
+  assert.deepEqual(helpDraftRequest(tried,'Windows 11 keeps freezing').attemptedSteps,[]);
+});
