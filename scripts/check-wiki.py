@@ -7,6 +7,7 @@ import importlib.util
 import json
 from pathlib import Path
 import re
+import string
 import unicodedata
 from urllib.parse import unquote, urlparse
 
@@ -42,6 +43,47 @@ def without_code(text):
     return re.sub(r"(`+).*?\1", "", "".join(lines), flags=re.S)
 
 
+_LINK_SPACE = re.compile(r"[ \t\r\n]*")
+_ANGLE_DESTINATION = re.compile(r"<((?:\\[<>\\]|[^<>\r\n])*)>")
+_LINK_TITLE = re.compile(r"""(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\))""")
+_ESCAPED_PUNCTUATION = re.compile(r"\\([" + re.escape(string.punctuation) + "])")
+
+
+def inline_destination(text, opening):
+    """Read the URL and optional title separately, returning the end of the link."""
+    start = _LINK_SPACE.match(text, opening + 1).end()
+    if text.startswith("<", start):
+        angle = _ANGLE_DESTINATION.match(text, start)
+        if not angle:
+            return None
+        url, end = angle[1], angle.end()
+    else:
+        end = start
+        while end < len(text):
+            char = text[end]
+            if char.isspace() or ord(char) < 32 or char == ")":
+                break
+            if char == "\\" and end + 1 < len(text) and text[end + 1] in string.punctuation:
+                end += 2
+            elif char == "(":
+                nested = links._balanced(text, end, "(", ")")
+                if nested is None or any(c.isspace() or ord(c) < 32 for c in text[end:nested]):
+                    return None
+                end = nested
+            else:
+                end += 1
+        url = text[start:end]
+    tail = _LINK_SPACE.match(text, end).end()
+    if tail > end and not text.startswith(")", tail):
+        title = _LINK_TITLE.match(text, tail)
+        if not title or re.search(r"\n[ \t\r]*\n", text[end:title.end()]):
+            return None
+        tail = _LINK_SPACE.match(text, title.end()).end()
+    if not text.startswith(")", tail):
+        return None
+    return _ESCAPED_PUNCTUATION.sub(r"\1", url), tail + 1
+
+
 def destinations(text):
     """Extract inline destinations without misreading balanced URL parentheses."""
     result, index = [], 0
@@ -49,10 +91,10 @@ def destinations(text):
         if text[index] == "[":
             end = links._balanced(text, index, "[", "]")
             if end and end < len(text) and text[end] == "(":
-                finish = links._balanced(text, end, "(", ")")
-                if finish:
-                    result.append(text[end + 1:finish - 1].split(' "', 1)[0].strip().strip("<>"))
-                    index = finish
+                destination = inline_destination(text, end)
+                if destination is not None:
+                    url, index = destination
+                    result.append(url)
                     continue
         index += 1
     result.extend(re.findall(r"^ {0,3}\[[^\]]+\]:\s*<?([^\s>]+)", text, flags=re.M))

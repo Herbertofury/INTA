@@ -91,6 +91,42 @@ A["Windows"] --> B["PowerShell"]
         self.assertTrue(any('unlinked' in x for x in result['errors']))
         self.assertTrue(any('missing Wiki page' in x for x in result['errors']))
 
+    def test_link_titles_do_not_change_checked_wiki_destinations(self):
+        handoff = audit.WIKI + '/Handoff#sign-off'
+        pages = {
+            'wiki/Home.md': (
+                f"[Quoted]({handoff} 'See sign-off')\n"
+                f'[Double-quoted]({handoff}\t"Close ) after review")\n'
+                f"[Parenthesized]({handoff} (See sign-off))\n"
+                f'[Angle](<{handoff}> "See sign-off")\n'
+                '[Nested](https://example.com/docs_(a_(b)) "Review")\n'
+                r'[Escaped](https://example.com/docs\(v2\) "Review")' '\n'
+                '[Ref][guide]\n[guide]: https://example.com/guide "Read it"\n'
+            ),
+            'wiki/Handoff.md': '# Sign off\n',
+        }
+        self.assertEqual(audit.destinations(pages['wiki/Home.md']), [
+            handoff, handoff, handoff, handoff, 'https://example.com/docs_(a_(b))',
+            'https://example.com/docs(v2)', 'https://example.com/guide',
+        ])
+        self.assertEqual(audit.inspect(pages, {}, [])['errors'], [])
+
+    def test_wiki_checker_still_reports_real_faults_on_titled_links(self):
+        pages = {
+            'wiki/Home.md': (
+                f"[Missing page]({audit.WIKI}/Missing 'Readable title')\n"
+                f"[Missing anchor](<{audit.WIKI}/Handoff#missing> (Readable title))\n"
+                '[Tracked](https://example.com/path?utm_source=old "Readable ( title")\n'
+                '[Plain text](Missing not-a-title)\n'
+            ),
+            'wiki/Handoff.md': '# Sign off\n',
+        }
+        self.assertEqual(audit.inspect(pages, {}, [])['errors'], [
+            'Home: missing Wiki page Missing',
+            'Home: missing anchor Handoff#missing',
+            'Home: tracking destination https://example.com/path?utm_source=old',
+        ])
+
     def test_sidebar_exposes_every_scenario_and_tool_category_without_expansion(self):
         output = build.build_outputs()
         sidebar = brand_markup.strip_icons(output['wiki/_Sidebar.md'])
