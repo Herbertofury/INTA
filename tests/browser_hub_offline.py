@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise real Hub service workers on loopback, then disconnect the server."""
 import argparse
+import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Event, Thread
@@ -98,7 +99,7 @@ def check(page, site, previous_worker=None):
             # A valid explicit index should refresh the same entry as the root.
             page.goto(root + "index.html#tools")
             page.wait_for_function("""async root => {
-              const name = (await caches.keys()).find(k => k.startsWith("inta-shell-"));
+              const name = (await caches.keys()).find(k => k.startsWith("inta-hub-document:" + root + "@"));
               const response = await (await caches.open(name)).match(root);
               return response?.url === root + "index.html";
             }""", arg=root)
@@ -131,7 +132,8 @@ def wait_for_shell(page, root, address, html):
     # The worker returns the fetch before its background cache write finishes.
     assert page.evaluate("""async ([root, address, length]) => {
       for (let attempt = 0; attempt < 100; attempt++) {
-        const r = await caches.match(root);
+        const key = (await caches.keys()).find(k => k.startsWith("inta-hub-document:" + root + "@"));
+        const r = key && await caches.match(root, {cacheName: key});
         if (r?.url === address && Number(r.headers.get("content-length")) === length)
           return true;
         await new Promise(resolve => setTimeout(resolve, 50));
@@ -177,12 +179,83 @@ def overlapping_entries(page, root, server, first, second, scenario, html):
     page.goto(root + "catalog.json")  # Force a real navigation after disconnection.
 
 
+def migrating_entry(page, root, server, site):
+    """A previous worker's delayed ROOT put cannot replace the new document."""
+    assets = re.search(rb'const CACHE = "([^"]+)"', site["sw.js"]).group(1).decode()
+    before = page.context.new_page()
+    before.goto(root + "catalog.json")
+    previous = "inta-hub-document:" + root + "@0000000000000000"
+    empty = "inta-hub-document:" + root + "@1111111111111111"
+    inert = "inta-hub-document:" + root + "@aaaaaaaaaaaaaaaa"
+    cache_args = [root, assets, previous, empty, inert]
+    before.evaluate("""async ([root, assets, previous, empty, inert]) => {
+      const response = await fetch(root + "index.html");
+      const cache = await caches.open(assets);
+      await cache.put(root, response.clone());
+      await cache.put(root + "customer/warm.mjs", new Response("warm"));
+      await (await caches.open("inta-shell-aaaaaaaaaaaaaaaa")).put(root, new Response("other"));
+      // An unowned HTML response with no URL must not interrupt later cleanup.
+      await (await caches.open(inert)).put(root, new Response("unrelated HTML", {
+        headers: {"Content-Type": "text/html"},
+      }));
+      await (await caches.open(empty)).put(root, response.clone());
+      const prior = await caches.open(previous);
+      await prior.put(root, response.clone());
+      await prior.put(root + "sentinel", new Response("unrelated"));
+      window.release = () => cache.put(root, response);
+    }""", cache_args)
+    for path in server.entries:
+        server.resources[path] = (TYPES["index.html"], site["index.html"])
+    page.goto(root + "#tools")
+    page.wait_for_function("navigator.serviceWorker.controller !== null")
+    assert before.evaluate("""async ([root, assets, previous, empty, inert]) => {
+      const read = (cacheName, suffix = "") => caches.match(root + suffix, {cacheName});
+      if (await read(assets) || await read(previous) || await caches.has(empty)) return false;
+      await window.release();
+      return (await read(assets)).url === root + "index.html"
+        && (await (await read(assets, "customer/warm.mjs")).text()) === "warm"
+        && (await (await read(previous, "sentinel")).text()) === "unrelated"
+        && (await (await read(inert)).text()) === "unrelated HTML"
+        && (await (await read("inta-shell-aaaaaaaaaaaaaaaa")).text()) === "other";
+    }""", cache_args)
+
+
+def stop_shell_worker(page, root):
+    """Forget in-memory state before the first disconnected navigation."""
+    session = page.context.new_cdp_session(page)
+    states = {}
+
+    def updated(event):
+        for version in event["versions"]:
+            if version["scriptURL"] == root + "sw.js" and version["status"] == "activated":
+                states[version["versionId"]] = version["runningStatus"]
+
+    try:
+        session.on("ServiceWorker.workerVersionUpdated", updated)
+        session.send("ServiceWorker.enable")
+        for _ in range(100):
+            if states:
+                break
+            page.wait_for_timeout(50)
+        assert len(states) == 1, states
+        version = next(iter(states))
+        if states[version] != "stopped":
+            session.send("ServiceWorker.stopWorker", {"versionId": version})
+        for _ in range(100):
+            if states[version] == "stopped":
+                return
+            page.wait_for_timeout(50)
+        raise AssertionError(states)
+    finally:
+        session.detach()
+
+
 def check_aliases(browser, site):
     """A still-fresh HTTP entry for one address must not replace a newer offline shell."""
     for width, first, second, scenario in (
         (390, "", "index.html", None), (1280, "index.html", "", None),
         (390, "", "index.html", "late-old"), (1280, "index.html", "", "late-fresh"),
-        (390, "", "index.html", "failed-newer"),
+        (390, "", "index.html", "failed-newer"), (1280, "index.html", "", "migration"),
     ):
         with browser.new_context(viewport={"width": width, "height": 844}) as context:
             page = context.new_page()
@@ -196,33 +269,39 @@ def check_aliases(browser, site):
                 thread = Thread(target=server.serve_forever, daemon=True)
                 thread.start()
                 try:
-                    page.goto(root + "#tools")
-                    page.wait_for_function("navigator.serviceWorker.controller !== null")
-                    if first:
-                        page.goto(root + first + "#tools")
+                    if scenario == "migration":
+                        migrating_entry(page, root, server, site)
+                    else:
+                        page.goto(root + "#tools")
+                        page.wait_for_function("navigator.serviceWorker.controller !== null")
+                        if first:
+                            page.goto(root + first + "#tools")
                     page.locator("#library-search").fill("NAPS2")
                     saved = page.locator('[data-save="naps2"]')
                     saved.press("Enter")
                     expect(saved).to_have_attribute("aria-pressed", "true")
-                    page.goto(root + "catalog.json")
-                    hits = server.entries.copy()
-                    repeat = page.goto(root + first + "#tools")
-                    assert repeat.from_service_worker and repeat.body() == earlier
-                    assert server.entries == hits, "Same-address navigation bypassed a fresh HTTP entry"
+                    if scenario != "migration":
+                        page.goto(root + "catalog.json")
+                        hits = server.entries.copy()
+                        repeat = page.goto(root + first + "#tools")
+                        assert repeat.from_service_worker and repeat.body() == earlier
+                        assert server.entries == hits, "Same-address navigation bypassed a fresh HTTP entry"
 
-                    if scenario:
-                        overlapping_entries(page, root, server, first, second, scenario, site["index.html"])
-                    else:
-                        for path in server.entries:
-                            server.resources[path] = (TYPES["index.html"], site["index.html"])
-                        fresh = page.goto(root + second + "#tools")
-                        assert fresh.from_service_worker and fresh.body() == site["index.html"]
-                        wait_for_shell(page, root, second, site["index.html"])
+                        if scenario:
+                            overlapping_entries(page, root, server, first, second, scenario, site["index.html"])
+                        else:
+                            for path in server.entries:
+                                server.resources[path] = (TYPES["index.html"], site["index.html"])
+                            fresh = page.goto(root + second + "#tools")
+                            assert fresh.from_service_worker and fresh.body() == site["index.html"]
+                            wait_for_shell(page, root, second, site["index.html"])
                 finally:
                     server.shutdown()
                     thread.join()
 
             context.set_offline(True)
+            if scenario == "migration":
+                stop_shell_worker(page, root)
             for address in (first, second):
                 offline = page.goto(root + address + "#tools")
                 assert offline.from_service_worker and offline.body() == site["index.html"], root + address
@@ -249,7 +328,7 @@ def main():
             check_aliases(browser, site)
         finally:
             browser.close()
-    print("PASS offline Hub: document isolation, warm and concurrent root/index fallback, saved NAPS2.")
+    print("PASS offline Hub: document isolation, migration, warm and concurrent root/index fallback, saved NAPS2.")
 
 
 if __name__ == "__main__":
