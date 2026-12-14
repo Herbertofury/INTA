@@ -7,4 +7,6 @@
         android:targetPackage="com.inta.mobile" android:label="Offline job acceptance" />
     <instrumentation android:name=".DraftPickerAcceptance"
         android:targetPackage="com.inta.mobile" android:label="System picker acceptance" />
+    <instrumentation android:name=".InvoiceTaskAcceptance"
+        android:targetPackage="com.inta.mobile.test" android:label="Invoice task restoration" />
 </manifest>

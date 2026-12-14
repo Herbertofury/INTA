@@ -60,6 +60,8 @@ public final class JobActivity extends Activity {
     private TextView billingStatus, billingTimeWarning;
     private Button saveInvoice;
     private boolean billingLoaded, billingPending, billingDamaged, invoiceEdited;
+    private static final int BILLING_FIELD_LIMIT = 10;
+    private Bundle restoredBilling;
     private Button handoff;
     private TextView handoffStatus;
     private InvoiceDraft savedInvoice;
@@ -83,7 +85,10 @@ public final class JobActivity extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        if (saved != null) pendingHandoff = saved.getString("pending-handoff");
+        if (saved != null) {
+            pendingHandoff = saved.getString("pending-handoff");
+            restoredBilling = saved.getBundle("invoice-edit");
+        }
         ScrollView scroll = new ScrollView(this);
         OpticalField optics = new OpticalField(this);
         optics.addView(scroll);
@@ -292,6 +297,20 @@ public final class JobActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle saved) {
         super.onSaveInstanceState(saved);
         saved.putString("pending-handoff", pendingHandoff);
+        // Keep incomplete input as text, not as an approved or persisted invoice. A second
+        // recreation can happen before the asynchronous job and invoice reads finish.
+        Bundle edit = restoredBilling;
+        if (invoiceEdited) {
+            edit = new Bundle();
+            edit.putString("job", book.current);
+            edit.putLong("recorded", state.recordedMs);
+            edit.putString("rate", rate.getText().toString());
+            edit.putString("minutes", billableMinutes.getText().toString());
+            edit.putBoolean("business", business.isChecked());
+            edit.putBoolean("saving", billingPending);
+            edit.putLongArray("baseline", invoiceValues(savedInvoice));
+        }
+        if (edit != null) saved.putBundle("invoice-edit", edit);
     }
 
     @SuppressWarnings("deprecation")
@@ -319,7 +338,12 @@ public final class JobActivity extends Activity {
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request == SELECT_JOB) {
-            if (result == RESULT_OK) recreate();
+            if (result == RESULT_OK) {
+                // A confirmed selection discards edits, even if the same job is selected.
+                restoredBilling = null;
+                invoiceEdited = false;
+                recreate();
+            }
             return;
         }
         if (request != CREATE_HANDOFF) return;
@@ -445,7 +469,7 @@ public final class JobActivity extends Activity {
         value.setSingleLine();
         value.setTextColor(WHITE);
         value.setInputType(inputType);
-        value.setFilters(new InputFilter[] { new InputFilter.LengthFilter(10) });
+        value.setFilters(new InputFilter[] { new InputFilter.LengthFilter(BILLING_FIELD_LIMIT) });
         card.addView(value, new LinearLayout.LayoutParams(-1, -2));
         return value;
     }
@@ -483,11 +507,47 @@ public final class JobActivity extends Activity {
                     business.setChecked(draft.profile == InvoiceDraft.Profile.BUSINESS);
                     showSavedBilling(draft);
                 }
+                boolean editing = !damaged && restoreBillingEdit();
+                restoredBilling = null;
                 billingPending = false;
                 billingEnabled(!damaged);
+                if (editing) refreshBilling();
                 updateHandoff();
             });
         });
+    }
+
+    private static long[] invoiceValues(InvoiceDraft invoice) {
+        if (invoice == null) return null;
+        return new long[] { invoice.rateCents, invoice.minutes,
+                invoice.profile == InvoiceDraft.Profile.BUSINESS ? 1 : 0 };
+    }
+
+    private boolean restoreBillingEdit() {
+        Bundle edit = restoredBilling;
+        if (edit == null || !book.current.equals(edit.getString("job"))
+                || state.recordedMs != edit.getLong("recorded", -1)) return false;
+        String hourly = edit.getString("rate"), minutes = edit.getString("minutes");
+        if (hourly == null || minutes == null || hourly.length() > BILLING_FIELD_LIMIT
+                || minutes.length() > BILLING_FIELD_LIMIT) return false;
+        boolean commercial = edit.getBoolean("business");
+        // A Save explicitly requested before recreation may have committed on the disk queue.
+        // Observe it; never replay the write or label a failed save as confirmed.
+        if (edit.getBoolean("saving") && savedInvoice != null) {
+            try {
+                InvoiceDraft submitted = InvoiceDraft.prepare(state, hourly, minutes,
+                        commercial ? InvoiceDraft.Profile.BUSINESS : InvoiceDraft.Profile.RESIDENTIAL);
+                if (java.util.Arrays.equals(invoiceValues(submitted), invoiceValues(savedInvoice))) return false;
+            } catch (IllegalArgumentException invalid) { /* Keep the partial input editable. */ }
+        }
+        if (!java.util.Arrays.equals(edit.getLongArray("baseline"), invoiceValues(savedInvoice))) {
+            billingStatus.append("\nThe saved invoice changed. Earlier edits were not applied.");
+            return false;
+        }
+        rate.setText(hourly);
+        billableMinutes.setText(minutes);
+        business.setChecked(commercial);
+        return true;
     }
 
     private InvoiceDraft billingDraftFromFields() {
