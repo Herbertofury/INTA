@@ -733,7 +733,7 @@
     const savedOnly = container.dataset.savedOnly === 'true';
     const baseCount = savedOnly ? favorites.size : tools.length;
     const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const found = librarySortOrder(sort).filter(tool => (!savedOnly || favorites.has(tool.id)) && (!category || tool.category === category) && (!platform || array(tool.platforms).includes(platform)) && (!tier || tool.tier === tier) && (!mode || libraryModeById.get(tool.id).has(mode)) && (!cli || cliStatus(tool) === cli) && terms.every(term => toolSearchText.get(tool.id).includes(term)));
+    const found = librarySortOrder(sort).filter(tool => (!savedOnly || favorites.has(tool.id)) && (!category || tool.category === category) && (!platform || array(tool.platforms).includes(platform)) && (!tier || tool.tier === tier) && (!mode || libraryModeById.get(tool.id).has(mode)) && (!cli || cliStatus(tool) === cli) && terms.every(term => term === tool.id || toolSearchText.get(tool.id).includes(term)));
     const filterSummary = $('#active-tool-filters');
     const activeFilters = [query ? `Search: ${query}` : '', category ? categoryLabel(category) : '', platform, tier ? tierLabel(tier) : '', mode ? modeLabel(mode) : '', cli ? cliLabels[cli] : ''];
     filterSummary.hidden = !activeFilters.some(Boolean);

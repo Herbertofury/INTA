@@ -6,6 +6,39 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 
+def check_library_ids(page, field):
+    # The ID from Details is a complete search term, not a partial alias.
+    target = page.locator('[data-tool-id="quick-assist"]')
+    detail = target.get_by_role("link", name="Details", exact=True)
+    expect(detail).to_have_attribute("href", "#tool/quick-assist")
+    field.fill("quick-assis")
+    expect(target).to_have_count(0)
+    field.fill("QuIcK-AsSiSt Windows")
+    expect(detail).to_be_visible()
+    platform = page.get_by_role("combobox", name="Platform", exact=True)
+    if not platform.is_visible():
+        page.locator("[data-library-filters]").press("Enter")
+    for layout in ("Gallery", "List"):
+        button = page.get_by_role("button", name=layout, exact=True)
+        button.press("Enter")
+        expect(button).to_be_focused()
+        expect(button).to_have_attribute("aria-pressed", "true")
+        expect(field).to_have_value("QuIcK-AsSiSt Windows")
+        expect(detail).to_have_attribute("href", "#tool/quick-assist")
+        platform.select_option("Linux")
+        expect(target).to_have_count(0)
+        platform.select_option("Windows")
+        expect(detail).to_be_visible()
+        field.fill("quick-assist no-such-token")
+        expect(target).to_have_count(0)
+        field.fill("notepadplusplus")
+        expect(page.locator('[data-tool-id="notepadplusplus"]')).to_be_visible()
+        field.fill("QuIcK-AsSiSt Windows")
+    page.locator(".library-result-bar [data-reset-filters]").press("Enter")
+    expect(field).to_be_focused()
+    expect(field).to_have_value("")
+
+
 def check(page):
     menu = page.locator("#mobile-menu")
     drawer = page.locator("#nav-backdrop")
@@ -71,6 +104,7 @@ def check(page):
     closed(main)
     expect(tools).to_have_attribute("aria-current", "page")
     field = page.get_by_role("searchbox", name="Search tools")
+    check_library_ids(page, field)
     field.fill("NAPS2")
     saved = page.locator('[data-save="naps2"]')
     saved.press("Enter")
