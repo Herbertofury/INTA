@@ -36,6 +36,7 @@ export const POPUP_TYPES = Object.freeze([
   {id:'remote',label:'I let someone connect to the computer'},
 ]);
 export const SOURCES = Object.freeze({
+  temporaryProfile:{label:'Microsoft: Windows temporary profile sign-in',url:'https://support.microsoft.com/en-us/windows/security/identity-signin/we-can-t-sign-in-to-your-account-error-message'},
   chromeNotifications:{label:'Chrome notification settings',url:'https://support.google.com/chrome/answer/3220216'},
   chromeAndroid:{label:'Chrome for Android notification settings',url:'https://support.google.com/chrome/answer/3220216?co=GENIE.Platform%3DAndroid&hl=en'},
   androidNotifications:{label:'Android app notification controls',url:'https://support.google.com/android/answer/9079661'},
@@ -119,10 +120,17 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function temporaryWindowsProfile(issue){
+  if(/\b(?:clicking|grinding|ransom\w*|malware|scam|phishing|fake|browser|smok\w*|spark\w*|burning|liquid|spill)\b/iu.test(issue))return false;
+  return /\b(?:signed|logged) (?:in|on) (?:with|to) (?:a )?temporary profile\b/iu.test(issue)||
+    /\bwindows\b/iu.test(issue)&&/\b(?:temporary (?:user )?profile|(?:we|windows) (?:can['’]t|cannot) sign in ?to your account)\b/iu.test(issue);
+}
+const temporaryProfileRoute=c=>c.category==='storage'&&['windows11','windows10','unknown'].includes(c.os)&&temporaryWindowsProfile(c.issue);
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
   if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
+  if(temporaryWindowsProfile(s))return 'storage';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
@@ -261,6 +269,29 @@ export function buildHelpGuide(input={}){
     base.questions=['os','app'];base.title='Separate the account from the app.';base.firstActions=['Keep the exact error message.','Try the provider’s official webmail site.','Do not send INTA your password or recovery codes.'];
     base.steps=[step('email-web','Check webmail first',['Open your email provider’s official website from your own bookmark or typed address.','Check whether you can sign in and see recent mail.','If webmail fails too, record that error; changing the desktop app may not help.'],'You know whether the account works independently of the app.',['outlook']),step('email-quota','Check storage and stuck mail',['Check mailbox and cloud-storage limits in the provider’s account settings.','Look in Outbox for a stuck large attachment. Save its contents before removing or changing it.','Try a small message to an address you own, if you want to test sending.'],'The mailbox has space and a small test can send and arrive.',['outlook','outlookWeb']),step('email-sync','Check the app connection',['In classic Outlook, check whether the status says Working Offline; the Send/Receive tab’s Work Offline control toggles that mode.','In new Outlook, use View → Sync when that option is available for your account. Other providers may use different controls.','If you recently changed the account password, sign in through the app’s official account prompt. Keep the password private.'],'The app reconnects and new messages appear.',['outlook']),step('email-handoff','Keep the account data safe',['If problems remain, record the app name, device and exact error.','Do not remove an account or delete its profile before checking that local mail and drafts are backed up.','Message INTA with the results of the webmail and app checks.'],'INTA can narrow the next step without risking locally stored messages.',['outlook'])];
     base.tools=[{...SOURCES.outlook,detail:'Steps are separated for new and classic Outlook.'}];
+  }else if(temporaryProfileRoute(c)){
+    const sources=['temporaryProfile'];
+    base.questions=['os'];base.title='Save your current work before signing out.';
+    base.intro='Windows may have opened a temporary profile instead of your normal one. Files made or changed during this session can be lost when you sign out.';
+    base.firstActions=['Leave this Windows session open for now.','Save any work from this session to a separate, approved drive.','Open the saved copies from that drive before restarting or signing out.'];
+    base.steps=[
+      step('temporary-profile-copy','Save and verify work from this session',[
+        'Save unsaved work from each app to a separate external drive you are allowed to use. Copy any files you created or changed since the warning, including on the temporary Desktop or in Documents.',
+        'Open the copied files from the separate drive and check your latest changes are present. Saving back into the temporary profile does not protect the files.',
+        'If you have nowhere approved to save the files, keep the session open and contact your administrator or INTA before signing out.',
+      ],'You can open the current work from a separate destination, or know to keep the session open.',sources),
+      step('temporary-profile-retry','Return to your usual Windows profile only after the copies work',[
+        'Once the copies open, try a normal restart and sign in with your usual Windows account. Stop and check with your administrator first on a managed PC if you are not allowed to restart.',
+        'Look for your familiar Desktop and Documents and confirm the temporary-profile warning does not return. An absent file alone is not proof that Windows deleted it.',
+        'If the warning returns, keep the old profile and the separate copies. Do not edit the registry, delete a user folder, reset Windows or turn off security tools to try to recover the profile.',
+      ],'Your usual profile and files are visible without the warning, or you know that profile recovery is still needed.',sources),
+      step('temporary-profile-verify','Check the older files and your saved changes',[
+        'Open one familiar file from your normal profile, and separately check the newer copy you saved externally.',
+        'Do not overwrite an older original until you know which copy has the changes you want. If your normal profile is still unavailable, share the exact warning and whether the copies opened, not account passwords.',
+      ],'Both the normal profile and the copied work are accounted for, or the unresolved item is clear.',sources),
+    ];
+    base.tools=[{...SOURCES.temporaryProfile,detail:'Microsoft’s sign-in article. Save and verify current work before attempting its restart steps.'}];
+    base.escalation='If the warning returns or you cannot copy current work, contact INTA or your administrator with the exact Windows message. Keep passwords and document contents private.';
   }else if(c.category==='storage'){
     const loss=/missing|lost|delete|recover|click|grind|encrypt|ransom/u.test(c.issue.toLowerCase());
     base.questions=['os'];base.title=loss?'Protect the files before trying repairs.':'Let’s check your storage.';base.firstActions=['Tell us which drive or files are affected.','Check whether you have a separate working backup.','If files are missing or the drive is noisy, stop adding data to that drive.'];
@@ -283,6 +314,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(temporaryProfileRoute(c))base.key+='|temporary-windows-profile';
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -319,5 +351,5 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  return helpRequestContext(changed||temporaryProfileRoute(context)!==temporaryProfileRoute(prior)?createHelpState(context):{...state,context},intent);
 }
