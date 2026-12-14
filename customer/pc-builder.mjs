@@ -7,7 +7,7 @@ import {
   CONFIG_SLOTS, UPGRADE_INTENTS, reviseBuild, undoBuild, BUILD_STORAGE_KEY, compareBuildPart, createBuild, getBuildCompatibility, normalizeBuild, readActiveBuild, readBuildLibrary,
   saveActiveBuild, summarizeBuild,
 } from './build-config.mjs';
-import { compareInventory, inspectBrowserHints, readBuildInventory, saveBuildInventory } from './build-inventory.mjs';
+import { BUILD_INVENTORY_KEY, compareInventory, describeInventoryModel, inspectBrowserHints, readBuildInventory, saveInventoryEdits } from './build-inventory.mjs';
 import { WINDOWS_REPORT_MAX_BYTES, previewHardwareReport } from './build-windows-report.mjs';
 
 const STATUS = Object.freeze({
@@ -151,6 +151,8 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
   const notice = find('[data-build-notice]');
   const picks = {};
   const inventoryInputs = {};
+  const inventoryBases = {};
+  const comparisonRows = {};
 
   const draftKey = 'inta:pc-builder:draft:v1';
   let draft;
@@ -301,14 +303,25 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
     } : inventory;
     const rows = compareInventory(original, draft.parts);
     find('[data-baseline]').textContent = draft.upgrade.capturedAt ? 'Original saved ' + draft.upgrade.capturedAt + '. Latest inventory edits stay separate until you capture again.' : 'Comparing the latest saved inventory.';
-    find('[data-inventory-comparison]').replaceChildren(...rows.map(item => {
-      const row = make('li');
-      row.append(make('strong', item.label), make('span', `Current: ${item.current}`),
-        make('span', `Proposed: ${item.proposed}`), make('span', item.status));
-      const select = make('select');
-      select.setAttribute('aria-label', item.label + ' upgrade decision');
-      select.append(option('Choose action', ''), ...UPGRADE_INTENTS.map(intent => option(intent,intent)));
-      select.value = draft.upgrade.decisions[item.slot] ?? '';
+    // A peer save may update the comparison while a keyboard user is choosing
+    // a decision. Reuse the controls, but always bind them to the latest rows.
+    for (const item of rows) {
+      if (!comparisonRows[item.slot]) {
+        const row = make('li');
+        const select = make('select');
+        select.setAttribute('aria-label', item.label + ' upgrade decision');
+        select.append(option('Choose action', ''), ...UPGRADE_INTENTS.map(intent => option(intent,intent)));
+        const current = make('span'), proposed = make('span'), status = make('span');
+        row.append(make('strong', item.label), current, proposed, status, select);
+        find('[data-inventory-comparison]').append(row);
+        comparisonRows[item.slot] = {current, proposed, status, select};
+      }
+      const {current, proposed, status, select} = comparisonRows[item.slot];
+      current.textContent = 'Current: ' + item.current;
+      proposed.textContent = 'Proposed: ' + item.proposed;
+      status.textContent = item.status;
+      const decision = draft.upgrade.decisions[item.slot] ?? '';
+      if (select.value !== decision) select.value = decision;
       select.onchange = () => {
         const intent = select.value;
         const track = {...draft.upgrade, decisions:{...draft.upgrade.decisions,[item.slot]:intent}};
@@ -325,9 +338,7 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
           page = 0; renderCatalog(); search.focus();
         }
       };
-      row.append(select);
-      return row;
-    }));
+    }
   }
 
   function editUpgrade(change) {
@@ -335,6 +346,7 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
     recordEdit();
   }
   find('[data-capture]').onclick = () => {
+    refreshInventory(readBuildInventory());
     if (!inventory.updatedAt) { say('Save the current inventory first.'); return; }
     const original = {...inventory.parts};
     const originalSources = Object.fromEntries(Object.entries(inventory.sources)
@@ -539,6 +551,7 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
     const installedLabel = make('label', label);
     installedLabel.append(input);
     inventoryInputs[slot] = input;
+    inventoryBases[slot] = inventory;
     inventoryFields.append(installedLabel);
   }
 
@@ -633,18 +646,97 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
       if (!superseded()) say(error instanceof SyntaxError ? 'This file is not valid PC Builder JSON.' : error.message);
     }
   });
+  // A dirty field keeps its own starting point even as untouched siblings move
+  // forward. Never assign to a pending input: that would also reset its caret.
+  function refreshInventory(next, accepted = []) {
+    for (const [slot, input] of Object.entries(inventoryInputs)) {
+      if (!accepted.includes(slot) && input.value !== (inventoryBases[slot].parts[slot] ?? '')) continue;
+      inventoryBases[slot] = next;
+      const model = next.parts[slot] ?? '';
+      if (model !== input.value) input.value = model;
+    }
+    inventory = next;
+    if (!draft.upgrade.capturedAt) renderInventoryComparison();
+  }
+
+  function reviewInventory(container, edits, conflicts, latest) {
+    const review = make('div', '', 'pc-builder-panel pc-builder-details');
+    review.dataset.inventoryReview = '';
+    say('The saved inventory changed. Nothing was saved.');
+    review.append(make('p', 'The inventory changed. Choose which models to keep.'));
+    const choices = {};
+    const apply = make('button', 'Save choices', 'button primary');
+    apply.disabled = true;
+    apply.type = 'button';
+    for (const slot of conflicts) {
+      const edit = edits[slot];
+      const savedModel = describeInventoryModel(latest.parts[slot], latest.sources[slot]);
+      const pending = edit.model?.trim() ? describeInventoryModel(edit.model, edit.source) : 'Remove model';
+      const row = make('div', '', 'pc-builder-model pc-builder-actions');
+      const summary = make('div');
+      summary.id = 'pc-builder-conflict-' + (container === inventoryForm ? 'manual-' : 'report-') + slot;
+      summary.append(make('strong', BUILD_SLOTS[slot]), make('p', 'Saved: ' + savedModel), make('p', 'Your change: ' + pending));
+      const select = make('select');
+      select.setAttribute('aria-label', BUILD_SLOTS[slot] + ' inventory conflict');
+      select.setAttribute('aria-describedby', summary.id);
+      select.append(option('Choose which to keep', ''), option('Keep saved model', 'saved'), option('Use my change', 'local'));
+      select.onchange = () => { apply.disabled = Object.values(choices).some(choice => !choice.value); };
+      row.append(summary, select);
+      review.append(row);
+      choices[slot] = select;
+    }
+    apply.onclick = () => keep(() => {
+      if (!container.contains(review) || apply.disabled) return;
+      const reviewed = {...edits};
+      for (const [slot, choice] of Object.entries(choices)) {
+        reviewed[slot] = {...edits[slot], base: latest, keepSaved: choice.value === 'saved'};
+      }
+      // A second change while reviewing must be reviewed again.
+      commitInventory(container, reviewed);
+    });
+    const actions = make('div', '', 'pc-builder-actions');
+    actions.append(apply);
+    review.append(actions);
+    container.append(review);
+    // The focused choice can otherwise land under the floating companion.
+    review.scrollIntoView({block: 'start', behavior: 'instant'});
+    choices[conflicts[0]].focus();
+  }
+
+  function commitInventory(container, edits) {
+    const {inventory: latest, conflicts} = saveInventoryEdits(edits);
+    const review = container.querySelector('[data-inventory-review]');
+    review?.remove();
+    const manual = container === inventoryForm;
+    refreshInventory(latest, manual && !conflicts.length ? Object.keys(edits) : []);
+    if (conflicts.length) return reviewInventory(container, edits, conflicts, latest);
+    if (manual) {
+      if (review) inventoryForm.querySelector('[type=submit]').focus();
+      say('Current inventory saved separately from your proposed build.');
+    } else {
+      clearReport();
+      reportInput.focus();
+      say(review ? 'Inventory choices confirmed. Your proposed build is unchanged.' :
+        'Selected component models saved to current inventory. Your proposed build is unchanged.');
+    }
+  }
+
+  inventoryFields.addEventListener('input', () => inventoryForm.querySelector('[data-inventory-review]')?.remove());
   inventoryForm.addEventListener('submit', event => {
     event.preventDefault();
     keep(() => {
-      const parts = Object.fromEntries(Object.entries(inventoryInputs).map(([slot, input]) => [slot, input.value]));
-      const sources = Object.fromEntries(Object.entries(inventory.sources)
-        .filter(([slot]) => parts[slot]?.trim() === inventory.parts[slot]));
-      inventory = saveBuildInventory(parts, undefined, sources);
-      say('Current inventory saved separately from your proposed build.');
-      renderInventoryComparison();
+      const edits = {};
+      for (const [slot, input] of Object.entries(inventoryInputs)) {
+        const base = inventoryBases[slot];
+        if (input.value === (base.parts[slot] ?? '')) continue;
+        const source = input.value.trim() === base.parts[slot] ? base.sources[slot] : undefined;
+        edits[slot] = {base, model: input.value, source};
+      }
+      commitInventory(inventoryForm, edits);
     });
   });
   find('[data-inventory-use]').addEventListener('click', () => {
+    refreshInventory(readBuildInventory());
     const matches = compareInventory(inventory, draft.parts).filter(item => item.partId && !draft.parts[item.slot]);
     for (const item of matches) changePart(item.slot, item.partId);
     say(matches.length ? `Added ${matches.length} exact catalog match${matches.length === 1 ? '' : 'es'} to empty slots in your draft.` :
@@ -657,12 +749,14 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
   });
 
   let reportSource;
+  let reportBase;
   const reportInput = find('[data-report-input]');
   const reportPreview = find('[data-report-preview]');
   const reportParts = find('[data-report-parts]');
   const reportApply = find('[data-report-apply]');
   function clearReport() {
     reportGeneration++;
+    reportPreview.querySelector('[data-inventory-review]')?.remove();
     reportParts.replaceChildren();
     reportInput.value = '';
     reportPreview.hidden = true;
@@ -689,6 +783,7 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
     clearReport();
     if (!file) return;
     const generation = reportGeneration;
+    reportBase = inventory;
     try {
       if (file.size > WINDOWS_REPORT_MAX_BYTES) throw Error('Choose a Windows System Information text export up to 8 MB.');
       const report = previewHardwareReport(await file.arrayBuffer());
@@ -702,6 +797,7 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
     }
   });
   reportParts.addEventListener('change', () => {
+    reportPreview.querySelector('[data-inventory-review]')?.remove();
     reportApply.disabled = !reportParts.querySelector('select option:checked[value]:not([value=""])');
   });
   find('[data-report-cancel]').addEventListener('click', () => {
@@ -712,21 +808,13 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
   reportApply.addEventListener('click', () => keep(() => {
     const selected = Array.from(reportParts.querySelectorAll('select')).filter(select => select.value);
     if (!selected.length) return;
-    const parts = { ...inventory.parts };
-    const sources = { ...inventory.sources };
-    for (const select of selected) {
-      parts[select.name] = select.value;
-      sources[select.name] = reportSource;
-    }
-    inventory = saveBuildInventory(parts, undefined, sources);
-    for (const { name: slot } of selected) inventoryInputs[slot].value = inventory.parts[slot];
-    clearReport();
-    renderInventoryComparison();
-    reportInput.focus();
-    say('Selected component models saved to current inventory. Your proposed build is unchanged.');
+    const edits = Object.fromEntries(selected.map(select =>
+      [select.name, {base: reportBase, model: select.value, source: reportSource}]));
+    commitInventory(reportPreview, edits);
   }));
 
   function refreshFromStorage(event) {
+    if (event.key === BUILD_INVENTORY_KEY || event.key === null) refreshInventory(readBuildInventory());
     if (event.key !== BUILD_STORAGE_KEY) return;
     const editing = upgradeFields.some(([field, input]) =>
       document.activeElement === input && input.value !== draft.upgrade[field]);

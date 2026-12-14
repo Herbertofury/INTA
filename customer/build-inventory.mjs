@@ -12,22 +12,68 @@ function normalizeInventory(parts) {
   }));
 }
 
+const sourceLabels = new Map([
+  [WINDOWS_REPORT_SOURCE, 'from Windows System Information'],
+  [CIM_SOURCE, 'from CIM inventory'],
+  [DXDIAG_SOURCE, 'from DxDiag'],
+]);
+
 function normalizeSources(parts, sources) {
-  return Object.fromEntries(Object.keys(parts).filter(slot => [WINDOWS_REPORT_SOURCE, CIM_SOURCE, DXDIAG_SOURCE].includes(sources?.[slot]))
+  return Object.fromEntries(Object.keys(parts).filter(slot => sourceLabels.has(sources?.[slot]))
     .map(slot => [slot, sources[slot]]));
+}
+
+function inventoryView(value) {
+  const parts = normalizeInventory(value.parts);
+  return { version: 1, source: 'manual', updatedAt: value.updatedAt ?? null, parts, sources: normalizeSources(parts, value.sources) };
 }
 
 export function readBuildInventory(storage) {
   try {
     const value = JSON.parse((storage ?? globalThis.localStorage).getItem(BUILD_INVENTORY_KEY));
-    if (value?.version === 1) {
-      const parts = normalizeInventory(value.parts);
-      return { version: 1, source: 'manual', updatedAt: value.updatedAt, parts, sources: normalizeSources(parts, value.sources) };
-    }
+    if (value?.version === 1) return inventoryView(value);
   } catch {
     // A missing or unreadable local inventory must not block building a PC.
   }
-  return { version: 1, source: 'manual', updatedAt: null, parts: {}, sources: {} };
+  return inventoryView({});
+}
+
+// Re-read on the explicit action, even when a storage event is still queued.
+// Unknown v1 fields stay in local storage, never in the comparison or export.
+export function saveInventoryEdits(edits, storage = globalThis.localStorage) {
+  const raw = storage.getItem(BUILD_INVENTORY_KEY);
+  const invalid = 'This inventory could not be read. Nothing was saved.';
+  let record;
+  try {
+    record = raw === null ? {version: 1, source: 'manual', parts: {}} : JSON.parse(raw);
+  } catch { throw Error(invalid); }
+  const validMap = map => map && typeof map === 'object' && !Array.isArray(map) &&
+    Object.keys(BUILD_SLOTS).every(slot => !Object.hasOwn(map, slot) || typeof map[slot] === 'string');
+  if (record?.version !== 1 || !validMap(record.parts) ||
+      (record.sources !== undefined && !validMap(record.sources)) ||
+      (record.updatedAt != null && (typeof record.updatedAt !== 'string' || !Number.isFinite(Date.parse(record.updatedAt))))) {
+    throw Error(invalid);
+  }
+
+  const inventory = inventoryView(record);
+  const slots = Object.keys(BUILD_SLOTS).filter(slot => Object.hasOwn(edits, slot));
+  const parts = normalizeInventory(Object.fromEntries(slots.map(slot => [slot, edits[slot].model])));
+  const sources = normalizeSources(parts, Object.fromEntries(slots.map(slot => [slot, edits[slot].source])));
+  const changed = slots.filter(slot => inventory.parts[slot] !== parts[slot] || inventory.sources[slot] !== sources[slot]);
+  const conflicts = changed.filter(slot => edits[slot].base.parts[slot] !== inventory.parts[slot] ||
+    edits[slot].base.sources[slot] !== inventory.sources[slot]);
+  const writes = changed.filter(slot => !edits[slot].keepSaved);
+  // Acknowledging a cleared record must not recreate it.
+  if (conflicts.length || (!writes.length && (raw !== null || slots.length))) return {inventory, conflicts};
+
+  record.sources ??= {};
+  for (const slot of writes) {
+    if (parts[slot]) record.parts[slot] = parts[slot]; else delete record.parts[slot];
+    if (sources[slot]) record.sources[slot] = sources[slot]; else delete record.sources[slot];
+  }
+  record.updatedAt = new Date().toISOString();
+  storage.setItem(BUILD_INVENTORY_KEY, JSON.stringify(record));
+  return {inventory: inventoryView(record), conflicts};
 }
 
 export function saveBuildInventory(parts, storage, sources) {
@@ -53,17 +99,16 @@ function modelMatches(part, observed, imported) {
   return false;
 }
 
+export function describeInventoryModel(model, source) {
+  return model ? `${model} · ${sourceLabels.get(source) ?? 'entered manually'}` : 'Unknown';
+}
+
 export function compareInventory(inventory, proposed = {}) {
   return Object.entries(BUILD_SLOTS).map(([slot, label]) => {
     const observed = inventory.parts[slot];
     const proposedId = proposed[slot];
     const source = inventory.sources?.[slot];
-    const sourceLabel = {
-      [WINDOWS_REPORT_SOURCE]: 'from Windows System Information',
-      [CIM_SOURCE]: 'from CIM inventory',
-      [DXDIAG_SOURCE]: 'from DxDiag',
-    }[source];
-    const imported = Boolean(sourceLabel);
+    const imported = sourceLabels.has(source);
     const matches = observed ? BUILD_CATALOG.filter(part => part.slot === slot && modelMatches(part, observed, imported)) : [];
     const exact = matches.length === 1 ? matches[0] : null;
     const candidate = getBuildPart(proposedId);
@@ -77,7 +122,7 @@ export function compareInventory(inventory, proposed = {}) {
       slot,
       label,
       partId: exact?.id ?? null,
-      current: observed ? `${observed} · ${sourceLabel ?? 'entered manually'}` : 'Unknown',
+      current: describeInventoryModel(observed, source),
       proposed: selected ? `${selected.manufacturer} ${selected.name}` : proposedId ? 'Unverified model' : 'None selected',
       status,
     };
