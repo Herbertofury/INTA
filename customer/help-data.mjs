@@ -57,6 +57,8 @@ export const SOURCES = Object.freeze({
   malwarebytes:{label:'Malwarebytes official download page',url:'https://www.malwarebytes.com/mwb-download'},
   bitdefender:{label:'Bitdefender Antivirus Free official page',url:'https://www.bitdefender.com/en-us/consumer/free-antivirus'},
   printerWindows:{label:'Microsoft printer connection and printing help',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-printer-connection-and-printing-problems-in-windows'},
+  airprintIos:{label:'Apple: use AirPrint on iPhone and iPad',url:'https://support.apple.com/en-gb/109349'},
+  airprintMac:{label:'Apple: add and manage printers on Mac',url:'https://support.apple.com/guide/mac-help/add-and-manage-printers-mh14004/mac'},
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
@@ -144,6 +146,7 @@ export function normalizeHelpContext(input={}){
   const aliases={windows:'performance',software:'performance','data-recovery':'storage',ram:'memory',cpu:'hardware',gpu:'display',psu:'power',monitor:'display',network:'wifi',security:'malware'};
   const explicit=aliases[x.category]||x.category;
   let category=HELP_CATEGORIES.some(c=>c.id===explicit)?explicit:inferCategory(issue,part||clean(x.app));
+  if(!HELP_CATEGORIES.some(c=>c.id===explicit)&&['other','wifi','printer'].includes(category)&&/\bairprint\b/u.test(raw))category='printer';
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(raw))category='power';
   else if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(raw))category='storage';
   if(['hardware','performance'].includes(category)&&part){const partId=part.toLowerCase(),specific={ram:'memory',memory:'memory',storage:'storage',gpu:'display',monitor:'display',power:'power',psu:'power'}[partId]||inferCategory('',part);if(['memory','storage','display','power'].includes(specific))category=specific;}
@@ -220,6 +223,39 @@ function malwareSteps(c){
   const scan=isWindows(c)?step('scan','Check with your installed security app',['Open Windows Security from Start, then Virus & threat protection.','Check protection updates, then choose Scan options → Full scan. If another security product manages protection, use its own scan instead.','Review the completed result and quarantine recommendations. Record the detection name for INTA.'],'A completed scan gives you an actual security result. A pop-up’s claim is not that result.',['defender']):step('scan','Use the security guidance for your device',[c.os==='macos'?'Update macOS, review unexpected Applications and Safari extensions, and restart after saving your work.':isMobile(c)?'Tell INTA the phone or tablet model and which app was installed. Use its own app store and system update controls; Windows scanners do not run on this device.':'Choose your operating system above so we do not send you Windows-only tools.','If you installed a suspicious app or gave someone access, ask INTA to review the device and keep the exact app name.'],'You have an appropriate next step for the affected device.',['safariPopups','scam']);
   return [scan,step('review','Check whether the original symptom has stopped',['Return to the task that was interrupted without reopening the suspicious link.','Note any new warning, unexpected extension or repeated redirect.','If the problem persists, send INTA the symptoms and completed steps using the buttons below.'],'The unwanted behavior no longer returns during ordinary use, or INTA receives a useful starting point.',['chromeCleanup','scam'])];
 }
+function airPrintMode(c){
+  const text=c.issue.toLowerCase();
+  if(/\b(?:scan(?:ner|ning|s)?|paper jam|jammed|out of paper|out of ink|out of toner|paper feed|streaks?|smudges?|cartridges?)\b/u.test(text))return '';
+  const appleDevice=['ios','macos','mobile','unknown'].includes(c.os);
+  if(!appleDevice || (c.os!=='ios'&&!/\bairprint\b/u.test(text)))return '';
+  if(/\b(?:no|missing) print (?:option|button)\b|\bprint (?:option|button) (?:is )?(?:missing|gone|not (?:there|shown))\b/u.test(text))return 'menu';
+  return 'printer';
+}
+function airPrintHelp(base,c,mode){
+  const ios=c.os==='ios',mac=c.os==='macos',sources=ios?['airprintIos']:mac?['airprintMac']:['airprintIos','airprintMac'];
+  base.airPrintMode=mode;
+  base.title=mode==='menu'?'Find the Print command first.':'Find your AirPrint printer.';
+  base.intro='A missing Print command and a missing printer are different problems. Check which one you see before changing anything.';
+  base.questions=['os','model','connection'];
+  base.firstActions=mode==='menu'?['Try Print from another app using a harmless page.','If Print opens, check whether your printer is listed.','Confirm the exact model supports AirPrint before changing setup.']:['Check the exact printer model for AirPrint support.','Confirm the printer and your Apple device are on the same normal network.','Open Print from a supported app and look for the exact printer.'];
+  const menu=step('airprint-menu','Open Print in an app that supports it',[
+    ios?'Open a harmless page, tap Share or Actions, and look for Print. Not every app shows it.':mac?'Open a harmless document or page and choose File → Print.':'Choose iPhone, iPad or Mac above to see the correct menus; the linked Apple guides cover each device.',
+    'If Print is missing in one app, try another app that supports printing before changing the printer or router.',
+    'If the Print screen opens but the printer is not listed, continue with network discovery.'
+  ],'You know whether the app offers Print or the printer itself is missing.',sources);
+  const discovery=step('airprint-network','Check AirPrint support and network discovery',[
+    'Confirm AirPrint for the full model in the manufacturer’s official documentation. A printer that works over USB on another computer is not necessarily available through AirPrint.',
+    'Make sure the printer is powered on and on the same normal network as the Apple device. The printer may use Wi-Fi or Ethernet. If a managed network separates devices, ask its administrator instead of turning off security.',
+    'If the printer was just turned on, give it time to join the network. If it only connects by USB to another computer, check the vendor’s documented network or app options.'
+  ],'You know whether the exact model and connection support AirPrint discovery.',sources);
+  const select=step('airprint-test','Choose the exact printer and try one page',[
+    ios?'On the Print screen, tap the printer selector and choose the printer.':mac?'In File → Print, choose the printer. If it is missing, check System Settings → Printers & Scanners and use Add Printer, Scanner, or Fax if you are allowed to add it.':'Choose the device above for the right printer selector; don’t install another platform’s driver.',
+    'For a shared network, pick the exact printer you recognize and avoid sending a private document as a test.',
+    'Print a single non-sensitive page. If no printer appears, write down the model, network type and exact message for INTA.'
+  ],'One test page prints, or the report identifies whether Print, discovery, or the printer itself failed.',sources);
+  base.steps=mode==='menu'?[menu,discovery,select]:[discovery,menu,select];
+  base.escalation='If no printer appears, send the exact model, Apple device, how the printer connects and whether Print is available. Do not include network passwords.';
+}
 export function buildHelpGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
@@ -243,6 +279,8 @@ export function buildHelpGuide(input={}){
       {...SOURCES.malwarebytes,detail:'Official Windows download page. A trial or paid protection offer may appear; review the edition before accepting.'},
       {...SOURCES.bitdefender,detail:'Optional Windows antivirus. Check its current terms; do not run competing real-time antivirus products together.'},
     ];
+  }else if(c.category==='printer'&&airPrintMode(c)){
+    airPrintHelp(base,c,airPrintMode(c));
   }else if(c.category==='printer'){
     const printer=resolvePrinter(c.model,c.os,c.issue);base.printer=printer;base.questions=['model','os','connection'];
     base.title=printer.match?`Let’s help your ${printer.match.model}.`:'Let’s get that printer working.';
@@ -290,7 +328,7 @@ export function updateHelpState(state,patch={}){
   const context=normalizeHelpContext({...state.context,...patch});
   // A category change starts a clean case, retaining only the issue and device context.
   if(context.category!==state.context.category){context.model='';context.part='';context.popup='unknown';context.connection='unknown';context.app='';}
-  const guide=buildHelpGuide(context),changed=guide.key!==state.guide.key;
+  const guide=buildHelpGuide(context),changed=guide.key!==state.guide.key||guide.airPrintMode!==state.guide.airPrintMode;
   return {context,guide,index:changed?0:Math.min(state.index,guide.steps.length-1),outcomes:changed?{}:{...state.outcomes},resolved:changed?false:state.resolved};
 }
 export function recordHelpOutcome(state,outcome){
