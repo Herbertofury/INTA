@@ -77,6 +77,67 @@ class DevelopmentStagingTests(unittest.TestCase):
         paths = (self.worker.HOME / name for name in ("active.txt", "previous.txt"))
         self.assertEqual({p.name: p.read_bytes() for p in paths if p.exists()}, self.pointers)
 
+    def rollback_fixture(self):
+        self.remember_existing_revisions()
+        self.worker.subprocess.run.side_effect = None
+        status = self.worker.HOME / "status.json"
+        receipt = json.dumps({"state": "current", "sourceDigest": "a" * 64, "updated": 1}).encode()
+        status.write_bytes(receipt)
+        return status, receipt
+
+    def test_rollback_reports_the_verified_previous_digest(self):
+        status, _ = self.rollback_fixture()
+        with patch.object(self.worker, "time", SimpleNamespace(time=lambda: 42)):
+            self.worker.rollback()
+        previous = self.pointers["previous.txt"].decode()
+        self.pointers["active.txt"] = (previous + "\n").encode()
+        self.worker.subprocess.run.assert_called_once_with(
+            [str(WORKER.resolve().with_name("INTA Verify.exe")),
+             str(self.worker.HOME / "revisions" / previous), previous], check=True,
+        )
+        self.assertEqual(json.loads(status.read_bytes()),
+                         {"state": "rolled-back", "sourceDigest": previous, "updated": 42})
+
+    def test_rollback_refusals_preserve_status_and_pointers(self):
+        status, receipt = self.rollback_fixture()
+        previous = self.worker.HOME / "previous.txt"
+        previous.write_bytes(b"invalid")
+        with self.assertRaisesRegex(ValueError, "Invalid previous revision"):
+            self.worker.rollback()
+        self.worker.subprocess.run.assert_not_called()
+        self.assertEqual(previous.read_bytes(), b"invalid")
+        self.assertEqual(status.read_bytes(), receipt)
+        previous.write_bytes(self.pointers["previous.txt"])
+        self.worker.subprocess.run.side_effect = subprocess.CalledProcessError(1, "fixture")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.worker.rollback()
+        self.assertEqual(status.read_bytes(), receipt)
+
+    def test_rollback_pointer_write_failure_does_not_report_success(self):
+        status, receipt = self.rollback_fixture()
+        with patch.object(self.worker, "atomic", side_effect=OSError("pointer unavailable")) as write:
+            with self.assertRaisesRegex(OSError, "pointer unavailable"):
+                self.worker.rollback()
+        write.assert_called_once_with(self.worker.HOME / "active.txt", "c" * 64 + "\n")
+        self.assertEqual(status.read_bytes(), receipt)
+
+    def test_rollback_status_failure_reports_committed_pointer_without_retry(self):
+        status, receipt = self.rollback_fixture()
+        atomic = self.worker.atomic
+
+        def fail_status(path, content):
+            if path == status:
+                raise OSError("receipt unavailable")
+            atomic(path, content)
+
+        self.pointers["active.txt"] = b"c" * 64 + b"\n"
+        with patch.object(self.worker, "atomic", side_effect=fail_status) as write:
+            with self.assertRaisesRegex(RuntimeError, r"saved active\.txt.*status\.json"):
+                self.worker.rollback()
+        self.assertEqual([c.args[0] for c in write.call_args_list], [self.worker.HOME / "active.txt", status])
+        self.worker.subprocess.run.assert_called_once()
+        self.assertEqual(status.read_bytes(), receipt)
+
     def test_first_sync_creates_stage_and_failed_build_can_retry(self):
         self.assertFalse(self.target.exists())
         with self.assertRaises(BuildRequested):
