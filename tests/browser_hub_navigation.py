@@ -397,6 +397,61 @@ def check_saved_removal(page):
         assert stored() == original
 
 
+def check_updates_links(page):
+    """Directory shortcuts and exact maintenance results reveal headings, not actions."""
+    page.goto(page.url.split("#", 1)[0] + "#updates")
+    directory = page.locator(".updates-library h2")
+    search = page.locator("#updates-search")
+    shell = page.locator("#updates-shell")
+    risk = page.locator("#updates-risk")
+    expect(page.locator(".updates-hero")).to_be_in_viewport()
+    expect(directory).not_to_be_in_viewport()
+
+    def follow(link):
+        if page.locator("#mobile-menu").is_visible():
+            link.tap()
+        else:
+            link.press("Enter")
+
+    def reached(heading):
+        expect(heading).to_be_focused()
+        expect(heading).to_be_in_viewport()
+        assert heading.evaluate("""el => {
+          const r = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        }""")
+
+    for category in ("recovery", "updates"):
+        link = page.locator(f'.updates-hero-actions a[href="#updates?category={category}"]')
+        follow(link)
+        reached(directory)
+        expect(page.locator(".updates-category-tabs .active")).to_have_attribute("data-update-category", category)
+    search.fill("history")
+    shell.select_option("PowerShell")
+    risk.select_option("read-only")
+    follow(link)  # Already on this fragment: no hashchange or rerender.
+    reached(directory)
+    expect(search).to_have_value("history")
+    expect(shell).to_have_value("PowerShell")
+    expect(risk).to_have_value("read-only")
+
+    # Several cards match these words and the exact title is not the first.
+    title = "Open Windows Update"
+    heading = page.locator('[data-update-command-card="windows-update-open"] h3')
+    for _ in range(2):
+        page.keyboard.press("Control+k")
+        page.get_by_role("searchbox", name="Search all problems, tools and playbooks").fill(title)
+        follow(page.locator('#search-results a[href="#updates?q=Open%20Windows%20Update"]'))
+        reached(heading)
+        expect(search).to_have_value(title)
+        assert page.locator("[data-update-command-card]:visible").first.get_attribute("data-update-command-card") != "windows-update-open"
+    page.reload()
+    reached(heading)
+    page.go_back()
+    reached(directory)
+    expect(page.locator(".updates-category-tabs .active")).to_have_attribute("data-update-category", "updates")
+
+
 def check_filtered_checklist(page):
     """The next Space must never silently change an offscreen verification."""
     page.goto(page.url.split("#", 1)[0] + "#checklist")
@@ -616,6 +671,7 @@ def main():
                 page.set_viewport_size({"width": width, "height": 844})
                 check_search(page)
                 check_command_center(page)
+                check_updates_links(page)
                 check_playbook_back(page)
                 check_saved_removal(page)
                 check_filtered_checklist(page)
@@ -625,7 +681,7 @@ def main():
             assert not requests, requests
         finally:
             browser.close()
-    print("PASS offline Hub navigation: keyboard, touch, search, Command Center, playbook Back and Undo, News, saved removal and filtered checklist focus, 390 → 1280 → 390 resize.")
+    print("PASS offline Hub navigation: keyboard, touch, search, Command Center, Updates links, playbook Back and Undo, News, saved removal and filtered checklist focus, 390 → 1280 → 390 resize.")
 
 
 if __name__ == "__main__":
