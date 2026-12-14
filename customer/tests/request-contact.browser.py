@@ -72,6 +72,11 @@ def check(page, origin, touch):
         expect(error).to_be_hidden()
         act('#request-next')
         expect(review).to_be_visible()
+        expect(review.locator('dt').first).to_be_in_viewport(ratio=1)
+        if review.evaluate('el => el === document.activeElement'):
+            page.keyboard.press('Tab')
+        expect(consent).to_be_focused()
+        expect(consent).to_be_in_viewport(ratio=1)
         expect(review).to_contain_text(value if method == 'phone' else EMAIL)
         expect(review).to_contain_text(MESSAGE)
         expect(review).to_contain_text('afternoon')
