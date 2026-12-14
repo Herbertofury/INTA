@@ -981,15 +981,15 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     }
     return includeText?{items,text}:items;
   }
-  const requestPopup=()=>popup?.id==='request-dialog';
+  const supportPopup=()=>popup?.matches('#help-dialog,#request-dialog');
   function scheduleLayout(options={}){
     const {classicPopup=false,force=false}=options;
     if(!roaming||popupFrame!==null||dead)return;
-    if(settings.followStyle==='classic'&&!force&&(!popup||drag||(!classicPopup&&!requestPopup())))return;
+    if(settings.followStyle==='classic'&&!force&&(!popup||drag||(!classicPopup&&!supportPopup())))return;
     popupFrame=requestAnimationFrame(()=>{
       popupFrame=null;
       if(dead||drag)return;
-      if(settings.followStyle==='classic'&&classicPopup&&popup&&!requestPopup())positionAt(offset.x,offset.y);
+      if(settings.followStyle==='classic'&&classicPopup&&popup&&!supportPopup())positionAt(offset.x,offset.y);
       else layoutOverlays();
     });
   }
@@ -1047,10 +1047,10 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     const viewport=visibleViewport(),size={width:actor.offsetWidth||124,height:actor.offsetHeight||108};
     offset={...intended};
     actor.style.translate=`${offset.x}px ${offset.y}px`;
-    // In the request dialog the assistant and form share one top layer. Use the
+    // In both support dialogs the assistant and form share one top layer. Use the
     // existing collision-free placement here, even in Classic mode.
     const classic=settings.followStyle==='classic';
-    if(classic&&(!requestPopup()||bubbleExpanded||drag)){
+    if(classic&&(!supportPopup()||bubbleExpanded||drag)){
       if(actor.style.scale)actor.style.removeProperty('scale');
       root.removeAttribute('data-yield-actor');root.removeAttribute('data-yield-bubble');
       offset=popup&&!drag?protectPopupControls(intended,viewport,size):{...intended};

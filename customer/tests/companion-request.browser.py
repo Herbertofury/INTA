@@ -51,6 +51,7 @@ def check(page, url, width, touch):
     activate('#home-problem button')
     expect(page.locator('#help-dialog')).to_be_visible()
     page.locator('[name=helpConnection]').select_option('usb')
+    unobstructed('[data-help-outcome=still]')
     activate('[data-help-outcome=still]')
     activate('.help-contact [data-help-action=message]')
     expect(page.locator('#request-dialog')).to_be_visible()
@@ -105,7 +106,7 @@ def main():
     try:
         with sync_playwright() as pw:
             browser = pw.chromium.launch(executable_path=args.browser)
-            for width, height, touch in [(390, 844, True), (600, 800, True), (1280, 900, False)]:
+            for width, height, touch in [(390, 844, True), (600, 800, True), (768, 1024, True), (1280, 900, False)]:
                 context = browser.new_context(viewport={'width': width, 'height': height},
                                               has_touch=touch, reduced_motion='reduce', service_workers='block')
                 check(context.new_page(), f'http://127.0.0.1:{service.server_port}/', width, touch)

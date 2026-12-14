@@ -90,6 +90,28 @@ def check_printer_handoff(page,url,width,touch,case):
         if page.locator('.companion-bubble-close').is_visible():
             activate('.companion-bubble-close')
 
+    if case in ('model field then message','model field then schedule'):
+        action=case.split()[-1]
+        issue='My printer is offline on Windows 11'
+        page.locator('#home-problem-text').fill(issue)
+        activate('#home-problem button')
+        model=page.locator('[name=helpModel]')
+        model.fill('HP OfficeJet Pro 9015e')
+        model.press('Tab')
+        activate('[data-help-outcome="still"]')
+        expect(page.locator('.help-steps')).to_contain_text('Tried')
+        model.fill('Brother HL-L2460DW')
+        # No preliminary blur: the very first click has to commit and hand off.
+        activate(f'.help-contact [data-help-action="{action}"]')
+        expect(page.locator('#request-dialog')).to_be_visible()
+        expect(page.locator('#help-dialog')).to_be_hidden()
+        text=page.locator('#request-message').input_value()
+        assert text==issue+'\nModel: Brother HL-L2460DW\nDevice: Windows 11',text
+        assert 'hll2460dw' in page.locator('#request-issue-tip a').get_attribute('href')
+        assert not errors and not blocked,(errors,blocked)
+        print(f'PASS {width}px: {case}, first activation, new model and no prior checks',flush=True)
+        return
+
     original='My HP 9015e printer is offline on Windows 11'
     changed=case!='same printer reworded'
     if changed:
@@ -162,7 +184,7 @@ def main():
                 check(page,f'http://127.0.0.1:{service.server_port}/',width,touch)
                 ctxt.close()
             for width,height,touch in [(1280,900,False),(390,844,True)]:
-                for case in ('new brand without model','same brand new model','same printer reworded'):
+                for case in ('new brand without model','same brand new model','same printer reworded','model field then message','model field then schedule'):
                     ctxt=browser.new_context(viewport={'width':width,'height':height},has_touch=touch,reduced_motion='reduce',service_workers='block')
                     check_printer_handoff(ctxt.new_page(),f'http://127.0.0.1:{service.server_port}/',width,touch,case)
                     ctxt.close()

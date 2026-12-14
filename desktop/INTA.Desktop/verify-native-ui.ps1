@@ -1,11 +1,24 @@
-param([Parameter(Mandatory=$true)][string]$Executable, [switch]$InstalledPackage)
+param([Parameter(Mandatory=$true)][string]$Executable, [switch]$InstalledPackage,
+    [string]$ExpectedSha256 = $env:BUILD_SHA256)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $sourceExe = (Resolve-Path -LiteralPath $Executable).Path
+if (-not $ExpectedSha256 -and $env:GITHUB_ACTIONS -ne 'true') {
+    # Standalone developer smoke tests compare the fixture to their local build.
+    # Hosted tests must use the hash handed off from the independent build job.
+    $ExpectedSha256 = (Get-FileHash -LiteralPath $sourceExe -Algorithm SHA256).Hash
+}
 $testRoot = $null
 $exe = $sourceExe
 $process = $null
 $acceptanceFailure = $null
+
+function Start-VerifiedPreview([string]$Path, [string]$Digest) {
+    if ($Digest -notmatch '\A[0-9a-fA-F]{64}\z' -or (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -ne $Digest) {
+        throw 'The exact Desktop executable about to launch does not match the expected SHA-256.'
+    }
+    Start-Process -FilePath $Path -WorkingDirectory ([IO.Path]::GetDirectoryName($Path)) -PassThru
+}
 
 function Remove-PreviewFixture {
     param([string]$Path, [int]$BudgetMilliseconds = 6000,
@@ -65,7 +78,7 @@ try {
         $exe = Join-Path $testRoot 'INTA.Desktop.exe'
         [IO.File]::Copy($sourceExe, $exe)
     }
-    $process = Start-Process -FilePath $exe -WorkingDirectory ([IO.Path]::GetDirectoryName($exe)) -PassThru
+    $process = Start-VerifiedPreview $exe $ExpectedSha256
     $window = Wait-Until {
         $process.Refresh()
         if ($process.HasExited) { throw 'The native Desktop program exited before opening its window.' }
@@ -255,6 +268,12 @@ try {
         Assert-Cleared 'allocation'
         $scan.Invoke()
         $null = Wait-Until { (Storage-Status 'Preview complete: 2 files, 13 logical bytes.*') -and $rows.Current.RowCount -eq 14 -and $preview.Current.IsEnabled } 'Opt-in allocation totals were not shown.'
+        Open-Category 'privacy-cleanup'
+        Open-Category 'disk-space-analysis'
+        $null = Wait-Until {
+            (Storage-Status 'Preview complete: 2 files, 13 logical bytes.*') -and $rows.Current.RowCount -eq 14 -and
+                $edit.Current.Value -eq $fixture -and $allocationToggle.Current.ToggleState -eq [Windows.Automation.ToggleState]::On
+        } 'Changing categories discarded a valid preview or changed its scope.'
         if ([IO.File]::GetLastWriteTimeUtc($old) -ne $oldTime -or
             (Compare-Object $bytes @(Get-FileHash -LiteralPath $old, $recent | ForEach-Object Hash))) { throw 'Allocation scan modified the fixture.' }
         $edit.SetValue([IO.Path]::GetPathRoot($fixture))
@@ -264,7 +283,7 @@ try {
     } finally {
         Remove-Item -LiteralPath $fixture -Recurse -Force
     }
-    'The real Storage preview matched the scoped fixture, left its files unchanged, and refused a whole-drive scan.'
+    "Storage preview passed: edits cleared totals, unchanged navigation retained them, limits matched, files stayed unchanged and a whole-drive scan was refused. EXE SHA-256: $ExpectedSha256"
     function Registered-Snapshot {
         $sub = 'Software\Microsoft\Windows\CurrentVersion\Uninstall'
         if ([Environment]::Is64BitOperatingSystem) {
@@ -328,7 +347,7 @@ try {
         if (-not $process.CloseMainWindow() -or -not $process.WaitForExit(8000)) { throw 'Preview did not close cleanly.' }
         $process.Dispose()
         $process = $null
-        $process = Start-Process -FilePath $exe -WorkingDirectory ([IO.Path]::GetDirectoryName($exe)) -PassThru
+        $process = Start-VerifiedPreview $exe $ExpectedSha256
         $window = Wait-Until {
             $process.Refresh()
             if ($process.HasExited) { throw 'The preview exited on relaunch.' }

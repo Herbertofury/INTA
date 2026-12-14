@@ -100,7 +100,7 @@
 /* Native top-layer hosting keeps the familiar floating actor interactive
    without adding a dock row or an invisible shield over page controls. */
 .companion-popup-portal{position:fixed;inset:0;z-index:80;pointer-events:none}
-#request-dialog .popup-companion .companion-actor{transform-origin:top left}
+:is(#help-dialog,#request-dialog) .popup-companion .companion-actor{transform-origin:top left}
 .companion-guidance-title{display:block;margin-bottom:5px}
 .companion-guidance-tools{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}
 .companion-guidance-tools a{color:var(--accent);font-size:.875rem;text-decoration:underline;text-underline-offset:3px}
