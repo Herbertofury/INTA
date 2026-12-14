@@ -100,9 +100,17 @@ def checked_config():
     return cfg, root
 
 
+def unredirected_directory(path):
+    # lstat checks the entry itself, including Windows junctions on Python 3.11.
+    info = path.lstat()
+    return stat.S_ISDIR(info.st_mode) and not (
+        os.name == "nt" and info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    )
+
+
 def guard_inputs(root):
     for p in root.parents:
-        if p.is_junction() or p.is_symlink():
+        if not unredirected_directory(p):
             raise ValueError("Source has a redirected ancestor")
 
 
@@ -144,10 +152,7 @@ def sync():
         except FileExistsError:
             pass  # Check the existing entry without following it.
         stack.enter_context(handle(target))
-        info = target.lstat()
-        if not stat.S_ISDIR(info.st_mode) or (
-            os.name == "nt" and info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
-        ):
+        if not unredirected_directory(target):
             raise ValueError("Development builds require a local, unredirected target directory")
         with tempfile.TemporaryDirectory(dir=target, prefix="sync-") as temp:
             payload = Path(temp) / "payload"

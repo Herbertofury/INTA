@@ -6,10 +6,12 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 
@@ -108,6 +110,25 @@ class DevelopmentStagingTests(unittest.TestCase):
         self.assertEqual(self.target.read_bytes(), b"not a directory")
         self.worker.subprocess.run.assert_not_called()
 
+    def test_python_311_parent_metadata_and_refusals(self):
+        # A 3.11 Path has no is_junction(). Never follow a redirected parent to classify it.
+        parent = Mock(spec=["lstat", "is_symlink"])
+        parent.is_symlink.return_value = False
+        root = SimpleNamespace(parents=(parent,))
+        with patch.object(self.worker, "os", SimpleNamespace(name="nt")):
+            parent.lstat.return_value = SimpleNamespace(st_mode=stat.S_IFDIR, st_file_attributes=0)
+            self.worker.guard_inputs(root)
+            parent.lstat.assert_called_once_with()
+            for mode, attrs in ((stat.S_IFDIR, stat.FILE_ATTRIBUTE_REPARSE_POINT),
+                                (stat.S_IFLNK, 0), (stat.S_IFREG, 0)):
+                with self.subTest(mode=mode, attrs=attrs):
+                    parent.lstat.return_value = SimpleNamespace(st_mode=mode, st_file_attributes=attrs)
+                    with self.assertRaisesRegex(ValueError, "ancestor"):
+                        self.worker.guard_inputs(root)
+            parent.lstat.side_effect = PermissionError("metadata unavailable")
+            with self.assertRaises(PermissionError):
+                self.worker.guard_inputs(root)
+
     def test_redirected_target_is_not_used(self):
         other = self.root / "other"
         other.mkdir()
@@ -116,9 +137,11 @@ class DevelopmentStagingTests(unittest.TestCase):
             subprocess.run([cmd, "/d", "/c", "mklink", "/J", "target", "other"],
                            cwd=self.root, check=True, capture_output=True)
             self.addCleanup(self.target.rmdir)
-            self.assertTrue(self.target.is_junction())
+            self.assertEqual(self.target.lstat().st_reparse_tag, stat.IO_REPARSE_TAG_MOUNT_POINT)
         else:
             self.target.symlink_to(other, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "ancestor"):
+            self.worker.guard_inputs(self.target / "checkout")
         with self.assertRaisesRegex(ValueError, "target directory"):
             self.worker.sync()
         self.assertEqual(list(other.iterdir()), [])
