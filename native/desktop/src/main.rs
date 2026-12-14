@@ -145,6 +145,15 @@ fn main() {
         std::process::exit(1);
     }
 }
+
+fn diagnostic_title(schema: &Value) -> &str {
+    schema
+        .get("title")
+        .and_then(Value::as_str)
+        .filter(|title| !title.trim().is_empty())
+        .unwrap_or("Diagnostic result")
+}
+
 impl Desktop {
     fn new(cc: &eframe::CreationContext<'_>, bridge: Bridge, view: View) -> Self {
         appearance::native_fonts(&cc.egui_ctx);
@@ -362,7 +371,7 @@ impl Desktop {
                     }
                     self.report(
                         ui.ctx(),
-                        "Diagnostic result",
+                        diagnostic_title(&schema),
                         CAPABILITIES,
                         args,
                         false,
@@ -621,6 +630,30 @@ mod tests {
             assert!(
                 View::parse(&words.into_iter().map(str::to_owned).collect::<Vec<_>>()).is_none()
             );
+        }
+    }
+
+    #[test]
+    fn diagnostic_title_uses_only_the_snapshot() {
+        use serde_json::json;
+
+        let mut selected = json!({"title": "Search catalog"});
+        let snapshot = selected.clone();
+        selected["title"] = json!("Inspect catalog tool");
+        assert_eq!(diagnostic_title(&snapshot), "Search catalog");
+        assert_eq!(diagnostic_title(&selected), "Inspect catalog tool");
+
+        let name = "  Vérifier 名称  ";
+        assert_eq!(diagnostic_title(&json!({"title": name})), name);
+        for schema in [
+            json!({"id": "other", "path": "marker", "input": {"title": "ignored"}}),
+            json!({"title": ""}),
+            json!({"title": " \t\u{a0} "}),
+            json!({"title": null}),
+            json!({"title": 7}),
+            json!({"title": {"text": "ignored"}}),
+        ] {
+            assert_eq!(diagnostic_title(&schema), "Diagnostic result");
         }
     }
 }
