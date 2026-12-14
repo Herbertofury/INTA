@@ -45,6 +45,8 @@ def check(page, origin, touch):
     act('#request-next')
 
     name = dialog.get_by_role('textbox', name='Your name')
+    expect(name).to_be_focused()
+    expect(name).to_be_in_viewport(ratio=1)
     name.fill('Synthetic visitor')
     email = dialog.get_by_role('textbox', name='Email')
     phone = dialog.get_by_role('textbox', name='Phone')
@@ -163,7 +165,7 @@ def main():
     try:
         with sync_playwright() as pw:
             browser = pw.chromium.launch(executable_path=args.browser)
-            for width, height, touch in ((390, 844, True), (1280, 900, False)):
+            for width, height, touch in ((320, 376, True), (390, 844, True), (568, 320, True), (1280, 900, False)):
                 context = browser.new_context(viewport={'width': width, 'height': height},
                                               has_touch=touch, service_workers='block')
                 check(context.new_page(), f'http://127.0.0.1:{server.server_port}/', touch)
