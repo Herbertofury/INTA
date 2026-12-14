@@ -240,6 +240,50 @@ def check_command_center(page):
     expect(visible).to_have_count(commands)
 
 
+def check_news_media_filter(page):
+    """A local, muted fixture exercises the filter without loading publisher media."""
+    import base64
+    import io
+    import wave
+
+    page.goto(page.url.split("#", 1)[0] + "#news")
+    silence = io.BytesIO()
+    with wave.open(silence, "wb") as stream:
+        stream.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
+        stream.writeframes(bytes(160000))
+    category = page.locator("#news-digest-category")
+    card = page.locator("#news-digest .news-story").first
+    visible = card.evaluate("""async (card, encoded) => {
+      const media = document.createElement('div');
+      media.className = 'news-media';
+      const player = document.createElement('audio');
+      player.id = 'silent-test-player';
+      player.controls = player.muted = true;
+      const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
+      player.src = URL.createObjectURL(new Blob([bytes], {type:'audio/wav'}));
+      media.append(player);
+      card.append(media);
+      document.querySelector('#news-digest-category').add(new Option('Other', 'test-hidden'));
+      await player.play();
+      return card.dataset.digestCategory;
+    }""", base64.b64encode(silence.getvalue()).decode("ascii"))
+    player = page.locator("#silent-test-player")
+    category.select_option(visible)
+    page.wait_for_function("document.querySelector('#silent-test-player').currentTime > 0.05")
+    expect(player).to_have_js_property("paused", False)
+    category.select_option("test-hidden")
+    expect(player).to_be_hidden()
+    expect(player).to_have_js_property("paused", True)
+    position = player.evaluate("audio => audio.currentTime")
+    assert position > 0
+    category.select_option("")
+    expect(player).to_be_visible()
+    expect(player).to_have_js_property("paused", True)
+    assert player.evaluate("audio => audio.currentTime") == position
+    player.evaluate("audio => URL.revokeObjectURL(audio.src)")
+    page.reload()
+
+
 def check_news(page):
     def save(tab, source):
         return tab.locator(f'[data-news-save="{source}"]')
@@ -814,11 +858,12 @@ def main():
             check_access_note_reflow(page)
             check_playbook_undo(page)
             check_news(page)
+            check_news_media_filter(page)
             assert not errors, errors
             assert not requests, requests
         finally:
             browser.close()
-    print("PASS offline Hub navigation: keyboard, touch, search, Command Center, Updates links, Home guide and playbook Back and Undo, News, saved removal, filtered checklist focus, cross-tab progress and access-note reflow, 390 → 1280 → 390 resize.")
+    print("PASS offline Hub navigation: keyboard, touch, search, Command Center, Updates links, Home guide and playbook Back and Undo, News, native media filters, saved removal, filtered checklist focus, cross-tab progress and access-note reflow, 390 → 1280 → 390 resize.")
 
 
 if __name__ == "__main__":
