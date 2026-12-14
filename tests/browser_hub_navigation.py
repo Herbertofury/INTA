@@ -397,6 +397,56 @@ def check_saved_removal(page):
         assert stored() == original
 
 
+def check_home_guide_back(page):
+    """Back reopens the first steps, including the link inside an expanded row."""
+    home = page.url.split("#", 1)[0] + "#home"
+    page.goto(home)
+    printer = page.locator('[data-quick-start="fix-a-printer"]')
+    remote = page.locator('[data-quick-start="remote-help"]')
+    guide = remote.locator(".home-case-guide")
+    title = printer.locator(".home-case-link")
+    open_rows = page.locator(".home-tool-reveal[open]")
+
+    def follow(control):
+        if page.locator("#mobile-menu").is_visible():
+            control.tap()
+        else:
+            control.press("Enter")
+
+    follow(printer.locator("summary"))
+    follow(remote.locator("summary"))
+    follow(guide)
+    expect(page.locator("#quick-remote-help h3")).to_be_focused()
+    for _ in range(2):
+        page.go_back()
+        expect(page).to_have_url(home)
+        expect(open_rows).to_have_count(2)
+        assert page.evaluate("history.state.intaHomeGuide") == {
+            "id": "remote-help", "guide": True, "expanded": ["fix-a-printer", "remote-help"]
+        }
+        expect(printer.locator(".home-case-guide")).to_be_visible()
+        expect(guide).to_be_focused()
+        expect(guide).to_be_in_viewport()
+        page.go_forward()
+        expect(page.locator("#quick-remote-help h3")).to_be_focused()
+    page.go_back()
+    follow(remote.locator("summary"))
+    follow(title)
+    expect(page.locator("#quick-fix-a-printer h3")).to_be_focused()
+    page.go_back()
+    expect(open_rows).to_have_count(1)
+    expect(title).to_be_focused()
+    expect(title).to_be_in_viewport()
+
+    # Selecting the same guide from search is not a Home row activation.
+    page.locator("#global-search").fill("printer")
+    follow(page.locator('#search-results [data-search-scenario="fix-a-printer"]'))
+    expect(page.locator("#quick-fix-a-printer h3")).to_be_focused()
+    page.go_back()
+    expect(open_rows).to_have_count(0)
+    expect(page.locator("#main")).to_be_focused()
+
+
 def check_updates_links(page):
     """Directory shortcuts and exact maintenance results reveal headings, not actions."""
     page.goto(page.url.split("#", 1)[0] + "#updates")
@@ -672,6 +722,7 @@ def main():
                 check_search(page)
                 check_command_center(page)
                 check_updates_links(page)
+                check_home_guide_back(page)
                 check_playbook_back(page)
                 check_saved_removal(page)
                 check_filtered_checklist(page)
@@ -681,7 +732,7 @@ def main():
             assert not requests, requests
         finally:
             browser.close()
-    print("PASS offline Hub navigation: keyboard, touch, search, Command Center, Updates links, playbook Back and Undo, News, saved removal and filtered checklist focus, 390 → 1280 → 390 resize.")
+    print("PASS offline Hub navigation: keyboard, touch, search, Command Center, Updates links, Home guide and playbook Back and Undo, News, saved removal and filtered checklist focus, 390 → 1280 → 390 resize.")
 
 
 if __name__ == "__main__":
