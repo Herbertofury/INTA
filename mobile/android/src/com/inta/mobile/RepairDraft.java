@@ -1,6 +1,8 @@
 package com.inta.mobile;
 
+import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -28,11 +30,21 @@ final class RepairDraft {
     static final class Step {
         final Kind kind;
         final String label;
-        Step(Kind kind, String label) {
+        final boolean needsCorrection;
+
+        Step(Kind kind, String label) { this(kind, label, false); }
+
+        private Step(Kind kind, String label, boolean fromDisk) {
             String value = label.trim();
             if (kind == null || value.isEmpty() || value.length() > LABEL_LIMIT
                 || value.codePoints().anyMatch(cp -> Character.isISOControl(cp) || Character.getType(cp) == Character.FORMAT))
                 throw new IllegalArgumentException("Use a clear one-line step label.");
+            // Desktop rejects Unicode line/paragraph separators. UTF-8 would silently
+            // replace an isolated UTF-16 surrogate, but a valid pair is one code point.
+            needsCorrection = value.codePoints().anyMatch(cp -> cp == 0x2028 || cp == 0x2029
+                    || Character.getType(cp) == Character.SURROGATE);
+            if (needsCorrection && !fromDisk)
+                throw new IllegalArgumentException("Replace the line break or incomplete character in this label.");
             this.kind = kind;
             this.label = value;
         }
@@ -47,6 +59,18 @@ final class RepairDraft {
         List<Step> copy = new ArrayList<>(steps);
         copy.add(value);
         return new RepairDraft(copy);
+    }
+
+    RepairDraft correctLabel(int index, String label) {
+        Step step = steps.get(index);
+        if (!step.needsCorrection) throw new IllegalArgumentException("This label is already valid.");
+        List<Step> copy = new ArrayList<>(steps);
+        copy.set(index, new Step(step.kind, label));
+        return new RepairDraft(copy);
+    }
+
+    boolean canExport() {
+        return !steps.isEmpty() && steps.stream().noneMatch(step -> step.needsCorrection);
     }
 
     RepairDraft remove(int index) {
@@ -64,6 +88,7 @@ final class RepairDraft {
 
     String exportText() {
         if (steps.isEmpty()) throw new IllegalStateException("The draft has no steps.");
+        if (!canExport()) throw new IllegalStateException("Correct the marked labels before exporting.");
         StringBuilder report = new StringBuilder(
             "INTA repair plan draft\nNot approved. Nothing in this document runs or grants access.\n\n");
         for (int i = 0; i < steps.size(); ++i) {
@@ -86,7 +111,7 @@ final class RepairDraft {
     static String reviewedExport(Path root, byte[] key) throws IOException {
         JobBook book = JobBook.read(root);
         RepairDraft current = read(book.directory().resolve(FILE));
-        if (current.steps.isEmpty()) return null;
+        if (!current.canExport()) return null;
         String report = current.exportText();
         return MessageDigest.isEqual(key, reviewKey(book.current, report)) ? report : null;
     }
@@ -97,8 +122,9 @@ final class RepairDraft {
             int length = input.readUnsignedByte();
             if (length > LIMIT) throw new IOException("Invalid draft count");
             List<Step> values = new ArrayList<>();
+            // Existing v1 files use modified UTF-8 and can preserve these labels losslessly.
             for (int i = 0; i < length; ++i)
-                values.add(new Step(Kind.valueOf(input.readUTF()), input.readUTF()));
+                values.add(new Step(Kind.valueOf(input.readUTF()), input.readUTF(), true));
             if (input.read() != -1) throw new IOException("Invalid trailing draft data");
             return new RepairDraft(values);
         } catch (NoSuchFileException absent) {
@@ -106,14 +132,26 @@ final class RepairDraft {
         }
     }
 
-    void save(Path path) throws IOException {
-        JobStore.publish(path, output -> {
-            output.writeInt(0x44520100);
-            output.writeByte(steps.size());
-            for (Step step : steps) {
-                output.writeUTF(step.kind.name());
-                output.writeUTF(step.label);
-            }
-        });
+    // A pre-existing label may need correction. Keep local additions possible
+    // without constructing a lossy export or confusing it with a different label.
+    byte[] editorKey(String job) {
+        if (canExport()) return reviewKey(job, exportText());
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (DataOutputStream output = new DataOutputStream(bytes)) {
+            output.writeUTF(job);
+            write(output);
+            return MessageDigest.getInstance("SHA-256").digest(bytes.toByteArray());
+        } catch (IOException | NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
+    }
+
+    void save(Path path) throws IOException { JobStore.publish(path, this::write); }
+
+    private void write(DataOutputStream output) throws IOException {
+        output.writeInt(0x44520100);
+        output.writeByte(steps.size());
+        for (Step step : steps) {
+            output.writeUTF(step.kind.name());
+            output.writeUTF(step.label);
+        }
     }
 }
