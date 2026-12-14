@@ -4867,6 +4867,18 @@ html:has(.nav-backdrop[open]) { overflow: hidden; }
       </section>
       <section class="command-center-maintenance" data-command-panel="commands"${view!=='commands'?' hidden':''}><p class="page-label">IMPORTANT DISTINCTIONS</p><h2>Application updates are not Windows updates</h2><div class="command-maintenance-grid"><div><h3>WinGet</h3><p>Microsoft package manager; preview with <code>winget upgrade</code>, then choose whether to update all identified apps.</p></div><div><h3>Chocolatey</h3><p>Separate package database and sources. Preview with <code>choco outdated</code> and <code>choco upgrade all --noop</code> before applying.</p></div><div><h3>Scoop</h3><p>User-oriented bucket manager. Only updates apps it manages.</p></div><div><h3>Windows Update / Store</h3><p>OS servicing and Store apps need their own update paths. A clean WinGet report does not mean Windows is fully patched.</p></div></div></section></div>`;
   }
+  function rememberCommandView(view, clearFilters = false) {
+    // Reflect the active panel without recording typed searches in the URL.
+    // Returning to a workflow must make its previous command link navigable again.
+    const params = parseRoute().params;
+    if (view === 'commands') params.delete('view');
+    else params.set('view', view);
+    if (clearFilters) ['q', 'category', 'shell', 'risk'].forEach(key => params.delete(key));
+    const query = params.toString();
+    const route = 'command-center' + (query ? '?' + query : '');
+    if (location.hash !== '#' + route) history.replaceState(history.state, '', '#' + route);
+    lastRoute = route;
+  }
   function filterCommandCenter() {
     const root = $('#command-center-list');
     if (!root) return;
@@ -5836,13 +5848,15 @@ ${item.code}
     const centerView = target.closest('[data-command-view]');
     if (centerView) {
       const view = centerView.dataset.commandView;
-      $('[data-command-view]').forEach(button => button.setAttribute('aria-pressed', String(button === centerView)));
-      $('[data-command-panel]').forEach(panel => { panel.hidden = panel.dataset.commandPanel !== view; });
+      $$('[data-command-view]').forEach(button => button.setAttribute('aria-pressed', String(button === centerView)));
+      $$('[data-command-panel]').forEach(panel => { panel.hidden = panel.dataset.commandPanel !== view; });
+      rememberCommandView(view);
       return;
     }
     if (target.closest('[data-clear-center-filters]')) {
       ['command-center-search','command-center-shell','command-center-risk'].forEach(id => { const field = document.getElementById(id); if (field) field.value = ''; });
-      $('.command-category-tabs [data-command-category]').forEach(button => { const active = button.dataset.commandCategory === 'all'; button.classList.toggle('active',active); button.setAttribute('aria-pressed',String(active)); });
+      $$('.command-category-tabs [data-command-category]').forEach(button => { const active = button.dataset.commandCategory === 'all'; button.classList.toggle('active',active); button.setAttribute('aria-pressed',String(active)); });
+      rememberCommandView('commands', true);
       filterCommandCenter(); $('#command-center-search')?.focus(); return;
     }
     const selectCommand = target.closest('[data-select-center-command]');
