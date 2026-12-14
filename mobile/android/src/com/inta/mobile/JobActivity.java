@@ -48,6 +48,7 @@ public final class JobActivity extends Activity {
     private static final Executor DISK = Executors.newSingleThreadExecutor();
     private static final int CREATE_HANDOFF = 31;
     private static final int SELECT_JOB = 32;
+    private static final String HANDOFF_INCOMPLETE = "Complete the job to export its recorded time and checklist.";
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final CheckBox[] checks = new CheckBox[STEPS.length];
     private TextView clock, detail, progress, jobTitle;
@@ -178,7 +179,7 @@ public final class JobActivity extends Activity {
         LinearLayout handoffCard = card(body);
         label(handoffCard, "Service handoff", 22, WHITE, true);
         handoff = button(handoffCard, "Review handoff export", this::reviewHandoff);
-        handoffStatus = label(handoffCard, "Complete the job to export its recorded time and checklist.", 14, MUTED, false);
+        handoffStatus = label(handoffCard, HANDOFF_INCOMPLETE, 14, MUTED, false);
         button(body, "Draft a repair plan", () -> startActivity(new Intent(this, RepairDraftActivity.class)));
         button(body, "Receive PC diagnostics", () -> startActivity(new Intent(this, DiagnosticHandoffActivity.class)));
         label(body, "Job records stay on this phone. An export goes to the location you choose.", 13, MUTED, false);
@@ -296,7 +297,7 @@ public final class JobActivity extends Activity {
 
     @SuppressWarnings("deprecation")
     private void reviewHandoff() {
-        if (staleHandoff) { recreate(); return; }
+        if (staleHandoff || billingDamaged) { recreate(); return; }
         if (state == null || !billingLoaded || billingPending || writingHandoff || pendingHandoff != null) return;
         String report = JobHandoff.review(book, state, savedInvoice, STEPS);
         new AlertDialog.Builder(this).setTitle("Review service handoff").setMessage(report)
@@ -492,7 +493,16 @@ public final class JobActivity extends Activity {
                 billingLoaded = true;
                 savedInvoice = draft;
                 billingDamaged = damaged;
-                if (damaged) billingStatus.setText("Previous invoice draft could not be read. It was not replaced.");
+                if (damaged) {
+                    billingStatus.setText("Previous invoice draft could not be read. It was not replaced.");
+                    handoff.setText("Reload current job");
+                }
+                // A picker result can arrive before this read finishes after recreation.
+                if (HANDOFF_INCOMPLETE.contentEquals(handoffStatus.getText())) {
+                    handoffStatus.setText(damaged
+                            ? "The saved invoice could not be read. Reload the job to retry the handoff."
+                            : "Review the job and any saved invoice before exporting. Unsaved edits are not included.");
+                }
                 if (draft != null) {
                     rate.setText(draft.hourlyDollars());
                     if (draft.minutes >= 0) billableMinutes.setText(Long.toString(draft.minutes));
