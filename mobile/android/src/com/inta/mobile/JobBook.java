@@ -65,6 +65,12 @@ final class JobBook {
         return ORIGINAL.equals(current) ? root : root.resolve("repair-jobs").resolve(current);
     }
 
+    // Only these locally authored validation messages are suitable for display.
+    static final class Rejected extends IOException {
+        private static final long serialVersionUID = 1L;
+        private Rejected(String message) { super(message); }
+    }
+
     static void create(Path root, String name) throws IOException {
         create(root, name, UUID.randomUUID());
     }
@@ -73,14 +79,14 @@ final class JobBook {
     // then recognize the exact committed job without ever replaying the request.
     static synchronized void create(Path root, String name, UUID requested) throws IOException {
         name = name.trim();
-        if (!validName(name)) throw new IOException("Enter a job name of 1–80 characters.");
+        if (!validName(name)) throw new Rejected("Enter a job name of 1–80 characters.");
         String key = comparisonName(name);
         if (key.codePoints().allMatch(cp -> Character.isSpaceChar(cp) || Character.getType(cp) == Character.FORMAT))
-            throw new IOException("Enter a job name with visible text.");
+            throw new Rejected("Enter a job name with visible text.");
         JobBook book = read(root);
         for (String existing : book.jobs.values())
             if (comparisonName(existing).equalsIgnoreCase(key))
-                throw new IOException("A job with that name already exists.");
+                throw new Rejected("A job with that name already exists.");
         String id = requested.toString();
         Files.createDirectories(root.resolve("repair-jobs"));
         Files.createDirectory(root.resolve("repair-jobs").resolve(id));
@@ -91,9 +97,9 @@ final class JobBook {
 
     static synchronized void choose(Path root, String id) throws IOException {
         JobBook book = read(root);
-        if (!book.jobs.containsKey(id)) throw new IOException("The selected job is unavailable.");
+        if (!book.jobs.containsKey(id)) throw new Rejected("The selected job is unavailable.");
         book.current = id;
-        if (!Files.isDirectory(book.directory())) throw new IOException("Job storage is unavailable.");
+        if (!Files.isDirectory(book.directory())) throw new Rejected("Job storage is unavailable.");
         book.persist();
     }
 
