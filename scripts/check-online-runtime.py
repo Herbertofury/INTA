@@ -155,6 +155,18 @@ def main():
         page.set_viewport_size({'width': 1440, 'height': 1000})
         report['checks'].append('All Home topics and tool categories, keyboard details and real filtered library route')
 
+        # A long file path or settings URL must not widen the guide or clip a step.
+        jobs = page.evaluate('window.INTA_DATA.jobs.map(job => job.id)')
+        for width in (320, 1440):
+            page.set_viewport_size({'width': width, 'height': 1000})
+            for job in jobs:
+                page.evaluate("id => { location.hash = 'job/' + encodeURIComponent(id); }", job)
+                guide = page.locator(f'[data-job-workspace="{job}"]')
+                check(guide.evaluate('''guide => document.documentElement.scrollWidth <= innerWidth + 1
+                  && [...guide.querySelectorAll('.field-note-steps')].every(
+                    list => list.scrollWidth <= list.clientWidth + 1)'''),
+                      f'{width}px {job}: guide or field note overflows')
+        report['checks'].append(f'All {len(jobs)} job guides and field note steps reflow at 320 and 1440px')
 
         page.goto(args.html.resolve().as_uri() + '#tools?cli=partial')
         check(home_mark.count() == 0, 'Heritage leaked into tool workspace')
