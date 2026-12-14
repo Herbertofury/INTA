@@ -990,6 +990,43 @@
       "reviewedAt": "2026-11-26"
     },
     {
+      "id": "network-windows-airplane-mode",
+      "jobId": "network-dns",
+      "title": "Check why Wi-Fi is still off after airplane mode",
+      "symptom": "On a Windows PC, the airplane icon, a missing Wi-Fi switch, or a radio that stays off after airplane mode makes a local radio problem look like an internet outage.",
+      "firstAction": "On the affected PC, open Settings > Network & internet > Airplane mode and read the switch state. If wireless carries the only remote session, ask someone at the PC to check; do not toggle it from that session.",
+      "steps": [
+        "Compare the Airplane mode setting with the separate Wi-Fi and Bluetooth settings. Windows can remember which radios were on in airplane mode, and Wi-Fi can remain off after leaving it. The airplane icon is not proof that every radio is off.",
+        "With local access and permission to use wireless at that location, switch airplane mode off if it is on, then turn on just the radio you need in its own settings. Leave Bluetooth alone unless it is the affected radio.",
+        "For Wi-Fi, reconnect to the existing, trusted network without forgetting it. Compare a second device on that same Wi-Fi with mobile data off, then retry the original app or work service. A successful connection to the network name does not prove internet access.",
+        "If the switch is unavailable or greyed out, check for an OEM-documented wireless switch or key and record the Wi-Fi adapter status without changing it. Do not remove drivers, reset the network, or override a managed-device policy just to test the switch."
+      ],
+      "expected": "Record all three observed switch states. Either the required radio and original task work again, or you have separated a missing/disabled local radio from a shared Wi-Fi or internet fault.",
+      "ifUnresolved": "If only this PC lacks Wi-Fi controls, give the device owner or IT the exact model, switch state and adapter status. If more than one device connects to Wi-Fi but cannot reach the internet, continue the shared connection diagnosis. Do not reset a router or disconnect the only support path.",
+      "toolIds": [
+        "get-help",
+        "oem-drivers"
+      ],
+      "sourceUrls": [
+        "https://support.microsoft.com/en-gb/windows/experience/connectivity-networking/essential-network-settings-and-tasks-in-windows",
+        "https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows",
+        "https://learn.microsoft.com/en-us/powershell/module/netadapter/get-netadapter"
+      ],
+      "reviewedAt": "2026-12-14",
+      "commands": [
+        {
+          "id": "read-adapter-status",
+          "label": "Read adapter status without changing the radio",
+          "shell": "PowerShell",
+          "purpose": "Check whether Windows enumerates the network adapter and reports its link state, not whether airplane mode is on.",
+          "safety": "Read-only. Keep adapter names and details private unless relevant to the ticket.",
+          "code": "Get-NetAdapter | Select-Object Name, InterfaceDescription, Status, LinkSpeed",
+          "sourceUrl": "https://learn.microsoft.com/en-us/powershell/module/netadapter/get-netadapter",
+          "sourceTitle": "Microsoft Get-NetAdapter"
+        }
+      ]
+    },
+    {
       "id": "network-dhcp-self-assigned-address",
       "jobId": "network-dns",
       "title": "Fix a PC stuck on a self-assigned address",

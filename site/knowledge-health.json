@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "asOf": "2026-12-08",
+  "asOf": "2026-12-14",
   "structuralStatus": "passed",
   "counts": {
     "serviceAreas": 8,
     "jobs": 22,
     "tools": 260,
     "toolCategories": 11,
-    "fieldNotes": 95,
+    "fieldNotes": 96,
     "researchItems": 58,
     "scenarioToolChoices": 72,
-    "reviewedRecords": 1026,
-    "dueReviews": 0
+    "reviewedRecords": 1027,
+    "dueReviews": 5
   },
   "coverage": [
     {
@@ -76,7 +76,7 @@
     },
     {
       "jobId": "network-dns",
-      "fieldNotes": 8,
+      "fieldNotes": 9,
       "resources": 8,
       "decisions": 5
     },
@@ -147,7 +147,58 @@
       "decisions": 6
     }
   ],
-  "dueReviews": [],
+  "dueReviews": [
+    {
+      "kind": "tool",
+      "id": "prx-sd",
+      "title": "PRX-SD",
+      "reviewedAt": "2026-11-26",
+      "dueAt": "2026-12-10",
+      "status": "overdue",
+      "daysOverdue": 4,
+      "url": "https://github.com/openprx/prx-sd"
+    },
+    {
+      "kind": "tool",
+      "id": "rustinel",
+      "title": "Rustinel",
+      "reviewedAt": "2026-11-26",
+      "dueAt": "2026-12-10",
+      "status": "overdue",
+      "daysOverdue": 4,
+      "url": "https://github.com/Karib0u/rustinel"
+    },
+    {
+      "kind": "tool",
+      "id": "sentinella",
+      "title": "Sentinella",
+      "reviewedAt": "2026-11-26",
+      "dueAt": "2026-12-10",
+      "status": "overdue",
+      "daysOverdue": 4,
+      "url": "https://github.com/LeewayOpenSoftware/Sentinella"
+    },
+    {
+      "kind": "tool",
+      "id": "windows-point-in-time-restore",
+      "title": "Windows point-in-time restore (preview)",
+      "reviewedAt": "2026-11-26",
+      "dueAt": "2026-12-10",
+      "status": "overdue",
+      "daysOverdue": 4,
+      "url": "https://learn.microsoft.com/en-us/windows/configuration/point-in-time-restore"
+    },
+    {
+      "kind": "tool",
+      "id": "winsat",
+      "title": "WinSAT (legacy)",
+      "reviewedAt": "2026-11-26",
+      "dueAt": "2026-12-10",
+      "status": "overdue",
+      "daysOverdue": 4,
+      "url": "https://learn.microsoft.com/en-us/windows/win32/winsat/windows-system-assessment-tool-portal"
+    }
+  ],
   "reviews": [
     {
       "kind": "tool",
@@ -1405,8 +1456,8 @@
       "title": "WinSAT (legacy)",
       "reviewedAt": "2026-11-26",
       "dueAt": "2026-12-10",
-      "status": "current",
-      "daysOverdue": 0,
+      "status": "overdue",
+      "daysOverdue": 4,
       "url": "https://learn.microsoft.com/en-us/windows/win32/winsat/windows-system-assessment-tool-portal"
     },
     {
@@ -3275,8 +3326,8 @@
       "title": "Rustinel",
       "reviewedAt": "2026-11-26",
       "dueAt": "2026-12-10",
-      "status": "current",
-      "daysOverdue": 0,
+      "status": "overdue",
+      "daysOverdue": 4,
       "url": "https://github.com/Karib0u/rustinel"
     },
     {
@@ -3305,8 +3356,8 @@
       "title": "PRX-SD",
       "reviewedAt": "2026-11-26",
       "dueAt": "2026-12-10",
-      "status": "current",
-      "daysOverdue": 0,
+      "status": "overdue",
+      "daysOverdue": 4,
       "url": "https://github.com/openprx/prx-sd"
     },
     {
@@ -3335,8 +3386,8 @@
       "title": "Sentinella",
       "reviewedAt": "2026-11-26",
       "dueAt": "2026-12-10",
-      "status": "current",
-      "daysOverdue": 0,
+      "status": "overdue",
+      "daysOverdue": 4,
       "url": "https://github.com/LeewayOpenSoftware/Sentinella"
     },
     {
@@ -4005,8 +4056,8 @@
       "title": "Windows point-in-time restore (preview)",
       "reviewedAt": "2026-11-26",
       "dueAt": "2026-12-10",
-      "status": "current",
-      "daysOverdue": 0,
+      "status": "overdue",
+      "daysOverdue": 4,
       "url": "https://learn.microsoft.com/en-us/windows/configuration/point-in-time-restore"
     },
     {
@@ -7838,6 +7889,16 @@
       "status": "current",
       "daysOverdue": 0,
       "url": "https://kopia.io/docs/getting-started/"
+    },
+    {
+      "kind": "field-note",
+      "id": "network-windows-airplane-mode",
+      "title": "Check why Wi-Fi is still off after airplane mode",
+      "reviewedAt": "2026-12-14",
+      "dueAt": "2027-02-12",
+      "status": "current",
+      "daysOverdue": 0,
+      "url": "https://support.microsoft.com/en-gb/windows/experience/connectivity-networking/essential-network-settings-and-tasks-in-windows"
     },
     {
       "kind": "field-note",
