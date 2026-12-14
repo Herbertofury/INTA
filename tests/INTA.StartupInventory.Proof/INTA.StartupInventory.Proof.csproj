@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../desktop/INTA.Desktop/StartupInventoryView.cs" Link="StartupInventoryView.cs" />
+    <Compile Include="../../agent/INTA.LocalAgent/StartupFolders.cs" Link="StartupFolders.cs" />
+    <Compile Include="../../agent/INTA.LocalAgent/StartupInventory.cs" Link="StartupInventory.cs" />
+  </ItemGroup>
+</Project>
