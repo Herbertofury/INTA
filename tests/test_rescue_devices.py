@@ -78,6 +78,28 @@ class RescueDeviceInventory(unittest.TestCase):
             self.discover([disk("denied"), disk("failed"), disk("removed"), disk("readonly")], storage)
         self.assertIs(caught.exception, first)
 
+    def test_active_efi_or_live_medium_excludes_its_whole_disk(self):
+        def storage(root):
+            self.assertEqual(root, "/media/available")
+            return SimpleNamespace(f_flag=0, f_bavail=8, f_frsize=4096)
+
+        for mount in ("/efi", "/run/live/medium"):
+            with self.subTest(mount=mount):
+                sibling = disk("sibling")
+                sibling["children"][1]["mountpoints"] = [None, mount]
+                nested = disk("nested", [dict(partn=3, mountpoints=None, children=[
+                    dict(mountpoints=[mount], children=None)])])
+                found = self.discover([sibling, disk("available"), nested], storage)
+                self.assertEqual([row["root"] for row in found], ["/media/available"])
+
+    def test_similarly_named_user_mounts_are_not_boot_markers(self):
+        roots = ["/media/efi", "/efi-backup", "/media/run/live/medium", "/run/live/medium-copy"]
+        rows = [disk(str(i)) for i in range(len(roots))]
+        for row, root in zip(rows, roots):
+            row["children"][0]["mountpoints"] = [root]
+        found = self.discover(rows, lambda _: SimpleNamespace(f_flag=0, f_bavail=8, f_frsize=4096))
+        self.assertEqual([row["root"] for row in found], roots)
+
     def test_nullable_fields_do_not_bypass_system_or_read_only_checks(self):
         blocked = disk("system", [dict(partn=3, mountpoints=["/boot"], children=None)])
         unmounted = disk("unmounted")
