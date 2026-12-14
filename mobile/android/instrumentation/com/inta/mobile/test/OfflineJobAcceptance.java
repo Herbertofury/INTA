@@ -3,6 +3,8 @@ package com.inta.mobile.test;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.accessibilityservice.AccessibilityServiceInfo;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -12,6 +14,8 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.provider.MediaStore;
+import android.text.InputType;
+import android.view.inputmethod.EditorInfo;
 import android.view.View;
 import android.view.MotionEvent;
 import android.view.ViewGroup;
@@ -23,6 +27,7 @@ import android.widget.TextView;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -38,6 +43,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
 
     @Override public void onStart() {
         Bundle result = new Bundle();
+        String evidence = "";
         try {
             if ("interrupted-billing".equals(stage)) seedInterruptedBilling();
             Activity activity = startActivitySync(new Intent()
@@ -140,6 +146,8 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 press(activity, "Save invoice draft");
                 find(activity, "Saved on this phone · Draft subtotal US$7.92 · 5 billable min", false);
                 require(seconds(activity)==frozen, "billing cannot rewrite recorded time");
+            } else if ("invoice-input".equals(stage)) {
+                evidence = verifyInvoiceInput(activity);
             } else if ("invoice-verify".equals(stage)) {
                 find(activity, "Saved on this phone · Draft subtotal US$7.92 · 5 billable min", false);
                 runOnMainSync(() -> {
@@ -189,12 +197,94 @@ public final class OfflineJobAcceptance extends Instrumentation {
             } else {
                 throw new IllegalArgumentException("unknown acceptance stage");
             }
-            result.putString("stream", "\nINTA_ANDROID_ACCEPTANCE_OK " + stage + "\n");
+            result.putString("stream", "\n" + evidence + "INTA_ANDROID_ACCEPTANCE_OK " + stage + "\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {
             result.putString("stream", "\nINTA_ANDROID_ACCEPTANCE_FAILED " + stage + " " + failure + "\n");
             finish(Activity.RESULT_CANCELED, result);
         }
+    }
+
+    // Synthetic plaintext only. Exercise Android's editing paths instead of setText,
+    // which bypasses the numeric key listener during programmatic field updates.
+    private String enterAmount(Activity activity, String field, String value, boolean paste) {
+        AtomicReference<String> visible = new AtomicReference<>();
+        runOnMainSync(() -> {
+            EditText edit = (EditText) byDescription(activity.getWindow().getDecorView(), field);
+            if (edit == null || !edit.isEnabled() || !edit.requestFocus()) return;
+            edit.selectAll();
+            if (paste) {
+                ClipboardManager clipboard = activity.getSystemService(ClipboardManager.class);
+                clipboard.setPrimaryClip(ClipData.newPlainText("INTA test amount", value));
+                if (!edit.onTextContextMenuItem(android.R.id.paste)) return;
+            } else {
+                EditorInfo info = new EditorInfo();
+                var connection = edit.onCreateInputConnection(info);
+                if (connection == null) return;
+                try {
+                    if ((info.inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_NUMBER
+                            || !connection.commitText(value, 1)) return;
+                } finally { connection.closeConnection(); }
+            }
+            visible.set(edit.getText().toString());
+        });
+        require(visible.get() != null, "Unavailable edit route: " + (paste ? "clipboard" : "IME"));
+        return visible.get();
+    }
+
+    private String verifyInvoiceInput(Activity activity) throws Exception {
+        final String hourly = "Hourly rate (USD)", minutes = "Billable minutes (optional)";
+        final String save = "Save invoice draft";
+        final String saved = "Saved on this phone · Draft subtotal US$7.92 · 5 billable min";
+        find(activity, saved, false);
+        find(activity, save, true);
+        long frozen = seconds(activity);
+        var file = getTargetContext().getNoBackupFilesDir().toPath().resolve("offline-invoice-draft.v1");
+        byte[] original = Files.readAllBytes(file);
+        String[][] rejected = {{"95,50", "60"}, {"95.50", "1.5"}, {"-12.35", "60"},
+                {"95.50", "-10"}, {"12.34.56", "60"}};
+        int changedText = 0, changedFile = 0, missingErrors = 0;
+        String firstDifference = "";
+        try {
+            for (boolean paste : new boolean[]{true, false}) {
+                require("95.50".equals(enterAmount(activity, hourly, "95.50", paste))
+                        && "60".equals(enterAmount(activity, minutes, "60", paste)), "Valid route failed");
+                find(activity, "Unsaved preview · Draft subtotal US$95.50", false);
+                for (String[] sample : rejected) {
+                    byte[] prior = Files.readAllBytes(file);
+                    String rate = enterAmount(activity, hourly, sample[0], paste);
+                    String duration = enterAmount(activity, minutes, sample[1], paste);
+                    if (!sample[0].equals(rate) || !sample[1].equals(duration)) {
+                        if (changedText++ == 0) firstDifference = "; " + sample[0] + " at " + sample[1]
+                                + " min became " + rate + " at " + duration + " min";
+                    }
+                    press(activity, save);
+                    find(activity, save, true); // Wait for any erroneous background write to finish.
+                    if (!Arrays.equals(prior, Files.readAllBytes(file))) changedFile++;
+                    String message = "95.50".equals(sample[0]) ? "Enter whole billable minutes or leave blank."
+                            : "Enter a USD hourly rate, e.g. 95.00.";
+                    AtomicReference<TextView> error = new AtomicReference<>();
+                    runOnMainSync(() -> error.set(search(activity.getWindow().getDecorView(), message, false)));
+                    if (error.get() == null) missingErrors++;
+                }
+            }
+        } finally {
+            if (android.os.Build.VERSION.SDK_INT >= 28)
+                runOnMainSync(() -> activity.getSystemService(ClipboardManager.class).clearPrimaryClip());
+        }
+        require(changedText == 0 && changedFile == 0 && missingErrors == 0,
+                "10 synthetic paste/InputConnection attempts: altered text=" + changedText
+                + ", changed saved records=" + changedFile + ", missing validation=" + missingErrors + firstDifference);
+        require(Arrays.equals(original, Files.readAllBytes(file)), "Invalid amount overwrote the saved invoice");
+        require("95.00".equals(enterAmount(activity, hourly, "95.00", false))
+                && "5".equals(enterAmount(activity, minutes, "5", false)), "Valid correction failed");
+        find(activity, "Unsaved preview · Draft subtotal US$7.92", false);
+        press(activity, save);
+        find(activity, saved, false);
+        require(Arrays.equals(original, Files.readAllBytes(file)) && seconds(activity) == frozen,
+                "Valid corrected invoice or recorded time changed");
+        return "Clipboard paste and InputConnection: 10 invalid attempts kept literal values and prior bytes; "
+                + "valid decimal preview and corrected Save passed, timer unchanged.\n";
     }
 
     private void verifyHandoff(Activity activity) throws Exception {
