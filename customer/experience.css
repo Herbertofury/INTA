@@ -264,6 +264,11 @@ html[data-theme="home"] .page-companion { --companion-panel: #fffaf0; --companio
   .workstation-view { padding-top: 24px; }
   .workstation-route-title h1 { font-size: 2.25rem !important; }
   .workstation-route-title .eyebrow { font-size: .6875rem; }
+  .request-dialog .form-grid > :has(#request-name, #request-email) { grid-column: 1 / -1; }
+  .request-dialog .form-grid label { width: fit-content; min-width: 70%; }
+  @media (max-width: 389px) {
+    .request-dialog .form-grid { grid-template-columns: minmax(0, 1fr); }
+  }
   .settings-actions { flex-wrap: wrap; }
   .settings-actions .button { flex: 1; }
   .contact-option { gap: 8px; }

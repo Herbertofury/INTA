@@ -58,6 +58,47 @@ def check(page, origin, touch):
     consent = dialog.locator('[name=consent]')
     expect(error).to_have_attribute('role', 'alert')
 
+    # A plain email and the chosen options must fit beside the native date control.
+    act('label[for=request-email]')
+    expect(email).to_be_focused()
+    page.keyboard.type('alex@example.invalid')
+    contact.select_option('phone')
+    clipped = dialog.locator('.form-grid').evaluate("""async grid => {
+      await document.fonts.ready;
+      const ctx = document.createElement('canvas').getContext('2d');
+      return [...grid.querySelectorAll('input, select')].filter(el => {
+        const label = el.labels[0];
+        if (el.scrollWidth > el.clientWidth || label.scrollWidth > label.clientWidth) return true;
+        if (!el.selectedOptions) return false;
+        const style = getComputedStyle(el);
+        ctx.font = [style.fontWeight, style.fontSize, style.fontFamily].join(' ');
+        const room = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        return ctx.measureText(el.selectedOptions[0].text).width > room;
+      }).map(el => el.id);
+    }""")
+    assert not clipped, (page.viewport_size, clipped)
+    assert dialog.evaluate('d => d.scrollWidth <= d.clientWidth')
+    contact.select_option('email')
+    if page.viewport_size == {'width': 390, 'height': 844}:
+        expect(dialog.locator('.dialog-top [data-close-dialog]')).to_be_in_viewport(ratio=1)
+        expect(dialog.locator('#request-next')).to_be_in_viewport(ratio=1)
+    # Empty label space must not squeeze both companion controls out of short dialogs.
+    act('label[for=request-phone]')
+    expect(phone).to_be_focused()
+    page.keyboard.press('Tab')
+    expect(contact).to_be_focused()
+    actor = dialog.locator('.companion-actor')
+    expect(actor).to_be_visible()
+    expect(actor).to_have_attribute('data-frame-visible', 'true')
+    act('.companion-menu-toggle')
+    expect(dialog.locator('.companion-menu-toggle')).to_have_attribute('aria-expanded', 'true')
+    page.keyboard.press('Escape')
+    act('.companion-actor')
+    expect(dialog.locator('.companion-bubble')).to_have_attribute('data-expanded', 'true')
+    act('.companion-bubble-close')
+    expect(consent).not_to_be_checked()
+    print('PASS', page.viewport_size, 'readable contact, label, actor and More', flush=True)
+
     def rejected(field, text):
         act('#request-next')
         expect(dialog.locator('#request-step-label')).to_have_text('Step 2 of 3')
@@ -170,7 +211,8 @@ def main():
     try:
         with sync_playwright() as pw:
             browser = pw.chromium.launch(executable_path=args.browser)
-            for width, height, touch in ((320, 376, True), (390, 844, True), (568, 320, True), (1280, 900, False)):
+            for width, height, touch in ((320, 376, True), (320, 568, True), (390, 844, True),
+                                         (568, 320, True), (1280, 900, False)):
                 context = browser.new_context(viewport={'width': width, 'height': height},
                                               has_touch=touch, service_workers='block')
                 check(context.new_page(), f'http://127.0.0.1:{server.server_port}/', touch)
