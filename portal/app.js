@@ -1625,10 +1625,22 @@
     const anchor = path.startsWith('discipline-') || ['quick-start-heading', 'directory-heading', 'home-playbooks-heading'].includes(path) ? path : '';
     return { name: anchor ? 'home' : name, id, quickId, params: new URLSearchParams(query), raw, anchor };
   }
+  const mobileLayout = matchMedia('(max-width: 860px)');
+  const sidebar = $('#sidebar');
+  const menuButton = $('#mobile-menu');
+  const drawer = $('#nav-backdrop');
+  const closeButton = $('#nav-close');
+  function currentNavigationLink() {
+    return sidebar.querySelector('[aria-current="page"]') || sidebar.querySelector('a');
+  }
   function closeNavigation() {
-    $('#sidebar').classList.remove('is-open');
-    $('#mobile-menu').setAttribute('aria-expanded', 'false');
-    $('#nav-backdrop').hidden = true;
+    if (!drawer.open) return;
+    const active = document.activeElement;
+    drawer.close();
+    drawer.before(sidebar);
+    menuButton.setAttribute('aria-expanded', 'false');
+    if (mobileLayout.matches) menuButton.focus({ preventScroll: true });
+    else (sidebar.contains(active) ? active : currentNavigationLink()).focus();
   }
   function render() {
     const route = parseRoute();
@@ -1993,8 +2005,11 @@
     const resultTarget = clone.querySelector('#search-results'); if (resultTarget) { resultTarget.innerHTML = ''; resultTarget.hidden = true; }
     const toastTarget = clone.querySelector('#toast'); if (toastTarget) { toastTarget.innerHTML = ''; toastTarget.hidden = true; }
     const searchTarget = clone.querySelector('#global-search'); if (searchTarget) { searchTarget.value = ''; searchTarget.setAttribute('value', ''); searchTarget.setAttribute('aria-expanded', 'false'); }
-    clone.querySelector('#sidebar')?.classList.remove('is-open');
-    const backdrop = clone.querySelector('#nav-backdrop'); if (backdrop) backdrop.hidden = true;
+    const backdrop = clone.querySelector('#nav-backdrop');
+    if (backdrop.open) {
+      backdrop.before(clone.querySelector('#sidebar'));
+      backdrop.removeAttribute('open');
+    }
     clone.querySelector('#mobile-menu')?.setAttribute('aria-expanded', 'false');
     download(`INTA-Technician-Workspace-${String(reviewDate).slice(0, 10)}.html`, '<!doctype html>\n' + clone.outerHTML, 'text/html;charset=utf-8');
     notify('Offline workspace saved. External downloads still need internet.');
@@ -2215,6 +2230,7 @@ ${item.code}
     if (!target.closest('.global-search-wrap')) closeSearch();
     const hashLink = target.closest('a[href^="#"]');
     if (hashLink && hashLink.getAttribute('href') === location.hash) {
+      const inDrawer = drawer.contains(hashLink);
       closeSearch(); closeNavigation();
       const route = parseRoute();
       const targetId = route.name === 'services' && route.params.get('area') ? `service-${route.params.get('area')}` : route.name === 'job' && route.params.get('section') ? `job-${route.params.get('section')}` : route.name === 'online' && onlineByTool.has(route.params.get('tool')) ? `online-service-${route.params.get('tool')}` : route.anchor;
@@ -2223,6 +2239,11 @@ ${item.code}
         event.preventDefault();
         destination.scrollIntoView({ block: 'start', behavior: 'instant' });
         destination.querySelector('h2[tabindex],h3[tabindex]')?.focus({ preventScroll: true });
+      } else if (inDrawer) {
+        // Selecting the current page doesn't fire hashchange or run render().
+        event.preventDefault();
+        $('#main').focus({ preventScroll: true });
+        window.scrollTo({ top: 0, behavior: 'instant' });
       }
     }
   });
@@ -2267,14 +2288,36 @@ ${item.code}
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     document.documentElement.dataset.theme = next; store(themeKey, next); setTheme();
   });
-  $('#mobile-menu').addEventListener('click', () => {
-    const open = !$('#sidebar').classList.contains('is-open');
-    $('#sidebar').classList.toggle('is-open', open);
-    $('#mobile-menu').setAttribute('aria-expanded', open);
-    $('#nav-backdrop').hidden = !open;
-    if (open) $('#sidebar a').focus();
+  menuButton.addEventListener('click', () => {
+    if (!mobileLayout.matches || drawer.open) return;
+    // Reuse the live links and counts. showModal makes everything behind them inert.
+    drawer.prepend(sidebar);
+    menuButton.setAttribute('aria-expanded', 'true');
+    drawer.showModal();
+    sidebar.querySelector('a').focus();
   });
-  $('#nav-backdrop').addEventListener('click', closeNavigation);
+  closeButton.addEventListener('click', closeNavigation);
+  drawer.addEventListener('click', event => { if (event.target === drawer) closeNavigation(); });
+  drawer.addEventListener('cancel', event => { event.preventDefault(); closeNavigation(); });
+  drawer.addEventListener('keydown', event => {
+    // Let the native cancel event handle Escape without dismissing a second layer.
+    if (event.key === 'Escape') { event.stopPropagation(); return; }
+    if (event.key === '/' || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k')) {
+      closeNavigation(); // The document shortcut can now focus the visible search field.
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const first = sidebar.querySelector('a');
+    if (event.target === (event.shiftKey ? first : closeButton)) {
+      event.preventDefault();
+      (event.shiftKey ? closeButton : first).focus();
+    }
+  });
+  mobileLayout.addEventListener('change', () => {
+    if (drawer.open) closeNavigation();
+    else if (mobileLayout.matches && sidebar.contains(document.activeElement)) menuButton.focus();
+    else if (!mobileLayout.matches && document.activeElement === menuButton) currentNavigationLink().focus();
+  });
   window.addEventListener('hashchange', render);
   window.addEventListener('storage', event => {
     if (event.key === savedKey) { const next = load(savedKey, []); favorites = new Set(Array.isArray(next) ? next.filter(id => toolMap.has(id)) : []); updateCounts(); if (parseRoute().name === 'saved') filterTools(); else if (parseRoute().name === 'online') filterOnline(); }
