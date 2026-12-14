@@ -35,6 +35,8 @@ For desktop Chrome, Edge, Brave and Opera, a fixed settings address can be copie
 
 Printer instructions distinguish USB/network checks and the [Windows queue](https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows) from [Mac Print Center](https://support.apple.com/en-euro/guide/mac-help/mh14002/mac). The current catalog has **ten reviewed exact-model destinations**:
 
+A scanner or scan-to-email/folder problem uses a scan-first path instead of print-queue cleanup. Check discovery, save one local test page, and only then isolate a destination failure. See the official [Windows scanner guide](https://support.microsoft.com/en-us/windows/hardware/printer/install-and-use-a-scanner-in-windows) and [Mac scanner guide](https://support.apple.com/guide/image-capture/image-capture-imgcp1003/mac).
+
 | Model | Official model-specific destination |
 | --- | --- |
 | HP OfficeJet Pro 9015e | [Software and drivers](https://support.hp.com/us-en/drivers/hp-officejet-pro-9010e-al-in-one-printer-series/model/37934143) |

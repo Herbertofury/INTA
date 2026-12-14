@@ -157,3 +157,35 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('scanner failures go to a scan-first path without print queue or driver churn',()=>{
+  const cases=[
+    ['My Epson ET-2850 prints but will not scan on Windows 11','windows11','scannerWindows','Windows Scan'],
+    ['The scanner is not detected on Mac','macos','scannerMac','Image Capture'],
+    ['The scanner is not detected on Windows 10','windows10','scannerWindows','Windows Scan'],
+  ];
+  for(const [issue,os,source,app] of cases){
+    const {guide,context}=createHelpState(issue);
+    assert.equal(context.category,'printer');assert.equal(context.os,os);
+    assert.deepEqual(guide.steps.map(x=>x.id),['scanner-find','scanner-local']);
+    assert.equal(guide.firstActions.length,3);
+    assert.ok(guide.sources.some(s=>s.url===SOURCES[source].url));
+    assert.ok(JSON.stringify(guide.steps).includes(app));
+    assert.doesNotMatch(JSON.stringify(guide.steps),/cancel only your stuck jobs|remove only your failed job/);
+  }
+  assert.equal(createHelpState('Cannot print to HP ENVY 6055e').guide.steps[0].id,'printer-ready');
+  assert.equal(createHelpState('My scanner works but the printer will not print').guide.steps[0].id,'printer-ready');
+  assert.equal(inferCategory('Microsoft Defender virus scanner reports malware'),'malware');
+  assert.equal(inferCategory('The QR scanner app does not open on my phone'),'performance');
+});
+test('scan-to-destination tests locally first and clears old print and scan progress',()=>{
+  let s=recordHelpOutcome(createHelpState({issue:'My Epson ET-2850 is offline',os:'windows11'}),'solved');
+  s=updateHelpState(s,{issue:'Epson ET-2850 cannot scan to email'});
+  assert.equal(s.resolved,false);assert.deepEqual(s.outcomes,{});
+  assert.deepEqual(s.guide.steps.map(x=>x.id),['scanner-find','scanner-local','scanner-destination']);
+  s=recordHelpOutcome(s,'solved');
+  s=updateHelpState(s,{issue:'Epson ET-2850 scanner is not detected'});
+  assert.equal(s.resolved,false);assert.deepEqual(s.outcomes,{});
+  assert.deepEqual(s.guide.steps.map(x=>x.id),['scanner-find','scanner-local']);
+  assert.deepEqual(createHelpState('Scan to network folder stopped after a change').guide.steps.map(x=>x.id),['scanner-find','scanner-local','scanner-destination']);
+});

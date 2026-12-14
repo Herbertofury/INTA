@@ -58,6 +58,8 @@ export const SOURCES = Object.freeze({
   bitdefender:{label:'Bitdefender Antivirus Free official page',url:'https://www.bitdefender.com/en-us/consumer/free-antivirus'},
   printerWindows:{label:'Microsoft printer connection and printing help',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-printer-connection-and-printing-problems-in-windows'},
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
+  scannerWindows:{label:'Microsoft guide: install and use a scanner in Windows',url:'https://support.microsoft.com/en-us/windows/hardware/printer/install-and-use-a-scanner-in-windows'},
+  scannerMac:{label:'Apple guide: use Image Capture with a scanner',url:'https://support.apple.com/guide/image-capture/image-capture-imgcp1003/mac'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
@@ -119,13 +121,25 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function documentScanner(issue){
+  const s=clean(issue).toLowerCase();
+  if(/\b(?:malware|virus|antivirus|defender|security|barcode|qr(?: code)?|vulnerability|fingerprint)\b/u.test(s))return '';
+  const route=/\bscan(?:ning)?[ -]+to[ -]+(email|e-mail|(?:network )?folder|smb|share)\b/u.exec(s);
+  if(route)return 'destination';
+  if(/\b(?:scanner|scan(?:ning|s)?)\s+(?:still\s+)?works?\b|\bi can scan\b/u.test(s) && /\bprint(?:ing|er|s)?\b/u.test(s))return '';
+  if(/\b(?:scanner|windows scan|image capture|document feeder|flatbed)\b/u.test(s)
+     || /\b(?:can(?:not|[’']t)|won[’']t|will not|does(?: not|n[’']t)|unable to) scan\b/u.test(s)
+     || /\bscan(?:ning)? (?:a |my )?(?:document|page|paper)\b/u.test(s))return 'local';
+  return '';
+}
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
   if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
-  if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
+  if(documentScanner(s))return 'printer';
+  if(/\b(?:print\w*|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
@@ -245,6 +259,33 @@ export function buildHelpGuide(input={}){
     ];
   }else if(c.category==='printer'){
     const printer=resolvePrinter(c.model,c.os,c.issue);base.printer=printer;base.questions=['model','os','connection'];
+    const scanning=documentScanner(c.issue),windows=isWindows(c),mac=c.os==='macos';
+    if(scanning){
+      const sources=windows?['scannerWindows']:mac?['scannerMac']:c.os==='unknown'?['scannerWindows','scannerMac']:[];
+      base.mode=scanning;
+      base.title=scanning==='destination'?'Separate scanning from sending the file.':'Test one scan without touching the print queue.';
+      base.intro='Printing and scanning can work independently. Start with a blank test sheet.';
+      base.firstActions=['Choose the device that will receive the scan.','Check whether its scan app sees the scanner.','Try saving one test scan locally before testing email or a shared folder.'];
+      base.steps=[
+        step('scanner-find','Check whether the scan app sees the scanner',[
+          c.connection==='usb'?'Check scanner power and plug its USB cable directly into the computer.':c.connection==='wifi'||c.connection==='ethernet'?'Check that the scanner and computer are on the same normal network, not separate guest networks.':'Check scanner power and choose how it connects. For USB, check the cable; for network scanning, use the same normal network.',
+          windows?('Open '+(c.os==='windows11'?'Settings → Bluetooth & devices → Printers & scanners':'Settings → Devices → Printers & scanners')+'. Check for the scanner or scanner settings on the all-in-one.'):mac?'Open Image Capture and look for the scanner under Devices or Shared.':'Choose Windows or macOS above for its scan-app steps. For another platform, use the exact model’s official setup guide.',
+          'If it is missing, check whether the exact model and OS support scanning. A working print driver does not confirm scanner support.'
+        ],'You know whether the device is visible to the scanner software.',sources),
+        step('scanner-local','Save one test scan locally',[
+          'Put a blank marked test page on the flatbed if available, following its orientation marks.',
+          windows?'Open Windows Scan and select the scanner. If Windows Scan is not installed, use Microsoft’s official guide below.':mac?'Select the device in Image Capture and choose where to save the scan.':'Use the manufacturer’s scan app or the platform’s supported scan app; do not assume a Windows or Mac app runs on your device.',
+          'Scan to a folder you can open. Open the saved file and check that the mark is legible.'
+        ],'The file opens locally, or you have a specific scanner or app error to report.',sources)
+      ];
+      if(scanning==='destination')base.steps.push(step('scanner-destination','Check only the failing destination',[
+        'If the local scan failed, fix discovery or local scanning first.',
+        'If the local file opens, note which destination failed and the exact message. The email or shared-folder path is a separate check.',
+        'Ask the device or mailbox administrator to confirm the intended destination. Do not expose passwords, change sharing permissions or disable sign-in protection to make the test pass.'
+      ],'You have separated a working scanner from a destination or sign-in problem.'));
+      base.tools=[...(windows||mac?sources.map(key=>({...SOURCES[key],detail:'Official instructions, not a driver download.'})):[]),...(printer.match?[{label:printer.match.model+' — official software lookup',url:printer.match.url,detail:printer.note}]:printer.manufacturers.map(m=>({label:m.label+' — official model lookup',url:m.url,detail:'Enter the exact scanner or all-in-one model. Check that its software explicitly supports scanning on your operating system.'})))];
+      base.escalation='Send INTA the exact model, device, connection type, whether the local test file opens and the error. Keep documents and passwords private.';
+    }else{
     base.title=printer.match?`Let’s help your ${printer.match.model}.`:'Let’s get that printer working.';
     base.intro='We’ll check the printer, its connection and the print queue before choosing the correct driver.';
     base.firstActions=['Read the full model and any message on the printer.','Check paper, power and the USB or network connection.','Choose the device you print from above.'];
@@ -254,6 +295,7 @@ export function buildHelpGuide(input={}){
       step('printer-driver','Use the exact model’s official software',[printer.match?`Open the verified ${printer.match.model} page below.`:'Use the manufacturer lookup below and match every character of the model on the printer label.',c.os==='unknown'?'Select the operating-system version of the computer that will use the printer.':`On that page, select ${osLabel(c)} and its exact version. Do not trust automatic detection if you are browsing on another device.`,'Choose the recommended driver or setup package only when the vendor lists it for that model and OS. Follow its connection timing; a driver cannot fix a paper jam.'],'The matching vendor setup completes and a small test document prints. If the OS is not listed, ask INTA about a supported alternative.',['printerWindows','printerMac'])];
     base.tools=printer.match?[{label:`${printer.match.model} — official drivers & downloads`,url:printer.match.url,detail:printer.note}]:printer.manufacturers.map(m=>({label:`${m.label} — official model lookup`,url:m.url,detail:'Enter your exact model, then choose the operating system. This is a lookup page, not an installer.'}));
     base.escalation='Still offline or no matching driver? Send the full model, device, connection type, exact error and completed checks to INTA.';
+    }
   }else if(c.category==='wifi'){
     base.questions=['os'];base.title='Find where the connection stops.';base.firstActions=['Check one other device on the same Wi-Fi.','Read the router or modem’s status lights.','Tell us whether one device or every device is affected.'];
     base.steps=[step('wifi-scope','Compare two devices',['On the affected device, try two familiar websites.','Try the same sites on another device using the same Wi-Fi, with mobile data off for the comparison.','If only one website fails, note that name; it may be a site issue.'],'One-device trouble points toward that device; multiple devices suggest the router or service.',['wifi']),step('wifi-radio','Check the affected device',[isWindows(c)?'Open Settings → Network & internet. Make sure Airplane mode is off and Wi-Fi is on.':'Open the device’s network settings. Make sure Wi-Fi is enabled and airplane mode is off.','Choose the network you recognize and check its connection status.','Move closer to the router for a quick signal comparison.'],'The device joins the intended network with a usable signal.',['wifi']),step('wifi-router','Check the shared connection',['Check the cables between modem, router and wall connection.','If all devices are affected, check your provider’s outage page using mobile data.','If the provider reports no outage, follow your router’s normal restart instructions when others are ready. A restart interrupts connected calls; avoid the factory-reset button.'],'Devices reconnect after the router finishes starting, or an outage is confirmed.',['wifi']),step('wifi-next','Run the appropriate guided check',[c.os==='windows11'?'Open the Get Help app and search for the Network and Internet troubleshooter.':c.os==='windows10'?'Open Settings → Network & Internet → Status → Network troubleshooter.':'Use the device or router manufacturer’s connection guide, or ask INTA for the exact next step.','Record the result and whether a wired connection works if you can test one.','Send those details to INTA if the issue continues.'],'You have a specific failed connection stage, not just “the internet is broken.”',['wifi'])];
@@ -282,7 +324,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||'',base.mode||''].join('|');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
