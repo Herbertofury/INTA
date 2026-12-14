@@ -620,14 +620,23 @@ public final class OfflineJobAcceptance extends Instrumentation {
         } while (SystemClock.uptimeMillis() < focusDeadline);
         require(focused.get(), "Job selector never focused for clipboard test");
         try {
+            var index = getTargetContext().getNoBackupFilesDir().toPath().resolve("job-book.v1");
+            byte[] before = java.nio.file.Files.readAllBytes(index);
+            String longName = create ? "試".repeat(79) + "🎧" : "試".repeat(78) + "🎧 / Device B";
+            pasteJobName(list, longName);
+            press(list, "Create job");
+            TextView warning = find(list, "Shorten the job name to 80 characters or fewer. Some symbols count as two.", false);
+            runOnMainSync(() -> require(warning.isShown(), "Missing visible name length guidance"));
+            require(!list.isFinishing() && enabled(list, "Create job") && longName.equals(jobName(list))
+                    && Arrays.equals(before, java.nio.file.Files.readAllBytes(index)),
+                    "A long name lost text or created a truncated work order");
             if (create) {
                 pasteJobName(list, MULTILINGUAL);
+                runOnMainSync(() -> require(!warning.isShown(), "Correction did not clear the name warning"));
                 press(list, "Create job");
                 selectionReceipt = "Submitted literal decomposed accent, double space, ZWJ emoji and RTL text.\n";
             } else {
                 find(list, MULTILINGUAL, true);
-                var index = getTargetContext().getNoBackupFilesDir().toPath().resolve("job-book.v1");
-                byte[] before = java.nio.file.Files.readAllBytes(index);
                 String[] rejected = {"\u00a0", "\u200b", MULTILINGUAL + "\u00a0", "Café  👩‍🔧 · صيانة"};
                 for (int i = 0; i < rejected.length; ++i) {
                     pasteJobName(list, rejected[i]);
@@ -647,6 +656,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
             while (!list.isFinishing() && !list.isDestroyed() && SystemClock.uptimeMillis() < deadline)
                 SystemClock.sleep(50);
             require(list.isFinishing() || list.isDestroyed(), "Name fixture did not return to the job");
+            selectionReceipt += "Kept " + longName.length() + "-unit paste literal, refused creation, index unchanged.\n";
         } finally {
             if (android.os.Build.VERSION.SDK_INT >= 28)
                 runOnMainSync(() -> getTargetContext().getSystemService(android.content.ClipboardManager.class)
