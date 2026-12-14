@@ -31,6 +31,7 @@ string portable = Path.Combine(Path.GetTempPath(), "inta-workbench-route-proof-"
 Directory.CreateDirectory(portable);
 try
 {
+    SystemToolsProof.Run(portable);
     string legacy = Directory.CreateDirectory(Path.Combine(portable, "legacy")).FullName;
     Require(PortableMaintenanceRoute.Read(legacy) == null && !Directory.Exists(Path.Combine(legacy, "state")), "Legacy passive open does not write state");
     Require(PortableMaintenanceRoute.Save(legacy, MaintenanceView.LargeFileCleanup), "Legacy relative-to-app route saves");

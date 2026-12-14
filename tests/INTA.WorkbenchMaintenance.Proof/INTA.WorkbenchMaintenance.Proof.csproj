@@ -6,6 +6,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../desktop/INTA.Desktop/SystemToolsPreferences.cs" Link="SystemToolsPreferences.cs" />
     <Compile Include="../../native/desktop/interop/MaintenanceTaxonomy.cs" Link="MaintenanceTaxonomy.cs" />
     <Compile Include="../../native/desktop/interop/PortableMaintenanceRoute.cs" Link="PortableMaintenanceRoute.cs" />
     <Compile Include="../../native/workbench/desktop/MaintenanceEvidence.cs" Link="MaintenanceEvidence.cs" />

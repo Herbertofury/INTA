@@ -1,3 +1,8 @@
+#if NET
+// This shared C# 5 source uses null for unavailable state. The .NET
+// caller handles that result explicitly; keep legacy signatures intact.
+#nullable disable
+#endif
 using System;
 using System.IO;
 using System.Security;
