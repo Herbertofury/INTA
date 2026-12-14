@@ -133,6 +133,10 @@ fn reparse(m: &fs::Metadata) -> bool {
     }
 }
 pub fn scan(dir: &Path) -> Result<Value> {
+    scan_with_budget(dir, HASH_BUDGET)
+}
+
+fn scan_with_budget(dir: &Path, hash_budget: u64) -> Result<Value> {
     ensure!(dir.is_absolute(), "Choose an absolute directory path");
     #[cfg(windows)]
     {
@@ -172,6 +176,7 @@ pub fn scan(dir: &Path) -> Result<Value> {
     let mut directories: BTreeMap<String, u64> = BTreeMap::new();
     let mut errors = 0;
     let mut links = 0;
+    let mut over_budget = 0;
     let mut truncated = false;
     let mut entries = 0;
     visit_entries(&root, |entry| {
@@ -220,7 +225,11 @@ pub fn scan(dir: &Path) -> Result<Value> {
         if largest.len() > 25 {
             largest.pop();
         }
-        if size > 0 && size <= HASH_BUDGET {
+        if size > hash_budget {
+            // Count observations excluded before grouping, not just the
+            // smaller candidates left when the aggregate budget runs out.
+            over_budget += 1;
+        } else if size > 0 {
             sizes.entry(size).or_default().push(relative);
         }
         true
@@ -232,7 +241,7 @@ pub fn scan(dir: &Path) -> Result<Value> {
     'outer: for (size, paths) in sizes.into_iter().rev().filter(|(_, x)| x.len() > 1) {
         let mut digests: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
         for path in paths {
-            if hashed + size > HASH_BUDGET
+            if hashed + size > hash_budget
                 || hash_files >= 2048
                 || begin.elapsed() > Duration::from_secs(30)
             {
@@ -295,9 +304,26 @@ pub fn scan(dir: &Path) -> Result<Value> {
         .take(50)
         .map(|(name, bytes)| json!({"directory":name,"logicalBytes":bytes}))
         .collect();
-    Ok(
-        json!({"kind":"space-analysis","schemaVersion":1,"observedAt":crate::db::now(),"fileCount":count,"logicalBytes":total,"largest":largest,"sizeByCategory":categories,"topDirectories":top,"directoryGroupCount":folders.len(),"duplicateGroups":groups,"readErrors":errors,"skippedReparsePoints":links,"scanTruncated":truncated,"duplicateHashBudgetBytes":HASH_BUDGET,"duplicateBytesRead":hashed,"duplicateScanTruncated":incomplete,"scope":"Relative file names, logical sizes, and equal-content candidates. Hard links may refer to one allocation. Files over the hash budget are excluded from duplicate detection. Categories identify file types and directory names for review."}),
-    )
+    Ok(json!({
+        "kind": "space-analysis",
+        "schemaVersion": 1,
+        "observedAt": crate::db::now(),
+        "fileCount": count,
+        "logicalBytes": total,
+        "largest": largest,
+        "sizeByCategory": categories,
+        "topDirectories": top,
+        "directoryGroupCount": folders.len(),
+        "duplicateGroups": groups,
+        "readErrors": errors,
+        "skippedReparsePoints": links,
+        "scanTruncated": truncated,
+        "duplicateHashBudgetBytes": hash_budget,
+        "duplicateFilesOverBudget": over_budget,
+        "duplicateBytesRead": hashed,
+        "duplicateScanTruncated": incomplete || over_budget > 0 || truncated || errors > 0,
+        "scope": "Relative file names, logical sizes, and equal-content candidates. Hard links may refer to one allocation. Files over the hash budget are excluded from duplicate detection. Categories identify file types and directory names for review."
+    }))
 }
 #[cfg(test)]
 mod tests {
@@ -312,6 +338,48 @@ mod tests {
         assert_eq!(v["duplicateGroups"].as_array().unwrap().len(), 1);
         assert_eq!(v["largest"][0]["sizeBytes"], 5);
         assert_eq!(v["logicalBytes"], 14);
+        assert_eq!(v["duplicateScanTruncated"], false);
+        assert_eq!(v["duplicateFilesOverBudget"], 0);
+        assert_eq!(v["duplicateBytesRead"], 9);
+        assert_eq!(v["duplicateHashBudgetBytes"], 128 * 1024 * 1024);
+        Ok(())
+    }
+
+    #[test]
+    fn over_budget_files_stay_in_totals_but_not_duplicate_comparisons() -> Result<()> {
+        let d = tempfile::tempdir()?;
+        for name in ["a.iso", "b.iso"] {
+            fs::write(d.path().join(name), "identical")?;
+        }
+        let skipped = scan_with_budget(d.path(), 8)?;
+        assert_eq!(skipped["duplicateHashBudgetBytes"], 8);
+        assert_eq!(skipped["duplicateFilesOverBudget"], 2);
+        assert_eq!(skipped["duplicateScanTruncated"], true);
+        assert_eq!(skipped["duplicateBytesRead"], 0);
+        assert_eq!(skipped["duplicateGroups"], json!([]));
+        assert_eq!(skipped["fileCount"], 2);
+        assert_eq!(skipped["logicalBytes"], 18);
+        assert_eq!(skipped["sizeByCategory"]["Disk and deployment images"], 18);
+        assert_eq!(skipped["largest"][1]["sizeBytes"], 9);
+        assert_eq!(skipped["scanTruncated"], false);
+        assert_eq!(skipped["readErrors"], 0);
+
+        for name in ["x", "y"] {
+            fs::write(d.path().join(name), "same")?;
+        }
+        let mixed = scan_with_budget(d.path(), 8)?;
+        assert_eq!(mixed["duplicateFilesOverBudget"], 2);
+        assert_eq!(mixed["duplicateScanTruncated"], true);
+        assert_eq!(mixed["duplicateBytesRead"], 8);
+        assert_eq!(mixed["duplicateGroups"][0]["sizeBytes"], 4);
+
+        // Exactly at the per-file limit is eligible. The second comparison
+        // still exceeds the *aggregate* budget; do not call it oversized.
+        let exact = scan_with_budget(d.path(), 9)?;
+        assert_eq!(exact["duplicateFilesOverBudget"], 0);
+        assert_eq!(exact["duplicateScanTruncated"], true);
+        assert_eq!(exact["duplicateBytesRead"], 9);
+        assert_eq!(exact["duplicateGroups"], json!([]));
         Ok(())
     }
 }
