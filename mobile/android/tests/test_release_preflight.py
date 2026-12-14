@@ -24,6 +24,18 @@ def badging(version=5, label="0.2-preview.4", package="com.inta.mobile", sdk=36)
             f"sdkVersion:'26'\ntargetSdkVersion:'{sdk}'\n")
 
 
+def manifest_tree(version=5, label="0.2-preview.4"):
+    ns = "http://schemas.android.com/apk/res/android"
+    return (f"N: android={ns} (line=2)\n"
+            "  E: manifest (line=2)\n"
+            f"    A: {ns}:versionCode(0x0101021b)={version}\n"
+            f'    A: {ns}:versionName(0x0101021c)="{label}" (Raw: "{label}")\n'
+            '    A: package="com.inta.mobile" (Raw: "com.inta.mobile")\n'
+            "      E: uses-sdk (line=4)\n"
+            f"        A: {ns}:minSdkVersion(0x0101020c)=26\n"
+            "      E: application (line=5)\n")
+
+
 def signer(value=TEST_SIGNER):
     return f"{V23}Number of signers: 1\nSigner #1 certificate SHA-256 digest: {value}\n"
 
@@ -56,14 +68,14 @@ class PreflightTest(unittest.TestCase):
             apk.write_bytes(b"synthetic metadata inspection input, no real APK parsing")
             digest = preflight.measure(apk)
             call = lambda: preflight.verify("signed", Path("."), apk, digest, TEST_SIGNER, True)
-            with patch.object(preflight, "inspect", side_effect=[badging(), "", signer()]):
+            with patch.object(preflight, "inspect", side_effect=[badging(), manifest_tree(), signer()]):
                 self.assertTrue(call()["signatureVerified"])
-            for responses in ([badging(4), "", signer()],
-                              [badging(label="0.2-preview.3"), "", signer()],
-                              [badging(package="different.package"), "", signer()],
-                              [badging(sdk=35), "", signer()],
+            for responses in ([badging(4), manifest_tree(), signer()],
+                              [badging(label="0.2-preview.3"), manifest_tree(), signer()],
+                              [badging(package="different.package"), manifest_tree(), signer()],
+                              [badging(sdk=35), manifest_tree(), signer()],
                               [badging(), "A: android:versionCodeMajor", signer()],
-                              [badging(), "", signer("a"*64)]):
+                              [badging(), manifest_tree(), signer("a"*64)]):
                 with patch.object(preflight, "inspect", side_effect=responses), self.assertRaises(preflight.Refused):
                     call()
             with patch.object(preflight, "inspect") as inspect:
@@ -73,6 +85,38 @@ class PreflightTest(unittest.TestCase):
                 with self.assertRaises(preflight.Refused):
                     call()
                 inspect.assert_not_called()
+
+    def test_manifest_tree_requires_the_reviewed_root_before_the_first_child(self):
+        tree = manifest_tree()
+        lines = tree.splitlines(keepends=True)
+        header, attributes, children = "".join(lines[:2]), lines[2:5], "".join(lines[5:])
+        metadata = preflight.manifest()
+        reordered = header + "".join(reversed(attributes)) + children
+        preflight.verify_manifest_tree(reordered, metadata)
+        short = reordered.replace("http://schemas.android.com/apk/res/android:", "android:")
+        preflight.verify_manifest_tree(short.replace("(0x0101021b)=5", "=0x00000005"), metadata)
+        preflight.verify_manifest_tree(manifest_tree(4, "0.2-preview.3"), preflight.baseline())
+        for bad in ("", " \n", "no manifest", tree.replace("E: manifest", "E: resources"),
+                    tree + tree, header, header + "".join(attributes),
+                    header + children + "".join(attributes), header + attributes[0] + children,
+                    header + attributes[0] + "".join(attributes) + children,
+                    tree.replace("com.inta.mobile", "other.package"), manifest_tree(4),
+                    manifest_tree(label="0.2-preview.3"), tree.replace("A: package", "not an attribute"),
+                    header + "    A: android:versionCodeMajor=1\n" + "".join(attributes) + children):
+            with self.subTest(tree=bad), self.assertRaises(preflight.Refused):
+                preflight.verify_manifest_tree(bad, metadata)
+
+    def test_missing_manifest_evidence_stops_before_any_signature_check(self):
+        with tempfile.TemporaryDirectory() as directory:
+            apk = Path(directory) / "fixture.apk"
+            apk.write_bytes(b"inert fixture")
+            digest = preflight.measure(apk)
+            for mode in ("baseline", "unsigned", "signed"):
+                badge = badging(4, "0.2-preview.3") if mode == "baseline" else badging()
+                with self.subTest(mode=mode), patch.object(preflight, "inspect", side_effect=[badge, ""]) as inspect:
+                    with self.assertRaisesRegex(preflight.Refused, "manifest root"):
+                        preflight.verify(mode, Path("."), apk, digest, TEST_SIGNER, True)
+                    self.assertEqual(inspect.call_count, 2)
 
     def test_public_baseline_cannot_be_replaced_by_caller_pin(self):
         with patch.object(preflight, "inspect") as inspect, self.assertRaises(preflight.Refused):
