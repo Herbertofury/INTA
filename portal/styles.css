@@ -1350,6 +1350,11 @@ html:has(.nav-backdrop[open]) { overflow: hidden; }
 .library-categories button { display: inline-flex; align-items: center; gap: 6px; padding: 4px 7px; min-height: 31px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; color: var(--muted); text-align: start; line-height: 1.25; font-size: .875rem; }
 .library-categories button:hover { border-color: var(--focus); color: var(--text); }
 .library-categories small { color: var(--dim); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.library-share { width: min(25rem, 100% - 2rem); max-height: calc(100% - 2rem); overflow: auto; padding: 18px; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+.library-share::backdrop { background: rgb(0 0 0 / .5); }
+.library-share p { margin-block: 10px; color: var(--muted); font-size: 14px; }
+.library-share bdi { display: block; max-height: 25vh; overflow: auto; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.library-share .button { width: 100%; min-height: 44px; margin-top: 8px; }
 .library-result-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 5px; padding: 6px 0; min-height: 52px; }
 #library-result-count { margin-inline-end: auto; font-size: .875rem; color: var(--muted); }
 #library-result-count strong { color: var(--text); font-variant-numeric: tabular-nums; }

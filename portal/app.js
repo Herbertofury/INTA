@@ -798,6 +798,47 @@
     const viewParam = view === 'gallery' || route.params.has('view') || view !== preferredLibraryView ? view : '';
     rememberFilters({ ...filters, view: viewParam });
   }
+  function shareLibrary(trigger) {
+    // Share the visible catalog controls, never a file path, page query or saved IDs.
+    const [query, category, platform, tier, mode, cli] = libraryFields.map(id => document.getElementById(id).value);
+    const sort = toolSortKey($('#tool-sort').value);
+    const view = $('.library-workspace').dataset.libraryView === 'gallery' ? 'gallery' : 'list';
+    function copyView(includeSearch) {
+      const url = new URL(meta.hubUrl);
+      const params = new URLSearchParams();
+      const filters = { q: includeSearch ? query : '', category, platform, tier, mode, cli, sort: sort === 'catalog' ? '' : sort, view };
+      Object.entries(filters).forEach(([key, value]) => { if (value) params.set(key, value); });
+      url.hash = 'tools?' + params.toString();
+      const message = includeSearch ? 'Online library link copied with search text. Saved tools stay private.'
+        : 'Online library link copied without search text or saved tools.';
+      copy(url.href, message, 'Clipboard access is unavailable. No library link was copied.');
+      trigger.focus({ preventScroll: true });
+    }
+    if (!query) return copyView(false);
+
+    const dialog = document.createElement('dialog');
+    dialog.className = 'library-share';
+    dialog.setAttribute('aria-labelledby', 'library-share-title');
+    dialog.setAttribute('aria-describedby', 'library-share-info library-share-query');
+    dialog.innerHTML = `<h2 id="library-share-title">Copy an online library link</h2>
+      <p id="library-share-info">Includes filters, sort order and layout. Saved tools stay private.</p>
+      <p id="library-share-query">Search text: <bdi></bdi></p>
+      <button type="button" class="button primary" value="filters" autofocus>Copy without search text</button>
+      <button type="button" class="button" value="search">Copy with search text</button>
+      <button type="button" class="button ghost" value="cancel">Cancel</button>`;
+    dialog.querySelector('bdi').textContent = query;
+    dialog.addEventListener('keydown', event => event.stopPropagation());
+    dialog.addEventListener('click', event => {
+      if (!event.isTrusted || event.defaultPrevented || !dialog.open || !event.target.matches('button')) return;
+      const choice = event.target.value;
+      dialog.close();
+      if (choice === 'filters' || choice === 'search') copyView(choice === 'search');
+    });
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    trigger.closest('.library-workspace').append(dialog);
+    trigger.focus({ preventScroll: true });
+    dialog.showModal();
+  }
   function playbooks(params = new URLSearchParams()) {
     return heading('INTA field guide', 'Job playbooks', 'Choose a job for its procedure, recommended tools, verification, and escalation path.') + `<div class="filters"><label class="input-wrap">${icon('search')}<span class="sr-only">Search playbooks</span><input id="jobs-search" type="search" value="${esc(params.get('q') || '')}" placeholder="Describe the job or the symptom…"></label><label class="sr-only" for="jobs-category">Playbook category</label><select class="filter-select" id="jobs-category">${selectOptions(jobs.map(job => job.category), 'All job types', params.get('category') || '')}</select></div><div class="filter-result"><span id="jobs-result-count" aria-live="polite"></span><button data-reset-jobs>Clear filters</button></div><div class="job-list" id="job-results" role="list"></div>`;
   }
@@ -1874,7 +1915,7 @@
     }
     if (state.total && state.done === state.total && input.checked) notify('Checklist complete. Record the verified result in your service ticket.');
   }
-  async function copy(value, success) {
+  async function copy(value, success, failure) {
     try {
       if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(value);
       else {
@@ -1885,7 +1926,7 @@
         if (!copied) throw new Error('Copy unavailable');
       }
       notify(success || 'Copied to clipboard.');
-    } catch (_) { notify('Clipboard access is unavailable. Select the text and copy it manually.'); }
+    } catch (_) { notify(failure || 'Clipboard access is unavailable. Select the text and copy it manually.'); }
   }
   function download(filename, content, type = 'text/markdown;charset=utf-8') {
     const blob = new Blob([content], { type });
@@ -2289,13 +2330,8 @@ ${item.code}
     if (filtersToggle) { showLibraryFilters(filtersToggle.getAttribute('aria-expanded') !== 'true'); return; }
     const categoryToggle = target.closest('[data-library-category]');
     if (categoryToggle) { $('#category-filter').value = categoryToggle.dataset.libraryCategory; filterTools(); return; }
-    if (target.closest('[data-copy-library]')) {
-      const url = new URL(location.href), route = parseRoute();
-      // Share the filtered library, never the private local bookmark selection.
-      route.params.set('view', $('.library-workspace').dataset.libraryView);
-      url.hash = 'tools?' + route.params.toString();
-      return copy(url.href, 'Tool library view copied. Your saved tools stay private to this browser.');
-    }
+    const share = target.closest('[data-copy-library]');
+    if (share && event.isTrusted && !event.defaultPrevented) return shareLibrary(share);
     const clearFilter = target.closest('[data-clear-tool-filter]');
     if (clearFilter) {
       const field = document.getElementById(clearFilter.dataset.clearToolFilter);
