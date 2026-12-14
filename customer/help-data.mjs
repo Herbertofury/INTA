@@ -60,6 +60,8 @@ export const SOURCES = Object.freeze({
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
+  windowsDefaults:{label:'Microsoft: Change default apps in Windows',url:'https://support.microsoft.com/en-us/windows/apps/change-default-apps-in-windows'},
+  outlookTeamsBrowser:{label:'Microsoft: Change link handling in Outlook and Teams',url:'https://support.microsoft.com/en-us/outlook/web-links-from-outlook-emails-and-teams-chats-open-in-microsoft-edge'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
@@ -119,6 +121,21 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function browserLinkRoute(issue){
+  if(/\b(?:macos|macbook|mac|ios|iphone|ipad|android|chromebook|chromeos|linux|ubuntu|phishing|scam|suspicious|popup|pop-up|redirects?|pdf|mailto|spreadsheet)\b|\b(?:file|document|sharepoint|onedrive)\s+links?\b|\b(?:won.t|doesn.t|cannot|can.t|not)\s+open\b/iu.test(issue))return '';
+  const webLink=/\b(?:hyperlinks?|web links?|website links?|links?)\b/iu.test(issue);
+  const mismatch=/\b(?:wrong browser|different browser|default browser|keeps? opening in|always opens? in)\b|\bopens?(?: (?:web )?(?:hyper)?links?)? in .{1,40}?\b(?:instead|not)\b/iu.test(issue);
+  if(!webLink||!mismatch)return '';
+  if(/\boutlook\b/iu.test(issue)){
+    if(/\b(?:outlook\.com|outlook on the web|outlook web|webmail)\b/iu.test(issue))return '';
+    if(/\bclassic outlook\b/iu.test(issue))return 'classic-outlook';
+    if(/\bnew outlook\b/iu.test(issue))return 'new-outlook';
+    return 'outlook';
+  }
+  if(/\b(?:microsoft )?teams\b/iu.test(issue))return 'teams';
+  return 'windows';
+}
+const defaultLinkRoute=c=>['unknown','windows10','windows11'].includes(c.os)&&['email','performance','other'].includes(c.category)?browserLinkRoute(c.issue):'';
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
@@ -127,6 +144,8 @@ export function inferCategory(text='',part=''){
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
+  const linkRoute=browserLinkRoute(s);
+  if(linkRoute)return linkRoute.includes('outlook')?'email':'performance';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
   if(/monitor|display|screen|graphics|\bgpu\b/u.test(s))return 'display';
@@ -223,7 +242,33 @@ function malwareSteps(c){
 export function buildHelpGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
-  if(c.category==='popup'||c.category==='malware'){
+  const linkRoute=defaultLinkRoute(c);
+  if(linkRoute){
+    const app=linkRoute!=='windows',teams=linkRoute==='teams';
+    const newOutlook='New Outlook: Settings → General → Files and links → Open hyperlinks from Outlook in.';
+    const classicOutlook='Classic Outlook: File → Options → Advanced → File and browser preferences → Open hyperlinks from Outlook in.';
+    const appPaths=teams?['Teams for Windows: Settings → Files and links → Link open preferences.']:linkRoute==='new-outlook'?[newOutlook]:linkRoute==='classic-outlook'?[classicOutlook]:[newOutlook,classicOutlook];
+    const sources=app?['outlookTeamsBrowser','windowsDefaults']:['windowsDefaults'];
+    base.title=app?'Find out if the app is choosing the browser.':'Check which browser Windows uses for web links.';
+    base.questions=['os'];
+    base.firstActions=['Use a known, safe web link for the comparison.','Compare what opens from the original app and from Windows.','Change only the setting that explains the difference.'];
+    base.steps=[
+      step('web-link-compare','Check whether it happens outside the app',[
+        'Use a trusted public web address, not an unexpected message link. Open that address from another trusted desktop app without its own browser preference. If you cannot verify which setting that app uses, check HTTP and HTTPS in Windows Default apps without changing them yet.',
+        'Note which browser opens. Compare it with a safe ordinary web link opened from the original app. Do not use a PDF, an Office document, or a mailto link for this comparison.',
+      ],'You can tell whether Windows and the original app choose the same browser.',sources),
+      step('web-link-setting','Check the setting that controls your link',[
+        ...(app?[...appPaths,'If only the app differs, select Default browser if offered. Microsoft notes that the setting can be shared between Outlook and Teams; check both if you use both. If the choice is missing or managed, ask IT.']:[]),
+        'If the Windows comparison also opens the wrong browser, go to Settings → Apps → Default apps, select your installed browser, and choose Set default if available. Check the HTTP and HTTPS link types if a web link still opens in a different browser.',
+        'Leave unrelated file associations and security settings alone.',
+      ],'You changed only the applicable link setting, or identified a managed setting.',sources),
+      step('web-link-proof','Repeat the same trusted comparison',[
+        'Retest the trusted address from Windows and a safe link from the original app. If either still differs, note which one, the app edition and the browser that opened.',
+      ],'The intended browser opens, or you have a reproducible app-by-app comparison for IT.',sources),
+    ];
+    base.tools=sourceLinks(sources).map(source=>({...source,detail:'Official instructions for web-link settings.'}));
+    base.escalation='Send INTA the app edition, which browser opened in each test, and whether the setting was available. Leave out private links.';
+  }else if(c.category==='popup'||c.category==='malware'){
     base.title=c.popup==='remote'?'Let’s secure the computer first.':c.category==='malware'?'Check suspicious software.':'Let’s stop those unwanted alerts.';
     base.intro='A website notification can look alarming without proving an infection. The kind of alert decides the next step.';
     base.questions=['os','browser','popup'];
@@ -283,6 +328,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(linkRoute)base.key+='|web-link-'+linkRoute;
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -319,5 +365,5 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  return helpRequestContext(changed||defaultLinkRoute(context)!==defaultLinkRoute(prior)?createHelpState(context):{...state,context},intent);
 }
