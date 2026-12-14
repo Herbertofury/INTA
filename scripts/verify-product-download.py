@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
-"""Match a public Desktop, Android or Media Creator download against a trusted checkout, offline.
+"""Match a published app or Recovery-only ISO against a trusted checkout, offline.
 
 Usage:
   python3 scripts/verify-product-download.py --list
   python3 scripts/verify-product-download.py /path/to/INTA-Desktop-x64.msi
   python3 scripts/verify-product-download.py --creator rescue-recovery-20261128.2 INTA-Media-Creator.pyz
   python3 scripts/verify-product-download.py --creator rescue-media-20261207 INTA-Media-Creator.pyz
+  python3 scripts/verify-product-download.py --recovery rescue-recovery-20261128.2 inta-rescue-recovery-amd64.iso
 
 Use the first --creator example for the Recovery bundle's companion, the
 second for the updated utility. No automatic fallback or program launch.
-This verifies the portable file only, not an ISO.
+--creator verifies the portable file only. --recovery checks only the
+published Recovery-only file's byte count and SHA-256. It cannot verify
+bootability, filesystem structure, signatures or hardware compatibility.
 
 Keep the original filename. On Windows use py -3 instead of python3.
 No download, extraction, installation or signature verification takes place.
@@ -34,6 +37,10 @@ DOWNLOADS = RELEASES + "/download"
 CREATOR = "INTA-Media-Creator.pyz"
 RECOVERY_TAG = "rescue-recovery-20261128.2"
 UPDATED_TAG = "rescue-media-20261207"
+# Checked against the tagged asset metadata, SHA256SUMS and image-qualification.json.
+RECOVERY_ISO = "inta-rescue-recovery-amd64.iso"
+RECOVERY_BYTES = 635_254_784
+RECOVERY_SHA256 = "c6cdce492702fa57c96d40f8a5e519c4c1f5458dfc669c607460ea0382e2b2bb"
 # The Hub companion and the updated utility have the same filename, not the same bytes.
 CREATOR_PINS = {
     RECOVERY_TAG: (22_879, "58b5285a04c0050a3dd53e42405014afa1891f1d4d381275e9f420174f2d6a72"),
@@ -41,8 +48,8 @@ CREATOR_PINS = {
 }
 
 
-def approved_creator(tag):
-    """Use only a reviewed tag; catalog and guide references can veto it, never supply a hash."""
+def recovery_references():
+    """Catalog and guide references can veto a pin, never supply its hash."""
     def unique_fields(pairs):
         obj = dict(pairs)
         if len(obj) != len(pairs):
@@ -58,14 +65,31 @@ def approved_creator(tag):
     tags = re.compile(re.escape(RELEASES) + r"/tag/(rescue-(?:media|recovery)-[^)\s]+)\)")
     if (type(catalog["schemaVersion"]) is not int or catalog["schemaVersion"] != 1
             or recovery["tag"] != RECOVERY_TAG or recovery["channel"] != "stable"
-            or [asset["file"] for asset in recovery["downloads"]].count(CREATOR) != 1
-            or set(tags.findall(card)) != {RECOVERY_TAG}
+            or set(tags.findall(card)) != {RECOVERY_TAG}):
+        raise ValueError("Recovery release references changed")
+    return recovery, card, set(tags.findall(instructions))
+
+
+def approved_creator(tag):
+    recovery, card, instructions = recovery_references()
+    if ([asset["file"] for asset in recovery["downloads"]].count(CREATOR) != 1
             or f"]({DOWNLOADS}/{RECOVERY_TAG}/{CREATOR})" not in card
-            or set(tags.findall(instructions)) != {UPDATED_TAG}):
+            or instructions != {UPDATED_TAG}):
         raise ValueError("Media Creator release references changed")
     size, digest = CREATOR_PINS[tag]
     return {CREATOR: dict(product="rescue", tag=tag, file=CREATOR, bytes=size,
                           sha256=digest, url=f"{DOWNLOADS}/{tag}/{CREATOR}")}
+
+
+def approved_recovery():
+    recovery, card, _ = recovery_references()
+    url = f"{DOWNLOADS}/{RECOVERY_TAG}/{RECOVERY_ISO}"
+    links = re.findall(r"\]\(([^()\s]*" + re.escape(RECOVERY_ISO) + r")\)", card)
+    if (recovery["version"] != "2026-11-28.2" or links != [url]
+            or [asset["file"] for asset in recovery["downloads"]].count(RECOVERY_ISO) != 1):
+        raise ValueError("Recovery ISO references changed")
+    return {RECOVERY_ISO: dict(product="rescue", tag=RECOVERY_TAG, file=RECOVERY_ISO,
+                               bytes=RECOVERY_BYTES, sha256=RECOVERY_SHA256, url=url)}
 
 
 def approved_downloads():
@@ -130,13 +154,19 @@ def main(args):
     if args in (["-h"], ["--help"]):
         print(__doc__)
         return 0
-    creator = (len(args) == 3 and args[0] == "--creator"
-               and args[1] in CREATOR_PINS and not args[2].startswith("-"))
-    if not creator and (len(args) != 1 or (args[0].startswith("-") and args[0] != "--list")):
+    tagged_file = len(args) == 3 and not args[2].startswith("-")
+    creator = tagged_file and args[0] == "--creator" and args[1] in CREATOR_PINS
+    recovery = tagged_file and args[0] == "--recovery" and args[1] == RECOVERY_TAG
+    if not (creator or recovery) and (len(args) != 1 or (args[0].startswith("-") and args[0] != "--list")):
         print(json.dumps(dict(status="refused", reason="invalid-arguments", help="--help")))
         return 2
     try:
-        approved = approved_creator(args[1]) if creator else approved_downloads()
+        if recovery:
+            approved = approved_recovery()
+        elif creator:
+            approved = approved_creator(args[1])
+        else:
+            approved = approved_downloads()
     except (OSError, ValueError, KeyError, TypeError):
         print(json.dumps(dict(status="refused", reason="release-pins-inconsistent")))
         return 2
@@ -145,10 +175,10 @@ def main(args):
         return 0
     path = Path(args[-1])
     if path.name not in approved:
-        recovery = path.suffix.lower() in {".iso", ".pyz"}
-        help_path = "docs/rescue-media.md" if recovery else "--list"
+        rescue_file = path.suffix.lower() in {".iso", ".pyz"}
+        help_path = "docs/rescue-media.md" if rescue_file else "--list"
         print(json.dumps(dict(status="refused", reason="unsupported-download",
-                              help="--help" if creator else help_path)))
+                              help="--help" if tagged_file else help_path)))
         return 2
     pin = approved[path.name]
     try:

@@ -17,6 +17,8 @@ CATALOG = Path("data/product-releases.json")
 ANDROID = Path("mobile/android/upgrade-baseline.json")
 GUIDE = Path("docs/rescue.md")
 CREATOR = "INTA-Media-Creator.pyz"
+RECOVERY_ISO = "inta-rescue-recovery-amd64.iso"
+RECOVERY_SHA256 = "c6cdce492702fa57c96d40f8a5e519c4c1f5458dfc669c607460ea0382e2b2bb"
 RECOVERY = "rescue-recovery-20261128.2"
 UPDATED = "rescue-media-20261207"
 APK = "INTA-Mobile-Android.apk"
@@ -196,3 +198,61 @@ class DownloadTests(unittest.TestCase):
             result = self.invoke("--creator", UPDATED, CREATOR, code=2, origin=self.root)
             self.assertEqual(result["reason"], "release-pins-inconsistent")
         self.assertEqual(len(self.invoke("--list", code=0, origin=self.root)["downloads"]), 3)
+
+    def test_recovery_requires_explicit_tag_and_original_filename(self):
+        default = self.invoke(RECOVERY_ISO, code=2)
+        self.assertEqual((default["reason"], default["help"]), ("unsupported-download", "docs/rescue-media.md"))
+        for args in ((), (RECOVERY,), (UPDATED, RECOVERY_ISO), ("latest", RECOVERY_ISO),
+                     ("rescue-45951274984.1", RECOVERY_ISO), (RECOVERY, RECOVERY_ISO, CREATOR)):
+            self.assertEqual(self.invoke("--recovery", *args, code=2)["reason"], "invalid-arguments")
+        for name in (CREATOR, "inta-rescue-amd64.iso", "inta-winpe-amd64.iso", RECOVERY_ISO + ".bak"):
+            self.assertEqual(self.invoke("--recovery", RECOVERY, name, code=2)["reason"], "unsupported-download")
+        self.assertEqual(self.invoke("--creator", RECOVERY, RECOVERY_ISO, code=2)["reason"], "unsupported-download")
+        self.assertEqual(self.invoke("--recovery", RECOVERY, RECOVERY_ISO, code=2)["reason"], "unreadable-file")
+        (self.downloads / RECOVERY_ISO).mkdir()
+        self.assertEqual(self.invoke("--recovery", RECOVERY, RECOVERY_ISO, code=2)["reason"], "not-regular-file")
+
+    def test_recovery_checks_pinned_bytes_without_trusting_a_sidecar(self):
+        self.creator_fixture()
+        path = self.downloads / RECOVERY_ISO
+        data = b"plain synthetic text, not a disk image"
+        path.write_bytes(data)
+        args = ("--recovery", RECOVERY, path)
+        size = self.invoke(*args, code=1)
+        self.assertEqual(size["reason"], "size-mismatch")
+        expected = size["expected"]
+        self.assertEqual((expected["bytes"], expected["sha256"]), (635_254_784, RECOVERY_SHA256))
+        self.assertEqual(expected["url"], f"https://github.com/Herbertofury/INTA/releases/download/{RECOVERY}/{RECOVERY_ISO}")
+
+        # Use tiny fixture pins in a disposable script copy. Never require a real image.
+        script = (ROOT / CHECK).read_text(encoding="utf-8")
+        fixture = script.replace("635_254_784", str(len(data))).replace(RECOVERY_SHA256, hashlib.sha256(data).hexdigest())
+        (self.root / CHECK).write_text(fixture, encoding="utf-8")
+        match = self.invoke(*args, code=0, origin=self.root)
+        self.assertEqual((match["scope"], match["tag"], match["file"]), ("file-bytes-only", RECOVERY, RECOVERY_ISO))
+        self.assertEqual(list(self.downloads.iterdir()), [path])
+        wrong = data[:-1] + b"!"
+        path.write_bytes(wrong)
+        sidecar = self.downloads / "SHA256SUMS"
+        claims = f"{hashlib.sha256(wrong).hexdigest()}  {RECOVERY_ISO}\n"
+        sidecar.write_text(claims, encoding="ascii")
+        self.assertEqual(self.invoke(*args, code=1, origin=self.root)["reason"], "sha256-mismatch")
+        self.assertEqual((path.read_bytes(), sidecar.read_text(encoding="ascii")), (wrong, claims))
+
+    def test_recovery_refuses_conflicting_metadata_before_file_access(self):
+        self.creator_fixture()
+        catalog = (ROOT / CATALOG).read_text(encoding="utf-8")
+        guide = (ROOT / GUIDE).read_text(encoding="utf-8")
+        link = f"https://github.com/Herbertofury/INTA/releases/download/{RECOVERY}/{RECOVERY_ISO}"
+        for bad_catalog, bad_guide in (
+            (catalog.replace(RECOVERY, UPDATED), guide),
+            (catalog.replace("2026-11-28.2", "2026-11-28.3"), guide),
+            (catalog.replace(CREATOR, RECOVERY_ISO), guide),
+            (catalog.replace(RECOVERY_ISO, RECOVERY_ISO + ".bak"), guide),
+            (catalog, guide.replace(link, link.replace(RECOVERY, UPDATED))),
+            (catalog, guide.replace(link, link + ") [Other](" + link.replace(RECOVERY, UPDATED))),
+        ):
+            (self.root / CATALOG).write_text(bad_catalog, encoding="utf-8")
+            (self.root / GUIDE).write_text(bad_guide, encoding="utf-8")
+            result = self.invoke("--recovery", RECOVERY, RECOVERY_ISO, code=2, origin=self.root)
+            self.assertEqual(result["reason"], "release-pins-inconsistent")
