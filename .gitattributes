@@ -1,0 +1,11 @@
+# The approved SVG is hashed verbatim by scripts/release_artwork.py.
+/docs/assets/inta-mark.svg text eol=lf
+
+# Text inputs copied byte-for-byte into the portable Media Creator archive.
+/media/inta-media.py text eol=lf
+/media/inta_brand_ui.py text eol=lf
+/media/inta_optics_ui.py text eol=lf
+/native/workbench/media/rescue_iso.py text eol=lf
+/native/workbench/media/rescue_products.py text eol=lf
+/data/rescue-download-channel.json text eol=lf
+/data/rescue-recovery-download-channel.json text eol=lf
