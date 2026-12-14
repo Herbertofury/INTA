@@ -4,6 +4,7 @@ import functools
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 from playwright.sync_api import sync_playwright, expect
 
 class Handler(SimpleHTTPRequestHandler):
@@ -70,6 +71,84 @@ def check(page,url,width,touch):
     assert not errors,errors
     print(f'PASS {width}px: exact device icons, keyboard and searchable choices, known+custom app handoff, reviewed printer+browser source, unmatched/reset, no requests or raw-text events during edits',flush=True)
 
+def check_printer_handoff(page,url,width,touch,case):
+    """Inspect the composed draft, never open the mailer or send a request."""
+    errors=[];blocked=[]
+    page.on('pageerror',lambda e: errors.append(str(e)))
+    def local_only(route):
+        if route.request.method=='GET' and route.request.url.startswith(url):
+            return route.continue_()
+        blocked.append(route.request.method)
+        route.abort()
+    page.route('**/*',local_only)
+    page.goto(url)
+    page.wait_for_load_state('networkidle')
+    def activate(selector):
+        control=page.locator(selector)
+        control.tap() if touch else control.click()
+    def close_bubble():
+        if page.locator('.companion-bubble-close').is_visible():
+            activate('.companion-bubble-close')
+
+    original='My HP 9015e printer is offline on Windows 11'
+    changed=case!='same printer reworded'
+    if changed:
+        activate('.hero-actions [data-action="schedule"]')
+        page.locator('#request-message').fill(original)
+        close_bubble()
+        activate('#request-issue-tip button')
+    else:
+        page.locator('#home-problem-text').fill(original)
+        activate('#home-problem button')
+    expect(page.locator('[name=helpModel]')).to_have_value('HP OfficeJet Pro 9015e')
+    page.locator('[name=helpConnection]').select_option('usb')
+    activate('[data-help-outcome="still"]')
+    expect(page.locator('.help-steps')).to_contain_text('Tried')
+
+    issue={
+        'new brand without model':'My Brother printer is offline',
+        'same brand new model':'My HP ENVY 6055e printer is offline',
+        'same printer reworded':'My HP printer is still offline. The tray is full.',
+    }[case]
+    page.locator('#help-issue').fill(issue)
+    activate('.help-contact [data-help-action="message"]')
+    expect(page.locator('#request-dialog')).to_be_visible()
+    text=page.locator('#request-message').input_value()
+    link=page.locator('#request-issue-tip a').get_attribute('href')
+    if case=='new brand without model':
+        assert text==issue,text
+        assert urlsplit(link).hostname=='support.brother.com',link
+    elif case=='same brand new model':
+        assert text==issue+'\nModel: HP ENVY 6055e',text
+        assert urlsplit(link).hostname=='support.hp.com' and '2100187510' in link,link
+    else:
+        assert text.startswith(issue) and 'HP OfficeJet Pro 9015e' in text
+        assert 'Connection: usb' in text and 'tried; issue remains' in text
+        assert urlsplit(link).hostname=='support.hp.com' and '37934143' in link,link
+
+    close_bubble()
+    if changed:
+        activate('#previous-request-draft summary')
+        expect(page.locator('#previous-request-draft textarea')).to_have_value(original)
+        activate('#previous-request-draft summary')
+    activate('#request-next')
+    page.locator('#request-name').fill('Preview Fixture')
+    page.locator('#request-email').fill('preview@example.invalid')
+    activate('#request-next')
+    assert page.locator('#request-review p').text_content()==text
+    activate('[name=consent]')
+    activate('#request-submit')
+    draft=urlsplit(page.locator('#email-open').get_attribute('href'))
+    assert draft.scheme=='mailto'
+    body=parse_qs(draft.query)['body'][0]
+    assert text in body
+    if changed:
+        assert all(token not in body for token in ('9015e','Windows 11','Connection: usb','Checks:')),body
+    activate('#edit-request')
+    assert page.locator('#request-message').input_value()==text
+    assert not errors and not blocked,(errors,blocked)
+    print(f'PASS {width}px: {case}, request, review, email draft and edit',flush=True)
+
 def main():
     p=argparse.ArgumentParser();p.add_argument('--browser',required=True);p.add_argument('--served-root',type=Path,default=Path(__file__).resolve().parents[1]);args=p.parse_args()
     service=ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Handler,directory=str(args.served_root)))
@@ -82,6 +161,11 @@ def main():
                 page=ctxt.new_page()
                 check(page,f'http://127.0.0.1:{service.server_port}/',width,touch)
                 ctxt.close()
+            for width,height,touch in [(1280,900,False),(390,844,True)]:
+                for case in ('new brand without model','same brand new model','same printer reworded'):
+                    ctxt=browser.new_context(viewport={'width':width,'height':height},has_touch=touch,reduced_motion='reduce',service_workers='block')
+                    check_printer_handoff(ctxt.new_page(),f'http://127.0.0.1:{service.server_port}/',width,touch,case)
+                    ctxt.close()
             browser.close()
     finally: service.shutdown();service.server_close()
 

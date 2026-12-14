@@ -198,6 +198,25 @@ try {
             foreach ($label in $labels) { if ($label.Current.Name -like $Pattern) { return $true } }
             return $false
         }
+        function Assert-Cleared([string]$InputName) {
+            $null = Wait-Until {
+                $rows.Current.RowCount -eq 0 -and $preview.Current.IsEnabled -and
+                    (Storage-Status 'Select Preview to calculate totals for these settings.')
+            } ("Changing " + $InputName + " did not clear the previous preview.")
+        }
+        function Set-StorageNumber([string]$Name, [string]$Number) {
+            # The spinner and its edit child share a name. Type in the child so
+            # stale rows must disappear even before the numeric value commits.
+            $named = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $Name)
+            $editType = [Windows.Automation.PropertyCondition]::new(
+                [Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Edit)
+            $condition = [Windows.Automation.AndCondition]::new($named, $editType)
+            $field = Wait-Until {
+                $window.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
+            } ("Missing numeric input: " + $Name)
+            $field.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue($Number)
+            Assert-Cleared $Name
+        }
         $pathInput = Wait-Until { Find-StorageControl 'Local folder path' } 'Missing accessible local-folder input.'
         $folderPicker = Wait-Until { Find-StorageControl 'Choose local folder' } 'Missing explicit folder picker.'
         if (-not $folderPicker.Current.IsKeyboardFocusable) { throw 'The folder picker is not keyboard focusable.' }
@@ -217,12 +236,29 @@ try {
         $null = Wait-Until { (Storage-Status 'Preview complete: 2 files, 13 logical bytes.*') -and $rows.Current.RowCount -eq 8 -and $preview.Current.IsEnabled } 'Storage totals did not match the synthetic fixture.'
         if ([IO.File]::GetLastWriteTimeUtc($old) -ne $oldTime -or
             (Compare-Object $bytes @(Get-FileHash -LiteralPath $old, $recent | ForEach-Object Hash))) { throw 'The read-only scan modified the fixture.' }
+        Set-StorageNumber 'Entry scan limit' '1'
+        $scan.Invoke()
+        $null = Wait-Until {
+            (Storage-Status 'Partial preview: 1 file,*Entry limit reached (1).*') -and $rows.Current.RowCount -eq 8 -and $preview.Current.IsEnabled
+        } 'The bounded preview did not explain the entry limit.'
+        Set-StorageNumber 'Entry scan limit' '2'
+        $scan.Invoke()
+        $null = Wait-Until {
+            (Storage-Status 'Preview complete: 2 files, 13 logical bytes.*') -and $rows.Current.RowCount -eq 8 -and $preview.Current.IsEnabled
+        } 'The exact-size preview stayed partial after the limit increased.'
+        Set-StorageNumber 'Minimum age in days' '10'
+        $scan.Invoke()
+        $null = Wait-Until {
+            (Storage-Status 'Preview complete: 2 files, 13 logical bytes.*') -and $rows.Current.RowCount -eq 8 -and $preview.Current.IsEnabled
+        } 'Changing the age did not allow a new preview.'
         $allocationToggle.Toggle()
+        Assert-Cleared 'allocation'
         $scan.Invoke()
         $null = Wait-Until { (Storage-Status 'Preview complete: 2 files, 13 logical bytes.*') -and $rows.Current.RowCount -eq 14 -and $preview.Current.IsEnabled } 'Opt-in allocation totals were not shown.'
         if ([IO.File]::GetLastWriteTimeUtc($old) -ne $oldTime -or
             (Compare-Object $bytes @(Get-FileHash -LiteralPath $old, $recent | ForEach-Object Hash))) { throw 'Allocation scan modified the fixture.' }
         $edit.SetValue([IO.Path]::GetPathRoot($fixture))
+        Assert-Cleared 'folder'
         $scan.Invoke()
         $null = Wait-Until { (Storage-Status '*not a drive root or link*') -and $rows.Current.RowCount -eq 0 -and $preview.Current.IsEnabled } 'The drive-root request was not rejected before scanning.'
     } finally {

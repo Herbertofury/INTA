@@ -1,4 +1,6 @@
 using INTA.Desktop;
+using INTA.LocalAgent;
+using System.Text.Json;
 
 var expected = new[]
 {
@@ -47,6 +49,7 @@ var root = Path.Combine(Path.GetTempPath(), "inta-navigation-proof-" + Guid.NewG
 Directory.CreateDirectory(root);
 try
 {
+    await VerifyStorage(Directory.CreateDirectory(Path.Combine(root, "storage")).FullName);
     var state = Path.Combine(root, "state");
     var preference = Path.Combine(state, "maintenance-view.v1");
     Require(NavigationPreference.Read(root) == MaintenanceCatalog.Default, "Fresh app starts on Startup Items");
@@ -75,3 +78,78 @@ finally { Directory.Delete(root, recursive: true); }
 Console.WriteLine("PASS: nine exact routes; five unique native operations; scoped search and recommendations; honest unsupported paths; portable restoration and unsafe-state fallback.");
 
 static void Require(bool value, string message) { if (!value) throw new InvalidOperationException(message); }
+
+static async Task VerifyStorage(string folder)
+{
+    var old = Path.Combine(folder, "old");
+    var recent = Path.Combine(folder, "recent");
+    File.WriteAllBytes(old, [1, 2, 3, 4]);
+    File.WriteAllBytes(recent, [5, 6, 7, 8, 9, 10, 11, 12, 13]);
+    File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-8));
+    var originalTime = File.GetLastWriteTimeUtc(old);
+    FolderSnapshot Read(int days, int limit, CancellationToken token)
+    {
+        if (OperatingSystem.IsWindows()) return FolderSnapshot.Read(folder, days, limit, false, token);
+        // Exercise the same local reader and receipt parser without weakening the
+        // Desktop drive check or claiming Windows allocation or UI coverage here.
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        Require(StoragePreview.Run([folder, days.ToString(), limit.ToString()], output, error, false, token) == 0,
+            "Local read-only metadata fixture");
+        return FolderSnapshot.Parse(output.ToString(), days, limit, false);
+    }
+
+    var preview = new StoragePreviewState();
+    await preview.ScanAsync(token => Read(7, 2, token));
+    var original = preview.Result ?? throw new InvalidOperationException("Missing fixture totals");
+    Require(original is { FilesScanned: 2, LogicalBytes: 13, OlderFiles: 1, OlderLogicalBytes: 4 }
+        && preview.Status.StartsWith("Preview complete:"), "Exactly reaching the cap is complete if no entries remain");
+    var receipt = JsonSerializer.Serialize(original, JsonSerializerOptions.Web);
+    foreach (var (age, cap, allocation) in new[] { (8, 2, false), (7, 1, false), (7, 2, true) })
+    {
+        await preview.ScanAsync(_ => FolderSnapshot.Parse(receipt, age, cap, allocation));
+        Require(preview.Result is null && preview.Status.StartsWith("Could not preview"),
+            "A mismatched age, limit or allocation receipt must not appear as current");
+    }
+    var missing = new AllocationSummary();
+    missing.Unavailable();
+    Require((original with { Allocation = missing.Finish(false) }).Summary().StartsWith("Partial preview:") &&
+        (original with { SpecialEntriesSkipped = 1 }).Summary().StartsWith("Partial preview:"),
+        "Allocation gaps and excluded entries are not complete coverage");
+    await preview.ScanAsync(_ => original);
+    preview.InputsChanged(true);
+    Require(preview.Result is null && preview.Status.StartsWith("Select Preview"), "An edit clears a successful receipt");
+    await preview.ScanAsync(token => Read(7, 1, token));
+    Require(preview.Result is { EntryLimitReached: true, EntriesScanned: 1 } &&
+        preview.Status.StartsWith("Partial preview:") && preview.Status.Contains("Entry limit reached (1)"),
+        "An actual cap explains the missing entries");
+    preview.InputsChanged(false);
+    Require(preview.Result is null && preview.Status.StartsWith("Choose a local folder"), "An empty path clears partial totals");
+
+    foreach (var mode in new[] { "edit", "edit-error", "cancel" })
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var resume = new ManualResetEventSlim();
+        var pending = preview.ScanAsync(token =>
+        {
+            started.SetResult();
+            if (!resume.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException("Reader was not released");
+            Require(token.IsCancellationRequested, "Cancel obsolete reads");
+            if (mode == "edit-error") throw new IOException("Old read failed");
+            return original; // A worker can finish even after cancellation was requested.
+        });
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        if (mode == "cancel") preview.Cancel();
+        else { preview.InputsChanged(false); preview.InputsChanged(true); }
+        resume.Set();
+        await pending;
+        Require(preview.Result is null && preview.Status.StartsWith(mode == "cancel" ? "Preview canceled" : "Select Preview"),
+            "A late completion must not override the current input or cancellation state");
+    }
+    await preview.ScanAsync(token => Read(10, 2, token));
+    Require(preview.Result is { OlderFiles: 0, FilesScanned: 2 }, "A fresh scan uses the new threshold after cancellation");
+    Require(File.GetLastWriteTimeUtc(old) == originalTime && File.ReadAllBytes(old).SequenceEqual(new byte[] { 1, 2, 3, 4 })
+        && File.ReadAllBytes(recent).SequenceEqual(new byte[] { 5, 6, 7, 8, 9, 10, 11, 12, 13 }),
+        "Changing preview inputs never mutates the fixture");
+    Console.WriteLine("PASS: scoped Desktop storage totals, exact and exceeded caps, edits, late success/error, cancellation and fresh rescan.");
+}
