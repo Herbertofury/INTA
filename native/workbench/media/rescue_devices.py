@@ -62,7 +62,9 @@ def linux_volumes():
             continue
         # Refuse an entire disk if any descendant carries the running system.
         def active_system(node):
-            return (any(m in ("/", "/boot", "/boot/efi", "/usr", "/home", "[SWAP]") for m in (node.get("mountpoints") or []))
+            # An ESP may be mounted at /efi; Debian live-boot uses /run/live/medium.
+            system_mounts = ("/", "/boot", "/boot/efi", "/efi", "/run/live/medium", "/usr", "/home", "[SWAP]")
+            return (any(m in system_mounts for m in (node.get("mountpoints") or []))
                     or any(active_system(child) for child in (node.get("children") or [])))
         if active_system(disk):
             continue
