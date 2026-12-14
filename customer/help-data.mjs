@@ -36,6 +36,7 @@ export const POPUP_TYPES = Object.freeze([
   {id:'remote',label:'I let someone connect to the computer'},
 ]);
 export const SOURCES = Object.freeze({
+  usbCDisplay:{label:'Microsoft: USB-C display connection troubleshooting',url:'https://support.microsoft.com/en-gb/windows/hardware/usb/fix-usb-c-problems-in-windows'},
   chromeNotifications:{label:'Chrome notification settings',url:'https://support.google.com/chrome/answer/3220216'},
   chromeAndroid:{label:'Chrome for Android notification settings',url:'https://support.google.com/chrome/answer/3220216?co=GENIE.Platform%3DAndroid&hl=en'},
   androidNotifications:{label:'Android app notification controls',url:'https://support.google.com/android/answer/9079661'},
@@ -119,10 +120,14 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+const usbCDisplayWarning=issue=>/\bdisplay connection (?:might|may) be limited\b/iu.test(issue)
+  && !/\b(?:smok\w*|sparks?|scam|malware|phishing|burn\w*|liquid|spill)\b/iu.test(issue);
+const usbCDisplayRoute=c=>c.category==='display'&&['windows11','windows10','unknown'].includes(c.os)&&usbCDisplayWarning(c.issue);
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
   if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
+  if(usbCDisplayWarning(s))return 'display';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
@@ -265,6 +270,29 @@ export function buildHelpGuide(input={}){
     const loss=/missing|lost|delete|recover|click|grind|encrypt|ransom/u.test(c.issue.toLowerCase());
     base.questions=['os'];base.title=loss?'Protect the files before trying repairs.':'Let’s check your storage.';base.firstActions=['Tell us which drive or files are affected.','Check whether you have a separate working backup.','If files are missing or the drive is noisy, stop adding data to that drive.'];
     base.steps=loss?[step('storage-preserve','Preserve the affected drive',['Do not install recovery software or save recovered files onto the affected drive.','If a drive is grinding, stop using it and power it down. Tell INTA about repeated clicking or other new sounds.','Avoid formatting, initializing or running repair commands before a recovery plan is agreed.'],'The drive stays available for an informed recovery attempt.',['drive']),step('storage-backup','Check independent copies',['Look for a separate backup, cloud recycle bin or version history using another device if available.','Record file names and the approximate time they disappeared.','Keep the original drive unchanged while you check the copies.'],'You may locate a safe copy without writing to the affected drive.',['drive']),step('storage-handoff','Ask INTA for a recovery plan',['Describe the drive model if known, the symptom and any damage.','Tell us whether the missing files have another copy.','Use Message INTA below before further repairs when the files are valuable.'],'The next action can prioritize the files’ value and the drive’s condition.',['drive'])]:[step('storage-space','Check available space',[isWindows(c)?'Open Settings → System → Storage to see which drive is nearly full.':'Open the device’s storage settings and check the affected drive.','Record the available space and the categories using it.','Before deleting anything, check your backup and identify what the files are.'],'You can distinguish low free space from a drive that is not detected.',['performance']),step('storage-review','Choose what to keep',['Move unique files only after confirming a separate backup.','Review cleanup choices individually; Downloads and Recycle Bin can contain files you still need.','If a drive vanishes or reports errors, stop cleanup and ask INTA to check its health.'],'Space is available without sacrificing wanted files.',['performance','drive']),step('storage-upgrade','Plan compatible storage',['Tell INTA the computer or motherboard model and your current drive type.','A SATA drive and an NVMe drive require different connections; the virtual PC’s selection does not prove your real computer supports either.','Include the capacity and what you use the computer for in your request.'],'A real compatibility and migration plan can be prepared.',['drive'])];
+  }else if(usbCDisplayRoute(c)){
+    const sources=['usbCDisplay'];
+    base.questions=['os'];base.title='Check whether this USB-C connection carries video.';
+    base.intro='A USB-C port can charge a laptop without sending video. Check the exact port, cable and adapter before replacing hardware or installing drivers.';
+    base.firstActions=['Keep the exact Windows warning.','Identify the laptop port and exact model of the cable, adapter or dock.','Check whether each part of that connection supports video.'];
+    base.steps=[
+      step('usbc-video-requirements','Check video support on the port, cable and adapter',[
+        'Look up your exact computer model and port in its manufacturer’s specifications. USB-C is the shape of the connector; not every USB-C port provides video output.',
+        'For a DisplayPort Alt Mode adapter or dock, confirm the port supports DisplayPort Alt Mode and that the cable and adapter are rated for that connection. For a Thunderbolt dock, use the dock maker’s documented host-port and cable requirements.',
+        'Charging or a working keyboard does not prove the connection can carry video. If a required feature is unlisted, ask the manufacturer instead of assuming compatibility.',
+      ],'You can identify each component and whether it supports the video mode the adapter needs.',sources),
+      step('usbc-video-direct','Try a supported direct connection with one display',[
+        'If it is safe to disconnect the dock, save work and safely eject any attached storage first.',
+        'If you have a known compatible USB-C video cable or adapter, connect one display directly to the confirmed video-capable port, without the dock. Select that input on the monitor.',
+        'If the monitor works directly, reconnect the dock and compare one part at a time. If direct connection is not possible with your hardware, do not treat that as a failed test.',
+      ],'You know whether the direct display works or why it could not be tested.',sources),
+      step('usbc-video-proof','Confirm the picture on the intended monitor',[
+        'When the external display lights up, open Windows Settings → System → Display and confirm the intended monitor appears. Try the connection you normally use.',
+        'If the warning remains even after the monitor works, record both facts. If the display works directly but not through the dock, report the exact dock and cable before purchasing replacements.',
+      ],'The intended external monitor shows a stable picture with the expected connection, or you can identify which connection did not work.',sources),
+    ];
+    base.tools=[{...SOURCES.usbCDisplay,detail:'Official Windows advice for the “Display connection might be limited” message.'}];
+    base.escalation='Tell INTA the PC, port, adapter or dock and monitor models, and whether one direct connection produced a picture.';
   }else if(c.category==='display'){
     base.questions=['os'];base.title='Follow the picture from PC to monitor.';base.firstActions=['Check the monitor’s power and input selection.','Check both ends of the display cable.','Tell us whether the monitor says No signal or stays completely dark.'];
     base.steps=[step('display-input','Check the screen and input',['Use the monitor’s own menu to select the cable you connected: HDMI, DisplayPort or another labeled input.','Check its power light and plug connections.','If the PC has a separate graphics card, note which display port the cable uses.'],'The monitor shows its own menu and listens to the intended connection.',['display']),step('display-cable','Compare one part at a time',['Try a known-working cable or another monitor if you have one.','If using a laptop, disconnect an external display and check its built-in screen.','Note whether the computer makes normal startup sounds or shows keyboard lights.'],'The comparison narrows the issue to the screen, cable, output or computer.',['display']),step('display-wake','Check the display output',[isWindows(c)?'Press Windows + Ctrl + Shift + B once to restart the graphics driver; a beep or flicker may follow.':'Choose your operating system above for device-specific guidance.','If the screen remains blank, send INTA what you observed and any recent driver or hardware change.','Avoid repeatedly forcing shutdowns when work may still be running.'],'The picture returns or INTA has the results of the cable and output checks.',['display'])];
@@ -283,6 +311,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(usbCDisplayRoute(c))base.key+='|usb-c-display';
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -319,5 +348,5 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  return helpRequestContext(changed||usbCDisplayRoute(context)!==usbCDisplayRoute(prior)?createHelpState(context):{...state,context},intent);
 }
