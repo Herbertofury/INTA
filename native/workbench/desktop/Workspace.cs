@@ -108,8 +108,11 @@ namespace Inta.Desktop
                 pendingRecord = null; pendingToolAction = null;
                 if (!IsCatalog) {
                     initializing = true; section = "Directory"; navigation.SelectedItem = section; initializing = false;
+                    heading.Text = "Technician directory";
                 }
                 Cancel(ref pageRequest); Cancel(ref detailRequest);
+                // Detach the last result and its actions immediately, once per burst of edits.
+                if (!debounce.IsEnabled) ClearPageResults();
                 count.Text = ""; Status("Searching\u2026");
                 debounce.Stop(); debounce.Start();
             };
@@ -226,6 +229,13 @@ namespace Inta.Desktop
             detail.Children.Clear(); detailActions.Children.Clear();
             Find<ScrollViewer>("DetailScroll").ScrollToHome();
         }
+        private void ClearPageResults()
+        {
+            initializing = true;
+            try { entries.ItemsSource = null; }
+            finally { initializing = false; }
+            listing = null; ResetDetail(); pageActions.Children.Clear();
+        }
         private void SetRows(IEnumerable<Entry> source)
         {
             listing = source.ToList();
@@ -298,8 +308,7 @@ namespace Inta.Desktop
             Cancel(ref pageRequest); Cancel(ref detailRequest);
             pageRequest = new CancellationTokenSource();
             CancellationToken token = pageRequest.Token;
-            initializing = true; entries.ItemsSource = null; initializing = false;
-            listing = null; ResetDetail(); pageActions.Children.Clear();
+            ClearPageResults();
             heading.Text = section == "Directory" ? "Technician directory" : section;
             count.Text = ""; Status("Loading\u2026");
             var maintenance = MaintenanceIdentityFor(section);
