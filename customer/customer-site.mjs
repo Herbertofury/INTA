@@ -586,7 +586,15 @@ function validateStep(step){const visible=$(`.form-step[data-step="${step}"]`);f
 }
 function formError(message){$('#form-error').textContent=message;$('#form-error').hidden=false;}
 $('#request-next').addEventListener('click',()=>{const error=validateStep(formStep);if(error){formError(error);return;}formStep++;renderFormStep();$('.form-step:not([hidden]) input,.form-step:not([hidden]) select,.form-step:not([hidden]) textarea')?.focus({preventScroll:true});});
-$('#request-back').addEventListener('click',()=>{if(formStep>0){companion?.setRequestState?.('edit');formStep--;renderFormStep();}});
+$('#request-back').addEventListener('click',()=>{
+  if (formStep === 0) return;
+  companion?.setRequestState?.('edit');
+  formStep--;
+  renderFormStep();
+  // Back disappears on the first step. Focus the editable picker, not its hidden select.
+  const entry = formStep === 0 ? (requestPicker?.field ?? form.elements.service) : form.elements.name;
+  entry.focus();
+});
 form.addEventListener('input',event=>{if(!submitting){companion?.setRequestState?.('edit');requestKey=crypto.randomUUID();$('#form-error').hidden=true;if(event.target.name==='service')renderRequestKind();if(['message','service'].includes(event.target.name))renderRequestTip();}});
 $('#request-service').addEventListener('change',()=>{
   if(submitting)return;
