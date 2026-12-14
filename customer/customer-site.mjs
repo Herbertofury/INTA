@@ -585,7 +585,15 @@ function validateStep(step){const visible=$(`.form-step[data-step="${step}"]`);f
   return '';
 }
 function formError(message){$('#form-error').textContent=message;$('#form-error').hidden=false;}
-$('#request-next').addEventListener('click',()=>{const error=validateStep(formStep);if(error){formError(error);return;}formStep++;renderFormStep();$('.form-step:not([hidden]) input,.form-step:not([hidden]) select,.form-step:not([hidden]) textarea')?.focus({preventScroll:true});});
+$('#request-next').addEventListener('click',()=>{
+  const error = validateStep(formStep);
+  if (error) { formError(error); return; }
+  formStep++;
+  renderFormStep();
+  // Bring the first contact field into view, but don't scroll past the review to its checkbox.
+  const entry = $('.form-step:not([hidden]) input,.form-step:not([hidden]) select,.form-step:not([hidden]) textarea');
+  entry?.focus({preventScroll: formStep !== 1});
+});
 $('#request-back').addEventListener('click',()=>{
   if (formStep === 0) return;
   companion?.setRequestState?.('edit');
