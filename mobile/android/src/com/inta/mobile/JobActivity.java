@@ -492,6 +492,8 @@ public final class JobActivity extends Activity {
         // DigitsKeyListener silently turns e.g. a pasted "95,50" into "9550".
         value.setRawInputType(inputType);
         value.setFilters(new InputFilter[] { (source, start, end, dest, from, to) -> {
+            // An empty IME commit or a delete at the field edge does not correct a refused edit.
+            if (start == end && from == to) return null;
             boolean tooLong = end - start > BILLING_FIELD_LIMIT - (dest.length() - (to - from));
             if (value == rate) rateTooLong = tooLong;
             else minutesTooLong = tooLong;
