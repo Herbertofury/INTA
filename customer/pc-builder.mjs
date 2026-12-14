@@ -147,6 +147,7 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
   const inventoryForm = find('[data-inventory-form]');
   const inventoryPanel = find('[data-inventory-panel]');
   const inventoryFields = find('[data-inventory-slots]');
+  const upgradeFields = ['goal', 'budget'].map(field => [field, find('[data-' + field + ']')]);
   const notice = find('[data-build-notice]');
   const picks = {};
   const inventoryInputs = {};
@@ -296,8 +297,6 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
     const original = draft.upgrade.capturedAt ? {parts:draft.upgrade.original} : inventory;
     const rows = compareInventory(original, draft.parts);
     find('[data-baseline]').textContent = draft.upgrade.capturedAt ? 'Original saved ' + draft.upgrade.capturedAt + '. Latest inventory edits stay separate until you capture again.' : 'Comparing the latest saved inventory.';
-    find('[data-goal]').value = draft.upgrade.goal;
-    find('[data-budget]').value = draft.upgrade.budget;
     find('[data-inventory-comparison]').replaceChildren(...rows.map(item => {
       const row = make('li');
       row.append(make('strong', item.label), make('span', `Current: ${item.current}`),
@@ -335,7 +334,11 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
     if (!inventory.updatedAt) { say('Save the current inventory first.'); return; }
     editUpgrade({original:{...inventory.parts},capturedAt:inventory.updatedAt});
   };
-  for (const field of ['goal','budget']) find('[data-' + field + ']').onchange = event => editUpgrade({[field]:event.target.value});
+  for (const [field, input] of upgradeFields) {
+    // Typing takes precedence over an older file read, but only change commits the edit.
+    input.oninput = () => { importGeneration++; };
+    input.onchange = () => editUpgrade({[field]: input.value});
+  }
 
   function renderLibrary() {
     const library = readBuildLibrary();
@@ -353,6 +356,8 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
       try { localStorage.removeItem(draftKey); } catch {}
     }
     name.value = build.name;
+    // Background catalog redraws must not replace uncommitted text or IME composition.
+    for (const [field, input] of upgradeFields) input.value = build.upgrade[field];
     updatePartSelects(build);
     renderLibrary();
     renderChecks();
@@ -716,7 +721,9 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
 
   function refreshFromStorage(event) {
     if (event.key !== BUILD_STORAGE_KEY) return;
-    if (!dirty) loadDraft(readActiveBuild() ?? draft, {clearRecovery: false});
+    const editing = upgradeFields.some(([field, input]) =>
+      document.activeElement === input && input.value !== draft.upgrade[field]);
+    if (!dirty && !editing) loadDraft(readActiveBuild() ?? draft, {clearRecovery: false});
     else {
       importGeneration++;
       renderLibrary();
