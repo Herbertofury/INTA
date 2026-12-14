@@ -2116,7 +2116,8 @@ html:has(.nav-backdrop[open]) { overflow: hidden; }
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <style id="inta-public-companion">
-    .inta-public-companion{position:fixed;right:22px;bottom:22px;z-index:80;width:min(360px,calc(100vw - 28px));font-family:inherit}
+    .inta-public-companion{position:fixed;right:22px;bottom:22px;z-index:80;width:min(360px,calc(100vw - 28px));font-family:inherit;pointer-events:none}
+    .inta-public-companion-toggle,.inta-public-companion-panel{pointer-events:auto}
     .inta-public-companion-toggle{display:flex;align-items:center;gap:10px;margin-left:auto;min-height:48px;padding:8px 16px;border:1px solid #50627b;border-radius:999px;background:#172438;color:#edf4ff;box-shadow:0 8px 28px #0005;font:600 14px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;cursor:pointer}
     .inta-public-companion-mark{display:grid;place-items:center;width:27px;height:27px;font-size:22px;line-height:1}.inta-public-companion-toggle img{width:27px;height:27px;object-fit:contain}
     .inta-public-companion-toggle:hover{background:#20334d;border-color:#8bb8ff}
@@ -2127,6 +2128,7 @@ html:has(.nav-backdrop[open]) { overflow: hidden; }
     .inta-public-companion .inta-companion{max-width:none}
     .inta-public-companion .companion-scene{min-height:205px}
     @media(max-width:600px){.inta-public-companion{right:12px;bottom:12px}.inta-public-companion-panel{max-height:min(72vh,520px);overflow:auto}}
+    @media(max-width:600px){.toast:has([data-undo]){bottom:72px}}
     @media(prefers-reduced-motion:reduce){.inta-public-companion *{animation:none!important;transition:none!important}}
   </style>
   <aside class="inta-public-companion" aria-label="INTA website companion">
@@ -3782,8 +3784,11 @@ html:has(.nav-backdrop[open]) { overflow: hidden; }
   }
   const rawFavorites = load(savedKey, []);
   let favorites = new Set(Array.isArray(rawFavorites) ? rawFavorites.filter(id => toolMap.has(id)) : []);
-  let checklists = load(checksKey, {});
-  if (!checklists || typeof checklists !== 'object' || Array.isArray(checklists)) checklists = {};
+  function readChecklists(fallback = {}) {
+    const stored = load(checksKey, fallback);
+    return stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : fallback;
+  }
+  let checklists = readChecklists();
   const theme = load(themeKey, 'dark');
   document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
 
@@ -6023,19 +6028,22 @@ ${item.code}
       const previous = { ...(checklists[id] || {}) };
       const mission = reset.closest('[data-mission-board]');
       const job = jobMap.get(id);
-      const scope = mission && job ? closeoutRows(job).map(({step,index}) => checklistKey(job,'step',index,step.title)) : null;
-      if (scope) { checklists[id] = { ...previous }; scope.forEach(key => delete checklists[id][key]); }
-      else checklists[id] = {};
+      const scope = mission && job
+        ? closeoutRows(job).map(({step,index}) => checklistKey(job,'step',index,step.title))
+        : Object.keys(previous);
+      checklists[id] = { ...previous };
+      for (const key of scope) delete checklists[id][key];
       store(checksKey, checklists); render();
       notify('Fresh checklist started.', () => {
-        if (scope) {
-          const current = { ...(checklists[id] || {}) };
-          for (const key of scope) {
-            // Keep checks made since the reset by this or another open tab.
-            if (!Object.hasOwn(current,key) && Object.hasOwn(previous,key)) current[key] = previous[key];
-          }
-          checklists[id] = current;
-        } else checklists[id] = previous;
+        // Other tabs may have saved before their storage event arrives.
+        // Never replace temporary changes if this browser could not save.
+        if (storageAvailable) checklists = readChecklists(checklists);
+        const current = { ...(checklists[id] || {}) };
+        // Restore only missing checks. A later uncheck here or in another tab is explicit.
+        for (const key of scope) {
+          if (!Object.hasOwn(current,key) && Object.hasOwn(previous,key)) current[key] = previous[key];
+        }
+        checklists[id] = current;
         store(checksKey, checklists); render(); notify('Previous checklist restored.');
       });
       return;
