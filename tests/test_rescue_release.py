@@ -3,7 +3,10 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
 import stat
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -92,6 +95,50 @@ class RescueReleasePackaging(unittest.TestCase):
         self.assertEqual(report["part_count"], len(manifest["parts"]))
         self.assertTrue(all(path.stat().st_size < 1024 for path in self.output.iterdir()))
         self.assert_output_checksums()
+
+    def test_split_help_identifies_this_image_without_a_creator_download(self):
+        self.package_split()
+        help_text = (self.output / RELEASE.HELP).read_text(encoding="utf-8")
+        parts = " ".join(f"{RELEASE.ISO}.part{index:03d}" for index in range(1, 4))
+        self.assertIn(f"cat -- {parts} | sha256sum", help_text)
+        expected = hashlib.sha256(self.image).hexdigest()
+        self.assertIn(f"{RELEASE.ISO} ({len(self.image)} bytes)", help_text)
+        self.assertIn(f"'{expected}  -'", help_text)
+        self.assertIn("Do not use Download Recovery", help_text)
+        self.assertIn("Historical download", help_text)
+        self.assertIn("Download / update ISO", help_text)
+        self.assertIn("Cancel the download on a scanner warning", help_text)
+        self.assertIn("Do not scan untrusted files", help_text)
+        self.assertIn("Check REASSEMBLE.txt", help_text)
+        self.assertIn("Individual parts are not bootable", help_text)
+        self.assert_output_checksums()
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and shutil.which("bash")
+                         and shutil.which("sha256sum"), "requires Linux Bash and sha256sum")
+    def test_split_help_command_checks_without_writing_an_iso(self):
+        self.package_split()
+        text = (self.output / RELEASE.HELP).read_text(encoding="utf-8")
+        command, = (block for block in text.split("\n\n") if block.startswith("(\n"))
+        part = self.output / f"{RELEASE.ISO}.part002"
+        original = part.read_bytes()
+        for name, sample in (("valid", original), ("changed", b"x" + original[1:]),
+                             ("truncated", original[:-1]), ("missing", None)):
+            with self.subTest(name=name):
+                if sample is None:
+                    part.unlink()
+                else:
+                    part.write_bytes(sample)
+                before = {p.name: p.read_bytes() for p in self.output.iterdir()}
+                result = subprocess.run(["bash", "--noprofile", "--norc", "-c", command],
+                                        cwd=self.output, capture_output=True, text=True, timeout=5)
+                self.assertEqual({p.name: p.read_bytes() for p in self.output.iterdir()}, before)
+                if name == "valid":
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn("SHA-256 OK", result.stdout)
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("SHA-256 mismatch", result.stderr)
+                    self.assertNotIn("SHA-256 OK", result.stdout)
 
     def test_exact_asset_limit_splits_without_an_empty_trailing_part(self):
         self.image = self.image[:1024]
