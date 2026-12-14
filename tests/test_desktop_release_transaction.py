@@ -29,6 +29,9 @@ function Write-Fixture($path, $label) {
     [IO.File]::WriteAllText((Join-Path $work 'scratch'), 'fixture')
     'assembling-fixture'
     Write-Fixture $out 'candidate'
+    'context: checking INTA-Desktop-x64.msi'
+    # make-msi.py prints its output as a standalone line, before the signing check.
+    Join-Path $out 'INTA-Desktop-x64.msi'
     if ($Scenario -eq 'incomplete') { [IO.File]::Delete((Join-Path $out 'SHA256SUMS')) }
     if ($Scenario -eq 'failure') { throw 'Synthetic verification failed' }
     if ($Scenario -eq 'wrong-case') {
@@ -73,7 +76,11 @@ class ReleaseTransactionTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode == 0, success, result.stderr)
         self.assertEqual("candidate-receipt" in result.stdout, success)
-        self.assertEqual("assembling-fixture" in result.stdout, scenario != "existing")
+        lines = result.stdout.splitlines()
+        self.assertEqual("assembling-fixture" in lines, scenario != "existing")
+        self.assertEqual("context: checking INTA-Desktop-x64.msi" in lines, scenario != "existing")
+        self.assertNotIn(".inta-pending-", result.stdout)
+        self.assertEqual(lines.count(str(self.dest / "INTA-Desktop-x64.msi")), int(success))
         self.assertEqual(list(self.root.glob(".inta-pending-*")), [])
         self.assertEqual(list(self.prior.parent.iterdir()), [self.prior])
         self.assertEqual((self.prior / "keep").read_bytes(), b"prior")

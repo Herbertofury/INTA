@@ -20,14 +20,24 @@ try {
     $pending = New-Item -ItemType Directory -Path (Join-Path $final.Parent.FullName ".inta-pending-$id")
     # Stream build diagnostics, but only return the manifest receipt after the rename.
     $receipt = $null
+    $msiName = 'INTA-Desktop-x64.msi'
+    $pendingMsi = [IO.Path]::Combine($pending.FullName, $msiName)
+    $reportMsi = $false
     & $Assemble $pending.FullName $stage.FullName | ForEach-Object {
-        if ($_ -is [string]) { $_ } else { $receipt = $_ }
+        if ($_ -isnot [string]) {
+            $receipt = $_
+        } elseif ([string]::Equals($_, $pendingMsi, [StringComparison]::Ordinal)) {
+            # Hold just make-msi.py's standalone output path until it is usable.
+            $reportMsi = $true
+        } else {
+            $_
+        }
     }
     if (!$receipt -or !$receipt.sourceDigest -or !$receipt.revision) {
         throw 'Missing Desktop release receipt.'
     }
 
-    $expected = @('INTA-Desktop-x64.msi', 'INTA-Desktop-portable-x64.zip', 'SHA256SUMS')
+    $expected = @($msiName, 'INTA-Desktop-portable-x64.zip', 'SHA256SUMS')
     $entries = $pending.GetFileSystemInfos()
     if ($entries.Length -ne $expected.Length) { throw 'Incomplete Desktop release output.' }
     foreach ($entry in $entries) {
@@ -40,6 +50,7 @@ try {
     # Same-parent rename, not Move-Item: never merge into a concurrent winner.
     [IO.Directory]::Move($pending.FullName, $final.FullName)
     $pending = $null
+    if ($reportMsi) { [IO.Path]::Combine($final.FullName, $msiName) }
     $receipt
 } finally {
     foreach ($owned in @($pending, $stage)) {
