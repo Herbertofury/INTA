@@ -59,6 +59,9 @@ jobs:
           python3 -m pip install --disable-pip-version-check playwright==1.62.0
           python3 -m playwright install --with-deps chromium
           python3 scripts/check-online-runtime.py --html site/index.html --output reports/online-runtime
+          python3 tests/browser_product_releases.py --html site/index.html --proof-dir reports/online-runtime
+          python3 tests/browser_hub_navigation.py --html site/index.html
+          python3 tests/browser_hub_offline.py --html site/index.html
           python3 tests/browser_rogue_game.py --screenshot reports/online-runtime/defense-boss-report.png
           python3 tests/browser_packet_duel.py --html site/index.html
           python3 tests/browser_training_feedback.py --html site/index.html
@@ -90,7 +93,7 @@ jobs:
           node scripts/build-customer.mjs --pages
       - name: Preserve the already-published customer site while refreshing the Hub
         env:
-          INTA_PUBLIC_CUSTOMER_SHA: 58a9b102cd18d50f7a68e1ab643bfca252349a8e
+          INTA_PUBLIC_CUSTOMER_SHA: 29d7d042bb34e8d6106280249f73a0ea6d6015dd
         run: |
           set -euo pipefail
           [[ "$INTA_PUBLIC_CUSTOMER_SHA" =~ ^[0-9a-f]{40}$ ]]

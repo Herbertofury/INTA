@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Check the built Hub's mobile navigation, including keyboard use and resizing."""
+import argparse
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+
+def check(page):
+    menu = page.locator("#mobile-menu")
+    drawer = page.locator("#nav-backdrop")
+    sidebar = page.locator("#sidebar")
+    brand = sidebar.get_by_role("link", name="INTA home", exact=True)
+    close = page.get_by_role("button", name="Close navigation")
+    theme = page.locator("#theme-toggle")
+    search = page.locator("#global-search")
+    tools = page.locator('[data-nav="tools"]')
+    main = page.locator("#main")
+    press = page.keyboard.press
+
+    def opened():
+        expect(menu).to_have_attribute("aria-expanded", "true")
+        expect(drawer).to_be_visible()
+        expect(brand).to_be_focused()
+        expect(brand).to_be_in_viewport()
+
+    def closed(target):
+        expect(drawer).to_be_hidden()
+        expect(menu).to_have_attribute("aria-expanded", "false")
+        expect(target).to_be_focused()
+
+    press("Tab")
+    expect(page.locator(".skip-link")).to_be_focused()
+    press("Tab")
+    expect(menu).to_be_focused()
+    press("Enter")
+    opened()
+    # Neither keyboard navigation nor a background focus request can leave
+    # the drawer for controls obscured by the overlay.
+    for selector in (".skip-link", "#global-search", "#main", "#inta-public-companion-toggle"):
+        page.locator(selector).evaluate("el => el.focus()")
+        expect(brand).to_be_focused()
+    press("Shift+Tab")
+    expect(close).to_be_focused()
+    press("Tab")
+    expect(brand).to_be_focused()
+    theme.focus()
+    press("Tab")
+    expect(close).to_be_focused()
+    press("Escape")
+    closed(menu)
+    press("Space")
+    opened()
+    close.tap()
+    closed(menu)
+    menu.tap()
+    opened()
+    page.touchscreen.tap(370, 170)
+    closed(menu)
+    for key in ("/", "Control+k"):
+        menu.press("Enter")
+        press(key)
+        closed(search)
+
+    # The current page has no hashchange event. A different destination does.
+    menu.press("Enter")
+    sidebar.locator('[data-nav="home"]').press("Enter")
+    closed(main)
+    menu.tap()
+    tools.press("Enter")
+    closed(main)
+    expect(tools).to_have_attribute("aria-current", "page")
+    field = page.get_by_role("searchbox", name="Search tools")
+    field.fill("NAPS2")
+    saved = page.locator('[data-save="naps2"]')
+    saved.press("Enter")
+    expect(saved).to_have_attribute("aria-pressed", "true")
+
+    # Resizing must release the whole page, not just hide the hamburger.
+    menu.tap()
+    opened()
+    expect(sidebar.locator("#saved-count")).to_have_text("1")
+    tools.focus()
+    page.set_viewport_size({"width": 1280, "height": 900})
+    closed(tools)
+    expect(sidebar).to_be_visible()
+    expect(menu).to_be_hidden()
+    expect(page.locator("#sidebar")).to_have_count(1)
+    theme.focus()
+    press("Tab")
+    expect(search).to_be_focused()
+    press("Shift+Tab")
+    expect(theme).to_be_focused()
+    field.click()
+    expect(field).to_have_value("NAPS2")
+    expect(saved).to_have_attribute("aria-pressed", "true")
+    sidebar.locator('[data-nav="saved"]').press("Enter")
+    expect(main).to_be_focused()
+    expect(page.locator('[data-tool-id="naps2"]')).to_be_visible()
+    page.set_viewport_size({"width": 390, "height": 844})
+    expect(sidebar).to_be_hidden()
+    expect(main).to_be_focused()
+    menu.tap()
+    opened()
+    press("Escape")
+    closed(menu)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--html", type=Path, default=Path("site/index.html"))
+    parser.add_argument("--browser", help="Chromium executable; defaults to Playwright's browser")
+    args = parser.parse_args()
+    with sync_playwright() as runtime:
+        browser = runtime.chromium.launch(executable_path=args.browser)
+        try:
+            page = browser.new_page(viewport={"width": 390, "height": 844},
+                                    has_touch=True, offline=True, reduced_motion="reduce")
+            errors, requests = [], []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.on("request", lambda req: requests.append(req.url)
+                    if req.url.startswith(("https://", "http://")) else None)
+            page.goto(args.html.resolve().as_uri() + "#home")
+            check(page)
+            assert not errors, errors
+            assert not requests, requests
+        finally:
+            browser.close()
+    print("PASS offline Hub navigation: keyboard, touch, search, saved tools and 390 → 1280 → 390 resize.")
+
+
+if __name__ == "__main__":
+    main()
