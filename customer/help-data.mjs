@@ -57,6 +57,7 @@ export const SOURCES = Object.freeze({
   malwarebytes:{label:'Malwarebytes official download page',url:'https://www.malwarebytes.com/mwb-download'},
   bitdefender:{label:'Bitdefender Antivirus Free official page',url:'https://www.bitdefender.com/en-us/consumer/free-antivirus'},
   printerWindows:{label:'Microsoft printer connection and printing help',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-printer-connection-and-printing-problems-in-windows'},
+  printerSpooler:{label:'Microsoft Print Spooler error reference',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-spooler-service-not-running-errors-in-windows'},
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
@@ -142,7 +143,7 @@ export function inferCategory(text='',part=''){
   if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
-  if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
+  if(hasPrintSpoolerError(s)||/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
@@ -237,6 +238,14 @@ function malwareSteps(c){
   const scan=isWindows(c)?step('scan','Check with your installed security app',['Open Windows Security from Start, then Virus & threat protection.','Check protection updates, then choose Scan options → Full scan. If another security product manages protection, use its own scan instead.','Review the completed result and quarantine recommendations. Record the detection name for INTA.'],'A completed scan gives you an actual security result. A pop-up’s claim is not that result.',['defender']):step('scan','Use the security guidance for your device',[c.os==='macos'?'Update macOS, review unexpected Applications and Safari extensions, and restart after saving your work.':isMobile(c)?'Tell INTA the phone or tablet model and which app was installed. Use its own app store and system update controls; Windows scanners do not run on this device.':'Choose your operating system above so we do not send you Windows-only tools.','If you installed a suspicious app or gave someone access, ask INTA to review the device and keep the exact app name.'],'You have an appropriate next step for the affected device.',['safariPopups','scam']);
   return [scan,step('review','Check whether the original symptom has stopped',['Return to the task that was interrupted without reopening the suspicious link.','Note any new warning, unexpected extension or repeated redirect.','If the problem persists, send INTA the symptoms and completed steps using the buttons below.'],'The unwanted behavior no longer returns during ordinary use, or INTA receives a useful starting point.',['chromeCleanup','scam'])];
 }
+function hasPrintSpoolerError(issue){
+  return /\b(?:print(?:er)?\s+)?spooler(?:\s+service)?\s*(?::\s*)?(?:(?:is|has|keeps)\s+)?(?:not running|stopp(?:ed|ing)|crash(?:ed|ing|es)|fail(?:ed|ing) to start|won[’']t start)\b/iu.test(issue);
+}
+
+function printSpoolerVariant(c){
+  return c.category==='printer'&&(isWindows(c)||c.os==='unknown')&&hasPrintSpoolerError(c.issue)?'print-spooler-status':'';
+}
+
 export function buildHelpGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
@@ -259,6 +268,19 @@ export function buildHelpGuide(input={}){
       {...SOURCES.adwcleaner,detail:'Free Windows adware cleaner; official page with download. Review detections before cleaning.'},
       {...SOURCES.malwarebytes,detail:'Official Windows download page. A trial or paid protection offer may appear; review the edition before accepting.'},
       {...SOURCES.bitdefender,detail:'Optional Windows antivirus. Check its current terms; do not run competing real-time antivirus products together.'},
+    ];
+  }else if(printSpoolerVariant(c)){
+    base.variant=printSpoolerVariant(c);
+    base.questions=['os','model'];
+    base.title='Check the Windows Print Spooler status.';
+    base.intro='The Print Spooler handles print jobs on Windows. A service error is different from one printer showing Offline.';
+    base.firstActions=['Keep the exact message and where it appeared.','Check whether printing fails in more than one app or on every printer.','Leave shared queues, drivers and service settings unchanged.'];
+    base.escalation='Tell INTA which apps or printers were affected and what Print Spooler showed. If it stops again, report that rather than repeating a reset.';
+    base.steps=c.os==='unknown'?[
+      step('spooler-device','Confirm which computer shows the error',['Choose the operating system of the computer that shows the error, not the device you are using to read this guide.','If the message came from a shared print server, give its administrator the exact error. Do not change its services.'],'You know where the message originated.'),
+    ]:[
+      step('spooler-status','Read the status without making changes',['On the affected Windows PC, open Start, search for Services, and find Print Spooler.','Read whether the Status column shows Running. If access is restricted or the PC is managed, stop there and send the exact error to IT.','Do not change Startup Type, clear spool files or restart a shared print server.'],'You have the service status or know that an administrator needs to check it.',['printerSpooler']),
+      step('spooler-scope','Separate a service problem from one queue',['If the service is not running or stops again, tell IT or INTA. Note when the error appeared and whether all printers were affected.','If it is Running and only one app or printer is affected, try one small non-sensitive document from another app or an already-configured alternate printer. Skip the test if it would print to a shared location you cannot check.','If the alternate test works, report which app or printer still fails. Do not clear everyone’s jobs to fix one queue.'],'You have a confirmed test print or a clear description of the failing path.',['printerWindows']),
     ];
   }else if(c.category==='printer'){
     const printer=resolvePrinter(c.model,c.os,c.issue);base.printer=printer;base.questions=['model','os','connection'];
@@ -299,7 +321,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||'',...(base.variant?[base.variant]:[])].join('|');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -342,5 +364,6 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const changedVariant=printSpoolerVariant(context)!==(state.guide.variant||'');
+  return helpRequestContext(changed||changedVariant?createHelpState(context):{...state,context},intent);
 }
