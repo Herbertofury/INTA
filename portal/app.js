@@ -518,6 +518,35 @@
       }).join('')}</div>
     </section>`;
   }
+  function rememberHomeGuide(link) {
+    // Keep only catalog IDs on this history entry, never search or form text.
+    const state = { ...history.state };
+    const id = link.closest('.home-fix-row')?.dataset.quickStart;
+    if (quickChoicesById.has(id)) {
+      const expanded = $$('.home-tool-reveal[open]')
+        .map(details => details.closest('.home-fix-row').dataset.quickStart)
+        .filter(key => quickChoicesById.has(key));
+      state.intaHomeGuide = { id, guide: link.matches('.home-case-guide'), expanded };
+    } else {
+      // The same guide can also be opened from a global search.
+      if (!state.intaHomeGuide) return;
+      delete state.intaHomeGuide;
+    }
+    try { history.replaceState(Object.keys(state).length ? state : null, ''); }
+    catch (_) { /* A restricted history must not prevent opening a guide. */ }
+  }
+  function homeGuideReturnTarget() {
+    const origin = history.state?.intaHomeGuide;
+    if (!lastRoute.startsWith('job/') || !Array.isArray(origin?.expanded) || typeof origin.guide !== 'boolean') return null;
+    const rows = $$('.home-fix-row');
+    const row = rows.find(item => item.dataset.quickStart === origin.id);
+    const link = row?.querySelector(origin.guide ? '.home-case-guide' : '.home-case-link');
+    if (!link || link.hash !== '#' + lastRoute) return null;
+    const expanded = new Set(origin.expanded.filter(id => quickChoicesById.has(id)));
+    if (origin.guide) expanded.add(origin.id);
+    for (const item of rows) item.querySelector('.home-tool-reveal').open = expanded.has(item.dataset.quickStart);
+    return link;
+  }
   function jobAnswerStrip(job, quickId = '') {
     const picks = quickByJob.get(job.id) || [];
     if (!picks.length) return '';
@@ -1827,11 +1856,12 @@
     if (!["cyber-survivors","defense-circuit","packet-duel"].includes(route.name)) linkifyProse(app);
     updateCounts();
     closeNavigation(); closeSearch();
-    const homeAnchor = route.anchor && document.getElementById(route.anchor);
+    const homeReturn = route.name === 'home' && homeGuideReturnTarget();
+    const homeAnchor = homeReturn || (route.anchor && document.getElementById(route.anchor));
     if (homeAnchor) {
       if (homeAnchor.tabIndex < 0) homeAnchor.tabIndex = -1;
       homeAnchor.focus({ preventScroll: true });
-      homeAnchor.scrollIntoView({ block: 'start', behavior: 'instant' });
+      homeAnchor.scrollIntoView({ block: homeReturn ? 'center' : 'start', behavior: 'instant' });
     }
     else if (lastRoute !== route.raw) window.scrollTo({ top: 0, behavior: 'instant' });
     const serviceTarget = route.name === 'services' && document.getElementById(`service-${route.params.get('area')}`);
@@ -2239,9 +2269,10 @@
     if (target.closest('.skip-link')) { event.preventDefault(); $('#main').focus(); return; }
     const jobCardTarget = target.closest('[data-job-route]');
     const rowPress = jobCardTarget && !target.closest('a,button,input,select,textarea') && !window.getSelection()?.toString();
-    if ((rowPress || target.closest('a[href^="#job/"]')) && $('#job-results')
-        && (jobCardTarget || history.state?.intaPlaybook)
-        && !event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+    const jobLink = target.closest('a[href^="#job/"]');
+    const plainClick = !event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+    if (plainClick && jobLink && $('.home-fix-panel')) rememberHomeGuide(jobLink);
+    if (plainClick && (rowPress || jobLink) && $('#job-results') && (jobCardTarget || history.state?.intaPlaybook)) {
       // Mark this directory entry only. Global search can open the same guide
       // from here without using a row; in that case discard any previous marker.
       const state = { ...history.state };
