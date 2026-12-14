@@ -1606,16 +1606,43 @@ const ROOT = self.registration.scope;
 const INDEX = new URL("index.html", ROOT).href;
 const ASSETS = ["./manifest.webmanifest", "./inta-app-icon.svg", "./inta-touch-icon.png"];
 let currentEntry;
+let issued = 0, lastReply = 0, lastSave = 0;
+let entryWrite = Promise.resolve();
+const pendingEntries = new Set();
 async function loadEntry(request) {
   // The two addresses share one offline shell, but the HTTP cache keys them separately.
-  // Recover the active address after a worker restarts. Only switches need validation.
-  if (!currentEntry) {
-    const stored = await caches.match(ROOT, { cacheName: CACHE }).catch(() => null);
-    currentEntry ||= stored?.url;
+  // A still-warm hit must not outrank a fresh response pending on the other address.
+  const address = request.url.split("#", 1)[0];
+  const overlap = [...pendingEntries].some(other => other.url.split("#", 1)[0] !== address);
+  pendingEntries.add(request);
+  try {
+    if (request.cache !== "default") return await fetch(request);
+    if (!currentEntry) {
+      const stored = await caches.match(ROOT, { cacheName: CACHE }).catch(() => null);
+      currentEntry ||= stored?.url;
+    }
+    if (!overlap && address === currentEntry) return await fetch(request);
+    return await fetch(request, { cache: "no-cache" });
+  } finally {
+    pendingEntries.delete(request);
   }
-  return request.url.split("#", 1)[0] === currentEntry
-    ? fetch(request)
-    : fetch(request, { cache: "no-cache" });
+}
+function saveEntry(order, response) {
+  if (order < lastSave || !isDocument(response)) return;
+  // Only valid replies advance the HTTP alias. An older tab may finish last.
+  if (order > lastReply) {
+    currentEntry = response.url.split("#", 1)[0];
+    lastReply = order;
+  }
+  const copy = response.clone();
+  // Serialize body writes, not fetches. A failed write must not block the next save.
+  entryWrite = entryWrite.then(async () => {
+    if (order < lastSave) return;
+    const cache = await caches.open(CACHE);
+    await cache.put(ROOT, copy);
+    lastSave = order;
+  }).catch(() => {});
+  return entryWrite;
 }
 function isEntry(url) {
   const address = new URL(url);
@@ -1650,18 +1677,18 @@ self.addEventListener("fetch", event => {
   const entry = isEntry(request.url);
   // A catalog, customer page or another document must never become the Hub.
   if (request.mode === "navigate" && !entry) return;
-  const key = entry ? ROOT : request;
-  const network = entry && request.cache === "default" ? loadEntry(request) : fetch(request);
+  const order = entry ? ++issued : 0;
+  const network = entry ? loadEntry(request) : fetch(request);
   // Keep refreshes alive without blocking the response on a cache write.
   event.waitUntil(network.then(response => {
-    if (entry ? !isDocument(response) : !response.ok) return;
-    if (entry) currentEntry = response.url.split("#", 1)[0];
+    if (entry) return saveEntry(order, response);
+    if (!response.ok) return;
     const copy = response.clone();
-    return caches.open(CACHE).then(cache => cache.put(key, copy));
+    return caches.open(CACHE).then(cache => cache.put(request, copy));
   }).catch(() => {}));
   event.respondWith(network.catch(async () => {
     const cache = await caches.open(CACHE);
-    return (await cache.match(key)) || Response.error();
+    return (await cache.match(entry ? ROOT : request)) || Response.error();
   }));
 });
 """

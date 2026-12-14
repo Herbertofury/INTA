@@ -3,7 +3,7 @@
 import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from threading import Thread
+from threading import Event, Thread
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
@@ -26,6 +26,15 @@ class HubHandler(BaseHTTPRequestHandler):
             self.send_error(404)
             return
         mime, body = self.server.resources[path]
+        if path == getattr(self.server, "drop_path", None):
+            self.server.dropped.set()
+            self.close_connection = True
+            return
+        if path == getattr(self.server, "hold_path", None):
+            self.server.held.set()
+            if not self.server.release.wait(timeout=15):
+                self.send_error(504)
+                return
         self.send_response(200)
         self.send_header("Content-Type", mime)
         # Only the alias test uses a warm browser cache; the fallback test must not.
@@ -118,9 +127,63 @@ def check(page, site, previous_worker=None):
         expect(saved).to_have_attribute("aria-pressed", "true")
 
 
+def wait_for_shell(page, root, address, html):
+    # The worker returns the fetch before its background cache write finishes.
+    assert page.evaluate("""async ([root, address, length]) => {
+      for (let attempt = 0; attempt < 100; attempt++) {
+        const r = await caches.match(root);
+        if (r?.url === address && Number(r.headers.get("content-length")) === length)
+          return true;
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      return false;
+    }""", [root, root + address, len(html)])
+
+
+def overlapping_entries(page, root, server, first, second, scenario, html):
+    """Hold one tab's response while the other tab navigates to the opposite address."""
+    previous = server.resources["/INTA/" + first]
+    current = (TYPES["index.html"], html)
+    other = page.context.new_page()
+    other.goto(root + "catalog.json")
+    server.hold_path = "/INTA/" + second
+    server.resources[server.hold_path] = previous if scenario == "late-old" else current
+    server.held, server.release = Event(), Event()
+    try:
+        other.evaluate("url => { setTimeout(() => location.assign(url), 0); }", root + second + "#tools")
+        assert server.held.wait(timeout=10)
+        server.resources["/INTA/" + first] = current
+        if scenario == "failed-newer":
+            server.dropped = Event()
+            server.drop_path = "/INTA/" + first
+        if scenario == "late-old":
+            # Force a fresh response before the older tab is allowed to complete.
+            response = page.reload()
+        else:
+            page.goto(root + "catalog.json")
+            response = page.goto(root + first + "#tools")
+        assert response.from_service_worker
+        if scenario == "failed-newer":
+            assert server.dropped.is_set()
+            assert response.body() == previous[1]
+        else:
+            assert response.body() == html
+            wait_for_shell(page, root, first, html)
+    finally:
+        server.release.set()
+    other.wait_for_url(root + second + "#tools")
+    expect(other.locator("#library-search")).to_be_visible()
+    wait_for_shell(page, root, second if scenario == "failed-newer" else first, html)
+    page.goto(root + "catalog.json")  # Force a real navigation after disconnection.
+
+
 def check_aliases(browser, site):
     """A still-fresh HTTP entry for one address must not replace a newer offline shell."""
-    for width, first, second in ((390, "", "index.html"), (1280, "index.html", "")):
+    for width, first, second, scenario in (
+        (390, "", "index.html", None), (1280, "index.html", "", None),
+        (390, "", "index.html", "late-old"), (1280, "index.html", "", "late-fresh"),
+        (390, "", "index.html", "failed-newer"),
+    ):
         with browser.new_context(viewport={"width": width, "height": 844}) as context:
             page = context.new_page()
             with ThreadingHTTPServer(("127.0.0.1", 0), HubHandler) as server:
@@ -147,20 +210,14 @@ def check_aliases(browser, site):
                     assert repeat.from_service_worker and repeat.body() == earlier
                     assert server.entries == hits, "Same-address navigation bypassed a fresh HTTP entry"
 
-                    for path in server.entries:
-                        server.resources[path] = (TYPES["index.html"], site["index.html"])
-                    fresh = page.goto(root + second + "#tools")
-                    assert fresh.from_service_worker and fresh.body() == site["index.html"]
-                    # The worker returns the fetch before its background cache write finishes.
-                    assert page.evaluate("""async ([root, address, length]) => {
-                      for (let attempt = 0; attempt < 100; attempt++) {
-                        const r = await caches.match(root);
-                        if (r?.url === address && Number(r.headers.get("content-length")) === length)
-                          return true;
-                        await new Promise(resolve => setTimeout(resolve, 50));
-                      }
-                      return false;
-                    }""", [root, root + second, len(site["index.html"])])
+                    if scenario:
+                        overlapping_entries(page, root, server, first, second, scenario, site["index.html"])
+                    else:
+                        for path in server.entries:
+                            server.resources[path] = (TYPES["index.html"], site["index.html"])
+                        fresh = page.goto(root + second + "#tools")
+                        assert fresh.from_service_worker and fresh.body() == site["index.html"]
+                        wait_for_shell(page, root, second, site["index.html"])
                 finally:
                     server.shutdown()
                     thread.join()
@@ -192,7 +249,7 @@ def main():
             check_aliases(browser, site)
         finally:
             browser.close()
-    print("PASS offline Hub: catalog and non-HTML isolation, root/index fallback and saved NAPS2.")
+    print("PASS offline Hub: document isolation, warm and concurrent root/index fallback, saved NAPS2.")
 
 
 if __name__ == "__main__":

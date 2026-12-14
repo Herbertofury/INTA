@@ -4,29 +4,37 @@ on:
   pull_request:
     paths:
       - 'desktop/INTA.Desktop/**'
+      - 'native/desktop/interop/MaintenanceTaxonomy.cs'
+      - 'native/desktop/interop/PortableMaintenanceRoute.cs'
       - 'native/desktop/interop/FavoriteTweaks.cs'
       - 'tests/INTA.FavoriteTweaks.Proof/**'
       - 'tests/INTA.MaintenanceNavigation.Proof/**'
       - 'native/workbench/desktop/inta.ico'
+      - 'native/workbench/desktop/WorkbenchStateDirectory.cs'
       - 'agent/INTA.LocalAgent/StartupFolders.cs'
       - 'agent/INTA.LocalAgent/StartupInventory.cs'
       - 'agent/INTA.LocalAgent/PowerPlans.cs'
       - 'agent/INTA.LocalAgent/StoragePreview.cs'
       - 'agent/INTA.LocalAgent/WindowsAllocation.cs'
+      - 'agent/INTA.LocalAgent/WindowsPrograms.cs'
       - '.github/workflows/inta-desktop-preview.yml'
   push:
     branches: [main]
     paths:
       - 'desktop/INTA.Desktop/**'
+      - 'native/desktop/interop/MaintenanceTaxonomy.cs'
+      - 'native/desktop/interop/PortableMaintenanceRoute.cs'
       - 'native/desktop/interop/FavoriteTweaks.cs'
       - 'tests/INTA.FavoriteTweaks.Proof/**'
       - 'tests/INTA.MaintenanceNavigation.Proof/**'
       - 'native/workbench/desktop/inta.ico'
+      - 'native/workbench/desktop/WorkbenchStateDirectory.cs'
       - 'agent/INTA.LocalAgent/StartupFolders.cs'
       - 'agent/INTA.LocalAgent/StartupInventory.cs'
       - 'agent/INTA.LocalAgent/PowerPlans.cs'
       - 'agent/INTA.LocalAgent/StoragePreview.cs'
       - 'agent/INTA.LocalAgent/WindowsAllocation.cs'
+      - 'agent/INTA.LocalAgent/WindowsPrograms.cs'
       - '.github/workflows/inta-desktop-preview.yml'
 permissions:
   contents: read
