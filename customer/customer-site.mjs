@@ -1,9 +1,9 @@
 import {mountDeskLamp} from './interactive-desk-lamp.mjs';
 import {createActivityHistory} from './activity-bubbles.mjs';
 import {mountSharedActivity} from './shared-activity.mjs';
-import {mountMascot,CHARACTERS as COMPANION_CATALOG} from './mascot.js';
-import {enhanceChoice, markedOptions, mountInlineGuidance} from './dialog-tools.mjs';
-import {printerDraftConflict} from './help-data.mjs';
+import {mountMascot,CHARACTERS as COMPANION_CATALOG} from './mascot.js?v=54816005d404';
+import {enhanceChoice, markedOptions, mountInlineGuidance} from './dialog-tools.mjs?v=bc807d87f923';
+import {printerDraftConflict} from './help-data.mjs?v=a32f1e31e333';
 import {DEFAULT_SETTINGS,SERVICES,CHARACTERS,normalizeSettings,escapeHTML as esc,mountainDate,formatDate,requestText,emailRequestURL,receiptText} from './domain.mjs';
 import {localEnvironment,resolveEnvironment} from './environment.mjs';
 
@@ -322,7 +322,7 @@ async function openGuide(context){
   if(infoDialog.open)hideDialog(infoDialog);
   if(requestDialog.open)hideDialog(requestDialog);
   showDialog(helpDialog);
-  if(!helpGuide&&!helpPending){$('#help-root').innerHTML='<p role="status">Getting your helpful guide ready…</p>';helpPending=import('./help.js').then(({mountHelp})=>{helpGuide=mountHelp($('#help-root'),{onRequest:requestFromContext,onSpeak:text=>companion?.speak(text,'Explain'),onResolved:()=>activity.show('fix-reported'),onShare:shareGuideActivity,onClose:()=>hideDialog(helpDialog),settings:{hints:settings.hints}});}).catch(()=>{$('#help-root').innerHTML='<h2>Let’s get you a hand.</h2><p>The guide couldn’t load. You can still reach INTA.</p><button class="button primary" data-action="schedule">Request help</button><a href="mailto:herb@intacomputerservices.com">Message INTA</a><button data-close-help>Close</button>';$('#help-root [data-close-help]').onclick=()=>hideDialog(helpDialog);}).finally(()=>helpPending=null);}
+  if(!helpGuide&&!helpPending){$('#help-root').innerHTML='<p role="status">Getting your helpful guide ready…</p>';helpPending=import('./help.js?v=5515e60cae78').then(({mountHelp})=>{helpGuide=mountHelp($('#help-root'),{onRequest:requestFromContext,onSpeak:text=>companion?.speak(text,'Explain'),onResolved:()=>activity.show('fix-reported'),onShare:shareGuideActivity,onClose:()=>hideDialog(helpDialog),settings:{hints:settings.hints}});}).catch(()=>{$('#help-root').innerHTML='<h2>Let’s get you a hand.</h2><p>The guide couldn’t load. You can still reach INTA.</p><button class="button primary" data-action="schedule">Request help</button><a href="mailto:herb@intacomputerservices.com">Message INTA</a><button data-close-help>Close</button>';$('#help-root [data-close-help]').onclick=()=>hideDialog(helpDialog);}).finally(()=>helpPending=null);}
   if(helpPending)await helpPending;if(!helpDialog.open)return;helpGuide?.setSettings({hints:settings.hints});helpGuide?.open(context);helpGuide?.setCompanion?.({name:settings.character});
 }
 function requestFromContext(context={}){

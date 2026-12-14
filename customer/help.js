@@ -1,6 +1,6 @@
-import {APP_CHOICES,BROWSER_MARKS,DEVICE_MARKS,enhanceChoice,markedOptions,mountInlineGuidance} from './dialog-tools.mjs';
+import {APP_CHOICES,BROWSER_MARKS,DEVICE_MARKS,enhanceChoice,markedOptions,mountInlineGuidance} from './dialog-tools.mjs?v=bc807d87f923';
 import {escapeHTML as esc} from './domain.mjs';
-import {HELP_REVIEWED,HELP_CATEGORIES,HELP_OS,HELP_BROWSERS,POPUP_TYPES,SOURCES,PRINTERS,safeHelpURL,createHelpState,updateHelpState,recordHelpOutcome,helpDraftRequest,normalizeHelpContext} from './help-data.mjs';
+import {HELP_REVIEWED,HELP_CATEGORIES,HELP_OS,HELP_BROWSERS,POPUP_TYPES,SOURCES,PRINTERS,safeHelpURL,createHelpState,updateHelpState,recordHelpOutcome,helpDraftRequest,normalizeHelpContext} from './help-data.mjs?v=a32f1e31e333';
 
 const q=(root,selector)=>root.querySelector(selector);
 const options=(items,current)=>items.map(item=>`<option value="${esc(item.id)}"${item.id===current?' selected':''}>${esc(item.label)}</option>`).join('');

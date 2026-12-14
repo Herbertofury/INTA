@@ -1,7 +1,7 @@
 import {DEFAULT_FOLLOW_STYLE,FOLLOW_STYLES} from './domain.mjs';
 import {companionViewport,companionPosition,companionBubble,companionDestination,companionCue,safeOverlayOffset,companionApproach} from './companion-layout.mjs';
 import {prepareMascotAtlas,mascotAtlasFrame} from './mascot-atlas.mjs';
-import {safeHelpURL} from './help-data.mjs';
+import {safeHelpURL} from './help-data.mjs?v=a32f1e31e333';
 import {characterPerformance,createDeviceSpeech,describeAgentVoice,normalizeVoiceSettings,selectAgentVoice} from './agent-voice.mjs';
 import {createTruVoicePreview,hasTruVoiceMode,isTruVoiceToken} from './agent-truvoice.mjs';
 /* INTA companion — a dependency-free browser adapter for the shared Agent actions.

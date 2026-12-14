@@ -1,4 +1,4 @@
-import {buildHelpGuide, normalizeHelpContext, safeHelpURL, SOURCES} from './help-data.mjs';
+import {buildHelpGuide, normalizeHelpContext, safeHelpURL, SOURCES} from './help-data.mjs?v=a32f1e31e333';
 
 export const DEVICE_MARKS=Object.freeze({
   windows11:['⊞','Windows'],windows10:['⊞','Windows'],macos:['⌘','Mac'],chromeos:['◉','ChromeOS'],
