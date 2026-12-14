@@ -10,6 +10,15 @@ from unittest.mock import Mock, patch
 ROOT = Path(__file__).resolve().parents[1]
 
 
+class HeadlessFrame:
+    def __init__(self, parent, **_options):
+        self.master = parent
+        self.bind = Mock()
+
+    def winfo_toplevel(self):
+        return self.master
+
+
 class HeadlessText:
     """Record widget bindings and distinct text ranges without starting Tk."""
 
@@ -33,7 +42,7 @@ class MediaBrandMentions(unittest.TestCase):
         ui = importlib.util.module_from_spec(spec)
         # Stub Tk and the native error box, including on CI hosts without a display.
         tk = SimpleNamespace(Text=HeadlessText, font=SimpleNamespace(Font=Mock()),
-                             messagebox=Mock(), ttk=SimpleNamespace(Frame=object))
+                             messagebox=Mock(), ttk=SimpleNamespace(Frame=HeadlessFrame))
         with patch.dict(sys.modules, {"tkinter": tk}):
             spec.loader.exec_module(ui)
         cls.ui = ui
@@ -94,6 +103,67 @@ class MediaBrandMentions(unittest.TestCase):
     def brand_text(self, value):
         owner = Mock(resources=self.resources)
         return self.ui.BrandText(None, owner, value, font="fake", foreground="white", background="black", icon_size=22)
+
+    def viewport(self):
+        handlers = {}
+        root = SimpleNamespace(bind=lambda event, callback, **_: handlers.setdefault(event, callback))
+        canvas = Mock(top=0)
+        with (
+            patch.object(self.ui.tk, "Canvas", return_value=canvas, create=True),
+            patch.object(self.ui.ttk, "Scrollbar", create=True),
+        ):
+            frame = self.ui.ScrollableFrame(root)
+        canvas.master = frame
+        canvas.winfo_height.return_value = 160
+        canvas.canvasy.side_effect = lambda y: canvas.top + y
+        canvas.yview_moveto.side_effect = lambda fraction: setattr(canvas, "top", round(fraction * 1200))
+        frame.content.winfo_height = lambda: 1200
+        frame.content.winfo_rooty = lambda: -canvas.top
+        return frame, handlers["<FocusIn>"]
+
+    def test_wrapped_line_stays_visible_after_reverse_entry_and_focus_return(self):
+        frame, focus = self.viewport()
+        text, after = self.brand_text("Ventoy and TestDisk"), self.brand_text("PhotoRec")
+        text.master = frame.content
+        text.winfo_ismapped = lambda: True
+        text.winfo_rooty = lambda: 260 - frame.canvas.top
+        text.winfo_height = lambda: 620
+        text.dlineinfo = lambda index: (0, 20 if index == text.links[0]["start"] else 460, 90, 20, 8)
+        after.tk_focusPrev.return_value = text
+        after.emit("<FocusIn>")
+        after.emit("<Shift-Tab>")
+        text.focus_set.assert_called_once()
+        for top in (0, 700, 950):
+            with self.subTest(top=top):
+                frame.canvas.top = top
+                text.emit("<FocusIn>")
+                # Simulate the widget and toplevel bindings for the same focus event.
+                focus(SimpleNamespace(widget=text))
+                self.assertEqual(text.active_link, 1)
+                self.assertLessEqual(frame.canvas.top, 720)
+                self.assertGreaterEqual(frame.canvas.top + 160, 740)
+                if top == 700:
+                    self.assertEqual(frame.canvas.top, top)
+                text.emit("<FocusOut>")
+        text.emit("<FocusIn>")
+        text.emit("<ISO_Left_Tab>")
+        self.assertEqual(text.active_link, 0)
+        self.assertLessEqual(frame.canvas.top, 280)
+        self.assertGreaterEqual(frame.canvas.top + 160, 300)
+        text.emit("<Tab>")
+        self.assertEqual(text.active_link, 1)
+        self.assertLessEqual(frame.canvas.top, 720)
+        self.assertGreaterEqual(frame.canvas.top + 160, 740)
+        text.owner.open.assert_not_called()
+        after.owner.open.assert_not_called()
+
+    def test_toplevel_still_reveals_ordinary_controls(self):
+        frame, focus = self.viewport()
+        button = SimpleNamespace(master=frame.content, winfo_ismapped=lambda: True,
+                                 winfo_rooty=lambda: 950 - frame.canvas.top, winfo_height=lambda: 30)
+        focus(SimpleNamespace(widget=button))
+        self.assertLessEqual(frame.canvas.top, 950)
+        self.assertGreaterEqual(frame.canvas.top + 160, 980)
 
     def test_transient_focus_restores_the_highlight_and_explicit_keyboard_target(self):
         text = self.brand_text("Use ddrescue, YARA, Sleuth Kit, dislocker, tcpdump and other CLI tools.")

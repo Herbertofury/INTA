@@ -165,6 +165,10 @@ class ScrollableFrame(ttk.Frame):
                     return "break"
 
             def focus(event):
+                # BrandText already revealed the active line. Scrolling to the whole
+                # paragraph can hide that line again in a short viewport.
+                if isinstance(event.widget, BrandText) and event.widget.active_link >= 0:
+                    return
                 scroller = containing(event.widget)
                 if scroller:
                     scroller.reveal(event.widget)
