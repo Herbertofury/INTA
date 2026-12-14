@@ -2125,7 +2125,10 @@ html:has(.nav-backdrop[open]) { overflow: hidden; }
     .inta-public-companion-panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px;font-size:12px;color:#bdcbe0}
     .inta-public-companion-close{border:0;background:transparent;color:inherit;font-size:22px;cursor:pointer}
     .inta-public-companion .inta-companion{max-width:none}
+    .inta-public-companion .companion-menu{bottom:0;max-height:max(64px,calc(min(72vh,100dvh - 92px) - 96px))}
     .inta-public-companion .companion-scene{min-height:205px}
+    /* Leave room for the 48px trigger, 10px gap and 22px/12px viewport insets. */
+    @media(max-height:600px){.inta-public-companion-panel{max-height:calc(100vh - 92px);max-height:calc(100dvh - 92px);overflow:auto}}
     @media(max-width:600px){.inta-public-companion{right:12px;bottom:12px}.inta-public-companion-panel{max-height:min(72vh,520px);overflow:auto}}
     @media(prefers-reduced-motion:reduce){.inta-public-companion *{animation:none!important;transition:none!important}}
   </style>
@@ -2143,6 +2146,15 @@ html:has(.nav-backdrop[open]) { overflow: hidden; }
     const panel=document.getElementById('inta-public-companion-panel');
     const close=document.getElementById('inta-public-companion-close');
     let companion=null;
+    window.addEventListener('resize',()=>{
+      if(panel.hidden)return;
+      const item=panel.querySelector('.companion-menu:not([hidden]) [role^="menuitem"]:focus');
+      if(!item)return;
+      const menu=item.closest('.companion-menu');
+      const top=item.offsetTop, bottom=top+item.offsetHeight;
+      if(top<menu.scrollTop)menu.scrollTop=top;
+      else if(bottom>menu.scrollTop+menu.clientHeight)menu.scrollTop=bottom-menu.clientHeight;
+    });
     async function openCompanion(){
       panel.hidden=false;toggle.setAttribute('aria-expanded','true');close.focus();
       if(!companion){
