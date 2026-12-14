@@ -63,6 +63,62 @@ namespace Inta.Desktop
             catch (UnauthorizedAccessException) { return null; }
         }
 
+        private static FileAttributes? Existing(string path)
+        {
+            try { return File.GetAttributes(path); }
+            catch (FileNotFoundException) { return null; }
+            catch (DirectoryNotFoundException) { return null; }
+        }
+
+        private static bool IsPortable(DirectoryInfo folder)
+        {
+            var marker = Existing(Path.Combine(folder.FullName, "inta-portable.marker"));
+            if (!marker.HasValue) return false;
+            if ((marker.Value & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+                throw new IOException("Invalid portable marker.");
+            return true;
+        }
+
+        // Only automatic discovery in the legacy flat layout may use a child of the app folder.
+        private static string FlatState(DirectoryInfo package)
+        {
+            string folder = Path.Combine(package.FullName, "state");
+            for (var entry = new DirectoryInfo(folder); entry != null; entry = entry.Parent)
+            {
+                var attr = Existing(entry.FullName);
+                if (!attr.HasValue) continue;
+                if ((attr.Value & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory
+                    || (Existing(Path.Combine(entry.FullName, "manifest.json")).HasValue
+                        && Existing(Path.Combine(entry.FullName, "manifest.p7s")).HasValue)) return null;
+            }
+            return folder;
+        }
+
+        private static string AppearanceDirectory(string root, string configured, string local)
+        {
+            bool flat = false;
+            var package = new DirectoryInfo(root);
+            var parent = package.Parent;
+            if (configured == null)
+            {
+                if (parent != null && package.Name.Equals("base", StringComparison.OrdinalIgnoreCase)
+                    && IsPortable(parent))
+                    configured = Path.Combine(parent.FullName, "state");
+                else if (IsPortable(package))
+                    flat = true;
+                else if (!String.IsNullOrWhiteSpace(local))
+                    configured = Path.Combine(local, "INTA", "Desktop");
+            }
+            if (!flat && (String.IsNullOrWhiteSpace(configured)
+                || Array.IndexOf(configured.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), "..") >= 0))
+                return null;
+            string folder = flat ? FlatState(package) : WorkbenchStateDirectory.Resolve(root, configured, null);
+            if (folder == null) return null;
+            var file = Existing(Path.Combine(folder, "appearance.json"));
+            if (file.HasValue && (file.Value & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0) return null;
+            return folder;
+        }
+
         private void Attach(object sender, RoutedEventArgs args)
         {
             host = Window.GetWindow(this);
@@ -71,17 +127,15 @@ namespace Inta.Desktop
             host.PreviewMouseDown += Press;
             host.Activated += Activated;
             host.Deactivated += Deactivated;
-            string root = AppDomain.CurrentDomain.BaseDirectory;
-            settingsPath = File.Exists(Path.Combine(root, "inta-portable.marker"))
-                ? Path.Combine(root, "state", "appearance.json")
-                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "INTA", "Desktop", "appearance.json");
-            string stateRoot = Environment.GetEnvironmentVariable("INTA_DATA_DIR");
-            if (!String.IsNullOrWhiteSpace(stateRoot) && Path.IsPathRooted(stateRoot) && Path.GetPathRoot(stateRoot).Length > 2)
-                settingsPath = Path.Combine(stateRoot, "appearance.json");
-            ReadSettings();
+            settingsPath = null;
             try
             {
-                string folder = Path.GetDirectoryName(settingsPath);
+                string folder = AppearanceDirectory(AppDomain.CurrentDomain.BaseDirectory,
+                    Environment.GetEnvironmentVariable("INTA_DATA_DIR"),
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+                if (folder == null) return;
+                settingsPath = Path.Combine(folder, "appearance.json");
+                ReadSettings();
                 Directory.CreateDirectory(folder);
                 watcher = new FileSystemWatcher(folder, Path.GetFileName(settingsPath)) { NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite };
                 watcher.Changed += Changed;
