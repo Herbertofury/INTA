@@ -333,6 +333,83 @@ def check_news(page):
     phone.close()
 
 
+def check_playbook_back(page):
+    """Back should resume the chosen control, not start a fresh directory."""
+    directory = page.url.split("#", 1)[0] + "#playbooks"
+    page.goto(directory)
+    field = page.locator("#jobs-search")
+    category = page.locator("#jobs-category")
+    row = page.locator('#job-results [data-job-route="#job/printer-repair"]')
+    title = row.locator('h3 a[href="#job/printer-repair"]')
+    action = row.locator(".job-row-open")
+    back = page.locator(".job-page .back-link")
+    field.fill("printer")
+    filtered = directory + "?q=printer"
+    expect(page).to_have_url(filtered)
+    for control in (title, action):
+        if page.locator("#mobile-menu").is_visible():
+            control.tap()
+        else:
+            field.focus()
+            for _ in range(page.locator("#job-results a").count() + 3):
+                page.keyboard.press("Tab")
+                if control.evaluate("a => a === document.activeElement"):
+                    break
+            expect(control).to_be_focused()
+            page.keyboard.press("Enter")
+        expect(back).to_be_visible()
+        assert page.url.endswith("#job/printer-repair")
+        page.go_back()
+        expect(field).to_have_value("printer")
+        expect(control).to_be_focused()
+        expect(control).to_be_in_viewport()
+        expect(page).to_have_url(filtered)
+
+    # An independent global search must not reuse a previous row activation.
+    page.locator("#global-search").fill("printer")
+    page.locator('#search-results a[href="#job/printer-repair"]').press("Enter")
+    expect(back).to_be_visible()
+    page.go_back()
+    expect(field).to_have_value("printer")
+    expect(page.locator("#main")).to_be_focused()
+
+    # Tapping the card itself uses its title. A second traversal must still work.
+    row.locator(".job-row-meta").tap()
+    expect(back).to_be_visible()
+    for _ in range(2):
+        page.go_back()
+        expect(title).to_be_focused()
+        page.go_forward()
+        expect(back).to_be_visible()
+
+    # The explicit directory link starts from the top, even for an unfiltered origin.
+    for _ in range(2):
+        back.press("Enter")
+        expect(page.locator("#main")).to_be_focused()
+        expect(field).to_have_value("")
+        expect(page).to_have_url(directory)
+        title.press("Enter")
+        expect(back).to_be_visible()
+    page.go_back()
+    expect(title).to_be_focused()
+    category.select_option(label="Devices & peripherals")
+    field.fill("synthetic-missing-57294")
+    page.locator("#job-results [data-reset-jobs]").press("Enter")
+    expect(field).to_be_focused()
+    expect(field).to_have_value("")
+    expect(category).to_have_value("")
+    expect(row).to_be_visible()
+    expect(page).to_have_url(directory)
+
+    # Branded headings can have an external icon before the guide title.
+    update = page.locator('#job-results h3 a[href="#job/windows-update"]')
+    update.press("Enter")
+    expect(page.locator('[data-job-workspace="windows-update"]')).to_be_visible()
+    page.go_back()
+    expect(update).to_be_focused()
+    expect(update).to_be_in_viewport()
+
+
 def check_playbook_undo(page):
     page.goto(page.url.split("#", 1)[0] + "#job/printer-repair")
     first = page.locator("#job-step-01 [data-check-job]")
@@ -422,13 +499,14 @@ def main():
                 page.set_viewport_size({"width": width, "height": 844})
                 check_search(page)
                 check_command_center(page)
+                check_playbook_back(page)
             check_playbook_undo(page)
             check_news(page)
             assert not errors, errors
             assert not requests, requests
         finally:
             browser.close()
-    print("PASS offline Hub navigation: keyboard, touch, search, Command Center, playbook Undo, News, saved tools and 390 → 1280 → 390 resize.")
+    print("PASS offline Hub navigation: keyboard, touch, search, Command Center, playbook Back and Undo, News, saved tools and 390 → 1280 → 390 resize.")
 
 
 if __name__ == "__main__":

@@ -5541,7 +5541,13 @@ html:has(.nav-backdrop[open]) { overflow: hidden; }
     const libraryBackTarget = ['tools', 'saved'].includes(route.name) && lastRoute.startsWith('tool/')
       && libraryDetailReturn?.href === '#' + route.raw
       && document.querySelector(`[data-library-detail="${CSS.escape(libraryDetailReturn.id)}"]`);
-    if (libraryBackTarget) {
+    const origin = route.name === 'playbooks' && history.state?.intaPlaybook;
+    const jobBackTarget = origin?.href === '#' + lastRoute
+      && document.querySelector(`#job-results ${origin.open ? '.job-row-open' : 'h3 a'}[href="${CSS.escape(origin.href)}"]`);
+    if (jobBackTarget) {
+      jobBackTarget.focus({ preventScroll: true });
+      jobBackTarget.scrollIntoView({ block: 'center', behavior: 'instant' });
+    } else if (libraryBackTarget) {
       libraryBackTarget.focus({ preventScroll: true });
       libraryBackTarget.scrollIntoView({ block: 'nearest', behavior: 'instant' });
     } else if (onlineTarget) {
@@ -5907,14 +5913,32 @@ html:has(.nav-backdrop[open]) { overflow: hidden; }
     filterTools();
     $('#library-search')?.focus();
   }
-  function resetJobFilters() { $('#jobs-search').value = ''; $('#jobs-category').value = ''; filterJobs(); }
+  function resetJobFilters() {
+    const field = $('#jobs-search');
+    field.value = '';
+    $('#jobs-category').value = '';
+    filterJobs();
+    field.focus();
+  }
 
   document.addEventListener('click', event => {
     const target = event.target instanceof Element ? event.target : null;
     if (!target) return;
     if (target.closest('.skip-link')) { event.preventDefault(); $('#main').focus(); return; }
     const jobCardTarget = target.closest('[data-job-route]');
-    if (jobCardTarget && !target.closest('a,button,input,select,textarea') && !window.getSelection()?.toString()) { location.hash = jobCardTarget.dataset.jobRoute; return; }
+    const rowPress = jobCardTarget && !target.closest('a,button,input,select,textarea') && !window.getSelection()?.toString();
+    if ((rowPress || target.closest('a[href^="#job/"]')) && $('#job-results')
+        && (jobCardTarget || history.state?.intaPlaybook)
+        && !event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+      // Mark this directory entry only. Global search can open the same guide
+      // from here without using a row; in that case discard any previous marker.
+      const state = { ...history.state };
+      if (jobCardTarget) state.intaPlaybook = { href: jobCardTarget.dataset.jobRoute, open: !!target.closest('.job-row-open') };
+      else delete state.intaPlaybook;
+      try { history.replaceState(Object.keys(state).length ? state : null, ''); }
+      catch (_) { /* Restricted history must not block opening the guide. */ }
+    }
+    if (rowPress) { location.hash = jobCardTarget.dataset.jobRoute; return; }
     const onlineGroup = target.closest('[data-online-group]');
     if (onlineGroup) { $('#online-group').value = onlineGroup.dataset.onlineGroup; filterOnline(); return; }
     if (target.closest('[data-reset-online]')) {
