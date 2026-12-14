@@ -118,6 +118,51 @@ test('contacting from an edited draft never attaches the previous printer model 
   const changedCategory=helpDraftRequest(state,'My Wi-Fi keeps disconnecting');
   assert.equal(changedCategory.category,'wifi');assert.equal(changedCategory.model,'');assert.deepEqual(changedCategory.attemptedSteps,[]);
 });
+test('a new printer brand without a model never inherits the prior printer or its checks',()=>{
+  const original=recordHelpOutcome(createHelpState({
+    issue:'My HP 9015e printer is offline on Windows 11',connection:'usb',app:'HP Smart',
+    part:'Old printer',buildSummary:'Old configuration',
+  }),'solved');
+  for(const issue of ['My Brother printer is offline','My Epson printer won’t print','My Canon or Brother printer is offline']){
+    const request=helpDraftRequest(original,issue,'schedule');
+    assert.equal(request.intent,'schedule');assert.equal(request.service,'printer');
+    assert.equal(request.summary,issue);assert.equal(request.model,'');
+    assert.deepEqual(request.attemptedSteps,[]);assert.equal(request.resolved,false);
+    const next=updateHelpState(original,{category:'printer',issue});
+    assert.equal(next.context.model,'');assert.equal(next.guide.printer.match,null);
+    assert.deepEqual(next.outcomes,{});assert.equal(next.resolved,false);
+    assert.equal(helpRequestContext(next).summary,issue);
+  }
+  const same=helpDraftRequest(original,'My HP printer is still offline. The tray is full.');
+  assert.equal(same.model,'HP OfficeJet Pro 9015e');assert.equal(same.connection,'usb');
+  assert.match(same.summary,/reported resolved/);assert.equal(same.resolved,true);
+  assert.equal(original.context.issue,'My HP 9015e printer is offline on Windows 11');
+});
+test('printer handoff compares manufacturer hints even without a catalog match',()=>{
+  for(const input of ['My Epson printer is offline','My Epson ET-4850 will not print',{category:'printer',model:'ET-2850',issue:'My printer is offline'}]){
+    const state=recordHelpOutcome(createHelpState(input),'still');
+    const changed=helpDraftRequest(state,'My Brother printer is offline on my Mac');
+    assert.equal(changed.os,'macos');assert.equal(changed.model,'');
+    assert.deepEqual(changed.attemptedSteps,[]);assert.doesNotMatch(changed.summary,/Epson|ET-|Checks:/);
+    const same=helpDraftRequest(state,'My Epson printer shows an error.');
+    assert.equal(same.model,state.context.model);assert.equal(same.attemptedSteps.length,1);
+    const corrected=updateHelpState(state,{issue:'My Brother printer is offline',model:'Brother HL-L2460DW'});
+    assert.equal(corrected.guide.printer.match.id,'brother-hll2460dw');
+  }
+});
+test('a different model of the same make starts fresh, but model aliases keep valid checks',()=>{
+  const state=recordHelpOutcome(createHelpState({issue:'My HP 9015e printer is offline',connection:'usb'}),'still');
+  for(const issue of ['My HP ENVY 6055e printer is offline','My HP OfficeJet Pro 9125e is offline','My 6055e printer is offline']){
+    const request=helpDraftRequest(state,issue);
+    assert.ok(request.model);assert.doesNotMatch(request.summary,/9015e|Checks:|Connection: usb/);
+    assert.deepEqual(request.attemptedSteps,[]);
+    assert.equal(updateHelpState(state,{issue}).context.model,request.model);
+  }
+  const same=helpDraftRequest(state,'My HP OfficeJet Pro 9015e still will not print.');
+  assert.equal(same.attemptedSteps.length,1);assert.equal(same.connection,'usb');
+  const unknown=recordHelpOutcome(createHelpState('My Epson ET-4850 printer is offline'),'still');
+  assert.deepEqual(helpDraftRequest(unknown,'My Epson ET-4850U printer is offline').attemptedSteps,[]);
+});
 test('all authored external actions stay on exact reviewed HTTPS hosts',()=>{
   const links=[...Object.values(SOURCES),...PRINTERS,...PRINTER_MANUFACTURERS];for(const item of links)assert.equal(safeHelpURL(item.url),new URL(item.url).href,item.url);
   for(const url of ['javascript:alert(1)','data:text/html,x','https://support.hp.com.evil.test/a','https://support.hp.com@evil.test/a','https://x@support.hp.com/a','http://support.hp.com/a','//support.hp.com/a','https://unknown.example/a'])assert.equal(safeHelpURL(url),null,url);
