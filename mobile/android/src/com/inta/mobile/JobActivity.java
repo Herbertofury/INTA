@@ -64,7 +64,7 @@ public final class JobActivity extends Activity {
     private TextView handoffStatus;
     private InvoiceDraft savedInvoice;
     private String pendingHandoff;
-    private boolean writingHandoff;
+    private boolean writingHandoff, staleHandoff;
     private TextView timelineSummary, timelineTime;
     private Button timelineRecord, timelineHistory;
     private JobTimeline timeline;
@@ -296,12 +296,12 @@ public final class JobActivity extends Activity {
 
     @SuppressWarnings("deprecation")
     private void reviewHandoff() {
+        if (staleHandoff) { recreate(); return; }
         if (state == null || !billingLoaded || billingPending || writingHandoff || pendingHandoff != null) return;
-        String prefix = JobBook.ORIGINAL.equals(book.current) ? "" : "Job: " + book.jobs.get(book.current) + "\n\n";
-        String report = prefix + JobHandoff.render(state, savedInvoice, STEPS);
+        String report = JobHandoff.review(book, state, savedInvoice, STEPS);
         new AlertDialog.Builder(this).setTitle("Review service handoff").setMessage(report)
                 .setNegativeButton("Cancel", null).setPositiveButton("Choose save location", (dialog, which) -> {
-                    pendingHandoff = report;
+                    pendingHandoff = JobHandoff.reviewKey(book.current, report);
                     updateHandoff();
                     Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                             .setType("text/plain").putExtra(Intent.EXTRA_TITLE, "INTA-service-handoff.txt");
@@ -322,11 +322,11 @@ public final class JobActivity extends Activity {
             if (result == RESULT_OK) recreate();
             return;
         }
-        if (request != CREATE_HANDOFF) return;
-        String report = pendingHandoff;
+        if (request != CREATE_HANDOFF || writingHandoff) return;
+        String key = pendingHandoff;
         pendingHandoff = null;
         Uri destination = data == null ? null : data.getData();
-        if (result != RESULT_OK || report == null || destination == null || !"content".equals(destination.getScheme())) {
+        if (result != RESULT_OK || key == null || destination == null || !"content".equals(destination.getScheme())) {
             handoffStatus.setText(result == RESULT_CANCELED ? "Export canceled." : "No document destination was confirmed.");
             updateHandoff();
             return;
@@ -335,6 +335,22 @@ public final class JobActivity extends Activity {
         updateHandoff();
         handoffStatus.setText("Saving the reviewed handoff…");
         DISK.execute(() -> {
+            // Even opening the provider in "wt" can destroy the previous contents.
+            // Rebuild from the selected job on disk, never from an old Activity.
+            String report;
+            try { report = JobHandoff.reviewedExport(getNoBackupFilesDir().toPath(), key, STEPS); }
+            catch (IOException | IllegalArgumentException unavailable) { report = null; }
+            if (report == null) {
+                ui.post(() -> {
+                    if (isDestroyed()) return;
+                    writingHandoff = false;
+                    staleHandoff = true;
+                    handoff.setText("Reload current job");
+                    handoffStatus.setText("This job or its saved handoff changed. Review the current job before exporting.");
+                    updateHandoff();
+                });
+                return;
+            }
             boolean saved = false;
             try (OutputStream stream = getContentResolver().openOutputStream(destination, "wt")) {
                 if (stream == null) throw new IOException("Document provider returned no stream");
@@ -356,8 +372,8 @@ public final class JobActivity extends Activity {
 
     private void updateHandoff() {
         selectJob.setEnabled((book != null || failed) && !pending && !billingPending && !writingHandoff && pendingHandoff == null && !timelineSaving);
-        handoff.setEnabled(state != null && state.phase == JobTimer.Phase.COMPLETE && billingLoaded
-                && !billingPending && !writingHandoff && pendingHandoff == null);
+        handoff.setEnabled((staleHandoff || (state != null && state.phase == JobTimer.Phase.COMPLETE && billingLoaded))
+                && !pending && !billingPending && !timelineSaving && !writingHandoff && pendingHandoff == null);
     }
     @Override protected void onStop() {
         visible = false;
