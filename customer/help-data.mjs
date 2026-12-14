@@ -35,7 +35,10 @@ export const POPUP_TYPES = Object.freeze([
   {id:'downloaded',label:'I downloaded or installed something'},
   {id:'remote',label:'I let someone connect to the computer'},
 ]);
+const MS_FILESYSTEM_LIMITS='https://learn.microsoft.com/en-us/windows/win32/fileio/filesystem-functionality-comparison/';
 export const SOURCES = Object.freeze({
+  fileSizeLimits:{label:'Microsoft: file-size limits by drive format',url:MS_FILESYSTEM_LIMITS},
+  macDiskFormats:{label:'Apple: disk formats for Mac and Windows',url:'https://support.apple.com/guide/disk-utility/file-system-formats-dsku19ed921c/mac'},
   chromeNotifications:{label:'Chrome notification settings',url:'https://support.google.com/chrome/answer/3220216'},
   chromeAndroid:{label:'Chrome for Android notification settings',url:'https://support.google.com/chrome/answer/3220216?co=GENIE.Platform%3DAndroid&hl=en'},
   androidNotifications:{label:'Android app notification controls',url:'https://support.google.com/android/answer/9079661'},
@@ -90,7 +93,7 @@ export const PRINTERS = Object.freeze([
 const LIMIT=1200, clean=(s,n=LIMIT)=>typeof s==='string'?s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/gu,'').trim().slice(0,n):'';
 const enumId=(value,options,fallback='unknown')=>options.some(x=>x.id===value)?value:fallback;
 export function safeHelpURL(url){
-  try {const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&['support.google.com','support.microsoft.com','support.mozilla.org','support.apple.com','support.brave.app','help.opera.com','help.vivaldi.com','www.malwarebytes.com','help.malwarebytes.com','www.bitdefender.com','support.hp.com','support.brother.com','epson.com','support.epson.com','www.usa.canon.com','www.seagate.com','www.intel.com'].includes(u.hostname)?u.href:null;}catch{return null;}
+  try {const u=new URL(url);if(u.href===MS_FILESYSTEM_LIMITS)return u.href;return u.protocol==='https:'&&!u.username&&!u.password&&['support.google.com','support.microsoft.com','support.mozilla.org','support.apple.com','support.brave.app','help.opera.com','help.vivaldi.com','www.malwarebytes.com','help.malwarebytes.com','www.bitdefender.com','support.hp.com','support.brother.com','epson.com','support.epson.com','www.usa.canon.com','www.seagate.com','www.intel.com'].includes(u.hostname)?u.href:null;}catch{return null;}
 }
 const modelWords=value=>clean(value,160).toLowerCase().replace(/[^a-z0-9]+/gu,' ').trim().split(/\s+/u).filter(Boolean);
 const printerBrands=value=>PRINTER_MANUFACTURERS.filter(m=>new RegExp(`\\b${m.id}\\b`,'iu').test(clean(value)));
@@ -119,12 +122,20 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function driveFileSizeIssue(issue){
+  if(/\b(?:click\w*|grind\w*|ransom\w*|encrypt\w*|deleted|lost|scam|malware|format the disk|format the drive|write.protected)\b/iu.test(issue))return false;
+  return /\btoo large for (?:the )?destination file system\b/iu.test(issue)||
+    /\b(?:fat32|usb (?:flash )?(?:drive|stick)|thumb drive|flash drive|external (?:drive|disk))\b/iu.test(issue)&&
+    /\b(?:file (?:is )?too (?:large|big)|(?:large|big) file)\b/iu.test(issue);
+}
+const driveFileSizeRoute=c=>c.category==='storage'&&driveFileSizeIssue(c.issue);
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
   if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
+  if(driveFileSizeIssue(s))return 'storage';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
@@ -261,6 +272,30 @@ export function buildHelpGuide(input={}){
     base.questions=['os','app'];base.title='Separate the account from the app.';base.firstActions=['Keep the exact error message.','Try the provider’s official webmail site.','Do not send INTA your password or recovery codes.'];
     base.steps=[step('email-web','Check webmail first',['Open your email provider’s official website from your own bookmark or typed address.','Check whether you can sign in and see recent mail.','If webmail fails too, record that error; changing the desktop app may not help.'],'You know whether the account works independently of the app.',['outlook']),step('email-quota','Check storage and stuck mail',['Check mailbox and cloud-storage limits in the provider’s account settings.','Look in Outbox for a stuck large attachment. Save its contents before removing or changing it.','Try a small message to an address you own, if you want to test sending.'],'The mailbox has space and a small test can send and arrive.',['outlook','outlookWeb']),step('email-sync','Check the app connection',['In classic Outlook, check whether the status says Working Offline; the Send/Receive tab’s Work Offline control toggles that mode.','In new Outlook, use View → Sync when that option is available for your account. Other providers may use different controls.','If you recently changed the account password, sign in through the app’s official account prompt. Keep the password private.'],'The app reconnects and new messages appear.',['outlook']),step('email-handoff','Keep the account data safe',['If problems remain, record the app name, device and exact error.','Do not remove an account or delete its profile before checking that local mail and drafts are backed up.','Message INTA with the results of the webmail and app checks.'],'INTA can narrow the next step without risking locally stored messages.',['outlook'])];
     base.tools=[{...SOURCES.outlook,detail:'Steps are separated for new and classic Outlook.'}];
+  }else if(driveFileSizeRoute(c)){
+    const sources=c.os==='macos'?['fileSizeLimits','macDiskFormats']:['fileSizeLimits'];
+    base.questions=['os'];base.title='Check the file-size limit before clearing space.';
+    base.intro='One file can be too large for a USB drive’s format even when the drive has plenty of free space.';
+    base.firstActions=['Keep the original file and note the exact copy error.','Check the file’s size and the destination drive’s free space and format.','Do not format or erase the drive to test this.'];
+    base.steps=[
+      step('drive-file-size-check','Compare file size, free space and drive format',[
+        isWindows(c)?'In File Explorer, check the file’s Properties → Size. In This PC, open Properties for the destination drive to see its File system and free space.':c.os==='macos'?'In Finder, select the file and choose File → Get Info to see its Size. Select the destination volume and use Get Info again to check Format and Available.':'Check the size of the original file and the format and free space of the exact destination volume. Choose the computer above for the Windows or Mac steps.',
+        'If the file is larger than the available space, the destination is too full for this copy. That is separate from the format’s single-file limit.',
+        'A FAT32 volume cannot hold a single file of 4 GiB (4,294,967,296 bytes) or more, regardless of the available space. If the drive is not FAT32, do not assume that limit is the cause.',
+      ],'You can tell whether this copy exceeds the free space or an identified FAT32 file-size limit.',sources),
+      step('drive-file-size-destination','Use a compatible destination without erasing this drive',[
+        'Try a different drive that is already formatted for large files and has enough room. An exFAT drive is one option for Windows and Mac if the receiving device also supports it.',
+        'If the drive goes into a TV, console, camera or other device, check that model’s supported formats first. Do not change an existing drive just to try a different format.',
+        'If a drive instead asks to be formatted, disappears repeatedly or has unreadable files, stop and keep it unchanged. Treat that as a separate storage problem.',
+      ],'You have another compatible destination without changing or erasing the original drive.',sources),
+      step('drive-file-size-verify','Copy and check the result before moving anything',[
+        'Copy rather than move the file. When the copy finishes, compare its size with the original and open it on the receiving device if possible.',
+        'Keep the original until the copied file works where you need it.',
+        'If the copy still fails despite enough free space and a compatible format, report the exact error, file size, and destination format to INTA.',
+      ],'The full copy opens on the intended device, or you have the details needed to diagnose the failure.',sources),
+    ];
+    base.tools=sourceLinks(sources).map(source=>({...source,detail:'Reference only. No need to erase the drive for these checks.'}));
+    base.escalation='Tell INTA the exact error, file size, drive format, available space and the device that needs to read the file.';
   }else if(c.category==='storage'){
     const loss=/missing|lost|delete|recover|click|grind|encrypt|ransom/u.test(c.issue.toLowerCase());
     base.questions=['os'];base.title=loss?'Protect the files before trying repairs.':'Let’s check your storage.';base.firstActions=['Tell us which drive or files are affected.','Check whether you have a separate working backup.','If files are missing or the drive is noisy, stop adding data to that drive.'];
@@ -283,6 +318,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(driveFileSizeRoute(c))base.key+='|drive-file-size';
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -319,5 +355,5 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  return helpRequestContext(changed||driveFileSizeRoute(context)!==driveFileSizeRoute(prior)?createHelpState(context):{...state,context},intent);
 }
