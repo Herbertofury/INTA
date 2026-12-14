@@ -1,4 +1,4 @@
-"""Offline qualification of exact metadata and identity refusals."""
+"""Offline qualification of metadata, identity and upgrade evidence."""
 import importlib.util
 from pathlib import Path
 import tempfile
@@ -9,6 +9,10 @@ SCRIPT = Path(__file__).resolve().parents[1] / "verify-release.py"
 spec = importlib.util.spec_from_file_location("release_preflight", SCRIPT)
 preflight = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(preflight)
+
+upgrade_spec = importlib.util.spec_from_file_location("owner_upgrade", SCRIPT.with_name("verify-owner-upgrade.py"))
+upgrade = importlib.util.module_from_spec(upgrade_spec)
+upgrade_spec.loader.exec_module(upgrade)
 
 V23 = ("Verified using v2 scheme (APK Signature Scheme v2): true\n"
        "Verified using v3 scheme (APK Signature Scheme v3): true\n")
@@ -74,6 +78,88 @@ class PreflightTest(unittest.TestCase):
         with patch.object(preflight, "inspect") as inspect, self.assertRaises(preflight.Refused):
             preflight.verify("baseline", Path("."), Path("fixture.apk"), "f"*64, TEST_SIGNER, False)
         inspect.assert_not_called()
+
+
+class UpgradeSnapshotTest(unittest.TestCase):
+    def setUp(self):
+        self.files = {}
+        self.directories = set()
+        self.dumps = []
+        self.taps = []
+        self.adb = self.enterContext(patch.object(upgrade.subprocess, "check_output", side_effect=self.respond))
+        self.enterContext(patch.object(upgrade.time, "sleep"))
+
+    def respond(self, cmd, timeout):
+        self.assertEqual(cmd[:3], ["fixture", "-s", "emulator-5584"])
+        self.assertEqual(timeout, 25)
+        match cmd[3:]:
+            case ["shell", "am", "force-stop" | "start", *_]:
+                pass
+            case ["shell", "input", "tap", x, y]:
+                self.taps.append((x, y))
+            case ["shell", "mkdir", folder]:
+                self.assertRegex(folder, r"^/sdcard/inta-upgrade-[0-9a-f]{32}$")
+                if folder in self.directories:
+                    raise FileExistsError
+                self.directories.add(folder)
+            case ["shell", "uiautomator", "dump", path]:
+                self.dumps.append(path)
+                state = next(self.frames)
+                if state is None:
+                    return b"ERROR: could not get idle state."
+                self.files[path] = (
+                    f'<hierarchy><node text="Confirm scope and back up" checked="{state}" '
+                    'enabled="true" bounds="[2,4][20,30]"/></hierarchy>'
+                ).encode()
+            case ["exec-out", "cat", path]:
+                return self.files.get(path, b"")
+            case ["shell", "rm", "-f", path]:
+                self.assertEqual(path, self.dumps[-1])
+                self.files.pop(path, None)
+            case ["shell", "rmdir", folder]:
+                self.directories.remove(folder)
+            case _:
+                self.fail(f"Unexpected command: {cmd}")
+        return b""
+
+    def exercise(self, action, *frames):
+        self.frames = iter(frames)
+        upgrade.main("fixture", "emulator-5584", action)
+
+    def test_fresh_record_and_check(self):
+        self.exercise("record", "false", "true")
+        self.exercise("check", "true")
+        self.assertEqual(self.taps, [("11", "17")])
+        self.assertEqual(len(set(self.dumps)), 3)
+        self.assertFalse(self.files or self.directories)
+
+    def test_no_write_cannot_reuse_checked_baseline(self):
+        self.exercise("record", "false", "true")
+        with self.assertRaisesRegex(RuntimeError, "upgrade UI snapshot"):
+            self.exercise("check", None)
+        self.assertFalse(self.files or self.directories)
+
+    def test_unchecked_candidate_never_tapped(self):
+        with self.assertRaisesRegex(RuntimeError, "did not retain"):
+            self.exercise("check", *(["false"] * 8))
+        self.assertEqual(len(set(self.dumps)), 8)
+        self.assertFalse(self.taps or self.files or self.directories)
+
+    def test_refuse_unclean_record_and_unowned_paths(self):
+        for serial, action in (("other", "record"), ("emulator-5584", "other")):
+            with self.assertRaises(ValueError):
+                upgrade.main("fixture", serial, action)
+        self.adb.assert_not_called()
+        with self.assertRaisesRegex(ValueError, "already populated"):
+            self.exercise("record", "true")
+        self.assertFalse(self.taps or self.files or self.directories)
+        folder = "/sdcard/inta-upgrade-" + "1" * 32
+        self.directories.add(folder)
+        self.files[folder + "/ui.xml"] = b"untouched"
+        with patch.object(upgrade.secrets, "token_hex", return_value="1" * 32), self.assertRaises(FileExistsError):
+            self.exercise("check", "true")
+        self.assertEqual(self.directories, {folder})
+        self.assertEqual(self.files, {folder + "/ui.xml": b"untouched"})
 
 
 if __name__ == "__main__":
