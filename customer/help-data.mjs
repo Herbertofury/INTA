@@ -36,6 +36,8 @@ export const POPUP_TYPES = Object.freeze([
   {id:'remote',label:'I let someone connect to the computer'},
 ]);
 export const SOURCES = Object.freeze({
+  windowsAppControl:{label:'Microsoft: Windows app and browser protection',url:'https://support.microsoft.com/en-us/windows/security/windows-security/app-browser-control-in-the-windows-security-app'},
+  windowsProtectionHistory:{label:'Microsoft: Windows Security Protection History',url:'https://support.microsoft.com/en-us/windows/security/windows-security/protection-history-in-the-windows-security-app'},
   chromeNotifications:{label:'Chrome notification settings',url:'https://support.google.com/chrome/answer/3220216'},
   chromeAndroid:{label:'Chrome for Android notification settings',url:'https://support.google.com/chrome/answer/3220216?co=GENIE.Platform%3DAndroid&hl=en'},
   androidNotifications:{label:'Android app notification controls',url:'https://support.google.com/android/answer/9079661'},
@@ -119,10 +121,18 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function appBlockWarning(issue){
+  if(/\b(?:scam|fake|remote (?:access|control)|tech support|browser (?:tab|pop.up)|ran (?:it|the installer)|installed (?:it|anyway)|malware|trojan|virus|ransom\w*)\b/iu.test(issue))return '';
+  if(/\bsmart app control\b/iu.test(issue)&&/\b(?:block\w*|warn\w*|prevent\w*)\b/iu.test(issue))return 'smart-app-control';
+  if(/\bwindows protected your pc\b/iu.test(issue)||/\bsmartscreen\b/iu.test(issue)&&/\b(?:block\w*|unrecognized|prevent\w*)\b/iu.test(issue))return 'smartscreen';
+  return '';
+}
+const appBlockRoute=c=>['malware','popup'].includes(c.category)&&c.popup!=='remote'&&['unknown','windows10','windows11'].includes(c.os)?appBlockWarning(c.issue):'';
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
   if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
+  if(appBlockWarning(s))return 'malware';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
@@ -223,7 +233,30 @@ function malwareSteps(c){
 export function buildHelpGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
-  if(c.category==='popup'||c.category==='malware'){
+  if(appBlockRoute(c)){
+    const smart=appBlockRoute(c)==='smart-app-control',sources=['windowsAppControl','windowsProtectionHistory'];
+    base.questions=['os'];base.title=smart?'Keep the app blocked and verify the source.':'Check the installer before trying it again.';
+    base.intro=smart?'Smart App Control is a Windows 11 protection. A block is a reason to check the app, not evidence that you should turn protection off.':'SmartScreen can warn about an unrecognized download. A reputation warning alone does not prove the file is either safe or malicious.';
+    base.firstActions=['Close the warning without running the file.','Record the exact message, app name and any publisher shown.','Check the publisher’s own download page or ask your IT administrator.'];
+    base.steps=[
+      step('windows-app-block-stop','Leave the file unopened and identify the warning',[
+        'Keep the file closed. Do not choose to run it anyway, change protection settings, or download another copy from a link in an unexpected message.',
+        'Open Windows Security yourself from Start. Review App & browser control. If there is a related event in Protection History, record the exact wording; not seeing an event does not establish that the file is safe.',
+        'If the file already ran or you notice unusual activity afterward, report that separately to INTA or your administrator.',
+      ],'You can describe what Windows displayed and whether the app actually ran.',sources),
+      step('windows-app-block-publisher','Verify the publisher and installation route',[
+        'Find the app independently on the publisher’s official site or Microsoft Store if it is offered there. Compare the app name, publisher and version before considering a replacement.',
+        'If you cannot verify the download or the publisher is unexpected, keep the file unopened. If it is a work or school PC, ask your administrator for the approved software source.',
+        'If an official copy still shows the warning, ask the publisher or IT to review it. Do not disable protection or allow the original file just to make the warning disappear.',
+      ],'You have an approved source to check, or a precise escalation without weakening protection.',sources),
+      step('windows-app-block-proof','Proceed only with a verified, approved copy',[
+        'If your administrator or the publisher confirms a suitable version, use that approved route. Confirm the normal installer opens without dismissing a security warning.',
+        'If the warning remains, keep it blocked and provide the app name, version, publisher and exact message. Do not send the executable or private download links unless IT asks through an approved channel.',
+      ],'Only a verified copy runs without an override, or the app stays blocked pending review.',sources),
+    ];
+    base.tools=sourceLinks(sources).map(source=>({...source,detail:'Official reference. Leave the protection enabled.'}));
+    base.escalation='Tell INTA the exact warning, publisher and whether the file ran. For managed Windows devices, use your organization’s approved software process.';
+  }else if(c.category==='popup'||c.category==='malware'){
     base.title=c.popup==='remote'?'Let’s secure the computer first.':c.category==='malware'?'Check suspicious software.':'Let’s stop those unwanted alerts.';
     base.intro='A website notification can look alarming without proving an infection. The kind of alert decides the next step.';
     base.questions=['os','browser','popup'];
@@ -283,6 +316,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(appBlockRoute(c))base.key+='|'+appBlockRoute(c);
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -319,5 +353,5 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  return helpRequestContext(changed||appBlockRoute(context)!==appBlockRoute(prior)?createHelpState(context):{...state,context},intent);
 }
