@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the built Hub's mobile drawer and global search with keyboard and touch."""
+"""Check the built Hub's navigation, global search and Command Center with keyboard and touch."""
 import argparse
 from pathlib import Path
 
@@ -169,6 +169,77 @@ def check_search(page):
     expect(field).to_have_value("")
 
 
+def check_command_center(page):
+    menu = page.locator("#mobile-menu")
+    if menu.is_visible():
+        menu.tap()
+    page.locator('[data-nav="command-center"]').press("Enter")
+    field = page.locator("#command-center-search")
+    shell = page.locator("#command-center-shell")
+    risk = page.locator("#command-center-risk")
+    active = page.locator('[data-command-category][aria-pressed="true"]')
+    visible = page.locator("[data-command-item]:visible")
+    commands, workflows, toolkits = page.evaluate("""() => {
+      const {commands, workflows, toolkits} = window.INTA_DATA.commandCenter;
+      return [commands.length, workflows.length, toolkits.length];
+    }""")
+
+    def selected(view):
+        expect(page.locator('[data-command-view][aria-pressed="true"]')).to_have_attribute("data-command-view", view)
+        expect(page.locator(f"#command-panel-{view}")).to_be_visible()
+        expect(page.locator(f'[data-command-panel]:not([data-command-panel="{view}"]):visible')).to_have_count(0)
+
+    selected("commands")
+    page.locator('[data-command-category="diagnostics"]').tap()
+    shell.select_option("PowerShell")
+    risk.select_option("read-only")
+    field.fill("technician baseline")
+    expect(visible).to_have_attribute("data-command-item", "win-baseline")
+    page.locator('[data-command-view="workflows"]').press("Enter")
+    selected("workflows")
+    expect(page.locator(".command-workflow-card:visible")).to_have_count(workflows)
+    page.locator('[data-command-view="toolkits"]').tap()
+    selected("toolkits")
+    expect(page.locator(".command-toolkit-card:visible")).to_have_count(toolkits)
+    page.locator('[data-command-view="commands"]').press("Space")
+    selected("commands")
+    expect(page.locator(".command-center-maintenance")).to_be_visible()
+    expect(active).to_have_attribute("data-command-category", "diagnostics")
+    expect(shell).to_have_value("PowerShell")
+    expect(risk).to_have_value("read-only")
+    expect(field).to_have_value("technician baseline")
+    expect(visible).to_have_attribute("data-command-item", "win-baseline")
+
+    page.get_by_role("button", name="Clear filters", exact=True).press("Enter")
+    expect(field).to_be_focused()
+    for control in (field, shell, risk):
+        expect(control).to_have_value("")
+    expect(active).to_have_attribute("data-command-category", "all")
+    expect(visible).to_have_count(commands)
+    expect(page.locator("#command-center-count")).to_have_text(f"{commands} of {commands} commands")
+
+    # Reopening a workflow must not leave its last command's hash active.
+    # Follow internal reference links only; never copy or execute a command.
+    shortcut = page.locator('.command-workflow-card a[href^="#command-center?"]').first
+    for _ in range(2):
+        page.locator('[data-command-view="workflows"]').press("Enter")
+        selected("workflows")
+        title = shortcut.inner_text()
+        shortcut.press("Enter")
+        selected("commands")
+        expect(field).to_have_value(title)
+    page.go_back()
+    selected("workflows")
+    page.go_forward()
+    selected("commands")
+    expect(field).to_have_value(title)
+    page.get_by_role("button", name="Clear filters", exact=True).tap()
+    page.reload()
+    selected("commands")
+    expect(field).to_have_value("")
+    expect(visible).to_have_count(commands)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--html", type=Path, default=Path("site/index.html"))
@@ -188,11 +259,12 @@ def main():
             for width in (390, 1280):
                 page.set_viewport_size({"width": width, "height": 844})
                 check_search(page)
+                check_command_center(page)
             assert not errors, errors
             assert not requests, requests
         finally:
             browser.close()
-    print("PASS offline Hub navigation: keyboard, touch, search, saved tools and 390 → 1280 → 390 resize.")
+    print("PASS offline Hub navigation: keyboard, touch, search, Command Center, saved tools and 390 → 1280 → 390 resize.")
 
 
 if __name__ == "__main__":
