@@ -90,7 +90,7 @@ class DevelopmentStagingTests(unittest.TestCase):
         with patch.object(self.worker, "time", SimpleNamespace(time=lambda: 42)):
             self.worker.rollback()
         previous = self.pointers["previous.txt"].decode()
-        self.pointers["active.txt"] = (previous + "\n").encode()
+        self.pointers["active.txt"] = (previous + os.linesep).encode()
         self.worker.subprocess.run.assert_called_once_with(
             [str(WORKER.resolve().with_name("INTA Verify.exe")),
              str(self.worker.HOME / "revisions" / previous), previous], check=True,
@@ -130,7 +130,7 @@ class DevelopmentStagingTests(unittest.TestCase):
                 raise OSError("receipt unavailable")
             atomic(path, content)
 
-        self.pointers["active.txt"] = b"c" * 64 + b"\n"
+        self.pointers["active.txt"] = b"c" * 64 + os.linesep.encode()
         with patch.object(self.worker, "atomic", side_effect=fail_status) as write:
             with self.assertRaisesRegex(RuntimeError, r"saved active\.txt.*status\.json"):
                 self.worker.rollback()
