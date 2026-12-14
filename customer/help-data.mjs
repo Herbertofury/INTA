@@ -36,6 +36,8 @@ export const POPUP_TYPES = Object.freeze([
   {id:'remote',label:'I let someone connect to the computer'},
 ]);
 export const SOURCES = Object.freeze({
+  chromeCertificate:{label:'Google: Chrome connection and certificate errors',url:'https://support.google.com/chrome/answer/95669'},
+  firefoxCertificate:{label:'Mozilla: time-related errors on secure websites',url:'https://support.mozilla.org/en-US/kb/troubleshoot-time-errors-secure-websites'},
   chromeNotifications:{label:'Chrome notification settings',url:'https://support.google.com/chrome/answer/3220216'},
   chromeAndroid:{label:'Chrome for Android notification settings',url:'https://support.google.com/chrome/answer/3220216?co=GENIE.Platform%3DAndroid&hl=en'},
   androidNotifications:{label:'Android app notification controls',url:'https://support.google.com/android/answer/9079661'},
@@ -119,10 +121,17 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function certificateWarning(issue=''){
+  if(/\b(?:scam|fake|tech support|remote access|malware|virus|phishing|smok\w*|burning|liquid|spill)\b/iu.test(issue))return '';
+  if(/\b(?:err_cert_date_invalid|sec_error_expired_certificate|mozilla_pkix_error_not_yet_valid_certificate|your (?:computer )?clock is (?:ahead|behind|wrong))\b/iu.test(issue))return 'certificate-date';
+  return /\b(?:your connection (?:is not|isn['’]t) private|certificate (?:error|warning)|err_cert_authority_invalid|err_cert_common_name_invalid|sec_error_unknown_issuer)\b/iu.test(issue)?'certificate-trust':'';
+}
+const certificateRoute=c=>c.category==='popup'&&!['remote','downloaded'].includes(c.popup)?certificateWarning(c.issue):'';
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
   if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
+  if(certificateWarning(s))return 'popup';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
@@ -223,7 +232,29 @@ function malwareSteps(c){
 export function buildHelpGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
-  if(c.category==='popup'||c.category==='malware'){
+  if(certificateRoute(c)){
+    const date=certificateRoute(c)==='certificate-date',sources=c.browser==='chrome'?['chromeCertificate']:c.browser==='firefox'?['firefoxCertificate']:['chromeCertificate','firefoxCertificate'];
+    base.questions=['os','browser'];base.title='Stop at the browser’s certificate warning.';
+    base.intro='The browser could not confirm that this connection is secure. That does not prove malware or tell you whether the problem is on your device, the network or the site.';
+    base.firstActions=['Do not continue past the warning or enter passwords or payment information.','Write down the exact error code and the site’s domain, not the full private link.','Compare a known safe site from your usual bookmark on a trusted connection.'];
+    base.steps=[
+      step('certificate-stop','Keep the warning in place',[
+        'Close the affected tab if you do not need it. Do not accept a certificate exception or install a certificate offered by the page.',
+        'Record just the domain and error code. Always use a saved bookmark or a known official address rather than a link in an unexpected message.',
+      ],'No sensitive information has been entered on the blocked connection.',sources),
+      step('certificate-scope',date?'Check the date, then compare a trusted site':'Find out whether one site or several are affected',[
+        date?'Compare the device’s date, time and time zone with a trusted device. If they are wrong, correct them using the device’s normal automatic settings, or contact IT if they are managed. A correct clock does not prove the site’s certificate is valid.':'On your usual trusted network, open one other familiar HTTPS site using its known address. Do not test by signing in on a page that warns.',
+        'If only one site warns and the address is correct, tell that site’s owner through a separate trusted route. If several familiar sites warn, compare on a different trusted device or network and report what changed.',
+        'On work or school equipment, or when the problem occurs only on a work network, ask the administrator. Do not disable security software or change certificate trust settings.',
+      ],'You know whether the warning follows one site, a device or a network, or have the exact results to report.',sources),
+      step('certificate-verify','Only continue after the warning is gone',[
+        'Open the intended site again from a trusted bookmark. Confirm the exact domain and that there is no security warning before entering information.',
+        'If it still warns, leave the page blocked and share the domain, error code, browser and comparison results with the appropriate support contact.',
+      ],'The intended site opens normally without a warning, or you have a safe handoff.',sources),
+    ];
+    base.tools=sourceLinks(sources).map(source=>({...source,detail:'Official browser reference. Do not bypass the warning.'}));
+    base.escalation='Send INTA the public domain, exact error code, browser, device and whether other known sites work. Do not include credentials or a private URL.';
+  }else if(c.category==='popup'||c.category==='malware'){
     base.title=c.popup==='remote'?'Let’s secure the computer first.':c.category==='malware'?'Check suspicious software.':'Let’s stop those unwanted alerts.';
     base.intro='A website notification can look alarming without proving an infection. The kind of alert decides the next step.';
     base.questions=['os','browser','popup'];
@@ -283,6 +314,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(certificateRoute(c))base.key+='|'+certificateRoute(c);
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -319,5 +351,5 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  return helpRequestContext(changed||certificateRoute(context)!==certificateRoute(prior)?createHelpState(context):{...state,context},intent);
 }
