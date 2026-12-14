@@ -36,6 +36,7 @@ export const POPUP_TYPES = Object.freeze([
   {id:'remote',label:'I let someone connect to the computer'},
 ]);
 export const SOURCES = Object.freeze({
+  filePathLengths:{label:'Microsoft: file path limits in Windows, Office and OneDrive',url:'https://support.microsoft.com/en-us/onedrive/what-are-file-path-length-limits'},
   chromeNotifications:{label:'Chrome notification settings',url:'https://support.google.com/chrome/answer/3220216'},
   chromeAndroid:{label:'Chrome for Android notification settings',url:'https://support.google.com/chrome/answer/3220216?co=GENIE.Platform%3DAndroid&hl=en'},
   androidNotifications:{label:'Android app notification controls',url:'https://support.google.com/android/answer/9079661'},
@@ -119,12 +120,20 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function longFilePath(issue){
+  if(/\b(?:lost|deleted|grinding|clicking|ransom\w*|smok\w*|burning|liquid|spill|scam|phishing|malware)\b|\bmissing files\b/iu.test(issue))return '';
+  if(!/\b(?:destination path too long|file path (?:is )?too long|file ?name (?:is )?too long|path (?:is )?too long)\b/iu.test(issue))return '';
+  if(/\b(?:website|url|browser|link)\b/iu.test(issue)&&!/\b(?:file|folder|onedrive|sharepoint|extract)\b/iu.test(issue))return '';
+  return /\b(?:onedrive|sharepoint|sync(?:ing)?)\b/iu.test(issue)?'cloud-file-path':'local-file-path';
+}
+const filePathRoute=c=>c.category==='storage'?longFilePath(c.issue):'';
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
   if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
+  if(longFilePath(s))return 'storage';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
@@ -261,6 +270,34 @@ export function buildHelpGuide(input={}){
     base.questions=['os','app'];base.title='Separate the account from the app.';base.firstActions=['Keep the exact error message.','Try the provider’s official webmail site.','Do not send INTA your password or recovery codes.'];
     base.steps=[step('email-web','Check webmail first',['Open your email provider’s official website from your own bookmark or typed address.','Check whether you can sign in and see recent mail.','If webmail fails too, record that error; changing the desktop app may not help.'],'You know whether the account works independently of the app.',['outlook']),step('email-quota','Check storage and stuck mail',['Check mailbox and cloud-storage limits in the provider’s account settings.','Look in Outbox for a stuck large attachment. Save its contents before removing or changing it.','Try a small message to an address you own, if you want to test sending.'],'The mailbox has space and a small test can send and arrive.',['outlook','outlookWeb']),step('email-sync','Check the app connection',['In classic Outlook, check whether the status says Working Offline; the Send/Receive tab’s Work Offline control toggles that mode.','In new Outlook, use View → Sync when that option is available for your account. Other providers may use different controls.','If you recently changed the account password, sign in through the app’s official account prompt. Keep the password private.'],'The app reconnects and new messages appear.',['outlook']),step('email-handoff','Keep the account data safe',['If problems remain, record the app name, device and exact error.','Do not remove an account or delete its profile before checking that local mail and drafts are backed up.','Message INTA with the results of the webmail and app checks.'],'INTA can narrow the next step without risking locally stored messages.',['outlook'])];
     base.tools=[{...SOURCES.outlook,detail:'Steps are separated for new and classic Outlook.'}];
+  }else if(filePathRoute(c)){
+    const cloud=filePathRoute(c)==='cloud-file-path',sources=['filePathLengths'];
+    base.questions=['os'];base.title=cloud?'Check the full path in the sync destination.':'Check the folder path, not the file size.';
+    base.intro='A path includes the file name and all the folders leading to it. A small file can hit a path length limit, and different apps and destinations can enforce different limits.';
+    base.firstActions=['Keep the original and note the exact error.','Check the full destination path, including the file name and every parent folder.','Try one non-sensitive copy or extraction in a short, approved path before changing anything shared.'];
+    base.steps=[
+      step('file-path-identify','Find where the path gets long',[
+        'Note the app that reported the error and whether you were copying, extracting an archive, or syncing. Do not include sensitive filenames or internal folder paths in a support message.',
+        'Check the requested destination path. For an archive, include its internal folder names as well as the folder you are extracting into.',
+        'If the message says the file itself is too large or the disk is full, record that instead. Those are different problems.',
+      ],'You know the operation, destination type and which part adds length.',sources),
+      cloud?step('file-path-cloud','Test sync without renaming shared work',[
+        'On OneDrive or SharePoint, use one non-sensitive test copy in an approved shallow folder, if your permissions allow. Moving or renaming a live shared folder can affect other people and their links.',
+        'Check whether the copy appears in the correct library in the web browser and opens there. A local file does not prove it synced.',
+        'If a shorter path works, ask the folder owner about a coordinated change. Do not bulk rename shared folders, change sync settings or remove your account for this test.',
+      ],'The short path works, or you can report whether the local copy or sync failed.',sources):
+      step('file-path-local','Try a shorter path without moving the original',[
+        'Choose a folder you can use that sits a few levels higher, and test by copying one file, not moving it. Keep the original extension.',
+        'If you were extracting an archive, retry into an empty, short destination folder you control. Compare the test result without replacing or deleting the original archive.',
+        'A short path working in one app does not prove every app or sync service supports the longer path. Do not change system policy or the registry to test this.',
+      ],'One test copy or extraction succeeds at a shorter path, or the exact error remains.',sources),
+      step('file-path-proof','Open the result before changing the original',[
+        'Open the test file from the new location. If the original operation was sync, open the copy from the intended online library as well.',
+        'Keep the original until you know the actual app or receiving person can use the new copy. If it still fails, share the exact error and the operation, not private path contents.',
+      ],'The intended copy opens from its destination, or you have isolated the failure.',sources),
+    ];
+    base.tools=[{...SOURCES.filePathLengths,detail:'Official limits vary by platform and app; use the comparison above to isolate the cause.'}];
+    base.escalation='Tell INTA which app and operation failed, the exact error, whether the destination was local or synced, and whether a shorter test path worked.';
   }else if(c.category==='storage'){
     const loss=/missing|lost|delete|recover|click|grind|encrypt|ransom/u.test(c.issue.toLowerCase());
     base.questions=['os'];base.title=loss?'Protect the files before trying repairs.':'Let’s check your storage.';base.firstActions=['Tell us which drive or files are affected.','Check whether you have a separate working backup.','If files are missing or the drive is noisy, stop adding data to that drive.'];
@@ -283,6 +320,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(filePathRoute(c))base.key+='|'+filePathRoute(c);
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -319,5 +357,5 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  return helpRequestContext(changed||filePathRoute(context)!==filePathRoute(prior)?createHelpState(context):{...state,context},intent);
 }
