@@ -6,7 +6,7 @@ namespace INTA.Desktop;
 
 internal sealed class FavoriteTweaksWindow : Form
 {
-    private readonly FavoriteTweaks _favorites = new(AppContext.BaseDirectory);
+    private readonly FavoriteTweaks _favorites;
     private readonly bool _highContrast = SystemInformation.HighContrast;
     private readonly Version _version = Environment.OSVersion.Version;
     private readonly FlowLayoutPanel _cards = new()
@@ -17,8 +17,9 @@ internal sealed class FavoriteTweaksWindow : Form
     private readonly Label _feedback = new() { Dock = DockStyle.Fill, AutoSize = true, AccessibleName = "Favorite Tweaks status" };
     private readonly Dictionary<FavoriteTweak, Panel> _panels = new();
 
-    internal FavoriteTweaksWindow()
+    internal FavoriteTweaksWindow(FavoriteTweaks? favorites)
     {
+        _favorites = favorites ?? new FavoriteTweaks(AppContext.BaseDirectory);
         Text = "INTA Desktop · System Optimization";
         StartPosition = FormStartPosition.CenterParent;
         Size = new Size(800, 615);

@@ -120,7 +120,9 @@ try {
     $search.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('7-Zip')
     $null = Wait-InstalledUi $workbench { Find-InstalledElement $window $nameProperty 'Review installation for 7-Zip' } 'the 7-Zip installation review'
     $null = Wait-InstalledUi $workbench { Find-InstalledElement $window $nameProperty 'Review launch for 7-Zip' } 'the 7-Zip launch review'
-    # Opening review controls is not required to prove startup; no tool is installed/launched.
+    # Neither 7-Zip action runs. Exercise only the bundled System Tools child.
+    $proof = Join-Path $PSScriptRoot '../../tests/INTA.WorkbenchMaintenance.Proof/verify-system-tools.ps1'
+    & $proof -WorkspaceWindow $window -Workbench $workbench -InstallRoot $InstallRoot -VerifiedPortableRoot $VerifiedPortableRoot
 } finally {
     try { if ($null -ne $workbench) { Close-OwnedInstalledProcess $workbench } }
     finally { if ($null -ne $launcher) { Close-OwnedInstalledProcess $launcher } }
