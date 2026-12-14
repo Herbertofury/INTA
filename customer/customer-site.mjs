@@ -392,6 +392,7 @@ async function refreshApi(){
     if(attempt!==apiRefreshSequence)return false;
     if(session?.user?.id&&session.user.id!==updated.user?.id)activity.clear();
     apiConfig=config;session=updated;
+    confirmRequestOwner(updated);
   }catch{
     if(attempt!==apiRefreshSequence)return false;
     if(session?.authenticated)activity.clear();
@@ -457,17 +458,89 @@ async function loadRequests(){const list=$('#request-list');if(!list||currentVie
 function confirmDelete(id,reference){openInfo('Remove this request?',`<p>Delete <strong>${esc(reference)}</strong> and the personal details you submitted. This cannot be undone. If you already arranged an appointment by phone or email, contact INTA to cancel that appointment.</p><div class="account-actions"><button class="button secondary" id="delete-cancel">Keep it</button><button class="button primary" id="delete-confirm">Delete request</button></div>`,'YOUR INFORMATION');$('#delete-cancel').addEventListener('click',()=>hideDialog(infoDialog));$('#delete-confirm').addEventListener('click',async event=>{const button=event.currentTarget;button.disabled=true;try{const response=await fetch(`./api/requests/${encodeURIComponent(id)}`,{method:'DELETE',credentials:'same-origin',headers:{'Content-Type':'application/json','X-INTA-CSRF':session.csrfToken},body:'{}',signal:AbortSignal.timeout(10000)});if(!response.ok){const data=await response.json();throw new Error(data.error?.message||'The request could not be deleted.');}hideDialog(infoDialog);toast('Request deleted.');loadRequests();}catch(error){toast(error.message);button.disabled=false;}});}
 
 function formData(){const values=new FormData(form);return {name:String(values.get('name')||'').trim(),email:String(values.get('email')||'').trim(),phone:String(values.get('phone')||'').trim(),service:values.get('service'),mode:values.get('service')==='web-design'?'remote':values.get('mode'),customerType:values.get('service')==='web-design'?'business':values.get('customerType'),preferredDate:values.get('preferredDate')||'',preferredTime:values.get('preferredTime'),timezone:'America/Denver',contactMethod:values.get('contactMethod'),message:String(values.get('message')||'').trim(),consent:values.get('consent')==='on'};}
+
+// Keep inactive drafts only for this document. Switching between support
+// categories edits the same issue; feedback and site projects are separate.
+const requestDrafts = new Map();
+let editingService = form.elements.service.value;
+let requestOwner = null;
+
+function requestPurpose(service) {
+  return service === 'feedback' || service === 'web-design' ? service : 'support';
+}
+
+function loadRequestDraft(saved) {
+  $('#previous-request-draft')?.remove();
+  form.reset(); // Consent is deliberately not a draft field.
+  $('#request-review').replaceChildren();
+  $('#request-success').replaceChildren();
+  formStep = saved?.formStep ?? 0;
+  requestKey = saved?.requestKey ?? null;
+  lastGuidedDraft = saved?.lastGuidedDraft ?? '';
+  earlierRequestDraft = saved?.earlierRequestDraft ?? '';
+  if (saved) {
+    for (const key of requestFields) form.elements[key].value = saved.values[key];
+    if (saved.notes) form.elements.message.after(saved.notes);
+  }
+  editingService = form.elements.service.value;
+}
+
+function selectRequestDraft(service) {
+  const purpose = requestPurpose(service);
+  const switching = !editingService || requestPurpose(editingService) !== purpose;
+  if (switching) {
+    if (editingService) {
+      // A picker change has already updated the select. Save its prior value
+      // and the literal fields, not the trimmed/derived submission payload.
+      const values = Object.fromEntries(requestFields.map(key => [key, form.elements[key].value]));
+      values.service = editingService;
+      requestDrafts.set(requestPurpose(editingService), {
+        values, formStep, requestKey, lastGuidedDraft, earlierRequestDraft, notes: $('#previous-request-draft'),
+      });
+    }
+    loadRequestDraft(requestDrafts.get(purpose));
+    requestDrafts.delete(purpose);
+  }
+  if (service) form.elements.service.value = service;
+  editingService = form.elements.service.value;
+  return switching;
+}
+
+function confirmRequestOwner(updated) {
+  // Only a confirmed identity change ends a visit, not an unavailable session
+  // endpoint or a first signed-out response arriving after typing started.
+  if (typeof updated?.authenticated !== 'boolean' || (updated.authenticated && !updated.user?.id)) return;
+  const owner = updated.authenticated ? updated.user.id : null;
+  if (requestOwner && owner !== requestOwner) {
+    const purpose = requestPurpose(editingService);
+    requestDrafts.clear();
+    lastReceipt = null;
+    loadRequestDraft();
+    if (requestDialog.open && !submitting) {
+      openRequest(purpose === 'support' ? undefined : purpose);
+      form.elements.message.focus();
+    } else requestPicker?.sync();
+  }
+  requestOwner = owner;
+}
+
+function prefillRequestContact() {
+  if (!session?.authenticated) return;
+  if (!form.elements.name.value) form.elements.name.value = session.user.name;
+  if (!form.elements.email.value) form.elements.email.value = session.user.email;
+}
 function openRequest(service){
   if(submitting){showDialog(requestDialog);return;}
   if(infoDialog.open)hideDialog(infoDialog);if(helpDialog.open)hideDialog(helpDialog);
-  if(lastReceipt){form.reset();lastReceipt=null;requestKey=null;formStep=0;lastGuidedDraft='';earlierRequestDraft='';$('#previous-request-draft')?.remove();}
-  if(service){$('#request-service').value=service;formStep=0;requestKey=crypto.randomUUID();}
+  if(lastReceipt){editingService=null;lastReceipt=null;}
+  selectRequestDraft(service);
+  if(service){formStep=0;requestKey=crypto.randomUUID();}
   form.hidden=false;$('#request-success').hidden=true;$('.form-progress').hidden=false;$('#request-title').textContent='Let’s get it sorted.';
-  if(session?.authenticated){if(!form.elements.name.value)form.elements.name.value=session.user.name;if(!form.elements.email.value)form.elements.email.value=session.user.email;}
+  prefillRequestContact();
   if(!requestKey)requestKey=crypto.randomUUID();
   companion?.setContext('schedule');renderFormStep();showDialog(requestDialog);
   requestPicker?.sync();renderRequestTip();
-  if(!apiAttempted)refreshApi().then(()=>{if(requestDialog.open){if(session?.authenticated){if(!form.elements.name.value)form.elements.name.value=session.user.name;if(!form.elements.email.value)form.elements.email.value=session.user.email;}renderRouteNote();}});
+  if(!apiAttempted)refreshApi().then(()=>{if(requestDialog.open){prefillRequestContact();renderRouteNote();}});
 }
 function renderRequestKind(){
   const design=form.elements.service.value==='web-design', feedback=form.elements.service.value==='feedback';
@@ -517,6 +590,11 @@ $('#request-back').addEventListener('click',()=>{if(formStep>0){companion?.setRe
 form.addEventListener('input',event=>{if(!submitting){companion?.setRequestState?.('edit');requestKey=crypto.randomUUID();$('#form-error').hidden=true;if(event.target.name==='service')renderRequestKind();if(['message','service'].includes(event.target.name))renderRequestTip();}});
 $('#request-service').addEventListener('change',()=>{
   if(submitting)return;
+  if(selectRequestDraft(form.elements.service.value)){
+    formStep=0;
+    requestPicker?.sync();
+    prefillRequestContact();
+  }
   companion?.setRequestState?.('edit');
   requestKey=crypto.randomUUID();
   $('#form-error').hidden=true;
