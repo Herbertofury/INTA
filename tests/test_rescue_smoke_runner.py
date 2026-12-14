@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -21,6 +22,10 @@ if case == 'clean':
     Path(serial[5:]).write_bytes(b'INTA_SMOKE_START\\nXFCE ready\\nINTA_SMOKE_PASS\\n')
 elif case == 'partial':
     Path(serial[5:]).write_bytes(b'INTA_SMOKE_START\\n')
+elif case in ('no_monitor', 'rejected_monitor'):
+    import time
+    Path(serial[5:]).write_bytes(b'INTA_SMOKE_START\\nPrivate guest diagnostic\\n')
+    time.sleep(4)
 elif case == 'failed':
     Path(serial[5:]).write_bytes(b'INTA_SMOKE_START\\nXFCE ready\\nINTA_SMOKE_PASS\\n')
     sys.exit(17)
@@ -40,6 +45,19 @@ class RescueSmokeRunner(unittest.TestCase):
                 file = bin_dir / name
                 file.write_text(body, encoding="utf-8")
                 file.chmod(0o755)
+            if outcome == "rejected_monitor":
+                # Give the menu helper a distinctive status and private diagnostic.
+                shim = bin_dir / "python3"
+                shim.write_text("""#!/bin/sh
+if [ "$1" = "-" ]; then
+    echo "Private monitor diagnostic: $2" >&2
+    exit 29
+fi
+exec "$INTA_TEST_PYTHON" "$@"
+""", encoding="utf-8")
+                shim.chmod(0o755)
+            runtime = root / "private-runtime"
+            runtime.mkdir()
             iso = root / "candidate.iso"
             if not missing_iso:
                 iso.write_bytes(b"fixture, not an ISO image")
@@ -53,9 +71,11 @@ class RescueSmokeRunner(unittest.TestCase):
                 target.write_bytes(b"leave this untouched")
                 serial.symlink_to(target)
             env = {**os.environ, "PATH": str(bin_dir) + os.pathsep + os.environ["PATH"],
+                   "TMPDIR": str(runtime), "INTA_TEST_PYTHON": sys.executable,
                    "INTA_TEST_OUTCOME": outcome}
             result = subprocess.run([str(ROOT / "scripts/smoke-iso"), str(iso), "bios", str(diagnostics)],
                                     env=env, capture_output=True, timeout=8)
+            self.assertEqual(list(runtime.iterdir()), [])
             if linked_log:
                 self.assertEqual(target.read_bytes(), b"leave this untouched")
                 self.assertFalse(serial.is_symlink())
@@ -78,6 +98,17 @@ class RescueSmokeRunner(unittest.TestCase):
         failed, serial = self.launch("failed")
         self.assertEqual(failed.returncode, 17)
         self.assertEqual(serial, PASS)
+
+    def test_menu_selection_failure_preserves_only_current_serial_output(self):
+        for outcome, status in (("no_monitor", 1), ("rejected_monitor", 29)):
+            with self.subTest(outcome=outcome):
+                result, serial = self.launch(outcome, stale=True)
+                self.assertIn(b"Selecting the default bios live boot entry.", result.stdout)
+                self.assertEqual(result.returncode, status)
+                self.assertEqual(serial, b"INTA_SMOKE_START\nPrivate guest diagnostic\n")
+                self.assertIn(b"boot selection failed", result.stderr)
+                self.assertNotIn(b"Private", result.stdout + result.stderr)
+                self.assertNotIn(b"private-runtime", result.stdout + result.stderr)
 
     def test_old_diagnostic_symlink_is_replaced_without_touching_its_target(self):
         result, serial = self.launch("clean", linked_log=True)
