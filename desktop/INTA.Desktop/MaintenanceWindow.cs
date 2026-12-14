@@ -175,6 +175,9 @@ internal sealed class MaintenanceWindow : Form
     private void Open(MaintenanceView id, bool user)
     {
         if (_active == id) return;
+        // The filters are live while the first route preference is loading.
+        if (_active is null && (_search.TextLength != 0 || _recommended.Checked))
+            _filters.TryAdd(id, (_search.Text, _recommended.Checked));
         _active = id;
         _changed |= user;
         var view = MaintenanceCatalog.Get(id);

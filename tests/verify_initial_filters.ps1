@@ -1,0 +1,117 @@
+# pwsh -NoProfile -File tests/verify_initial_filters.ps1
+# Exercise the actual route, filter and Clear handlers on delayed fake controls.
+# No WinForms, user preference reads, workspaces, providers or real actions.
+$ErrorActionPreference = 'Stop'
+$root = Join-Path $PSScriptRoot '..'
+$source = [IO.File]::ReadAllText((Join-Path $root 'desktop/INTA.Desktop/MaintenanceWindow.cs'))
+$taxonomy = [IO.File]::ReadAllText((Join-Path $root 'native/desktop/interop/MaintenanceTaxonomy.cs'))
+$catalog = [IO.File]::ReadAllText((Join-Path $root 'desktop/INTA.Desktop/MaintenanceCatalog.cs')).Replace('namespace INTA.Desktop;', '')
+function Part([string]$from, [string]$to) {
+    $i = $source.IndexOf($from, [StringComparison]::Ordinal)
+    if ($i -lt 0) { throw "Missing start: $from" }
+    $j = $source.IndexOf($to, $i, [StringComparison]::Ordinal)
+    if ($j -le $i) { throw "Missing end: $to" }
+    $source.Substring($i, $j - $i)
+}
+$radio = Part 'target.CheckedChanged +=' 'links.Controls.Add(target);'
+$input = Part '_search.TextChanged +=' 'Resize += (_, _) => SizeRail();'
+$late = Part 'if (!IsDisposed' '};'
+$open = Part 'private void Open(MaintenanceView id, bool user)' 'private void ShowTools('
+$display = Part 'var choices = MaintenanceCatalog.Filter(' '_actions.SuspendLayout();'
+$code = @"
+#nullable enable
+$taxonomy
+namespace INTA.Desktop {
+$catalog
+public sealed class FilterProof {
+    sealed class Box {
+        string text = "";
+        bool check;
+        public event EventHandler? TextChanged, CheckedChanged, Click;
+        public string Text { get => text; set { if (text != value) { text = value; TextChanged?.Invoke(this, EventArgs.Empty); } } }
+        public bool Checked { get => check; set { if (check != value) { check = value; CheckedChanged?.Invoke(this, EventArgs.Empty); } } }
+        public int TextLength => Text.Length;
+        public string Name = "";
+        public bool Enabled = true, TabStop, Focused;
+        public void Clear() => Text = "";
+        public void Press() { if (Enabled) Click?.Invoke(this, EventArgs.Empty); }
+        public void Focus() => Focused = true;
+        public void ScrollControlIntoView(Box _) {}
+    }
+    readonly Box _rail = new(), _title = new(), _scope = new(), _search = new(), _clear = new(), _recommended = new();
+    readonly Dictionary<MaintenanceView, Box> _destinations = [];
+    readonly Dictionary<MaintenanceView, (string Query, bool Recommended)> _filters = [];
+    MaintenanceView? _active;
+    bool _binding, _changed, IsDisposed, Disposing;
+    int renders;
+    string visible = "";
+    FilterProof() {
+        foreach (var destination in MaintenanceCatalog.Views) { var target = new Box(); $radio }
+        $input
+    }
+    void Restore(MaintenanceView restored) { $late }
+    $open
+    void ShowTools(MaintenanceDestination view) {
+        $display
+        visible = string.Join(",", choices.Select(c => c.Id)) + (reference ? "Reference" : "");
+        renders++;
+    }
+    public static string Run() {
+        int total = 0;
+        List<string> failed = [];
+        void Check(bool ok, string label) { total++; if (!ok) failed.Add(label); }
+        const MaintenanceView opt = MaintenanceView.SystemOptimization, home = MaintenanceView.StartupItems;
+        foreach (var (query, rec, expected) in new[] {
+            ("", false, "PowerPlans,FavoriteTweaks"), ("", true, "PowerPlans"),
+            ("  FAVorite  ", false, "FavoriteTweaks"), ("favorite", true, ""), ("磁盘", false, "")
+        }) {
+            var f = new FilterProof();
+            f._search.Text = query; f._recommended.Checked = rec;
+            Check(f.renders == 0 && !f._changed, "no early action");
+            f.Restore(opt);
+            Check(f._search.Text == query && f._recommended.Checked == rec && f.visible == expected &&
+                  f._clear.Enabled == (rec || query != "") && f.renders == 1 && !f._changed, "restore " + query + "/" + rec);
+            f.Open(home, true);
+            Check(f.visible == "StartupInventory" && !f._clear.Enabled && f._changed, "separate route");
+            f._search.Text = "registry"; f._recommended.Checked = true;
+            f.Open(opt, true);
+            Check(f._search.Text == query && f._recommended.Checked == rec && f.visible == expected, "return " + query + "/" + rec);
+            f.Open(home, true);
+            Check(f._search.Text == "registry" && f._recommended.Checked && f.visible == "StartupInventory", "return home");
+        }
+        var manual = new FilterProof();
+        manual._search.Text = "power"; manual._recommended.Checked = true;
+        manual._destinations[opt].Checked = true;
+        manual.Restore(home);
+        Check(manual._active == opt && manual._changed && manual.renders == 1 && manual.visible == "PowerPlans" &&
+              manual._recommended.Checked && manual._search.Text == "power", "manual wins");
+        manual._clear.Press();
+        Check(!manual._clear.Enabled && manual._search.Focused && manual.renders == 2 &&
+              manual.visible == "PowerPlans,FavoriteTweaks", "Clear and focus");
+        var delayed = new FilterProof();
+        delayed._search.Text = "stale"; delayed._search.Text = "TaSkBaR"; delayed._recommended.Checked = true;
+        delayed._recommended.Checked = false; delayed.Restore(opt);
+        Check(delayed._search.Text == "TaSkBaR" && delayed.visible == "FavoriteTweaks", "latest edit");
+        delayed._search.Text = "Power";
+        delayed.Open(opt, true);
+        Check(delayed.renders == 2 && !delayed._changed && delayed.visible == "PowerPlans", "same route");
+        var first = new FilterProof();
+        first._filters[opt] = ("taskbar", false);
+        first._search.Text = "Power"; first.Restore(opt);
+        Check(first._search.Text == "taskbar" && first.visible == "FavoriteTweaks", "explicit category state");
+        var early = new FilterProof();
+        early._search.Text = "miss"; early._recommended.Checked = true; early._clear.Press();
+        early.Restore(MaintenanceView.DeepCleanup);
+        Check(early.visible == "Reference" && !early._clear.Enabled && early._search.Focused && early.renders == 1 && early._filters.Count == 0, "Clear before restore");
+        foreach (var closed in new[] { new FilterProof { IsDisposed = true }, new FilterProof { Disposing = true } }) {
+            closed.Restore(home);
+            Check(closed.renders == 0 && !closed._changed, "closed");
+        }
+        if (failed.Count != 0) throw new Exception(failed.Count + "/" + total + " failed: " + string.Join("; ", failed));
+        return total + "/" + total + " passed: delayed and manual first route, scoped return, Clear, focus, disposal.";
+    }
+}
+}
+"@
+Add-Type -TypeDefinition $code -CompilerOptions '/warnaserror+'
+[INTA.Desktop.FilterProof]::Run()
