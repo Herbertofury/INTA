@@ -15,6 +15,10 @@ ROOT = Path(__file__).resolve().parents[1]
 CHECK = Path("scripts/verify-product-download.py")
 CATALOG = Path("data/product-releases.json")
 ANDROID = Path("mobile/android/upgrade-baseline.json")
+GUIDE = Path("docs/rescue.md")
+CREATOR = "INTA-Media-Creator.pyz"
+RECOVERY = "rescue-recovery-20261128.2"
+UPDATED = "rescue-media-20261207"
 APK = "INTA-Mobile-Android.apk"
 MSI = "INTA-Desktop-x64.msi"
 ZIP = "INTA-Desktop-portable-x64.zip"
@@ -126,3 +130,69 @@ class DownloadTests(unittest.TestCase):
                 (self.root / CATALOG).write_text(json.dumps(obj))
                 self.assertEqual(self.invoke("--list", code=2, origin=self.root)["reason"],
                                  "release-pins-inconsistent")
+
+    def creator_fixture(self):
+        self.fixture()
+        (self.root / GUIDE).parent.mkdir()
+        shutil.copyfile(ROOT / GUIDE, self.root / GUIDE)
+
+    def test_creator_exact_tag_and_bytes_not_neighboring_checksums(self):
+        self.creator_fixture()
+        path = self.downloads / CREATOR
+        script = (ROOT / CHECK).read_text(encoding="utf-8")
+        for tag, size, sha, other in (
+            (RECOVERY, 22_879, "58b5285a04c0050a3dd53e42405014afa1891f1d4d381275e9f420174f2d6a72", UPDATED),
+            (UPDATED, 986_909, "6349cb0cd08619d0b0183639dd6a3652e18775b638a4ed935ebff72f2cbfabaf", RECOVERY),
+        ):
+            with self.subTest(tag=tag):
+                data = b"X" * size
+                digest = hashlib.sha256(data).hexdigest()
+                path.write_bytes(data)
+                (self.downloads / "SHA256SUMS").write_text(f"{digest}  {CREATOR}\n")
+                result = self.invoke("--creator", tag, path, code=1)
+                self.assertEqual(result["reason"], "sha256-mismatch")
+                self.assertEqual(result["expected"]["sha256"], sha)
+                self.assertEqual(self.invoke("--creator", other, path, code=1)["reason"], "size-mismatch")
+                # Substitute only the digest inside a private copy of the verifier.
+                # No binary release asset is required or run by these tests.
+                (self.root / CHECK).write_text(script.replace(sha, digest), encoding="utf-8")
+                (self.downloads / "SHA256SUMS").write_text("not a checksum")
+                (self.downloads / (CREATOR + ".bak")).write_bytes(b"backup")
+                match = self.invoke("--creator", tag, path, code=0, origin=self.root)
+                self.assertEqual((match["scope"], match["bytes"], match["sha256"]),
+                                 ("file-bytes-only", size, digest))
+                self.assertEqual(match["url"], f"https://github.com/Herbertofury/INTA/releases/download/{tag}/{CREATOR}")
+                self.assertEqual(path.read_bytes(), data)
+                self.assertEqual((self.downloads / (CREATOR + ".bak")).read_bytes(), b"backup")
+
+    def test_creator_requires_exact_name_and_explicit_valid_tag(self):
+        for name in [CREATOR + ".bak", "INTA-Media-Creator (1).pyz", CREATOR.lower(), APK, "anything.iso"]:
+            self.assertEqual(self.invoke("--creator", UPDATED, name, code=2)["reason"], "unsupported-download")
+        for args in [(), (CREATOR,), ("latest", CREATOR), ("private case name", CREATOR), (UPDATED, CREATOR, CREATOR)]:
+            self.assertEqual(self.invoke("--creator", *args, code=2)["reason"], "invalid-arguments")
+        self.assertEqual(self.invoke("--creator", RECOVERY, CREATOR, code=2)["reason"], "unreadable-file")
+        (self.downloads / CREATOR).mkdir()
+        self.assertEqual(self.invoke("--creator", RECOVERY, CREATOR, code=2)["reason"], "not-regular-file")
+
+    def test_creator_refuses_conflicting_release_metadata(self):
+        self.creator_fixture()
+        catalog = (ROOT / CATALOG).read_text(encoding="utf-8")
+        guide = (ROOT / GUIDE).read_text(encoding="utf-8")
+        obj = json.loads(catalog)
+        obj["products"].append(next(p for p in obj["products"] if p["id"] == "rescue"))
+        swapped = guide.replace(RECOVERY, "@swap@").replace(UPDATED, RECOVERY).replace("@swap@", UPDATED)
+        for bad_catalog, bad_guide in [
+            (catalog.replace(RECOVERY, UPDATED), guide),
+            (catalog.replace(CREATOR, CREATOR + ".bak"), guide),
+            (json.dumps(obj), guide),
+            (catalog.replace('"tag": "' + RECOVERY, '"tag": "other", "tag": "' + RECOVERY), guide),
+            (catalog, swapped),
+            (catalog, guide.replace(f"/{RECOVERY}/{CREATOR}", f"/{UPDATED}/{CREATOR}")),
+            (catalog, guide.replace(UPDATED, "rescue-media-20261208")),
+            (catalog, guide + "\n[Other](https://github.com/Herbertofury/INTA/releases/tag/rescue-media-20261208)"),
+        ]:
+            (self.root / CATALOG).write_text(bad_catalog, encoding="utf-8")
+            (self.root / GUIDE).write_text(bad_guide, encoding="utf-8")
+            result = self.invoke("--creator", UPDATED, CREATOR, code=2, origin=self.root)
+            self.assertEqual(result["reason"], "release-pins-inconsistent")
+        self.assertEqual(len(self.invoke("--list", code=0, origin=self.root)["downloads"]), 3)

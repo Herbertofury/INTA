@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
-"""Match a public Desktop or Android download against a trusted checkout, offline.
+"""Match a public Desktop, Android or Media Creator download against a trusted checkout, offline.
 
 Usage:
   python3 scripts/verify-product-download.py --list
   python3 scripts/verify-product-download.py /path/to/INTA-Desktop-x64.msi
+  python3 scripts/verify-product-download.py --creator rescue-recovery-20261128.2 INTA-Media-Creator.pyz
+  python3 scripts/verify-product-download.py --creator rescue-media-20261207 INTA-Media-Creator.pyz
+
+Use the first --creator example for the Recovery bundle's companion, the
+second for the updated utility. No automatic fallback or program launch.
+This verifies the portable file only, not an ISO.
 
 Keep the original filename. On Windows use py -3 instead of python3.
 No download, extraction, installation or signature verification takes place.
@@ -23,7 +29,43 @@ import stat
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-DOWNLOADS = "https://github.com/Herbertofury/INTA/releases/download"
+RELEASES = "https://github.com/Herbertofury/INTA/releases"
+DOWNLOADS = RELEASES + "/download"
+CREATOR = "INTA-Media-Creator.pyz"
+RECOVERY_TAG = "rescue-recovery-20261128.2"
+UPDATED_TAG = "rescue-media-20261207"
+# The Hub companion and the updated utility have the same filename, not the same bytes.
+CREATOR_PINS = {
+    RECOVERY_TAG: (22_879, "58b5285a04c0050a3dd53e42405014afa1891f1d4d381275e9f420174f2d6a72"),
+    UPDATED_TAG: (986_909, "6349cb0cd08619d0b0183639dd6a3652e18775b638a4ed935ebff72f2cbfabaf"),
+}
+
+
+def approved_creator(tag):
+    """Use only a reviewed tag; catalog and guide references can veto it, never supply a hash."""
+    def unique_fields(pairs):
+        obj = dict(pairs)
+        if len(obj) != len(pairs):
+            raise ValueError("Duplicate release field")
+        return obj
+
+    catalog = json.loads((ROOT / "data/product-releases.json").read_text(encoding="utf-8"),
+                         object_pairs_hook=unique_fields)
+    recovery, = [p for p in catalog["products"] if p["id"] == "rescue"]
+    guide = (ROOT / "docs/rescue.md").read_text(encoding="utf-8")
+    # The standalone utility is linked only from the guide, not a separate Hub card.
+    card, instructions = guide.split("<!-- INTA:PRODUCT-RELEASES:END -->")
+    tags = re.compile(re.escape(RELEASES) + r"/tag/(rescue-(?:media|recovery)-[^)\s]+)\)")
+    if (type(catalog["schemaVersion"]) is not int or catalog["schemaVersion"] != 1
+            or recovery["tag"] != RECOVERY_TAG or recovery["channel"] != "stable"
+            or [asset["file"] for asset in recovery["downloads"]].count(CREATOR) != 1
+            or set(tags.findall(card)) != {RECOVERY_TAG}
+            or f"]({DOWNLOADS}/{RECOVERY_TAG}/{CREATOR})" not in card
+            or set(tags.findall(instructions)) != {UPDATED_TAG}):
+        raise ValueError("Media Creator release references changed")
+    size, digest = CREATOR_PINS[tag]
+    return {CREATOR: dict(product="rescue", tag=tag, file=CREATOR, bytes=size,
+                          sha256=digest, url=f"{DOWNLOADS}/{tag}/{CREATOR}")}
 
 
 def approved_downloads():
@@ -88,22 +130,25 @@ def main(args):
     if args in (["-h"], ["--help"]):
         print(__doc__)
         return 0
-    if len(args) != 1 or (args[0].startswith("-") and args[0] != "--list"):
+    creator = (len(args) == 3 and args[0] == "--creator"
+               and args[1] in CREATOR_PINS and not args[2].startswith("-"))
+    if not creator and (len(args) != 1 or (args[0].startswith("-") and args[0] != "--list")):
         print(json.dumps(dict(status="refused", reason="invalid-arguments", help="--help")))
         return 2
     try:
-        approved = approved_downloads()
+        approved = approved_creator(args[1]) if creator else approved_downloads()
     except (OSError, ValueError, KeyError, TypeError):
         print(json.dumps(dict(status="refused", reason="release-pins-inconsistent")))
         return 2
     if args == ["--list"]:
         print(json.dumps(dict(status="listed", downloads=list(approved.values()))))
         return 0
-    path = Path(args[0])
+    path = Path(args[-1])
     if path.name not in approved:
         recovery = path.suffix.lower() in {".iso", ".pyz"}
+        help_path = "docs/rescue-media.md" if recovery else "--list"
         print(json.dumps(dict(status="refused", reason="unsupported-download",
-                              help="docs/rescue-media.md" if recovery else "--list")))
+                              help="--help" if creator else help_path)))
         return 2
     pin = approved[path.name]
     try:
