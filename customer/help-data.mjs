@@ -61,6 +61,8 @@ export const SOURCES = Object.freeze({
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
+  wordProtectedView:{label:'Microsoft: What is Protected View?',url:'https://support.microsoft.com/en-us/office/collab-files/what-is-protected-view'},
+  wordEditAccess:{label:'Microsoft: Editing and permissions in Word',url:'https://support.microsoft.com/en-us/word/enable-editing-in-your-document'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
@@ -136,12 +138,25 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function wordEditIssue(issue){
+  const protectedView=/\bprotected view\b/iu.test(issue);
+  // Match the harmless stock banner without overriding separate security concerns.
+  const concern=protectedView?issue.replace(/\b(?:files? from the internet|email attachments?) can contain viruses\b/giu,''):issue;
+  if(!/\bword\b|\.docx?\b/iu.test(issue)||/\b(?:scam|fake|phishing|malware|virus(?:es)?|trojan|spyware|hijack\w*|remote (?:access|control)|ransom\w*|deleted|crash\w*|lost|macos|macbook|iphone|ipad|android)\b/iu.test(concern))return '';
+  if(protectedView)return 'protected';
+  if(/\b(?:read[ -]only|view[ -]only|locked for editing|editing is restricted|(?:can.t|cannot|unable to) edit|edit permission)\b/iu.test(issue))return 'access';
+  return '';
+}
+const wordEditRoute=c=>['performance','other'].includes(c.category)&&['unknown','windows10','windows11'].includes(c.os)?wordEditIssue(c.issue):'';
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
   if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
+  const wordEdit=wordEditIssue(s);
+  if(wordEdit==='protected')return 'performance';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
+  if(wordEdit==='access')return 'performance';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
@@ -240,7 +255,34 @@ function malwareSteps(c){
 export function buildHelpGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
-  if(c.category==='popup'||c.category==='malware'){
+  const wordEdit=wordEditRoute(c);
+  if(wordEdit){
+    const protectedView=wordEdit==='protected',sources=['wordProtectedView','wordEditAccess'];
+    base.title=protectedView?'Check why Word protected this document.':'Check what is keeping Word read-only.';
+    base.questions=['os'];
+    base.firstActions=protectedView?['Leave Protected View on.','Verify the sender and file through a separate trusted channel.','Get a clean, expected copy and check whether it opens.']:['Read the exact toolbar or banner message.','Check that the owner shared the file with editing access.','Try editing a new blank document without changing the original.'];
+    base.steps=[
+      step('word-edit-identify',protectedView?'Leave Protected View on':'Read the Word banner',protectedView?[
+        'Keep the document in Protected View. Do not enable editing or macros to make the warning disappear.',
+        'Record the banner wording and where the file came from. A Protected View warning is a safety check, not proof that the file is infected.',
+      ]:[
+        'Check for Protected View, a viewing-only sharing label, or the name of someone who has the file open. These are different cases.',
+        'If Word specifically says Protected View, keep it on and tell Guided Help the exact wording. Do not change Trust Center settings.',
+      ],'You know what Word actually says before changing anything.',sources),
+      step('word-edit-source',protectedView?'Verify the source separately':'Check access with the owner',protectedView?[
+        'If the file was unexpected, leave it unopened or close it. Confirm with the sender using contact details you already trust, not buttons or numbers in the attachment.',
+        'For a work file, ask for the approved copy from your organization’s known shared location. If you cannot verify the source, stop and ask IT to review it.',
+      ]:[
+        'For a shared document, open the known workspace and ask the owner to confirm that your signed-in account has edit access. Do not use another person’s account or change sharing.',
+        'If Word names another editor, coordinate with them instead of deleting lock files or creating a replacement for the shared original.',
+      ],'The owner or trusted source can account for the exact file.',sources),
+      step('word-edit-proof',protectedView?'Check a trusted copy without changing protection':'Test one new Word document',[
+        'Try typing and saving a new, non-private Word document locally. Leave the original and any protected copy unchanged.',
+        'If that works but the original is still read-only, share the exact banner and whether the file is local or shared. If the blank file fails too, record that error separately.',
+      ],'You can distinguish a file-specific restriction from a wider Word editing problem.',sources),
+    ];
+    base.escalation='Tell INTA the exact banner, whether the owner confirmed edit access, and whether a new local document saves. Do not attach the original if it is unexpected or private.';
+  }else if(c.category==='popup'||c.category==='malware'){
     base.title=c.popup==='remote'?'Let’s secure the computer first.':c.category==='malware'?'Check suspicious software.':'Let’s stop those unwanted alerts.';
     base.intro='A website notification can look alarming without proving an infection. The kind of alert decides the next step.';
     base.questions=['os','browser','popup'];
@@ -300,6 +342,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(wordEdit)base.key+='|word-edit-'+wordEdit;
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -342,5 +385,5 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  return helpRequestContext(changed||wordEditRoute(context)!==wordEditRoute(prior)?createHelpState(context):{...state,context},intent);
 }
