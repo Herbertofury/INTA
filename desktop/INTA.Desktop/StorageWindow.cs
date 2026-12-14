@@ -160,7 +160,7 @@ internal sealed class StorageWindow : Form
 
     private void SetStatus(string value)
     {
-        _status.Text = value;
         _status.AccessibleName = value;
+        _status.Text = value;
     }
 }
