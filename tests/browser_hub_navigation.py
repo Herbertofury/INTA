@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the built Hub's mobile navigation, including keyboard use and resizing."""
+"""Check the built Hub's mobile drawer and global search with keyboard and touch."""
 import argparse
 from pathlib import Path
 
@@ -106,6 +106,69 @@ def check(page):
     closed(menu)
 
 
+def check_search(page):
+    field = page.get_by_role("searchbox", name="Search all problems, tools and playbooks")
+    panel = page.locator("#search-results")
+    links = panel.locator("a")
+    details = panel.locator('[href="#tool/naps2"]')
+    press = page.keyboard.press
+
+    def dismissed():
+        expect(panel).to_be_hidden()
+        expect(field).to_have_attribute("aria-expanded", "false")
+        expect(field).to_have_value("NAPS2")
+
+    press("Control+k")
+    page.keyboard.type("NAPS2")
+    expect(details).to_be_visible()
+    destinations = links.evaluate_all("links => links.map(link => link.getAttribute('href'))")
+    press("ArrowDown")
+    expect(links.first).to_be_focused()
+    press("Escape")
+    dismissed()
+    expect(field).to_be_focused()
+    press("ArrowDown")
+    expect(field).to_have_attribute("aria-expanded", "true")
+    expect(links.first).to_be_focused()
+    assert destinations == links.evaluate_all("links => links.map(link => link.getAttribute('href'))")
+    press("ArrowUp")
+    expect(field).to_be_focused()
+    expect(panel).to_be_visible()
+    press("Escape")
+    dismissed()
+    press("Enter")
+    expect(links.first).to_be_focused()
+
+    # Leaving the widget should not cover or steal focus from the next control.
+    for control, key in ((links.last, "Tab"), (field, "Shift+Tab")):
+        control.press(key)
+        dismissed()
+        expect(page.locator(".global-search-wrap:focus-within")).to_have_count(0)
+        expect(page.locator(":focus:not(body)")).to_be_visible()
+
+    # Repeating a result has no hashchange to move focus onto its destination.
+    press("Control+k")
+    press("Escape")
+    dismissed()
+    field.tap()
+    details.tap()
+    expect(page.locator("#main")).to_be_focused()
+    assert page.url.endswith("#tool/naps2")
+    press("/")
+    details.press("Enter")
+    dismissed()
+    expect(page.locator("#main")).to_be_focused()
+    for _ in range(2):
+        press("/")
+        panel.locator('[data-search-scenario="fix-a-printer"]').press("Enter")
+        expect(page.locator("#quick-fix-a-printer h3")).to_be_focused()
+    press("/")
+    press("Escape")
+    dismissed()
+    press("Escape")
+    expect(field).to_have_value("")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--html", type=Path, default=Path("site/index.html"))
@@ -122,6 +185,9 @@ def main():
                     if req.url.startswith(("https://", "http://")) else None)
             page.goto(args.html.resolve().as_uri() + "#home")
             check(page)
+            for width in (390, 1280):
+                page.set_viewport_size({"width": width, "height": 844})
+                check_search(page)
             assert not errors, errors
             assert not requests, requests
         finally:
