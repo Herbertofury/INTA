@@ -1,5 +1,6 @@
 """Native Recovery messages use the offline registry, never a live publisher."""
 import importlib.util
+import itertools
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -9,13 +10,30 @@ from unittest.mock import Mock, patch
 ROOT = Path(__file__).resolve().parents[1]
 
 
+class HeadlessText:
+    """Record widget bindings and distinct text ranges without starting Tk."""
+
+    def __init__(self, parent, **_options):
+        self.master = parent
+        self.handlers = {}
+        self.bind = self.handlers.__setitem__
+        self.index = Mock(side_effect=itertools.count())
+        for method in ("insert", "image_create", "tag_configure", "tag_add", "tag_remove", "tag_bind",
+                       "configure", "after_idle", "tk_focusNext", "tk_focusPrev", "focus_set"):
+            setattr(self, method, Mock())
+
+    def emit(self, event):
+        return self.handlers[event](None)
+
+
 class MediaBrandMentions(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         spec = importlib.util.spec_from_file_location("media_brands", ROOT / "media/inta_brand_ui.py")
         ui = importlib.util.module_from_spec(spec)
         # Stub Tk and the native error box, including on CI hosts without a display.
-        tk = SimpleNamespace(Text=object, font=None, messagebox=Mock(), ttk=SimpleNamespace(Frame=object))
+        tk = SimpleNamespace(Text=HeadlessText, font=SimpleNamespace(Font=Mock()),
+                             messagebox=Mock(), ttk=SimpleNamespace(Frame=object))
         with patch.dict(sys.modules, {"tkinter": tk}):
             spec.loader.exec_module(ui)
         cls.ui = ui
@@ -72,3 +90,71 @@ class MediaBrandMentions(unittest.TestCase):
                 owner.open({"downloadPage": "http://example.invalid/"})
             browser.assert_called_once_with(record["downloadPage"], new=2)
             notice.assert_not_called()
+
+    def brand_text(self, value):
+        owner = Mock(resources=self.resources)
+        return self.ui.BrandText(None, owner, value, font="fake", foreground="white", background="black", icon_size=22)
+
+    def test_transient_focus_restores_the_highlight_and_explicit_keyboard_target(self):
+        text = self.brand_text("Use ddrescue, YARA, Sleuth Kit, dislocker, tcpdump and other CLI tools.")
+        text.emit("<FocusIn>")
+        self.assertEqual(text.active_link, 0)
+        for _ in range(2):
+            self.assertEqual(text.emit("<Tab>"), "break")
+        target = text.links[2]
+        self.assertEqual(target["record"]["id"], "app-sleuth-kit")
+        self.assertEqual(text.emit("<Return>"), "break")
+        text.emit("<FocusOut>")
+        text.emit("<FocusIn>")
+        text.owner.open.assert_called_once_with(target["record"])
+        text.tag_add.assert_called_with("keyboard-brand", target["start"], target["end"])
+        self.assertEqual(text.emit("<space>"), "break")
+        self.assertEqual(text.owner.open.call_count, 2)
+        text.owner.open.assert_called_with(target["record"])
+
+    def test_tab_leaves_the_group_and_reverse_traversal_enters_from_the_end(self):
+        before, after = self.brand_text("Ventoy and TestDisk"), self.brand_text("PhotoRec")
+        before.tk_focusNext.return_value = after
+        after.tk_focusPrev.return_value = before
+        before.emit("<FocusIn>")
+        before.emit("<Tab>")
+        self.assertEqual(before.emit("<Tab>"), "break")
+        after.focus_set.assert_called_once_with()
+        after.emit("<FocusIn>")
+        self.assertEqual(after.active_link, 0)
+        self.assertEqual(after.emit("<Shift-Tab>"), "break")
+        before.focus_set.assert_called_once_with()
+        before.emit("<FocusIn>")
+        self.assertEqual(before.active_link, 1)
+        self.assertEqual(before.emit("<ISO_Left_Tab>"), "break")
+        self.assertEqual(before.active_link, 0)
+        self.assertEqual(before.emit("<Shift-Tab>"), "break")
+        before.tk_focusPrev.return_value.focus_set.assert_called_once_with()
+        before.emit("<FocusIn>")
+        self.assertEqual(before.active_link, 0)
+        before.owner.open.assert_not_called()
+        after.owner.open.assert_not_called()
+
+    def test_only_a_real_tab_exit_resets_the_next_ordinary_entry(self):
+        text = self.brand_text("Ventoy and TestDisk")
+        text.emit("<FocusIn>")
+        text.emit("<Tab>")
+        for target in (None, text):
+            text.tk_focusNext.return_value = target
+            self.assertEqual(text.emit("<Tab>"), "break")
+            self.assertEqual(text.active_link, 1)
+        button = Mock()
+        text.tk_focusNext.return_value = button
+        text.emit("<Tab>")
+        button.focus_set.assert_called_once_with()
+        text.emit("<FocusOut>")
+        text.emit("<FocusIn>")
+        self.assertEqual(text.active_link, 0)
+        text.owner.open.assert_not_called()
+
+    def test_plain_text_stays_out_of_keyboard_navigation(self):
+        text = self.brand_text("No links")
+        text.configure.assert_called_once_with(state="disabled", takefocus=False)
+        text.emit("<FocusIn>")
+        self.assertEqual(text.emit("<Return>"), "break")
+        text.owner.open.assert_not_called()

@@ -317,7 +317,7 @@ class BrandText(tk.Text):
         self.insert("end", value[position:])
         self.configure(state="disabled", takefocus=bool(self.links))
         self.bind("<Configure>", self._schedule_fit)
-        self.bind("<FocusIn>", lambda _event: self._focus_link(0))
+        self.bind("<FocusIn>", lambda _event: self._focus_link(self.active_link))
         self.bind("<FocusOut>", lambda _event: self.tag_remove("keyboard-brand", "1.0", "end"))
         self.bind("<Destroy>", self._cancel_fit)
         self.bind("<Tab>", lambda _event: self._advance(1))
@@ -372,8 +372,12 @@ class BrandText(tk.Text):
             self._focus_link(next_index)
         else:
             target = self.tk_focusNext() if direction > 0 else self.tk_focusPrev()
-            if target:
+            if target and target is not self:
+                # Only explicit traversal ends the visit; switching windows keeps the link.
+                if isinstance(target, BrandText):
+                    target.active_link = 0 if direction > 0 else len(target.links) - 1
                 target.focus_set()
+                self.active_link = -1
         return "break"
 
     def _activate(self, _event=None):
