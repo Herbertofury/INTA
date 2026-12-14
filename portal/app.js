@@ -1582,18 +1582,50 @@
       + (briefing ? `<section aria-labelledby="news-brief-title"><h2 id="news-brief-title">Selected briefing</h2><p class="news-muted">Dated editorial snapshot, not a live feed. Open the publisher for the latest changes.</p><div class="news-grid">${briefing}</div></section>` : '')
       + `<section aria-labelledby="news-sources-title"><h2 id="news-sources-title">Source directory</h2><p class="news-muted">The directory works offline. Open publisher pages for current updates; saved sources are local to this browser.</p><div class="news-controls"><label>Search sources<input id="news-search" type="search" placeholder="CISA, Microsoft, NIST…"></label><label>Category<select id="news-category"><option value="">All categories</option>${Object.entries(newsGroups).map(([id,[label]])=>`<option value="${id}">${esc(label)}</option>`).join('')}</select></label><label class="news-saved"><input id="news-saved" type="checkbox"> Saved only</label></div><p id="news-count" aria-live="polite"></p><div id="news-directory"></div></section>`;
   }
+  const newsFollowsKey = 'inta:news-follows:v1';
+  const pendingNewsFollows = new Map();
+  let syncNewsFollows;
+  function readNewsFollows(fallback, edits = pendingNewsFollows) {
+    // Never overwrite an unreadable list or discard IDs from newer catalogs.
+    // If storage recovers, replay only this tab's outstanding changes.
+    let ids;
+    try { ids = JSON.parse(localStorage.getItem(newsFollowsKey) ?? '[]'); }
+    catch (_) { /* Blocked storage or unreadable snapshot. */ }
+    const latest = Array.isArray(ids) ? new Set(ids.filter(id => typeof id === 'string')) : fallback;
+    if (!latest) return null;
+    for (const [id, {follow}] of edits) {
+      if (follow) latest.add(id); else latest.delete(id);
+    }
+    return latest;
+  }
+  function writeNewsFollows(id, change) {
+    // Retry failed edits, but never flush clicks still waiting behind this
+    // one in the lock queue. A peer may have an intervening edit.
+    const edits = new Map();
+    for (const [key, edit] of pendingNewsFollows) if (edit.retry) edits.set(key, edit);
+    edits.set(id, change);
+    const latest = readNewsFollows(null, edits);
+    if (latest && store(newsFollowsKey, [...latest])) {
+      for (const [key, edit] of edits) {
+        if (pendingNewsFollows.get(key) === edit) pendingNewsFollows.delete(key);
+      }
+    } else {
+      change.retry = true;
+      notify('News changes are temporary in this tab. Browser storage is unavailable.');
+    }
+    syncNewsFollows?.();
+  }
   function bindNews() {
+    syncNewsFollows = null;
     const search = $('#news-search');
     if (!search) return;
     bindNewsDigest();
     const directory = $('#news-directory');
     const category = $('#news-category');
     const onlySaved = $('#news-saved');
-    const key = 'inta:news-follows:v1';
     const sources = data.news.sources;
     const validIds = new Set(sources.map(x => x.id));
-    const previous = load(key, []);
-    const saved = new Set(Array.isArray(previous) ? previous.filter(id => validIds.has(id)) : []);
+    let saved = readNewsFollows(new Set());
     const normalize = value => value.toLocaleLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,' ').trim();
     const indexes = sources.map(source => [source, normalize([source.name,source.description,source.url,newsGroups[source.category][0]].join(' '))]);
     const paint = () => {
@@ -1609,6 +1641,28 @@
       $('#news-count').textContent = `${count} of ${sources.length} sources`;
       linkifyProse(directory);
     };
+    syncNewsFollows = () => {
+      const latest = readNewsFollows(new Set(saved));
+      if (latest.size === saved.size && [...latest].every(id => saved.has(id))) return;
+      saved = latest;
+      if (!onlySaved.checked) {
+        // The same rows are visible: keep links, focus and scroll in place.
+        for (const button of directory.querySelectorAll('[data-news-save]')) {
+          const active = saved.has(button.dataset.newsSave);
+          if (button.getAttribute('aria-pressed') === String(active)) continue;
+          button.setAttribute('aria-pressed', String(active));
+          button.textContent = active ? 'Saved' : 'Save';
+        }
+        return;
+      }
+      const row = document.activeElement?.closest('[data-news-id]');
+      const index = row ? [...row.querySelectorAll('a, button')].indexOf(document.activeElement) : -1;
+      paint();
+      if (index >= 0) {
+        const current = directory.querySelector(`[data-news-id="${row.dataset.newsId}"]`);
+        (current?.querySelectorAll('a, button')[index] || onlySaved).focus();
+      }
+    };
     search.addEventListener('input',paint);
     category.addEventListener('change',paint);
     onlySaved.addEventListener('change',paint);
@@ -1616,10 +1670,22 @@
       const button = event.target.closest('[data-news-save]');
       const id = button?.dataset.newsSave;
       if (!validIds.has(id)) return;
-      if (saved.has(id)) saved.delete(id); else saved.add(id);
-      store(key,[...saved]);
-      paint();
-      (directory.querySelector(`[data-news-save="${id}"]`) || onlySaved).focus();
+      // Apply the action shown on this button to the latest list, even if
+      // the other tab's storage event hasn't arrived yet.
+      const change = { follow: button.getAttribute('aria-pressed') !== 'true' };
+      const commit = () => writeNewsFollows(id, change);
+      pendingNewsFollows.set(id, change);
+      button.focus();
+      syncNewsFollows();
+      // Serialize simultaneous tab edits, not just stale views. If locks are
+      // unavailable, still read the latest snapshot immediately before writing.
+      try {
+        if (navigator.locks) {
+          navigator.locks.request(newsFollowsKey, commit).catch(commit);
+          return;
+        }
+      } catch (_) { /* Browser privacy settings can also deny access to locks. */ }
+      commit();
     });
     paint();
   }
@@ -2357,6 +2423,7 @@ ${item.code}
   });
   window.addEventListener('hashchange', render);
   window.addEventListener('storage', event => {
+    if (event.key === newsFollowsKey || event.key === null) syncNewsFollows?.();
     if (event.key === savedKey) { const next = load(savedKey, []); favorites = new Set(Array.isArray(next) ? next.filter(id => toolMap.has(id)) : []); updateCounts(); if (parseRoute().name === 'saved') filterTools(); else if (parseRoute().name === 'online') filterOnline(); }
     if (event.key === checksKey) { const next = load(checksKey, {}); if (next && typeof next === 'object' && !Array.isArray(next)) checklists = next; migrateChecklistState(); if (['job','checklist'].includes(parseRoute().name)) render(); }
   });

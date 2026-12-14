@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the built Hub's navigation, global search and Command Center with keyboard and touch."""
+"""Check the built Hub's navigation, search, Command Center and News with keyboard and touch."""
 import argparse
 from pathlib import Path
 
@@ -240,6 +240,99 @@ def check_command_center(page):
     expect(visible).to_have_count(commands)
 
 
+def check_news(page):
+    def save(tab, source):
+        return tab.locator(f'[data-news-save="{source}"]')
+
+    def visible_saves(tab, expected):
+        selected = tab.locator('[data-news-save][aria-pressed="true"]')
+        expect(selected).to_have_count(len(expected))
+        assert selected.evaluate_all("rows => rows.map(row => row.dataset.newsSave)") == expected
+
+    # Both tabs must be open before the first save. Write in the reverse of
+    # directory order; the UI stays in catalog order without reordering storage.
+    first, second, third = "cisa-advisories", "cisa-kev", "fbi-cyber"
+    page.locator('[data-nav="news"]').press("Enter")
+    expect(page.locator("#news-directory")).to_be_visible()
+    phone = page.context.new_page()
+    phone.set_viewport_size({"width": 390, "height": 844})
+    phone.goto(page.url)
+    stored = "JSON.parse(localStorage.getItem('inta:news-follows:v1'))"
+    if page.evaluate("!!navigator.locks"):
+        # Hold the shared write lock to interleave explicit edits predictably.
+        # The UI must respond immediately; the final removal must win on disk.
+        page.evaluate("""() => new Promise(ready => {
+          navigator.locks.request('inta:news-follows:v1', () => new Promise(release => {
+            window.releaseNews = release;
+            ready();
+          }));
+        })""")
+        save(page, first).press("Enter")
+        save(phone, first).tap()
+        visible_saves(page, [first])
+        visible_saves(phone, [first])
+        save(page, first).press("Space")
+        visible_saves(page, [])
+        assert page.evaluate(stored) is None
+        page.evaluate("""() => {
+          window.releaseNews();
+          return navigator.locks.request('inta:news-follows:v1', () => {});
+        }""")
+        assert page.evaluate(stored) == []
+        visible_saves(phone, [])
+
+    save(page, second).press("Enter")
+    save(phone, first).tap()
+    visible_saves(page, [first, second])
+    visible_saves(phone, [first, second])
+    assert page.evaluate(stored) == [second, first]
+    page.reload()
+    visible_saves(page, [first, second])
+
+    # A removal in another tab must refresh the filtered list without
+    # disturbing the filters or orphaning keyboard focus.
+    search = page.locator("#news-search")
+    category = page.locator("#news-category")
+    only = page.locator("#news-saved")
+    search.fill("CISA")
+    category.select_option("advisory")
+    only.check()
+    save(page, second).focus()
+    save(phone, first).tap()
+    visible_saves(page, [second])
+    expect(save(page, second)).to_be_focused()
+    save(phone, second).tap()
+    expect(page.locator("[data-news-id]")).to_have_count(0)
+    expect(only).to_be_focused()
+    expect(search).to_have_value("CISA")
+    expect(category).to_have_value("advisory")
+    only.uncheck()
+    search.fill("")
+    save(page, third).press("Space")
+    visible_saves(phone, [third])
+    phone.reload()
+    visible_saves(phone, [third])
+    assert phone.evaluate(stored) == [third]
+
+    # A denied storage API should neither wipe the other tab's saved
+    # sources nor discard this tab's temporary edits on route changes.
+    phone.add_init_script("""Object.defineProperty(window, 'localStorage', {get() {
+        throw new DOMException('Storage blocked', 'SecurityError');
+    }});""")
+    phone.reload()
+    save(phone, first).tap()
+    expect(phone.locator("#toast")).to_contain_text("this tab")
+    save(phone, second).tap()
+    save(phone, first).tap()
+    phone.locator("#mobile-menu").tap()
+    phone.locator('[data-nav="home"]').tap()
+    expect(phone.locator("#news-directory")).to_have_count(0)
+    phone.go_back()
+    visible_saves(phone, [second])
+    assert page.evaluate(stored) == [third]
+    phone.close()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--html", type=Path, default=Path("site/index.html"))
@@ -248,23 +341,25 @@ def main():
     with sync_playwright() as runtime:
         browser = runtime.chromium.launch(executable_path=args.browser)
         try:
-            page = browser.new_page(viewport={"width": 390, "height": 844},
-                                    has_touch=True, offline=True, reduced_motion="reduce")
+            context = browser.new_context(viewport={"width": 390, "height": 844},
+                                          has_touch=True, offline=True, reduced_motion="reduce")
             errors, requests = [], []
-            page.on("pageerror", lambda error: errors.append(str(error)))
-            page.on("request", lambda req: requests.append(req.url)
+            context.on("weberror", lambda event: errors.append(str(event.error)))
+            context.on("request", lambda req: requests.append(req.url)
                     if req.url.startswith(("https://", "http://")) else None)
+            page = context.new_page()
             page.goto(args.html.resolve().as_uri() + "#home")
             check(page)
             for width in (390, 1280):
                 page.set_viewport_size({"width": width, "height": 844})
                 check_search(page)
                 check_command_center(page)
+            check_news(page)
             assert not errors, errors
             assert not requests, requests
         finally:
             browser.close()
-    print("PASS offline Hub navigation: keyboard, touch, search, Command Center, saved tools and 390 → 1280 → 390 resize.")
+    print("PASS offline Hub navigation: keyboard, touch, search, Command Center, News, saved tools and 390 → 1280 → 390 resize.")
 
 
 if __name__ == "__main__":
