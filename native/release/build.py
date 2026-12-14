@@ -48,11 +48,48 @@ def output(*args, cwd=ROOT, env=None):
     return subprocess.check_output([str(arg) for arg in args], cwd=cwd, env=env)
 
 
-def fingerprint():
-    hashes = hashlib.sha256(output("git", "rev-parse", "HEAD").strip())
+# These are the Desktop's bundled publication trees, not the Pages staging area.
+OFFLINE_TREES = ("site", "wiki", "docs/runbooks")
+OFFLINE_PREFIXES = tuple(name + "/" for name in OFFLINE_TREES)
+
+
+def source_names():
     names = output("git", "ls-files", "-coz", "--exclude-standard", "--", *SOURCES)
-    for raw in sorted(set(names.split(b"\0")) - {b""}):
-        path = ROOT / raw.decode("utf8")
+    return sorted(set(names.split(b"\0")) - {b""})
+
+
+def source_path(name):
+    path = ROOT / name
+    if name in OFFLINE_TREES or name.startswith(OFFLINE_PREFIXES):
+        if path.is_symlink() or path.resolve() != path:
+            raise ValueError(f"Linked offline content is not a release input: {name}")
+    return path
+
+
+def copy_offline_inputs(out, names):
+    # Use the exact initial fingerprint inventory. Untracked development edits
+    # still count, but ignored outputs such as site/customer/ cannot slip in.
+    for tree in OFFLINE_TREES:
+        if not source_path(tree).is_dir():
+            raise FileNotFoundError(tree)
+        (out / tree).mkdir(parents=True)
+    for raw in names:
+        name = raw.decode("utf8")
+        if not name.startswith(OFFLINE_PREFIXES):
+            continue
+        path = source_path(name)
+        if path.is_file():  # Tracked deletions are marked removed in the fingerprint.
+            target = out / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, target)
+
+
+def fingerprint(names=None):
+    hashes = hashlib.sha256(output("git", "rev-parse", "HEAD").strip())
+    if names is None:
+        names = source_names()
+    for raw in names:
+        path = source_path(raw.decode("utf8"))
         hashes.update(raw + b"\0")
         hashes.update(bytes.fromhex(digest(path)) if path.is_file() else b"removed")
     return hashes.hexdigest()
@@ -153,7 +190,8 @@ def cargo_payload(out, third_party):
 
 
 def build(out, thumbprint):
-    before = fingerprint()
+    source_inputs = source_names()
+    before = fingerprint(source_inputs)
     out.mkdir(parents=True, exist_ok=False)
     TARGET.mkdir(exist_ok=True)
     run(
@@ -251,9 +289,7 @@ def build(out, thumbprint):
         "-Payload",
         out,
     )
-    for directory in ("site", "wiki"):
-        shutil.copytree(ROOT / directory, out / directory)
-    shutil.copytree(ROOT / "docs/runbooks", out / "docs/runbooks")
+    copy_offline_inputs(out, source_inputs)
     shutil.copyfile(ROOT / "docs/rescue.md", out / "docs/rescue.md")
     shutil.copytree(
         WORKBENCH / "media",
