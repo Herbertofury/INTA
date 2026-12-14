@@ -118,6 +118,14 @@ public final class JobActivity extends Activity {
         label(timerCard, "RECORDED TIME", 12, MUTED, true);
         clock = label(timerCard, "00:00:00", 38, WHITE, true);
         clock.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        // Keep one full-size line of height so a narrow window doesn't lock
+        // the clock at its smaller size when the user widens the window again.
+        var metrics = clock.getPaint().getFontMetricsInt();
+        clock.setMinHeight(metrics.bottom - metrics.top + clock.getPaddingTop() + clock.getPaddingBottom());
+        clock.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
+        clock.setMaxLines(1);
+        clock.setAutoSizeTextTypeUniformWithConfiguration(dp(12), Math.round(clock.getTextSize()), 1,
+                android.util.TypedValue.COMPLEX_UNIT_PX);
         detail = label(timerCard, "Opening local job…", 14, MUTED, false);
         timer = button(timerCard, "Start timer", () -> {
             long now = SystemClock.elapsedRealtime();
