@@ -50,7 +50,8 @@ def output(*args, cwd=ROOT, env=None):
 
 # These are the Desktop's bundled publication trees, not the Pages staging area.
 OFFLINE_TREES = ("site", "wiki", "docs/runbooks")
-OFFLINE_PREFIXES = tuple(name + "/" for name in OFFLINE_TREES)
+BUNDLED_TREES = OFFLINE_TREES + ("native/workbench/media", "native/capabilities/examples")
+BUNDLED_PREFIXES = tuple(name + "/" for name in BUNDLED_TREES)
 
 
 def source_names():
@@ -60,28 +61,36 @@ def source_names():
 
 def source_path(name):
     path = ROOT / name
-    if name in OFFLINE_TREES or name.startswith(OFFLINE_PREFIXES):
+    if name in BUNDLED_TREES or name.startswith(BUNDLED_PREFIXES):
         if path.is_symlink() or path.resolve() != path:
             raise ValueError(f"Linked offline content is not a release input: {name}")
     return path
 
 
-def copy_offline_inputs(out, names):
-    # Use the exact initial fingerprint inventory. Untracked development edits
-    # still count, but ignored outputs such as site/customer/ cannot slip in.
-    for tree in OFFLINE_TREES:
-        if not source_path(tree).is_dir():
-            raise FileNotFoundError(tree)
-        (out / tree).mkdir(parents=True)
+def copy_input_tree(names, source, destination, *, ignore=None):
+    # Stage only files in the initial fingerprint, including nonignored local edits.
+    tree = source.relative_to(ROOT).as_posix()
+    if tree not in BUNDLED_TREES or not source_path(tree).is_dir():
+        raise FileNotFoundError(tree)
+    destination.mkdir(parents=True)
+    prefix = (tree + "/").encode("utf8")
     for raw in names:
-        name = raw.decode("utf8")
-        if not name.startswith(OFFLINE_PREFIXES):
+        if not raw.startswith(prefix):
             continue
-        path = source_path(name)
+        relative = Path(raw[len(prefix):].decode("utf8"))
+        # Preserve the media cache exclusions even for explicitly tracked files.
+        if ignore and ignore(tree, relative.parts):
+            continue
+        path = source_path(raw.decode("utf8"))
         if path.is_file():  # Tracked deletions are marked removed in the fingerprint.
-            target = out / name
+            target = destination / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(path, target)
+
+
+def copy_offline_inputs(out, names):
+    for tree in OFFLINE_TREES:
+        copy_input_tree(names, ROOT / tree, out / tree)
 
 
 def fingerprint(names=None):
@@ -291,7 +300,8 @@ def build(out, thumbprint):
     )
     copy_offline_inputs(out, source_inputs)
     shutil.copyfile(ROOT / "docs/rescue.md", out / "docs/rescue.md")
-    shutil.copytree(
+    copy_input_tree(
+        source_inputs,
         WORKBENCH / "media",
         out / "media",
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
@@ -307,7 +317,7 @@ def build(out, thumbprint):
     shutil.copyfile(ROOT / "media/inta_optics_ui.py", out / "media/inta_optics_ui.py")
     shutil.copyfile(out / "inta_optics.dll", out / "media/inta_optics.dll")
     examples = out / "examples"
-    shutil.copytree(ROOT / "native/capabilities/examples", examples)
+    copy_input_tree(source_inputs, ROOT / "native/capabilities/examples", examples)
     shutil.copyfile(
         ROOT / "native/capabilities/README.md", examples / "capabilities.md"
     )
