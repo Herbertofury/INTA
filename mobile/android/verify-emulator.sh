@@ -158,7 +158,7 @@ for stage in upgrade-create-a upgrade-seed-a upgrade-create-b upgrade-seed-b; do
 done
 # No uninstall or data clear between the two exact-source builds.
 "$adb" -s "$serial" install -r "$scratch/signed/INTA-Mobile-Android.apk"
-for stage in upgrade-check-b upgrade-select-a upgrade-check-a upgrade-return; do
+for stage in upgrade-check-b upgrade-select-a upgrade-check-a jobs-isolation upgrade-return; do
   run_stage "$stage"
 done
 printf '%s\n' "Disposable-signing in-place proof: exact preview.3 source $prior_revision -> $revision. Two named jobs, timers, checklists, invoice drafts and independent repair-draft ordering survived." > "$out/disposable-upgrade-proof.txt"

@@ -2,6 +2,7 @@ package com.inta.mobile;
 
 import android.app.Activity;
 import android.graphics.Typeface;
+import android.os.Build;
 import android.os.Bundle;
 import android.text.InputFilter;
 import android.view.View;
@@ -14,6 +15,7 @@ import android.widget.TextView;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
@@ -24,7 +26,8 @@ public final class JobsActivity extends Activity {
     private EditText name;
     private TextView status;
     private Button create;
-    private boolean busy;
+    private String requestedJob;
+    private Runnable releaseBack;
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -58,6 +61,10 @@ public final class JobsActivity extends Activity {
         name.setHint("New job name");
         name.setContentDescription("New job name");
         name.setFilters(new InputFilter[] { new InputFilter.LengthFilter(80) });
+        if (saved != null) {
+            name.setText(saved.getString("new-job-name", ""));
+            name.setSelection(name.length());
+        }
         body.addView(name);
         create = button(body, "Create job", unused -> change(null));
         status = new TextView(this);
@@ -68,17 +75,27 @@ public final class JobsActivity extends Activity {
         body.addView(jobs);
         setContentView(field);
         create.setEnabled(false);
+        String pending = saved == null ? null : saved.getString("requested-job");
+        if (pending != null) waitForJob(pending);
+        // The same queue orders this read after a previous instance's change. After
+        // process death this is just a read of the last atomically committed index.
         DISK.execute(() -> {
             try {
                 JobBook book = JobBook.read(root);
                 runOnUiThread(() -> {
-                    if (isDestroyed()) return;
+                    if (isDestroyed() || isFinishing()) return;
+                    if (book.current.equals(pending)) {
+                        selected(pending);
+                        return;
+                    }
                     for (Map.Entry<String, String> entry : book.jobs.entrySet())
                         button(jobs, entry.getValue(), unused -> change(entry.getKey()));
-                    status.setText("Current job · " + book.jobs.get(book.current));
-                    create.setEnabled(true);
+                    ready((pending == null ? "" : "Job change not confirmed. Check the list and try again. ")
+                            + "Current job · " + book.jobs.get(book.current), true);
                 });
-            } catch (IOException e) { showError("Could not open the saved job index."); }
+            } catch (IOException e) {
+                runOnUiThread(() -> ready("Could not open the saved job index.", false));
+            }
         });
     }
 
@@ -91,18 +108,67 @@ public final class JobsActivity extends Activity {
         return result;
     }
 
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putString("new-job-name", name.getText().toString());
+        out.putString("requested-job", requestedJob);
+    }
+
     private void change(String id) {
-        if (busy) return;
-        busy = true;
+        if (requestedJob != null || isFinishing()) return;
+        UUID reserved = id == null ? UUID.randomUUID() : null;
+        String target = reserved == null ? id : reserved.toString();
         String entered = name.getText().toString();
+        waitForJob(target);
         DISK.execute(() -> {
             try {
-                if (id == null) JobBook.create(root, entered); else JobBook.choose(root, id);
-                runOnUiThread(() -> { if (!isDestroyed()) { setResult(RESULT_OK); finish(); } });
-            } catch (IOException problem) { showError(problem.getMessage()); }
+                if (reserved == null) JobBook.choose(root, target); else JobBook.create(root, entered, reserved);
+                runOnUiThread(() -> selected(target));
+            } catch (IOException problem) {
+                runOnUiThread(() -> ready(problem.getMessage(), true));
+            }
         });
     }
-    private void showError(String message) {
-        runOnUiThread(() -> { if (!isDestroyed()) { busy = false; status.setText(message); } });
+
+    private void selected(String target) {
+        if (isDestroyed() || isFinishing() || !target.equals(requestedJob)) return;
+        requestedJob = null;
+        setResult(RESULT_OK);
+        finish();
+    }
+
+    private void waitForJob(String target) {
+        requestedJob = target;
+        name.setEnabled(false);
+        create.setEnabled(false);
+        for (int i = 0; i < jobs.getChildCount(); ++i) jobs.getChildAt(i).setEnabled(false);
+        status.setText("Opening job…");
+        // Back must not return a canceled result while a local commit can still succeed.
+        if (Build.VERSION.SDK_INT >= 33) {
+            var dispatcher = getOnBackInvokedDispatcher();
+            android.window.OnBackInvokedCallback hold = () -> { };
+            dispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, hold);
+            releaseBack = () -> dispatcher.unregisterOnBackInvokedCallback(hold);
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() {
+        if (requestedJob == null) super.onBackPressed();
+    }
+
+    private void ready(String message, boolean readable) {
+        if (isDestroyed() || isFinishing()) return;
+        if (releaseBack != null) { releaseBack.run(); releaseBack = null; }
+        requestedJob = null;
+        name.setEnabled(true);
+        create.setEnabled(readable);
+        for (int i = 0; i < jobs.getChildCount(); ++i) jobs.getChildAt(i).setEnabled(true);
+        status.setText(message);
+    }
+
+    @Override protected void onDestroy() {
+        if (releaseBack != null) releaseBack.run();
+        super.onDestroy();
     }
 }
