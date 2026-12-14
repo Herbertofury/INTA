@@ -84,12 +84,18 @@ namespace Inta.Desktop
             if (section == "Virtual machines") { await LoadLab(token); return; }
             if (section == "Scenarios")
             {
-                Action(pageActions, "Saved checkpoints", ShowCheckpoints);
-                object result = await core.Read(new[] { "scenario", "list" }, token);
-                if (token.IsCancellationRequested) return;
-                SetRows(Json.Array(result).Select(Json.Object).Select(d => new Entry { Kind = "scenario", Id = Json.Text(d, "id"),
-                    Title = Json.Text(d, "title"), Subtitle = String.Join("  \u00b7  ", Json.Array(Json.Get(d, "stages")).Select(v => Convert.ToString(v))), Data = d }));
-                if (listing.Count == 0) { Message("No scenarios available", "This core returned an empty scenario library."); Status("Scenario library loaded."); }
+                var history = Action(pageActions, "Saved checkpoints", ShowCheckpoints);
+                history.IsEnabled = false;
+                try {
+                    object result = await core.Read(new[] { "scenario", "list" }, token);
+                    if (token.IsCancellationRequested) return;
+                    SetRows(Json.Array(result).Select(Json.Object).Select(d => new Entry { Kind = "scenario", Id = Json.Text(d, "id"),
+                        Title = Json.Text(d, "title"), Subtitle = String.Join("  \u00b7  ", Json.Array(Json.Get(d, "stages")).Select(v => Convert.ToString(v))), Data = d }));
+                    if (listing.Count == 0) { Message("No scenarios available", "This core returned an empty scenario library."); Status("Scenario library loaded."); }
+                } finally {
+                    // History remains readable when the library fails to load.
+                    if (!token.IsCancellationRequested) history.IsEnabled = true;
+                }
                 return;
             }
             if (section == "Managed toolbox")
@@ -286,15 +292,30 @@ namespace Inta.Desktop
                 if (token.IsCancellationRequested) return;
                 ResetDetail(); Title("Saved checkpoints");
                 if (items.Count == 0) Note("Run a scenario to create its first checkpoint.");
+                bool available = listing != null && listing.Count != 0;
+                if (!available) {
+                    Note("Read-only history: reload the scenario library to check saved plans.");
+                    Action(detailActions, "Reload scenarios", RefreshPage);
+                }
+                var states = new[] { "complete", "skipped", "failed" };
                 foreach (var checkpoint in items)
                 {
                     string id = Json.Text(checkpoint, "scenario"), run = Json.Text(checkpoint, "runId");
                     Paragraph(id + "  \u00b7  " + Json.Text(checkpoint, "created"), "Text", 15, true);
                     Field("stages", Json.Get(checkpoint, "stages"));
-                    var scenario = listing == null ? null : listing.FirstOrDefault(s => s.Id == id);
+                    if (!available) continue;
+                    var scenario = listing.FirstOrDefault(s => s.Id == id);
                     var progress = Json.Get(checkpoint, "stages") as Dictionary<string, object>;
-                    if (scenario != null && progress != null && Json.Array(Json.Get(scenario.Data, "stages")).All(
-                        stage => new[] { "complete", "skipped" }.Contains(Json.Text(progress, Convert.ToString(stage))))) continue;
+                    var stages = scenario == null ? null : Json.Array(Json.Get(scenario.Data, "stages")).Select(v => v as string).ToList();
+                    Guid runId;
+                    if (!Object.Equals(Json.Get(checkpoint, "planMatches"), true)
+                        || !Guid.TryParseExact(run, "D", out runId) || runId.ToString("D") != run
+                        || stages == null || stages.Count == 0 || stages.Any(String.IsNullOrWhiteSpace)
+                        || progress == null || progress.Any(p => !stages.Contains(p.Key) || !states.Contains(p.Value as string))) {
+                        Note("Read-only: this checkpoint could not be matched to an available scenario version.");
+                        continue;
+                    }
+                    if (stages.All(stage => progress.ContainsKey(stage) && !Object.Equals(progress[stage], "failed"))) continue;
                     var row = new System.Windows.Controls.WrapPanel(); detail.Children.Add(row);
                     Action(row, "Resume " + id, delegate { RunOperation("Resume " + id, new[] { "scenario", "resume", id, run }, false); });
                 }
