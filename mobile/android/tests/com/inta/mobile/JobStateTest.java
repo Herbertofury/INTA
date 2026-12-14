@@ -119,6 +119,26 @@ public final class JobStateTest {
         catch (IllegalArgumentException expected) { }
         try { JobHandoff.render(done, saved, labels); throw new AssertionError("mismatched invoice exported"); }
         catch (IllegalArgumentException expected) { }
+        Path root = Files.createDirectory(dir.resolve("service-review"));
+        Path billing = root.resolve("offline-invoice-draft.v1");
+        new JobStore(root.resolve("offline-job.v2")).write(billable);
+        saved.save(billing);
+        String approval = JobHandoff.reviewKey(JobBook.ORIGINAL, report);
+        must(approval.length() == 44 && report.equals(JobHandoff.reviewedExport(root, approval, labels)),
+            "exact review reopens without retaining the invoice in Activity state");
+        invoice.save(billing);
+        must(JobHandoff.reviewedExport(root, approval, labels) == null, "a changed invoice needs a new review");
+        saved.save(billing);
+        JobBook.create(root, "Another repair");
+        JobBook selected = JobBook.read(root);
+        new JobStore(selected.directory().resolve("offline-job.v2")).write(billable);
+        saved.save(selected.directory().resolve("offline-invoice-draft.v1"));
+        must(JobHandoff.reviewedExport(root, approval, labels) == null, "same work in another job cannot reuse approval");
+        String other = JobHandoff.review(selected, billable, saved, labels);
+        must(!JobHandoff.reviewKey(selected.current, other).equals(JobHandoff.reviewKey(JobBook.ORIGINAL, other)),
+            "review is bound to identity even for byte-identical reports");
+        JobBook.choose(root, JobBook.ORIGINAL);
+        must(report.equals(JobHandoff.reviewedExport(root, approval, labels)), "reading a review changed the source job");
         System.out.println("Offline job, repair draft, invoice calculation, handoff and atomic storage acceptance passed.");
     }
 }
