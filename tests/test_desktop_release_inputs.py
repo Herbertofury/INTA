@@ -32,7 +32,7 @@ class OfflineInputTests(unittest.TestCase):
         self.git("config", "core.autocrlf", "false")
         (self.root / BUILDER).parent.mkdir(parents=True)
         shutil.copyfile(ROOT / BUILDER, self.root / BUILDER)
-        self.put(".gitignore", b"/site/customer/\n__pycache__/\ntarget/\n")
+        self.put(".gitignore", b"/site/customer/\n__pycache__/\n*.pyc\ntarget/\n.env*\n")
         self.data = {"site/index.html": b"Hub", "site/.nojekyll": b"",
                      "site/assets/logo.svg": b"Logo", "wiki/Home.md": b"Home",
                      "docs/runbooks/README.md": b"Runbooks"}
@@ -108,3 +108,67 @@ class OfflineInputTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Linked offline content"):
             self.stage("redirected", names)
         self.assertFalse((self.work / "redirected/site/assets/logo.svg").exists())
+
+    def bundled_stage(self, dest, names=None):
+        out = self.work / dest
+        if names is None:
+            names = self.builder["source_names"]()
+        copy = self.builder["copy_input_tree"]
+        copy(names, self.root / "native/workbench/media", out / "media",
+             ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        copy(names, self.root / "native/capabilities/examples", out / "examples")
+        return {p.relative_to(out).as_posix(): p.read_bytes()
+                for p in out.rglob("*") if p.is_file()}
+
+    def test_media_and_examples_follow_the_initial_inventory(self):
+        media, examples = "native/workbench/media", "native/capabilities/examples"
+        self.put(f"{media}/inta-media.py", b"Media")
+        self.put(f"{examples}/recipe.json", b"Example")
+        self.git("add", "native")
+        self.git("commit", "-qm", "Bundled inputs")
+        names = self.builder["source_names"]()
+        before = self.builder["fingerprint"](names)
+        expected = {"media/inta-media.py": b"Media", "examples/recipe.json": b"Example"}
+        self.assertEqual(self.bundled_stage("original"), expected)
+        for folder in (media, examples):
+            self.put(f"{folder}/target/stale.txt", b"Stale")
+            self.put(f"{folder}/.env.qa-fixture", b"Synthetic")
+        self.assertEqual(self.git("status", "--porcelain"), b"")
+        self.assertEqual(self.builder["fingerprint"](), before)
+        self.assertEqual(self.bundled_stage("ignored"), expected)
+
+        self.put(f"{media}/docs/New file.md", b"Notes")
+        self.put(f"{examples}/extra.json", b"New")
+        self.assertEqual(self.bundled_stage("frozen", names), expected)
+        self.assertNotEqual(self.builder["fingerprint"](), before)
+        self.put(f"{examples}/recipe.json", b"Edit")
+        (self.root / media / "inta-media.py").unlink()
+        self.assertEqual(self.bundled_stage("edited"), {
+            "examples/recipe.json": b"Edit", "examples/extra.json": b"New",
+            "media/docs/New file.md": b"Notes",
+        })
+
+    def test_media_cache_exclusions_still_apply_to_tracked_entries(self):
+        media = "native/workbench/media"
+        self.put(f"{media}/cache.pyc", b"Cache")
+        self.put(f"{media}/nested/__pycache__/notes.txt", b"Cache")
+        self.put(f"{media}/keep.py", b"Media")
+        self.put("native/capabilities/examples/recipe.json", b"Recipe")
+        self.git("add", "-f", "native")
+        self.assertEqual(self.bundled_stage("cache"), {
+            "media/keep.py": b"Media", "examples/recipe.json": b"Recipe",
+        })
+
+    def test_linked_recipe_is_not_staged_or_hashed(self):
+        self.put("native/workbench/media/keep.py", b"Media")
+        self.put("native/capabilities/examples/target/local.json", b"Local")
+        link = self.root / "native/capabilities/examples/linked.json"
+        try:
+            link.symlink_to("target/local.json")
+        except OSError as error:
+            self.skipTest(f"Symlinks unavailable: {error}")
+        with self.assertRaisesRegex(ValueError, "Linked offline content"):
+            self.builder["fingerprint"]()
+        with self.assertRaisesRegex(ValueError, "Linked offline content"):
+            self.bundled_stage("linked-recipe")
+        self.assertFalse((self.work / "linked-recipe/examples/linked.json").exists())
