@@ -51,13 +51,19 @@ final class JobBook {
         return ORIGINAL.equals(current) ? root : root.resolve("repair-jobs").resolve(current);
     }
 
-    static synchronized void create(Path root, String name) throws IOException {
+    static void create(Path root, String name) throws IOException {
+        create(root, name, UUID.randomUUID());
+    }
+
+    // The picker reserves the identity before queuing the write. Its replacement can
+    // then recognize the exact committed job without ever replaying the request.
+    static synchronized void create(Path root, String name, UUID requested) throws IOException {
         name = name.trim();
         if (!validName(name)) throw new IOException("Enter a job name of 1–80 characters.");
         JobBook book = read(root);
         for (String existing : book.jobs.values())
             if (existing.equalsIgnoreCase(name)) throw new IOException("A job with that name already exists.");
-        String id = UUID.randomUUID().toString();
+        String id = requested.toString();
         Files.createDirectories(root.resolve("repair-jobs"));
         Files.createDirectory(root.resolve("repair-jobs").resolve(id));
         book.jobs.put(id, name);

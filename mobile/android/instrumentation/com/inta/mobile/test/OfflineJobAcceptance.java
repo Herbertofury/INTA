@@ -29,6 +29,22 @@ import java.util.concurrent.atomic.AtomicReference;
 /** Instrument an isolated Android guest, never install into an owner's app profile. */
 public final class OfflineJobAcceptance extends Instrumentation {
     private String stage;
+    private volatile Activity selector, parent;
+    private volatile int jobStarts;
+    private volatile String restoredSelection;
+    private String selectionReceipt = "";
+
+    @Override public void callActivityOnCreate(Activity activity, Bundle state) {
+        super.callActivityOnCreate(activity, state);
+        if (!"jobs-create".equals(stage) && !"jobs-switch".equals(stage)) return;
+        if ("com.inta.mobile.JobsActivity".equals(activity.getClass().getName())) {
+            restoredSelection = state == null ? null : state.getString("requested-job");
+            selector = activity;
+        } else if ("com.inta.mobile.JobActivity".equals(activity.getClass().getName())) {
+            ++jobStarts;
+            parent = activity;
+        }
+    }
 
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
@@ -189,7 +205,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
             } else {
                 throw new IllegalArgumentException("unknown acceptance stage");
             }
-            result.putString("stream", "\nINTA_ANDROID_ACCEPTANCE_OK " + stage + "\n");
+            result.putString("stream", "\n" + selectionReceipt + "INTA_ANDROID_ACCEPTANCE_OK " + stage + "\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {
             result.putString("stream", "\nINTA_ANDROID_ACCEPTANCE_FAILED " + stage + " " + failure + "\n");
@@ -573,7 +589,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
         }
     }
 
-    private void verifyJobSwitch(Activity activity) {
+    private void verifyJobSwitch(Activity activity) throws Exception {
         if ("jobs-return".equals(stage)) {
             find(activity, "6 of 6 complete", false);
             find(activity, "Saved on this phone · Draft subtotal US$7.92 · 5 billable min", false);
@@ -591,21 +607,81 @@ public final class OfflineJobAcceptance extends Instrumentation {
             press(activity, "Confirm scope and back up");
             find(activity, "1 of 6 complete", false);
         }
-        ActivityMonitor monitor = addMonitor("com.inta.mobile.JobsActivity", null, false);
-        Activity list;
-        try {
-            press(activity, "Switch or create job");
-            list = waitForMonitorWithTimeout(monitor, 10000);
-            require(list != null, "job selector did not open");
-        } finally { removeMonitor(monitor); }
+        Activity list = openFrom(activity, "Switch or create job", "com.inta.mobile.JobsActivity");
+        find(list, "Create job", true);
         if (create) {
+            enterJobName(list, "Unsubmitted café Ω");
+            Activity restored = recreatePicker(list);
+            find(restored, "Create job", true);
+            require(jobName(restored).equals("Unsubmitted café Ω"), "rotation lost the unsubmitted job name");
+            runOnMainSync(restored::finish);
+            waitForIdleSync();
+            list = openFrom(activity, "Switch or create job", "com.inta.mobile.JobsActivity");
             find(list, "Create job", true);
-            runOnMainSync(() -> ((EditText) byDescription(list.getWindow().getDecorView(), "New job name")).setText("Laptop 812"));
-            press(list, "Create job");
-        } else press(list, "Repair job");
-        long deadline = SystemClock.elapsedRealtime() + 5000;
-        while (!list.isFinishing() && !list.isDestroyed() && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(50);
-        require(list.isFinishing() || list.isDestroyed(), "job selection did not finish");
+            require(jobName(list).isEmpty() && jobStarts == 1, "canceled input leaked or switched jobs");
+            enterJobName(list, "Laptop 812");
+        }
+
+        // Hold the existing synchronized writer until Android has destroyed the submitting
+        // instance. This is the real index and queue; no production hooks or result stubs.
+        Class<?> book = getTargetContext().getClassLoader().loadClass("com.inta.mobile.JobBook");
+        Activity replacement;
+        synchronized (book) {
+            press(list, create ? "Create job" : "Repair job");
+            replacement = recreatePicker(list);
+            find(replacement, "Opening job…", false);
+            require(restoredSelection != null && !enabled(replacement, "Create job"), "pending job lost or replayable");
+            require(getUiAutomation().performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK),
+                    "Back unavailable");
+            SystemClock.sleep(500);
+            require(!replacement.isFinishing() && jobStarts == 1, "Back returned a stale job during commit");
+        }
+        long deadline = SystemClock.uptimeMillis() + 10000;
+        while (parent == activity && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(50);
+        Activity active = parent;
+        require(active != null && active != activity && activity.isDestroyed(), "job result did not refresh the parent");
+        String expected = create ? "Laptop 812" : "Repair job";
+        find(active, "Switch or create job", true);
+        find(active, expected, false);
+        find(active, create ? "0 of 6 complete" : "6 of 6 complete", false);
+        waitForIdleSync();
+        require(jobStarts == 2 && replacement.isFinishing(), "expected exactly one successful parent reload");
+
+        var root = getTargetContext().getNoBackupFilesDir().toPath();
+        var read = book.getDeclaredMethod("read", java.nio.file.Path.class);
+        var current = book.getDeclaredField("current");
+        var jobs = book.getDeclaredField("jobs");
+        read.setAccessible(true);
+        current.setAccessible(true);
+        jobs.setAccessible(true);
+        Object persisted = read.invoke(null, root);
+        var entries = (java.util.Map<?, ?>) jobs.get(persisted);
+        require(restoredSelection.equals(current.get(persisted)) && expected.equals(entries.get(restoredSelection))
+                && java.util.Collections.frequency(entries.values(), expected) == 1
+                && !entries.containsValue("Unsubmitted café Ω"), "unexpected job identity or duplicate submission");
+        selectionReceipt = (create ? "Create: retained input, discarded on fresh open. " : "Switch: ")
+                + "Recreated during commit; same selected ID on disk and one parent reload.\n";
+    }
+
+    private Activity recreatePicker(Activity original) {
+        require(selector == original, "unexpected picker instance");
+        runOnMainSync(original::recreate);
+        long deadline = SystemClock.uptimeMillis() + 10000;
+        while (selector == original && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(50);
+        waitForIdleSync();
+        require(selector != original && original.isDestroyed(), "picker did not recreate");
+        return selector;
+    }
+
+    private void enterJobName(Activity list, String value) {
+        runOnMainSync(() -> ((EditText) byDescription(list.getWindow().getDecorView(), "New job name")).setText(value));
+    }
+
+    private String jobName(Activity list) {
+        AtomicReference<String> value = new AtomicReference<>();
+        runOnMainSync(() -> value.set(((EditText) byDescription(list.getWindow().getDecorView(), "New job name"))
+                .getText().toString()));
+        return value.get();
     }
 
     private void press(Activity activity, String label) {
