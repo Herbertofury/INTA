@@ -350,8 +350,8 @@ def build_app():
             names = ()
             url = "https://rufus.ie/en/"
         choice = messagebox.askyesnocancel(
-            f"Open {tool}", f"Yes: choose a downloaded official {tool} executable.\n"
-            f"No: open the official {tool} download page."
+            f"Open {tool}", f"Choose executable: select and run an official {tool} program you downloaded.\n"
+            f"Official download page: open the {tool} website in your browser."
         )
         if choice is None:
             return
