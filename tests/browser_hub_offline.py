@@ -103,6 +103,81 @@ def check_download(page, root):
             assert not unexpected, unexpected
 
 
+def check_companion_search(page, root):
+    """Use the pinned companion after server shutdown. No question leaves the tab."""
+    marker = "Synthetic-no-match-53871"
+    snapshot = "() => [location.href, history.length, history.state, {...localStorage}, {...sessionStorage}]"
+    for width in (390, 1280):
+        page.set_viewport_size({"width": width, "height": 844})
+        page.goto(root + ("#resources" if width == 390 else "index.html#resources"))
+        toggle = page.locator("#inta-public-companion-toggle")
+        toggle.tap()
+        expect(page.locator(".inta-companion[data-loaded=true]")).to_be_visible()
+        field = page.get_by_role("textbox", name="Describe your computer problem")
+        ask = page.locator(".companion-question button")
+        search = page.locator("#global-search")
+        results = page.locator("#search-results")
+        before = page.evaluate(snapshot)
+        requests = []
+
+        def record(request):
+            if request.url.startswith(("http:", "https:")):
+                requests.append(request.url)
+
+        def submit():
+            if width == 390:
+                ask.tap()
+            else:
+                field.press("Enter")
+
+        page.on("request", record)
+        field.fill(marker)
+        search.evaluate("""s => {
+            window.localSearches = 0;
+            s.addEventListener('input', () => window.localSearches++);
+        }""")
+        field.evaluate("""field => {
+            const button = field.form.querySelector('button');
+            field.dispatchEvent(new CustomEvent('inta:question', {bubbles:true, detail:{issue: field.value}}));
+            document.body.dispatchEvent(new CustomEvent('inta:question', {bubbles:true, detail:{issue:'printer'}}));
+            button.click();
+            field.form.requestSubmit(button);
+        }""")
+        expect(toggle).to_have_attribute("aria-expanded", "true")
+        expect(search).to_have_value("")
+        expect(field).to_be_focused()
+        assert page.evaluate("window.localSearches") == 0
+        submit()
+        expect(search).to_be_focused()
+        expect(search).to_have_value(marker)
+        expect(results.locator(".search-empty")).to_be_visible()
+        expect(toggle).to_have_attribute("aria-expanded", "false")
+        search.press("Escape")
+        expect(results).to_be_hidden()
+        with page.expect_download() as exported:
+            page.locator("[data-download-offline]").press("Enter")
+        assert marker not in exported.value.path().read_text(encoding="utf-8")
+
+        toggle.tap()
+        expect(field).to_have_value(marker)
+        field.fill("  printer  ")
+        submit()
+        expect(search).to_be_focused()
+        expect(search).to_have_value("printer")
+        guide = results.locator('[data-search-scenario="fix-a-printer"]')
+        expect(guide).to_be_visible()
+        assert page.evaluate("window.localSearches") == 2
+        assert page.evaluate(snapshot) == before
+        page.remove_listener("request", record)
+        assert not requests, requests
+        if width == 390:
+            guide.tap()
+        else:
+            guide.press("Enter")
+        expect(page.locator("#quick-fix-a-printer h3")).to_be_focused()
+        expect(page.locator("#saved-count")).to_have_text("1")
+
+
 def check(page, site, previous_worker=None):
     resources = {"/INTA/" + name: (TYPES[name], body) for name, body in site.items()}
     customer = Path(__file__).resolve().parents[1] / "customer"
@@ -189,6 +264,8 @@ def check(page, site, previous_worker=None):
         field.fill("NAPS2")
         expect(saved).to_have_attribute("aria-pressed", "true")
 
+    check_companion_search(page, root)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -208,7 +285,7 @@ def main():
             assert not errors, errors
         finally:
             browser.close()
-    print("PASS offline Hub: catalog and non-HTML isolation, root/index fallback, saved NAPS2 and standalone export.")
+    print("PASS offline Hub: catalog and non-HTML isolation, root/index fallback, saved NAPS2, standalone export and local companion search.")
 
 
 if __name__ == "__main__":
