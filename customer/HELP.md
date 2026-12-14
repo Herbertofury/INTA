@@ -54,6 +54,12 @@ Unknown models use the manufacturer’s official lookup. A description such as �
 
 One clearly named HP, Brother, Epson or Canon can narrow the lookup even when no model can be safely extracted. Conservative model patterns preserve suffixes; multiple models or conflicting manufacturers require clarification. An explicit correction in the model field takes precedence over the original description, and a changed manufacturer invalidates incompatible recorded checks. Other manufacturers retain the general handoff rather than receiving a guessed route. The guide does not perform a live general search or synthesize installer filenames. Add new catalog entries only after checking the exact manufacturer page and preserving model suffixes.
 
+For [Chromebook printing](https://support.google.com/chromebook/answer/7225252),
+Guided Help checks the printer, USB or local-network discovery, and the physical
+Print destination before investigating compatibility. A one-page print confirms
+success; Save to PDF does not. School or work restrictions go to the administrator,
+and a Windows driver page does not establish Chromebook compatibility.
+
 ## Safety, data and access
 
 All user content is bounded and escaped. External guidance links must use HTTPS on explicit reviewed hosts; user input never becomes a download destination. A new issue starts a clean case, and model/OS/browser/category changes invalidate incompatible recorded checks. Contacting INTA immediately after editing the description uses the latest draft, even without pressing “Find my next step” again; previous-device checks are not attached to a different case. Physical damage and potential file loss route toward preservation before routine fixes. No passwords, serial numbers, files or account access are requested by this module.

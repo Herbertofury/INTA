@@ -57,6 +57,7 @@ export const SOURCES = Object.freeze({
   malwarebytes:{label:'Malwarebytes official download page',url:'https://www.malwarebytes.com/mwb-download'},
   bitdefender:{label:'Bitdefender Antivirus Free official page',url:'https://www.bitdefender.com/en-us/consumer/free-antivirus'},
   printerWindows:{label:'Microsoft printer connection and printing help',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-printer-connection-and-printing-problems-in-windows'},
+  printerChromeOS:{label:'Google Chromebook printer setup and compatibility',url:'https://support.google.com/chromebook/answer/7225252'},
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
@@ -149,7 +150,7 @@ export function normalizeHelpContext(input={}){
   if(['hardware','performance'].includes(category)&&part){const partId=part.toLowerCase(),specific={ram:'memory',memory:'memory',storage:'storage',gpu:'display',monitor:'display',power:'power',psu:'power'}[partId]||inferCategory('',part);if(['memory','storage','display','power'].includes(specific))category=specific;}
   const suppliedModel=clean(x.model,160),mention=category==='printer'?printerMention(issue):null;
   const knownPrinter=identifyPrinter(suppliedModel||mention?.model||(mention?.ambiguous?'':issue));
-  const os=enumId(x.os,HELP_OS,/windows\s*11|win\s*11/u.test(raw)?'windows11':/windows\s*10|win\s*10/u.test(raw)?'windows10':/iphone|ipad|\bios\b/u.test(raw)?'ios':/android/u.test(raw)?'android':/macbook|macos|\bmac\b/u.test(raw)?'macos':/chromebook|chromeos/u.test(raw)?'chromeos':/linux|ubuntu/u.test(raw)?'linux':'unknown');
+  const os=enumId(x.os,HELP_OS,/windows\s*11|win\s*11/u.test(raw)?'windows11':/windows\s*10|win\s*10/u.test(raw)?'windows10':/iphone|ipad|\bios\b/u.test(raw)?'ios':/android/u.test(raw)?'android':/macbook|macos|\bmac\b/u.test(raw)?'macos':/\bchromebook\b|\bchrome\s*os\b/u.test(raw)?'chromeos':/linux|ubuntu/u.test(raw)?'linux':'unknown');
   const browser=enumId(x.browser,HELP_BROWSERS,/firefox/u.test(raw)?'firefox':/\bbrave\b/u.test(raw)?'brave':/\bopera\b/u.test(raw)?'opera':/\bvivaldi\b/u.test(raw)?'vivaldi':/\bedge\b/u.test(raw)?'edge':/\bchrome\b/u.test(raw)?'chrome':/safari/u.test(raw)?'safari':'unknown');
   const popup=enumId(x.popup,POPUP_TYPES,/remote access|let.{0,20}(?:connect|control)|anydesk|teamviewer/u.test(raw)?'remote':/installed|downloaded|ran (?:it|the)/u.test(raw)?'downloaded':/notification|corner of/u.test(raw)?'notification':/pop.?up|browser|web ?page|\btab\b/u.test(raw)?'tab':'unknown');
   const buildLabels={preset:'Style',cpu:'Processor',board:'Motherboard',ram:'Memory',gpu:'Graphics',storage:'Storage',power:'Power supply',cooling:'Cooling',monitor:'Monitor',case:'Case'};
@@ -170,6 +171,7 @@ export function resolvePrinter(value,os='unknown',issue=''){
 }
 const step=(id,title,instructions,expected,sources=[],extra={})=>({id,title,instructions,expected,sources,...extra});
 const sourceLinks=(ids)=>ids.map(id=>SOURCES[id]).filter(Boolean);
+const chromeOSPrinting=c=>c.category==='printer'&&c.os==='chromeos'&&!/\bscan(?:s|ner|ners|ning)?\b/iu.test(c.issue);
 const isWindows=c=>c.os==='windows11'||c.os==='windows10';
 const isMobile=c=>['mobile','android','ios'].includes(c.os);
 const osLabel=c=>HELP_OS.find(o=>o.id===c.os)?.label||'your device';
@@ -254,6 +256,32 @@ export function buildHelpGuide(input={}){
       step('printer-driver','Use the exact model’s official software',[printer.match?`Open the verified ${printer.match.model} page below.`:'Use the manufacturer lookup below and match every character of the model on the printer label.',c.os==='unknown'?'Select the operating-system version of the computer that will use the printer.':`On that page, select ${osLabel(c)} and its exact version. Do not trust automatic detection if you are browsing on another device.`,'Choose the recommended driver or setup package only when the vendor lists it for that model and OS. Follow its connection timing; a driver cannot fix a paper jam.'],'The matching vendor setup completes and a small test document prints. If the OS is not listed, ask INTA about a supported alternative.',['printerWindows','printerMac'])];
     base.tools=printer.match?[{label:`${printer.match.model} — official drivers & downloads`,url:printer.match.url,detail:printer.note}]:printer.manufacturers.map(m=>({label:`${m.label} — official model lookup`,url:m.url,detail:'Enter your exact model, then choose the operating system. This is a lookup page, not an installer.'}));
     base.escalation='Still offline or no matching driver? Send the full model, device, connection type, exact error and completed checks to INTA.';
+    // Keep physical-error checks and model identity; ChromeOS does not use
+    // the Windows installer or the desktop print-queue instructions.
+    if(chromeOSPrinting(c)){
+      base.printer={...printer,note:printer.match?`Model identified: ${printer.match.model}. Check ChromeOS compatibility in Google’s guide below.`:'Confirm the full printer model on its label. Then check that exact model against Google’s ChromeOS compatibility guidance.'};
+      base.intro='Use the Chromebook’s printer settings after checking the printer itself. A printer’s Windows driver page does not establish Chromebook compatibility.';
+      base.firstActions=['Read the full printer model and check its display for an error.','Connect a compatible printer by USB or put both devices on the same network.','Check the Chromebook’s Print destination before looking for downloads.'];
+      base.steps=[
+        {...base.steps[0],expected:'If the built-in page fails, stop here and record the printer’s display error. If it prints, continue with the Chromebook connection.',sources:['printerChromeOS']},
+        step('chromebook-printer-connect','Check the connection without installing a driver',[
+          c.connection==='usb'?'Connect the printer directly to a Chromebook USB port. Follow the notification if one appears.':'For a network printer, put the printer and Chromebook on the same normal network, not separate guest networks. If your model supports USB printing, a direct USB cable is another option.',
+          'Do not use Bluetooth for printing from a Chromebook. Turn the printer on and give the Chromebook time to find it.',
+        ],'The printer is on the same network or directly connected over USB.',['printerChromeOS']),
+        step('chromebook-printer-destination','Find the physical printer in Print',[
+          'Open a one-page document without private information and press Ctrl+P. Open Destination, then See more if needed.',
+          'Choose the exact physical printer, not Save to PDF. If it is not listed, select the time → Settings → Device → Printers and scanners → Print. Look under Other available printers.',
+          'If the printer is already listed, send one test page and confirm it comes out on paper. If it is not listed or the test fails, use the next step.',
+        ],'The printer appears as a destination and a plain test page prints, or you know which check failed.',['printerChromeOS']),
+        step('chromebook-printer-missing','Check compatibility or contact your administrator',[
+          'If the printer is available but not saved, use Save if you want it as the default for this Chromebook profile. Then confirm the selected printer in the print preview.',
+          'If the printer is missing, check the exact model against Google’s compatibility guidance and the printer maker’s instructions. Do not install a Windows or macOS driver on the Chromebook.',
+          'On a work or school Chromebook that won’t let you add the printer, ask your administrator. Do not guess a printer address or bypass managed settings.',
+        ],'You can print a test page on the intended printer, or can report a discovery, compatibility or managed-device problem.',['printerChromeOS']),
+      ];
+      base.tools=[{...SOURCES.printerChromeOS,detail:'Official ChromeOS setup and compatibility guidance, not a driver download.'}];
+      base.escalation='If no test page prints, tell INTA the full model, USB or network connection, any error and whether the printer appears in Destination. For a managed Chromebook, ask your administrator first.';
+    }
   }else if(c.category==='wifi'){
     base.questions=['os'];base.title='Find where the connection stops.';base.firstActions=['Check one other device on the same Wi-Fi.','Read the router or modem’s status lights.','Tell us whether one device or every device is affected.'];
     base.steps=[step('wifi-scope','Compare two devices',['On the affected device, try two familiar websites.','Try the same sites on another device using the same Wi-Fi, with mobile data off for the comparison.','If only one website fails, note that name; it may be a site issue.'],'One-device trouble points toward that device; multiple devices suggest the router or service.',['wifi']),step('wifi-radio','Check the affected device',[isWindows(c)?'Open Settings → Network & internet. Make sure Airplane mode is off and Wi-Fi is on.':'Open the device’s network settings. Make sure Wi-Fi is enabled and airplane mode is off.','Choose the network you recognize and check its connection status.','Move closer to the router for a quick signal comparison.'],'The device joins the intended network with a usable signal.',['wifi']),step('wifi-router','Check the shared connection',['Check the cables between modem, router and wall connection.','If all devices are affected, check your provider’s outage page using mobile data.','If the provider reports no outage, follow your router’s normal restart instructions when others are ready. A restart interrupts connected calls; avoid the factory-reset button.'],'Devices reconnect after the router finishes starting, or an outage is confirmed.',['wifi']),step('wifi-next','Run the appropriate guided check',[c.os==='windows11'?'Open the Get Help app and search for the Network and Internet troubleshooter.':c.os==='windows10'?'Open Settings → Network & Internet → Status → Network troubleshooter.':'Use the device or router manufacturer’s connection guide, or ask INTA for the exact next step.','Record the result and whether a wired connection works if you can test one.','Send those details to INTA if the issue continues.'],'You have a specific failed connection stage, not just “the internet is broken.”',['wifi'])];
@@ -283,6 +311,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(chromeOSPrinting(c))base.key+='|chromeos-printing';
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -319,5 +348,5 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  return helpRequestContext(changed||chromeOSPrinting(context)!==chromeOSPrinting(prior)?createHelpState(context):{...state,context},intent);
 }

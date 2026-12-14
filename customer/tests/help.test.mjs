@@ -157,3 +157,36 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('Chromebook printing starts with ChromeOS discovery, not a desktop driver or Save to PDF',()=>{
+  const guide=buildHelpGuide('My HP OfficeJet Pro 9015e printer is missing on Chromebook');
+  assert.equal(guide.printer.match.id,'hp-9015e');
+  assert.equal(guide.firstActions.length,3);
+  assert.deepEqual(guide.steps.map(x=>x.id),['printer-ready','chromebook-printer-connect','chromebook-printer-destination','chromebook-printer-missing']);
+  const [ready,connection,destination,missing]=guide.steps.map(x=>x.instructions.join(' '));
+  assert.match(ready,/jam; do not force/);
+  assert.match(connection,/same normal network.*Do not use Bluetooth/);
+  assert.match(destination,/Ctrl\+P.*Destination.*See more.*not Save to PDF.*Printers and scanners.*test page/);
+  assert.match(missing,/default for this Chromebook profile.*work or school.*administrator/);
+  assert.deepEqual(guide.tools.map(x=>x.url),[SOURCES.printerChromeOS.url]);
+  assert.deepEqual(guide.sources,[SOURCES.printerChromeOS]);
+  assert.match(guide.printer.note,/Check ChromeOS compatibility/);
+  const usb=buildHelpGuide({issue:'Printer is not detected on Chrome OS',connection:'usb'});
+  assert.match(usb.steps[1].instructions[0],/directly to a Chromebook USB port/);
+  assert.doesNotMatch(usb.steps[1].instructions[0],/network/);
+});
+
+test('switching OS replaces a Chromebook printer result without changing other printer routes',()=>{
+  const s=recordHelpOutcome(createHelpState('Printing on Chromebook'),'solved');
+  assert.equal(helpDraftRequest(s,'My Chromebook scanner will not scan').resolved,false);
+  assert.equal(updateHelpState(s,{issue:'My Chromebook scanner will not scan'}).resolved,false);
+  const mac=updateHelpState(s,{os:'macos'});
+  assert.equal(mac.resolved,false);
+  assert.equal(mac.guide.steps[2].id,'printer-queue');
+  assert.match(mac.guide.steps[2].instructions.join(' '),/Print Center/);
+  const windows=buildHelpGuide('My printer stopped printing in Chrome on Windows 11');
+  assert.equal(windows.steps[2].id,'printer-queue');
+  assert.match(windows.steps[2].instructions.join(' '),/Bluetooth & devices/);
+  const scan=buildHelpGuide('My Chromebook scanner will not scan');
+  assert.ok(!scan.steps.some(x=>x.id.startsWith('chromebook-printer-')));
+});
