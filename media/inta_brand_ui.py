@@ -212,12 +212,12 @@ class BrandUI:
         if record:
             window.iconphoto(True, self.photo(record, 64))
 
-    def open(self, record):
+    def open(self, record, *, new=2):
         url = record["downloadPage"]
         if not url.startswith("https://"):
             raise ValueError("Publisher links must use HTTPS.")
         try:
-            opened = webbrowser.open(url, new=2)
+            opened = webbrowser.open(url, new=new)
         except (webbrowser.Error, OSError):
             opened = False
         if not opened:
