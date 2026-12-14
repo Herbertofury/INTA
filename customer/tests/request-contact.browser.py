@@ -108,6 +108,50 @@ def check(page, origin, touch):
     assert not errors, errors
     print('PASS', page.viewport_size['width'], 'callback extensions, invalid and missing base, optional phone, no submission', flush=True)
 
+    # Back must return to an editable control, not the now-hidden Back button.
+    back = dialog.locator('#request-back')
+    expect(name).to_be_focused()
+    expect(name).to_be_in_viewport()
+    expect(name).to_have_attribute('autocomplete', 'name')
+    page.keyboard.press('ControlOrMeta+a')
+    page.keyboard.type('Revised visitor')
+    page.keyboard.press('Tab')
+    expect(email).to_be_focused()
+    expect(email).to_have_attribute('autocomplete', 'email')
+    back.tap() if touch else back.press('Enter')
+
+    choice = dialog.get_by_role('combobox', name='What can we help with?')
+    expect(choice).to_be_focused()
+    expect(choice).to_be_in_viewport()
+    expect(choice).to_have_attribute('aria-expanded', 'false')
+    page.keyboard.type('Printers')
+    expect(choice).to_have_attribute('aria-expanded', 'true')
+    page.keyboard.press('Escape')
+    expect(choice).to_be_focused()
+    expect(choice).to_have_value('Computers & Windows')
+    page.keyboard.press('ControlOrMeta+a')
+    page.keyboard.type('Printers')
+    if touch:
+        dialog.get_by_role('option', name='Printers & scanners').tap()
+    else:
+        page.keyboard.press('ArrowDown')
+        page.keyboard.press('Enter')
+    expect(choice).to_have_value('Printers & scanners')
+    expect(message).to_have_value(MESSAGE)
+    act('#request-next')
+    expect(preferred).to_have_value('afternoon')
+    act('#request-next')
+    expect(review).to_contain_text('Printers & scanners')
+    expect(review).to_contain_text('Revised visitor')
+    expect(review).to_contain_text(EMAIL)
+    expect(consent).not_to_be_checked()
+    back.tap() if touch else back.press('Space')
+    expect(name).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(dialog).to_be_hidden()
+    assert not errors, errors
+    print('PASS', page.viewport_size['width'], 'editable Back targets, Tab, picker, Escape and revised review', flush=True)
+
 
 def main():
     parser = argparse.ArgumentParser()
