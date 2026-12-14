@@ -164,8 +164,11 @@ public final class JobsActivity extends Activity {
             try {
                 if (reserved == null) JobBook.choose(root, target); else JobBook.create(root, entered, reserved);
                 runOnUiThread(() -> selected(target));
-            } catch (IOException problem) {
-                runOnUiThread(() -> ready(problem.getMessage(), true));
+            } catch (JobBook.Rejected invalid) {
+                runOnUiThread(() -> ready(invalid.getMessage(), true));
+            } catch (IOException | SecurityException storage) {
+                String action = reserved == null ? "switch jobs" : "create the job";
+                runOnUiThread(() -> ready("Could not " + action + ". Check storage and try again.", true));
             }
         });
     }
