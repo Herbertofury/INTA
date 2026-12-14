@@ -90,6 +90,7 @@ def check(page, origin, touch):
         expect(consent).not_to_be_checked()
         page.keyboard.press('Escape')
         expect(dialog).to_be_hidden()
+        expect(actor).to_be_visible()
         assert actor.bounding_box()['width'] == original
         assert not errors, errors
         print('PASS', page.viewport_size, 'dense actor tap and keyboard, full More, return', flush=True)
