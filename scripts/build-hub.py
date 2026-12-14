@@ -1602,27 +1602,49 @@ def build_outputs() -> dict[str, str]:
     brand_assets = brand_module("refresh-inta-brand.py")
     pwa_icon = brand_assets.app_svg((ROOT / "assets/inta-brand/application-512.png").read_bytes(), 512).decode("ascii")
     service_worker = """const CACHE = "inta-shell-BRAND_VERSION";
-const SHELL = ["./", "./manifest.webmanifest", "./inta-app-icon.svg", "./inta-touch-icon.png"];
+const ROOT = self.registration.scope;
+const INDEX = new URL("index.html", ROOT).href;
+const ASSETS = ["./manifest.webmanifest", "./inta-app-icon.svg", "./inta-touch-icon.png"];
+function isEntry(url) {
+  const address = new URL(url);
+  address.hash = "";
+  return address.href === ROOT || address.href === INDEX;
+}
+function isDocument(response) {
+  const type = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  return response.status === 200 && type === "text/html" && isEntry(response.url);
+}
 self.addEventListener("install", event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
+  event.waitUntil((async () => {
+    const home = await fetch(ROOT, { cache: "reload" });
+    if (!isDocument(home)) throw new Error("Missing INTA Hub HTML");
+    const cache = await caches.open(CACHE);
+    await cache.addAll(ASSETS);
+    await cache.put(ROOT, home);
+    await self.skipWaiting();
+  })());
 });
 self.addEventListener("activate", event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith("inta-shell-") && key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim()));
 });
 self.addEventListener("fetch", event => {
   const request = event.request;
-  if (request.method !== "GET" || new URL(request.url).origin !== self.location.origin) return;
-  if (request.mode === "navigate") {
-    event.respondWith(fetch(request).then(response => {
-      if (response && response.ok) { const copy = response.clone(); caches.open(CACHE).then(cache => cache.put("./", copy)); }
-      return response;
-    }).catch(() => caches.match("./").then(cached => cached || Response.error())));
-    return;
-  }
-  event.respondWith(fetch(request).then(response => {
-    if (response && response.ok) { const copy = response.clone(); caches.open(CACHE).then(cache => cache.put(request, copy)); }
-    return response;
-  }).catch(() => caches.match(request)));
+  if (request.method !== "GET" || !request.url.startsWith(ROOT)) return;
+  const entry = isEntry(request.url);
+  // A catalog, customer page or another document must never become the Hub.
+  if (request.mode === "navigate" && !entry) return;
+  const key = entry ? ROOT : request;
+  const network = fetch(request);
+  // Keep refreshes alive without blocking the response on a cache write.
+  event.waitUntil(network.then(response => {
+    if (entry ? !isDocument(response) : !response.ok) return;
+    const copy = response.clone();
+    return caches.open(CACHE).then(cache => cache.put(key, copy));
+  }).catch(() => {}));
+  event.respondWith(network.catch(async () => {
+    const cache = await caches.open(CACHE);
+    return (await cache.match(key)) || Response.error();
+  }));
 });
 """
     service_worker = service_worker.replace("BRAND_VERSION", brand_assets.brand_cache_version(brand_assets.canonical_inputs(ROOT)))
