@@ -37,7 +37,8 @@ try {
         throw 'Missing Desktop release receipt.'
     }
 
-    $expected = @($msiName, 'INTA-Desktop-portable-x64.zip', 'SHA256SUMS')
+    $packages = @($msiName, 'INTA-Desktop-portable-x64.zip')
+    $expected = $packages + 'SHA256SUMS'
     $entries = $pending.GetFileSystemInfos()
     if ($entries.Length -ne $expected.Length) { throw 'Incomplete Desktop release output.' }
     foreach ($entry in $entries) {
@@ -45,6 +46,21 @@ try {
             ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
             throw 'Unexpected Desktop release output.'
         }
+        if ($entry.Length -eq 0) { throw 'Empty Desktop release output.' }
+    }
+
+    # Re-read the final staged bytes against release.ps1's two exact checksum rows.
+    $lines = foreach ($name in $packages) {
+        $file = Join-Path $pending.FullName $name
+        $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash
+        "$($hash.ToLowerInvariant())  $name"
+    }
+    $wanted = ($lines -join [Environment]::NewLine) + [Environment]::NewLine
+    $sums = Join-Path $pending.FullName 'SHA256SUMS'
+    if ([IO.FileInfo]::new($sums).Length -ne $wanted.Length -or
+        ![String]::Equals([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($sums)),
+                          $wanted, [StringComparison]::Ordinal)) {
+        throw 'Desktop checksum receipt does not match the staged packages.'
     }
 
     # Same-parent rename, not Move-Item: never merge into a concurrent winner.

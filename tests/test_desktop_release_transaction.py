@@ -1,4 +1,5 @@
 """Exercise the release transaction with local fixtures; no signer or Windows build."""
+import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -9,7 +10,15 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 TRANSACTION = ROOT / "native/release/release-transaction.ps1"
 SHELL = shutil.which("pwsh") or shutil.which("powershell.exe")
-NAMES = {"INTA-Desktop-x64.msi", "INTA-Desktop-portable-x64.zip", "SHA256SUMS"}
+
+
+def expected_files(label):
+    files = {name: f"{label} {name}".encode("ascii")
+             for name in ("INTA-Desktop-x64.msi", "INTA-Desktop-portable-x64.zip")}
+    sums = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}{os.linesep}" for name, data in files.items())
+    files["SHA256SUMS"] = sums.encode("ascii")
+    return files
+
 
 HARNESS = r"""
 param($Transaction, $TestRoot, $Scenario)
@@ -17,9 +26,19 @@ $ErrorActionPreference = 'Stop'
 $dest = Join-Path $TestRoot 'Final Release'
 $target = Join-Path $TestRoot 'target'
 function Write-Fixture($path, $label) {
-    foreach ($name in 'INTA-Desktop-x64.msi','INTA-Desktop-portable-x64.zip','SHA256SUMS') {
-        [IO.File]::WriteAllText((Join-Path $path $name), $label)
+    $lines = foreach ($name in 'INTA-Desktop-x64.msi','INTA-Desktop-portable-x64.zip') {
+        $file = Join-Path $path $name
+        $body = "$label $name"
+        if ($Scenario -eq 'empty-zip' -and $name.EndsWith('.zip')) { $body = '' }
+        [IO.File]::WriteAllText($file, $body)
+        "$((Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLowerInvariant())  $name"
     }
+    if ($Scenario -eq 'duplicate-row') { $lines[1] = $lines[0] }
+    $sums = Join-Path $path 'SHA256SUMS'
+    [IO.File]::WriteAllLines($sums, [string[]]$lines, [Text.UTF8Encoding]::new($false))
+    if ($Scenario -eq 'empty-sums') { [IO.File]::WriteAllText($sums, '') }
+    if ($Scenario -eq 'changed-msi') { [IO.File]::AppendAllText((Join-Path $path 'INTA-Desktop-x64.msi'), 'x') }
+    if ($Scenario -eq 'changed-zip') { [IO.File]::AppendAllText((Join-Path $path 'INTA-Desktop-portable-x64.zip'), 'x') }
 }
 & $Transaction -Destination $dest -WorkRoot $target -Assemble {
     param($out,$work)
@@ -97,12 +116,21 @@ class ReleaseTransactionTests(unittest.TestCase):
                 self.assertFalse(self.dest.exists())
         self.attempt("success", success=True)
         self.assertEqual({f.name: f.read_bytes() for f in self.dest.iterdir()},
-                         {name: b"candidate" for name in NAMES})
+                         expected_files("candidate"))
+
+    def test_inconsistent_staged_bytes_never_announce_a_final_package(self):
+        for scenario in ("empty-zip", "empty-sums", "changed-msi", "changed-zip", "duplicate-row"):
+            with self.subTest(scenario=scenario):
+                message = "Empty Desktop release output" if scenario.startswith("empty") else "Desktop checksum receipt"
+                self.assertIn(message, self.attempt(scenario))
+                self.assertFalse(self.dest.exists())
+        self.attempt("success", success=True)
+        self.assertEqual({f.name: f.read_bytes() for f in self.dest.iterdir()}, expected_files("candidate"))
 
     def test_late_winner_and_existing_release_are_untouched(self):
         self.attempt("race")
         self.assertEqual({f.name: f.read_bytes() for f in self.dest.iterdir()},
-                         {name: b"winner" for name in NAMES})
+                         expected_files("winner"))
         before = {p: (p.stat().st_ino, p.stat().st_mtime_ns, p.read_bytes())
                   for p in self.dest.iterdir()}
         self.assertIn("Select a new release output directory", self.attempt("existing"))
