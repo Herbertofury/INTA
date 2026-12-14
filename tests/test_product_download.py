@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,6 +25,47 @@ UPDATED = "rescue-media-20261207"
 APK = "INTA-Mobile-Android.apk"
 MSI = "INTA-Desktop-x64.msi"
 ZIP = "INTA-Desktop-portable-x64.zip"
+
+
+class CreatorCardTests(unittest.TestCase):
+    def test_only_one_companion_link_on_the_card_before_checking_either_creator(self):
+        main = runpy.run_path(str(ROOT / CHECK))["main"]
+        catalog = (ROOT / CATALOG).read_text(encoding="utf-8")
+        guide = (ROOT / GUIDE).read_text(encoding="utf-8")
+        link = f"https://github.com/Herbertofury/INTA/releases/download/{RECOVERY}/{CREATOR}"
+        updated = link.replace(RECOVERY, UPDATED)
+        _, body = guide.split("<!-- INTA:PRODUCT-RELEASES:START -->")
+        card, _ = body.split("<!-- INTA:PRODUCT-RELEASES:END -->")
+        self.assertEqual(card.count(link), 1)
+
+        def also(url):
+            return guide.replace(card, card.replace(link, f"{link}) [Other]({url}"))
+
+        for case, text, allowed in (
+            ("canonical", guide, True), ("duplicate", also(link), False),
+            ("competing", also(updated), False), ("query", also(updated + "?download=1"), False),
+            ("backup", also(link + ".bak"), True),
+            ("other file", also(link.replace(CREATOR, "Other-" + CREATOR)), True),
+            ("outside", f"[Other]({updated})\n{guide}\n[Other]({updated})", True),
+        ):
+            records = {ROOT / CATALOG: catalog, ROOT / GUIDE: text}
+            for tag in (RECOVERY, UPDATED):
+                check = mock.Mock(return_value="unreadable-file")
+                with (
+                    self.subTest(case=case, tag=tag),
+                    mock.patch.object(Path, "read_text", lambda path, **_: records[path]),
+                    mock.patch.dict(main.__globals__, check=check),
+                    mock.patch("builtins.print") as output,
+                ):
+                    self.assertEqual(main(["--creator", tag, CREATOR]), 2)
+                    reason = json.loads(output.call_args.args[0])["reason"]
+                    if allowed:
+                        check.assert_called_once()
+                        self.assertEqual(check.call_args.args[1]["tag"], tag)
+                        self.assertEqual(reason, "unreadable-file")
+                    else:
+                        check.assert_not_called()
+                        self.assertEqual(reason, "release-pins-inconsistent")
 
 
 class DownloadTests(unittest.TestCase):

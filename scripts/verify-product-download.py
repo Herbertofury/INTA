@@ -72,8 +72,11 @@ def recovery_references():
 
 def approved_creator(tag):
     recovery, card, instructions = recovery_references()
+    _, card = card.split("<!-- INTA:PRODUCT-RELEASES:START -->")
+    links = [url for url in re.findall(r"\]\(([^()\s]+)\)", card)
+             if re.split(r"[?#]", url, maxsplit=1)[0].rsplit("/", 1)[-1] == CREATOR]
     if ([asset["file"] for asset in recovery["downloads"]].count(CREATOR) != 1
-            or f"]({DOWNLOADS}/{RECOVERY_TAG}/{CREATOR})" not in card
+            or links != [f"{DOWNLOADS}/{RECOVERY_TAG}/{CREATOR}"]
             or instructions != {UPDATED_TAG}):
         raise ValueError("Media Creator release references changed")
     size, digest = CREATOR_PINS[tag]
