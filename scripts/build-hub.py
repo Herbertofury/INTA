@@ -1605,6 +1605,18 @@ def build_outputs() -> dict[str, str]:
 const ROOT = self.registration.scope;
 const INDEX = new URL("index.html", ROOT).href;
 const ASSETS = ["./manifest.webmanifest", "./inta-app-icon.svg", "./inta-touch-icon.png"];
+let currentEntry;
+async function loadEntry(request) {
+  // The two addresses share one offline shell, but the HTTP cache keys them separately.
+  // Recover the active address after a worker restarts. Only switches need validation.
+  if (!currentEntry) {
+    const stored = await caches.match(ROOT, { cacheName: CACHE }).catch(() => null);
+    currentEntry ||= stored?.url;
+  }
+  return request.url.split("#", 1)[0] === currentEntry
+    ? fetch(request)
+    : fetch(request, { cache: "no-cache" });
+}
 function isEntry(url) {
   const address = new URL(url);
   address.hash = "";
@@ -1625,6 +1637,7 @@ self.addEventListener("install", event => {
       cache.add("./customer/mascot.css").catch(() => {}),
     ]);
     await cache.put(ROOT, home);
+    currentEntry = ROOT;
     await self.skipWaiting();
   })());
 });
@@ -1638,10 +1651,11 @@ self.addEventListener("fetch", event => {
   // A catalog, customer page or another document must never become the Hub.
   if (request.mode === "navigate" && !entry) return;
   const key = entry ? ROOT : request;
-  const network = fetch(request);
+  const network = entry && request.cache === "default" ? loadEntry(request) : fetch(request);
   // Keep refreshes alive without blocking the response on a cache write.
   event.waitUntil(network.then(response => {
     if (entry ? !isDocument(response) : !response.ok) return;
+    if (entry) currentEntry = response.url.split("#", 1)[0];
     const copy = response.clone();
     return caches.open(CACHE).then(cache => cache.put(key, copy));
   }).catch(() => {}));
