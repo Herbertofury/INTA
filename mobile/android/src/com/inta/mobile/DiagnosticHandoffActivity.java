@@ -13,6 +13,7 @@ import android.os.SystemClock;
 import android.system.Os;
 import android.system.OsConstants;
 import android.system.StructPollfd;
+import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -26,20 +27,24 @@ import java.util.Date;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
 
 /** The user picks a local ciphertext through SAF. No report, key or URI is persisted. */
 public final class DiagnosticHandoffActivity extends Activity {
     private static final int PICK = 831;
+    // An external provider can outlive the Activity even after cancellation.
+    // Never queue another document behind it or retain an Activity in shared state.
+    private static final Semaphore PROVIDER = new Semaphore(1);
     private final ExecutorService disk = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private static final String INSTRUCTIONS = "Create a one-time pairing and enter its code on the Windows PC. Transfer the encrypted .intadiag file separately, then choose it here. The pairing expires in ten minutes.";
     private DiagnosticHandoff pairing;
     private boolean pairingEnded;
     private TextView instructions;
-    private TextView code, status, results;
+    private TextView code, status, waiting, results;
     private Button create, open, revoke;
     private CancellationSignal pending;
-    private long expiresElapsed;
+    private long expiresElapsed, readDeadline;
     private final Runnable expire = this::refresh;
     private static long now() { return System.currentTimeMillis() / 1000L; }
     private int dp(int n) { return Math.round(getResources().getDisplayMetrics().density * n); }
@@ -72,6 +77,9 @@ public final class DiagnosticHandoffActivity extends Activity {
             clearPair(); status.setText("Pairing revoked. Previously exported files for this pairing cannot be opened here."); refresh();
         });
         status = label(panel, "The report contains capture time, physical memory and power status.", 15);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        waiting = label(panel, "The previous file request is still pending. You can create a pairing now and choose a report when it finishes.", 15);
+        waiting.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         results = label(panel, "", 17); results.setSaveEnabled(false);
         field.addAppearanceButton(panel); setContentView(field); refresh();
     }
@@ -85,8 +93,9 @@ public final class DiagnosticHandoffActivity extends Activity {
             .setMessage("Anyone who receives this code can make a report for this pairing. Read it directly to the technician. Keep the code separate from the report.")
             .setNegativeButton("Cancel", null).setPositiveButton("Create pairing", (d,w) -> {
                 clearPair();
-                long elapsed = SystemClock.elapsedRealtime();
-                pairing = new DiagnosticHandoff(now(), elapsed);
+                long issued = now(), elapsed = SystemClock.elapsedRealtime();
+                pairing = new DiagnosticHandoff(issued, elapsed);
+                code.setText(pairing.code(issued, elapsed));
                 expiresElapsed = elapsed + DiagnosticHandoff.SECONDS * 1000L;
                 results.setText("");
                 pairingEnded = false;
@@ -102,10 +111,10 @@ public final class DiagnosticHandoffActivity extends Activity {
         if (pairing != null) pairing.revoke();
         pairing = null;
     }
-    private static byte[] readPacket(AssetFileDescriptor fd,CancellationSignal signal) throws Exception {
+    private static byte[] readPacket(AssetFileDescriptor fd, CancellationSignal signal, long readUntil) throws Exception {
         long length=fd.getLength();
         if(length>=0 && length!=DiagnosticHandoff.SIZE)throw new EOFException();
-        long deadline=SystemClock.elapsedRealtime()+8000;
+        long deadline = Math.min(readUntil, SystemClock.elapsedRealtime() + 8_000L);
         byte[] packet=new byte[DiagnosticHandoff.SIZE+1];
         StructPollfd item=new StructPollfd();item.fd=fd.getFileDescriptor();item.events=(short)OsConstants.POLLIN;
         StructPollfd[] poll={item};int offset=0;
@@ -124,6 +133,32 @@ public final class DiagnosticHandoffActivity extends Activity {
         if(offset!=DiagnosticHandoff.SIZE)throw new EOFException();
         return Arrays.copyOf(packet,offset);
     }
+    private DiagnosticHandoff.Snapshot readSelected(DiagnosticHandoff selected, Uri uri,
+            CancellationSignal signal, long deadline) {
+        byte[] packet = null;
+        try {
+            long elapsed = SystemClock.elapsedRealtime();
+            if (signal.isCanceled() || elapsed >= deadline || !selected.active(now(), elapsed)) return null;
+            try (AssetFileDescriptor fd = getContentResolver().openAssetFileDescriptor(uri, "r", signal)) {
+                if (fd == null || SystemClock.elapsedRealtime() >= deadline) return null;
+                signal.throwIfCanceled();
+                packet = readPacket(fd, signal, deadline);
+            }
+            signal.throwIfCanceled();
+            elapsed = SystemClock.elapsedRealtime();
+            return elapsed < deadline ? selected.read(packet, now(), elapsed) : null;
+        } catch (Exception ignored) {
+            return null; // Never report provider paths or secret material.
+        } finally {
+            if (packet != null) Arrays.fill(packet, (byte) 0);
+        }
+    }
+    private void checkTimeout(long elapsed) {
+        if (pending != null && !pending.isCanceled() && elapsed >= readDeadline) {
+            pending.cancel();
+            status.setText("The report took too long to open. Choose the file again when ready or create a new pairing.");
+        }
+    }
     private boolean refresh() {
         // Handler delays exclude deep sleep. Re-arm for the original remaining
         // lifetime on resume, never a fresh ten minutes from the last interaction.
@@ -131,20 +166,28 @@ public final class DiagnosticHandoffActivity extends Activity {
         long wallMillis = System.currentTimeMillis(), elapsed = SystemClock.elapsedRealtime();
         long wall = wallMillis / 1000L;
         boolean valid = pairing != null && pairing.active(wall, elapsed);
+        checkTimeout(elapsed);
+        boolean reading = pending != null && !pending.isCanceled();
         if (pairing != null) {
             long remaining = Math.min(expiresElapsed - elapsed, pairing.expires() * 1000L - wallMillis);
             // A successful worker may have consumed the pairing just before its
             // result reaches the UI. Do not treat that as a timeout.
-            if (remaining <= 0 || (!valid && pending == null)) {
+            if (remaining <= 0 || (!valid && !reading)) {
                 clearPair();
                 status.setText("Pairing expired. Create another pairing to receive a new report.");
                 valid = false;
-            } else ui.postDelayed(expire, remaining);
+            } else {
+                if (reading) remaining = Math.min(remaining, readDeadline - elapsed);
+                ui.postDelayed(expire, remaining);
+            }
         }
         if (!valid) code.setText("");
-        else if (pending == null) code.setText(pairing.code(wall, elapsed));
+        // Cancel releases the controls for pairing immediately. Only the worker
+        // can release its file slot, so never re-enable Choose before it returns.
+        boolean draining = pending != null && pending.isCanceled();
+        waiting.setVisibility(draining ? View.VISIBLE : View.GONE);
         boolean ready = valid && pending == null;
-        open.setEnabled(ready); revoke.setEnabled(valid); create.setEnabled(pending == null);
+        open.setEnabled(ready); revoke.setEnabled(valid); create.setEnabled(pending == null || draining);
         return ready;
     }
     @Override protected void onActivityResult(int req,int result,Intent data) {
@@ -156,32 +199,32 @@ public final class DiagnosticHandoffActivity extends Activity {
         DiagnosticHandoff selected = pairing;
         CancellationSignal signal = new CancellationSignal();
         pending = signal;
-        open.setEnabled(false); create.setEnabled(false);
+        long deadline = SystemClock.elapsedRealtime() + 10_000L;
+        readDeadline = deadline;
         status.setText("Authenticating selected report…");
-        Runnable timeout=signal::cancel;
-        ui.postDelayed(timeout,10000);
+        refresh();
         disk.execute(() -> {
-            DiagnosticHandoff.Snapshot snapshot=null;
-            if (!signal.isCanceled() && selected.active(now(), SystemClock.elapsedRealtime())) {
-                try(AssetFileDescriptor fd=getContentResolver().openAssetFileDescriptor(uri,"r",signal)) {
-                    if(fd==null) throw new EOFException();
-                    byte[] packet=readPacket(fd,signal);
-                    signal.throwIfCanceled();
-                    snapshot=selected.read(packet,now(),SystemClock.elapsedRealtime());Arrays.fill(packet,(byte)0);
-                } catch(Exception ignored) { /* The UI deliberately reports no provider paths or secret material. */ }
+            boolean reserved = PROVIDER.tryAcquire();
+            DiagnosticHandoff.Snapshot observed;
+            try {
+                observed = reserved ? readSelected(selected, uri, signal, deadline) : null;
+            } finally {
+                if (reserved) PROVIDER.release();
             }
-            DiagnosticHandoff.Snapshot observed=snapshot;
             ui.post(() -> {
-                ui.removeCallbacks(timeout);
-                if(isDestroyed() || pending!=signal) return;
-                pending=null;
-                if(pairing==selected && observed!=null) {
+                if (isDestroyed() || pending != signal) return;
+                if (observed == null) checkTimeout(SystemClock.elapsedRealtime());
+                pending = null;
+                if (signal.isCanceled() || pairing != selected) { refresh(); return; }
+                if (!reserved) {
+                    status.setText("The previous file request is still pending. Wait and choose the report again.");
+                } else if (observed != null) {
                     clearPair();status.setText("Report authenticated. The pairing has been consumed.");
                     String ac=observed.ac==1?"AC power":observed.ac==0?"Battery power":"Unknown source";
                     String battery=observed.battery==255?"unavailable":observed.battery+"%";
                     results.setText(String.format(Locale.getDefault(),"Captured %s\nPhysical memory %.2f GiB\nAvailable memory %.2f GiB\nMemory load %d%%\nPower source %s\nBattery %s",
                         time(observed.captured),observed.total/1073741824.0,observed.available/1073741824.0,observed.load,ac,battery));
-                }else if(pairing==selected){status.setText("Report refused. Check the pairing, file and expiry.");}
+                } else status.setText("Report refused. Check the pairing, file and expiry.");
                 refresh();
             });
         });
