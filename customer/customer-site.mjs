@@ -3,6 +3,7 @@ import {createActivityHistory} from './activity-bubbles.mjs';
 import {mountSharedActivity} from './shared-activity.mjs';
 import {mountMascot,CHARACTERS as COMPANION_CATALOG} from './mascot.js';
 import {enhanceChoice, markedOptions, mountInlineGuidance} from './dialog-tools.mjs';
+import {printerDraftConflict} from './help-data.mjs';
 import {DEFAULT_SETTINGS,SERVICES,CHARACTERS,normalizeSettings,escapeHTML as esc,mountainDate,formatDate,requestText,emailRequestURL,receiptText} from './domain.mjs';
 import {localEnvironment,resolveEnvironment} from './environment.mjs';
 
@@ -333,8 +334,19 @@ function requestFromContext(context={}){
     const old=form.elements.message.value,addition=(context.summary||lines.join('\n\n')).slice(0,3000);
     const userText=lastGuidedDraft&&old.includes(lastGuidedDraft)?old.replace(lastGuidedDraft,'').replace(/^\s*Additional notes:\s*/,'').trim():old;
     const combined=userText&&!addition.includes(userText)?`${addition}\n\nAdditional notes:\n${userText}`:addition;
-    if(combined.length>3000){if(old&&!earlierRequestDraft.includes(old))earlierRequestDraft=earlierRequestDraft?`${earlierRequestDraft}\n\nEarlier draft:\n${old}`:old;form.elements.message.value=addition;let previous=$('#previous-request-draft');if(!previous){previous=document.createElement('details');previous.id='previous-request-draft';previous.className='previous-request-draft';previous.innerHTML='<summary>Your earlier notes are kept here</summary><p>The new troubleshooting summary fills the request. Your earlier text is preserved below so you can copy or combine the details before sending.</p><textarea readonly rows="5" aria-label="Earlier unsent request notes"></textarea>';form.elements.message.insertAdjacentElement('afterend',previous);}previous.querySelector('textarea').value=earlierRequestDraft;}
-    else form.elements.message.value=combined;
+    // Keep a superseded, hand-typed request available, not in the new printer's message.
+    const differentPrinter=context.category==='printer'&&userText&&!addition.includes(userText)&&printerDraftConflict({issue:userText},context.issue);
+    if(combined.length>3000||differentPrinter){
+      if(old&&!earlierRequestDraft.includes(old))earlierRequestDraft=earlierRequestDraft?`${earlierRequestDraft}\n\nEarlier draft:\n${old}`:old;
+      form.elements.message.value=addition;
+      let previous=$('#previous-request-draft');
+      if(!previous){
+        previous=document.createElement('details');previous.id='previous-request-draft';previous.className='previous-request-draft';
+        previous.innerHTML='<summary>Your earlier notes are kept here</summary><p>These notes are not in your new request. Copy any details you still want to include before sending.</p><textarea readonly rows="5" aria-label="Earlier unsent request notes"></textarea>';
+        form.elements.message.insertAdjacentElement('afterend',previous);
+      }
+      previous.querySelector('textarea').value=earlierRequestDraft;
+    }else form.elements.message.value=combined;
     lastGuidedDraft=addition;requestKey=crypto.randomUUID();
   }
   if(context.intent==='message')form.elements.contactMethod.value='email';
