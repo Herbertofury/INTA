@@ -169,6 +169,7 @@ done
 sleep 1
 "$adb" -s "$serial" exec-out screencap -p > "$out/inta-job-completed.png"
 # Real DocumentsUI, not the existing interception test. Only on the disposable test identity.
+test_id=com.inta.mobile.test/.DraftPickerAcceptance run_stage jobs-service-picker 150
 test_id=com.inta.mobile.test/.DraftPickerAcceptance run_stage jobs-real-picker 180
 printf 'commit=%s tree=%s unsigned=%s disposable_signed=%s\n' "$revision" \
   "$(git -C "$root" rev-parse 'HEAD^{tree}')" "${expected%% *}" \
