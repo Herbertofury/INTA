@@ -333,6 +333,70 @@ def check_news(page):
     phone.close()
 
 
+def check_saved_removal(page):
+    """Unsave follows the displayed list, not the first or first-saved bookmark."""
+    root = page.url.split("#", 1)[0]
+    touch = page.locator("#mobile-menu").is_visible()
+
+    def stored():
+        return page.evaluate("JSON.parse(localStorage.getItem('inta:favorite-tools:v1'))")
+
+    def ids():
+        return buttons.evaluate_all("buttons => buttons.map(b => b.dataset.save)")
+
+    def remove(index, repeat=False):
+        if repeat:
+            page.keyboard.press("Enter")
+        else:
+            button = buttons.nth(index)
+            if touch:
+                button.evaluate('b => b.scrollIntoView({block: "center", behavior: "instant"})')
+                button.tap()
+            else:
+                # An onscreen replacement can still be behind the toast or companion.
+                button.evaluate("b => window.scrollBy(0, b.getBoundingClientRect().top - innerHeight + 76)")
+                button.press("Enter")
+        expected.remove(order.pop(index))
+        assert stored() == expected
+        assert ids() == order
+        target = buttons.nth(min(index, len(order) - 1)) if order else page.locator(fallback)
+        expect(target).to_be_focused()
+        expect(target).to_be_in_viewport()
+        assert target.evaluate("""el => {
+          const r = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        }""")
+        expect(page).to_have_url(url)
+
+    # The prior NAPS2 save must survive both filtered views.
+    original = stored()
+    for route, selector, fallback in (
+        ("#saved?category=online&sort=name-desc", "#tool-results", "#library-search"),
+        ("#online?group=file-analysis&saved=1", "#online-results", "#online-saved-only"),
+    ):
+        page.goto(root + "#online?group=file-analysis")
+        seed = page.locator("#online-results [data-save]")
+        for index in range(10):
+            seed.nth(index).press("Enter")
+        expected = stored()
+        assert len(expected) == len(original) + 10
+        page.goto(root + route)
+        buttons = page.locator(selector + " [data-save]")
+        expect(buttons).to_have_count(10)
+
+        url = page.url
+        order = ids()
+        remove(9)  # Tail: use the previous row.
+        remove(5)
+        remove(5, repeat=True)  # Real Enter must act on the visible successor.
+        page.reload()
+        expect(page).to_have_url(url)
+        assert stored() == expected and ids() == order
+        while order:
+            remove(0)
+        assert stored() == original
+
+
 def check_playbook_back(page):
     """Back should resume the chosen control, not start a fresh directory."""
     directory = page.url.split("#", 1)[0] + "#playbooks"
@@ -500,13 +564,14 @@ def main():
                 check_search(page)
                 check_command_center(page)
                 check_playbook_back(page)
+                check_saved_removal(page)
             check_playbook_undo(page)
             check_news(page)
             assert not errors, errors
             assert not requests, requests
         finally:
             browser.close()
-    print("PASS offline Hub navigation: keyboard, touch, search, Command Center, playbook Back and Undo, News, saved tools and 390 → 1280 → 390 resize.")
+    print("PASS offline Hub navigation: keyboard, touch, search, Command Center, playbook Back and Undo, News, saved removal focus and 390 → 1280 → 390 resize.")
 
 
 if __name__ == "__main__":
