@@ -36,6 +36,7 @@ export const POPUP_TYPES = Object.freeze([
   {id:'remote',label:'I let someone connect to the computer'},
 ]);
 export const SOURCES = Object.freeze({
+  iphoneHotspot:{label:'Apple: Personal Hotspot troubleshooting',url:'https://support.apple.com/en-us/119837'},
   chromeNotifications:{label:'Chrome notification settings',url:'https://support.google.com/chrome/answer/3220216'},
   chromeAndroid:{label:'Chrome for Android notification settings',url:'https://support.google.com/chrome/answer/3220216?co=GENIE.Platform%3DAndroid&hl=en'},
   androidNotifications:{label:'Android app notification controls',url:'https://support.google.com/android/answer/9079661'},
@@ -119,12 +120,21 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function appleHotspotMode(issue=''){
+  if(!/\bhot[ -]?spot\b/iu.test(issue)||!/\b(?:iphone|ipad|personal hot[ -]?spot)\b/iu.test(issue)||
+    /\b(?:malware|scam|phishing|android|pixel|galaxy|hotel|public|windows mobile hotspot)\b/iu.test(issue))return '';
+  if(/\b(?:no internet|without internet|no data|no connection to (?:the )?internet|nothing loads|internet (?:does not|doesn.t|won.t) work)\b/iu.test(issue))return 'apple-hotspot-data';
+  if(/\b(?:option|setting|menu)\b/iu.test(issue)&&/\b(?:missing|no|gone|can.t find|not (?:shown|listed|there))\b/iu.test(issue))return 'apple-hotspot-plan';
+  return 'apple-hotspot-join';
+}
+const hotspotRoute=c=>c.category==='wifi'?appleHotspotMode(c.issue):'';
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
   if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
+  if(appleHotspotMode(s))return 'wifi';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
@@ -254,6 +264,35 @@ export function buildHelpGuide(input={}){
       step('printer-driver','Use the exact model’s official software',[printer.match?`Open the verified ${printer.match.model} page below.`:'Use the manufacturer lookup below and match every character of the model on the printer label.',c.os==='unknown'?'Select the operating-system version of the computer that will use the printer.':`On that page, select ${osLabel(c)} and its exact version. Do not trust automatic detection if you are browsing on another device.`,'Choose the recommended driver or setup package only when the vendor lists it for that model and OS. Follow its connection timing; a driver cannot fix a paper jam.'],'The matching vendor setup completes and a small test document prints. If the OS is not listed, ask INTA about a supported alternative.',['printerWindows','printerMac'])];
     base.tools=printer.match?[{label:`${printer.match.model} — official drivers & downloads`,url:printer.match.url,detail:printer.note}]:printer.manufacturers.map(m=>({label:`${m.label} — official model lookup`,url:m.url,detail:'Enter your exact model, then choose the operating system. This is a lookup page, not an installer.'}));
     base.escalation='Still offline or no matching driver? Send the full model, device, connection type, exact error and completed checks to INTA.';
+  }else if(hotspotRoute(c)){
+    const mode=hotspotRoute(c),sources=['iphoneHotspot'];
+    base.questions=['os'];base.title=mode==='apple-hotspot-data'?'Check the phone’s cellular internet first.':mode==='apple-hotspot-plan'?'Check whether your plan supports Personal Hotspot.':'Find and join your iPhone’s hotspot.';
+    base.firstActions=[
+      'Check cellular data on the iPhone or cellular iPad that shares the connection.',
+      'Open Personal Hotspot on the device sharing the connection.',
+      'On the other device, choose the name of that iPhone or iPad in Wi-Fi.',
+    ];
+    const plan=step('hotspot-plan','Check the hotspot setting and carrier plan',[
+      'On the iPhone or cellular iPad, check Settings → Personal Hotspot or Settings → Cellular → Personal Hotspot.',
+      'If the setting is missing or will not turn on, ask your carrier whether Personal Hotspot is enabled for this line and included in your plan.',
+      'A Wi-Fi-only iPad cannot share a cellular connection. Do not reset the phone or remove its SIM or eSIM for this check.',
+    ],'The hotspot setting is available, or you know what to ask the carrier.',sources);
+    const data=step('hotspot-data','Test cellular internet on the device sharing it',[
+      'With Cellular Data on, briefly turn off Wi-Fi in Settings on the device sharing the connection, and open a familiar lightweight page. Restore Wi-Fi afterward for the hotspot test.',
+      'If the page fails on cellular data, check service, data allowance or your carrier before changing the other device. If the phone can browse but the connected device cannot, note that difference.',
+    ],'You know whether the phone’s own cellular connection works.',sources);
+    const join=step('hotspot-join','Find the hotspot in Wi-Fi',[
+      'On the iPhone or cellular iPad, open Settings → Personal Hotspot and turn on Allow Others to Join. Stay on that screen while the other device connects.',
+      'On the other device, choose the exact iPhone or iPad name from Wi-Fi and use the hotspot password shown on the sharing device. Do not send the password to INTA.',
+      'If the network still does not appear and the phone offers Maximize Compatibility, try it temporarily. It can reduce Wi-Fi performance and security; turn it back off if it does not help.',
+    ],'The other device joins the intended hotspot, or you know whether the network or password was the barrier.',sources);
+    const proof=step('hotspot-proof','Confirm internet on the connected device',[
+      'Confirm the connected device shows the iPhone or cellular iPad as its Wi-Fi network. Open a familiar lightweight page there. A Wi-Fi checkmark alone does not prove internet access.',
+      'If the phone can browse on cellular data but the connected device still cannot, report both results and the exact error. Turn off Allow Others to Join when you are done if you do not need it.',
+    ],'The connected device loads a page through the intended hotspot, or you have isolated the remaining failure.',sources);
+    base.steps=mode==='apple-hotspot-plan'?[plan,data,join,proof]:mode==='apple-hotspot-data'?[data,join,proof]:[join,data,proof];
+    base.tools=[{...SOURCES.iphoneHotspot,detail:'Official Apple instructions. Start with the matching check before changing network settings.'}];
+    base.escalation='Tell INTA whether the setting is missing, the network does not appear, or it connects without internet. Include which device provides the hotspot and the other device’s OS. Keep the password private.';
   }else if(c.category==='wifi'){
     base.questions=['os'];base.title='Find where the connection stops.';base.firstActions=['Check one other device on the same Wi-Fi.','Read the router or modem’s status lights.','Tell us whether one device or every device is affected.'];
     base.steps=[step('wifi-scope','Compare two devices',['On the affected device, try two familiar websites.','Try the same sites on another device using the same Wi-Fi, with mobile data off for the comparison.','If only one website fails, note that name; it may be a site issue.'],'One-device trouble points toward that device; multiple devices suggest the router or service.',['wifi']),step('wifi-radio','Check the affected device',[isWindows(c)?'Open Settings → Network & internet. Make sure Airplane mode is off and Wi-Fi is on.':'Open the device’s network settings. Make sure Wi-Fi is enabled and airplane mode is off.','Choose the network you recognize and check its connection status.','Move closer to the router for a quick signal comparison.'],'The device joins the intended network with a usable signal.',['wifi']),step('wifi-router','Check the shared connection',['Check the cables between modem, router and wall connection.','If all devices are affected, check your provider’s outage page using mobile data.','If the provider reports no outage, follow your router’s normal restart instructions when others are ready. A restart interrupts connected calls; avoid the factory-reset button.'],'Devices reconnect after the router finishes starting, or an outage is confirmed.',['wifi']),step('wifi-next','Run the appropriate guided check',[c.os==='windows11'?'Open the Get Help app and search for the Network and Internet troubleshooter.':c.os==='windows10'?'Open Settings → Network & Internet → Status → Network troubleshooter.':'Use the device or router manufacturer’s connection guide, or ask INTA for the exact next step.','Record the result and whether a wired connection works if you can test one.','Send those details to INTA if the issue continues.'],'You have a specific failed connection stage, not just “the internet is broken.”',['wifi'])];
@@ -283,6 +322,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(hotspotRoute(c))base.key+='|'+hotspotRoute(c);
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -319,5 +359,5 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  return helpRequestContext(changed||hotspotRoute(context)!==hotspotRoute(prior)?createHelpState(context):{...state,context},intent);
 }
