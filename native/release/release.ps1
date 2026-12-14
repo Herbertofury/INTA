@@ -27,9 +27,9 @@ $msi=Join-Path $out 'INTA-Desktop-x64.msi'
 if($LASTEXITCODE){throw 'Windows Installer database creation failed'}
 & (Join-Path $PSScriptRoot 'sign-windows.ps1') -Thumbprint $Thumbprint -Files $msi
 [IO.File]::WriteAllText((Join-Path $payload 'inta-portable.marker'),'INTA Desktop portable v1')
-Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip=Join-Path $out 'INTA-Desktop-portable-x64.zip'
-[IO.Compression.ZipFile]::CreateFromDirectory($payload,$zip,[IO.Compression.CompressionLevel]::Optimal,$false)
+& $python -I -B (Join-Path $PSScriptRoot 'portable-zip.py') $payload $zip
+if($LASTEXITCODE){throw 'Portable archive verification failed'}
 $lines=foreach($file in $msi,$zip){"$((Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLower())  $([IO.Path]::GetFileName($file))"}
 [IO.File]::WriteAllLines((Join-Path $out 'SHA256SUMS'),[string[]]$lines,[Text.UTF8Encoding]::new($false))
 $manifest | Select-Object sourceDigest,revision
