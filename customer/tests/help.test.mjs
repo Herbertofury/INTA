@@ -58,6 +58,34 @@ test('notification, installed download and remote-access cases have different ac
   const mac=buildHelpGuide({category:'malware',os:'macos'});assert.equal(mac.tools.length,0);assert.doesNotMatch(mac.steps.find(s=>s.id==='scan').instructions.join(' '),/Windows Security/);
   const mobile=buildHelpGuide({category:'popup',os:'mobile',browser:'chrome',popup:'notification'});const mobileStep=mobile.steps.find(s=>s.id==='notification');assert.ok(mobileStep.sources.includes('chromeAndroid'));assert.doesNotMatch(mobileStep.instructions.join(' '),/Privacy and security|Privacy, search, and services/);assert.equal(mobile.tools.length,0);
 });
+test('Excel edit locks distinguish open copies, shared editing, and view-only access',()=>{
+  for(const issue of ['Excel file is locked for editing','Excel .xlsx locked by another user on Windows 11','budget.xlsx File in Use on my Mac']){
+    const g=buildHelpGuide(issue);
+    assert.equal(g.category,'performance',issue);
+    assert.equal(g.firstActions.length,3);
+    assert.deepEqual(g.steps.map(s=>s.id),['excel-lock-own-copy','excel-lock-shared-copy','excel-lock-coauthoring']);
+    assert.match(g.steps[0].instructions.join(' '),/Save your open edits.*ask the owner for edit permission/u);
+    assert.match(g.steps[1].instructions.join(' '),/read-only.*Do not end someone else’s session or delete a lock file/u);
+    assert.match(g.steps[2].instructions.join(' '),/network folders.*without approval/u);
+    assert.ok(g.sources.some(s=>s.url===SOURCES.excelEditingLock.url));
+  }
+  for(const issue of ['Excel crashes on Windows 11','Excel sheet is password protected','My Excel file says view only','Word file locked for editing','My Excel files are missing after a crash']){
+    assert.notEqual(buildHelpGuide(issue).steps[0].id,'excel-lock-own-copy',issue);
+  }
+});
+
+test('an Excel lock resolution cannot follow an edited draft about a different Excel problem',()=>{
+  const old=recordHelpOutcome(createHelpState('Excel file is locked for editing on Windows 11'),'solved');
+  const issue='Excel crashes when I open it on Windows 11';
+  const request=helpDraftRequest(old,issue);
+  assert.equal(request.category,'performance');assert.equal(request.resolved,false);
+  assert.deepEqual(request.attemptedSteps,[]);
+  const edited=updateHelpState(old,{issue});
+  assert.equal(edited.guide.steps[0].id,'resource-observe');
+  assert.equal(edited.resolved,false);
+  assert.equal(helpDraftRequest(old,'Excel file is locked for editing again on Windows 11').attemptedSteps.length,1);
+});
+
 test('physical hazards and file loss take precedence over generic computer and printer words',()=>{
   assert.equal(inferCategory('My computer drive is clicking and files are missing'),'storage');
   assert.equal(inferCategory('The printer is sparking and smells of burning'),'power');

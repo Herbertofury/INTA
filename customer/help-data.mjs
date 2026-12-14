@@ -60,6 +60,7 @@ export const SOURCES = Object.freeze({
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
+  excelEditingLock:{label:'Microsoft Excel locked-for-editing help',url:'https://support.microsoft.com/en-us/excel/excel-file-is-locked-for-editing'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
@@ -127,6 +128,7 @@ export function inferCategory(text='',part=''){
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
+  if(excelEditingLock(text))return 'performance';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
   if(/monitor|display|screen|graphics|\bgpu\b/u.test(s))return 'display';
@@ -157,6 +159,10 @@ export function normalizeHelpContext(input={}){
   return {issue,category,part,model:suppliedModel||knownPrinter?.model||mention?.model||'',os,browser,popup,
     connection:['usb','wifi','ethernet','unknown'].includes(x.connection)?x.connection:'unknown',
     app:clean(x.app,100),buildSummary:clean(x.buildSummary||x.configuration||build,900)};
+}
+function excelEditingLock(issue=''){
+  return /\bexcel\b|\.xls[xmb]\b/iu.test(issue)
+    && /\blocked for editing\b|\blocked by (?:another (?:user|person)|someone else|me)\b|\bfile (?:is )?in use\b/iu.test(issue);
 }
 export function resolvePrinter(value,os='unknown',issue=''){
   const model=clean(value,160),match=identifyPrinter(model);
@@ -272,6 +278,14 @@ export function buildHelpGuide(input={}){
     const damage=/smoke|spark|burning|swollen|liquid|spill/u.test(c.issue.toLowerCase());
     base.questions=['model'];base.title=damage?'Stop using the damaged equipment.':'Check the power path.';base.firstActions=damage?['Stop using the affected equipment.','Disconnect external power only if you can do so safely.','Tell INTA about the smell, spill, swelling or damage.']:['Check the outlet, power strip and cable.','Look for charging or power lights.','Note any beep or flashing-light pattern.'];
     base.steps=damage?[step('power-damage','Leave damaged parts alone',['Do not keep trying to start equipment that is smoking, sparking, swollen or liquid-damaged.','Do not open a power supply or puncture a battery.','Keep clear of an active electrical hazard and seek local emergency assistance if there is fire or immediate danger.'],'The damaged equipment is out of use while the situation is assessed.'),step('power-record','Describe the event',['Tell INTA the device model, what happened and whether it was connected to power.','Keep valuable files in mind; tell us if they have a separate backup.','Use the request controls below to arrange an assessment.'],'INTA can plan an appropriate hardware and data check.')]:[step('power-cable','Check external power',['Check that the cable or correct-rated charger is fully seated and the power strip is switched on.','Try an outlet you know works, if it is safe and accessible.','For a desktop, check the external power-supply switch; do not open the supply.'],'Power reaches the device or a particular outlet, adapter or cable is suspect.'),step('power-signs','Read the startup clues',['Press the normal power button once and observe lights, fans, beeps and the screen.','Record the exact beep or flashing pattern and the computer model.','If it sounds as though it starts but the screen is blank, use the Monitor & graphics guide.'],'You distinguish no power from a computer starting without a picture.',['display']),step('power-request','Match the replacement correctly',['Send INTA the computer model and the label from its charger or power supply, without serial numbers you do not need to share.','Connector shape alone does not establish electrical compatibility.','Ask for a checked replacement or diagnostic visit before purchasing parts.'],'The requested part can be checked against the real computer.')];
+  }else if(c.category==='performance'&&excelEditingLock(c.issue)){
+    base.questions=['os'];base.title='Check who has the Excel workbook open.';
+    base.firstActions=['Note the exact message and where the workbook is stored.','Save any open edits and close only your own copies of this workbook.','If it names another editor, wait or open it read-only if offered.'];
+    base.steps=[
+      step('excel-lock-own-copy','Check your other open copies',['Check your desktop app, browser tabs and other devices for the same workbook.','Save your open edits, close your own copies, then wait briefly before reopening the original.','If the message only says you have view access, ask the owner for edit permission instead.'],'The original opens for editing, or you know this is not your own session or a simple edit-access issue.',['excelEditingLock']),
+      step('excel-lock-shared-copy','Keep the shared original safe',['If another person is editing, wait for them to finish or open the workbook read-only if offered.','Do not end someone else’s session or delete a lock file.','If you merely need to view it now, leave the original unchanged.'],'You can open the original safely without interrupting or overwriting another editor.',['excelEditingLock']),
+      step('excel-lock-coauthoring','Check whether the workbook supports shared editing',['For an approved copy in OneDrive or SharePoint in Microsoft 365, ask whether all editors can use compatible Excel versions or Excel for the web.','Ordinary network folders and local files do not support standard Excel co-authoring; do not move a work file to a different location without approval.','If it still says locked, report the exact error, editor shown, file location type, and Excel version; do not share the workbook itself.'],'The original opens for the intended edits, or support has enough information to identify what is blocking them.',['excelEditingLock'])
+    ];
   }else if(c.category==='memory'||c.category==='performance'||c.category==='hardware'){
     base.questions=c.category==='performance'?['os','model','app']:['os','model'];base.title=c.category==='memory'?'Find out whether memory is the bottleneck.':c.category==='hardware'?'Choose parts that fit the real computer.':'Let’s find what is slowing things down.';
     base.firstActions=['Save your work and note when the problem happens.','Check which resource is busy during the slowdown.','Tell us the computer model and any recent changes.'];
@@ -290,7 +304,8 @@ export function updateHelpState(state,patch={}){
   const context=normalizeHelpContext({...state.context,...patch});
   // A category change starts a clean case, retaining only the issue and device context.
   if(context.category!==state.context.category){context.model='';context.part='';context.popup='unknown';context.connection='unknown';context.app='';}
-  const guide=buildHelpGuide(context),changed=guide.key!==state.guide.key;
+  const guide=buildHelpGuide(context),changed=guide.key!==state.guide.key
+    || (context.category==='performance'&&excelEditingLock(context.issue)!==excelEditingLock(state.context.issue));
   return {context,guide,index:changed?0:Math.min(state.index,guide.steps.length-1),outcomes:changed?{}:{...state.outcomes},resolved:changed?false:state.resolved};
 }
 export function recordHelpOutcome(state,outcome){
@@ -319,5 +334,6 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const changedExcelCase=category==='performance'&&excelEditingLock(issue)!==excelEditingLock(prior.issue);
+  return helpRequestContext(changed||changedExcelCase?createHelpState(context):{...state,context},intent);
 }

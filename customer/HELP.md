@@ -25,6 +25,8 @@ The [help module](help.js) owns its controls. The host owns the enclosing dialog
 
 `onRequest` receives `issue`, `category`, `part`, `model`, `os`, `browser`, `popup`, `connection`, `app`, `buildSummary`, `service`, `intent`, `attemptedSteps`, `resolved` and `summary`. `intent` is `message` or `schedule`. `attemptedSteps` contains `{title, outcome}` records, where outcome is `done`, `still`, `skip` or `solved`. `summary` is plain text ready for the existing request form. “Solved” records the visitor’s report; it does not claim an automated verification.
 
+The [Excel edit-lock guide](https://support.microsoft.com/en-us/excel/excel-file-is-locked-for-editing) checks your own open copies, distinguishes a different editor from view-only access, and checks shared-editing support without forcing the original open. General Excel crashes and sheet protection are not treated as edit locks.
+
 ## Coverage
 
 There are twelve topics: pop-ups, suspicious software, printers, Wi-Fi, email, slow PCs/software, memory, storage/recovery, displays, power/startup, hardware upgrades and a general description route. Each topic has three immediate actions, individual steps with expected results, recorded outcomes and a human handoff. Contact actions remain in a sticky strip inside the help dialogue.
