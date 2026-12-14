@@ -1,4 +1,4 @@
-"""Real Builder assets: a late tower must not render through the request form.
+"""Real Builder assets: preserve direct first paint, pause work behind a request.
 
 Build PC Anatomy and the customer site first, then pass --served-root site/customer.
 Loopback GETs only; no submitted service request. Browser must support WebGL2.
@@ -18,7 +18,8 @@ class Quiet(SimpleHTTPRequestHandler):
         pass
 
 
-def check(page, url, touch):
+def check(page, url, touch, scenario):
+    review = scenario != 'direct'
     errors, held = [], []
     page.on('pageerror', lambda error: errors.append(str(error)))
 
@@ -27,7 +28,7 @@ def check(page, url, touch):
         if not request.url.startswith(url) or request.method != 'GET':
             errors.append('Unexpected request')
             return intercept.abort()
-        if urlsplit(request.url).path.endswith('/models/system_unit_update.glb'):
+        if review and urlsplit(request.url).path.endswith('/models/system_unit_update.glb'):
             held.append(intercept)
             return
         intercept.continue_()
@@ -46,7 +47,14 @@ def check(page, url, touch):
         for (const [method, counter] of [['texSubImage2D', 'uploads'], ['drawElements', 'draws']]) {
           const original = gl[method];
           gl[method] = function(...args) {
-            if (this.canvas.closest('[data-build-stage]')) tower[counter]++;
+            if (this.canvas.closest('[data-build-stage]')) {
+              // Test scheduling, not a machine-specific millisecond threshold. A
+              // resumed upload should yield before first draw; a direct one shouldn't.
+              if (counter === 'uploads' && !tower.uploads) {
+                requestAnimationFrame(() => { window.yieldedBeforeDraw = !tower.draws; });
+              }
+              tower[counter]++;
+            }
             return original.apply(this, args);
           };
         }
@@ -65,6 +73,23 @@ def check(page, url, touch):
         act('.site-menu-toggle')
     with page.expect_request('**/models/system_unit_update.glb'):
         act('#main-navigation a[href="#pc-builder"]')
+    stage = page.locator('[data-build-stage]')
+    canvas = stage.locator('canvas')
+    if not review:
+        stage.scroll_into_view_if_needed()
+        page.wait_for_function('tower.draws > 0 && tower.uploads > 0', timeout=40000)
+        settle()
+        assert page.evaluate('window.yieldedBeforeDraw === false'), 'Direct view queued the resumed upload path.'
+        # The right fan of the graphics card in the pinned overview.
+        rect = canvas.bounding_box()
+        point = {'x': rect['width'] * .428, 'y': rect['height'] * .46}
+        (canvas.tap if touch else canvas.click)(position=point)
+        expect(page.locator('[data-inspect-slot="gpu"]')).to_have_attribute('aria-pressed', 'true')
+        expect(page.locator('[data-catalog-filter]')).to_have_value('gpu')
+        assert not errors, errors
+        print('PASS', page.viewport_size['width'], 'direct first frame, real GPU mesh, catalog filter', flush=True)
+        return
+
     title = page.locator('[name=buildName]')
     title.fill('Fixture tower')
     cpu = page.locator('[data-build-slot=cpu] select')
@@ -75,10 +100,15 @@ def check(page, url, touch):
     expect(dialog).to_be_visible()
     expect(page.locator('#request-service')).to_have_value('hardware')
     assert len(held) == 1, 'The real reference tower did not start loading.'
-    with page.expect_response('**/models/system_unit_update.glb') as model:
-        held[0].continue_()
-    assert model.value.ok, 'Expected original reference tower geometry.'
-    page.wait_for_function('window.inspectorMounted')
+
+    def release_model():
+        with page.expect_response('**/models/system_unit_update.glb') as model:
+            held[0].continue_()
+        assert model.value.ok, 'Expected original reference tower geometry.'
+        page.wait_for_function('window.inspectorMounted')
+
+    if scenario == 'during review':
+        release_model()
     expect(page.locator('[data-snapshot-status]')).to_have_text('All 25 snapshot categories loaded.')
     settle()
     assert page.evaluate('tower') == {'uploads': 0, 'draws': 0}, 'Renderer started behind the form.'
@@ -95,19 +125,20 @@ def check(page, url, touch):
     assert page.evaluate('tower') == {'uploads': 0, 'draws': 0}, 'GPU work started during review.'
     act('#request-dialog [data-close-dialog]')
     expect(dialog).to_be_hidden()
+    if scenario == 'after close':
+        release_model()
     expect(title).to_have_value('Fixture tower')
     assert cpu.locator('option:checked').inner_text() == selected
 
-    stage = page.locator('[data-build-stage]')
     if touch:
         settle()
         assert stage.evaluate('e => e.getBoundingClientRect().bottom <= 0')
         assert page.evaluate('tower') == {'uploads': 0, 'draws': 0}, 'Offscreen draw'
     stage.scroll_into_view_if_needed()
-    canvas = stage.locator('canvas')
     expect(canvas).to_be_visible(timeout=40000)
     page.wait_for_function('tower.draws > 0 && tower.uploads > 0', timeout=40000)
     settle()
+    assert page.evaluate('window.yieldedBeforeDraw === true'), 'Closing the form resumed a blocking upload.'
     first = canvas.screenshot()
     before = page.evaluate('tower.draws')
     act('[data-build-stage] [data-turn="1"]')
@@ -126,7 +157,7 @@ def check(page, url, touch):
     settle()
     assert page.evaluate('tower.draws') == rendered, 'Unrequested draw loop'
     assert not errors, errors
-    print('PASS', page.viewport_size['width'], 'late GLB, request, review/back/removal, visible tower, rotation, focus, idle', flush=True)
+    print('PASS', page.viewport_size['width'], 'GLB', scenario, 'request, review/back/removal, visible tower, rotation, focus, idle', flush=True)
 
 
 def main():
@@ -142,10 +173,11 @@ def main():
         with sync_playwright() as pw:
             browser = pw.chromium.launch(executable_path=options.browser)
             for width, height, touch in ((390, 844, True), (1280, 900, False)):
-                context = browser.new_context(viewport={'width': width, 'height': height}, has_touch=touch,
-                                              reduced_motion='no-preference', service_workers='block')
-                check(context.new_page(), f'http://127.0.0.1:{server.server_port}/', touch)
-                context.close()
+                for scenario in ('direct', 'during review', 'after close'):
+                    context = browser.new_context(viewport={'width': width, 'height': height}, has_touch=touch,
+                                                  reduced_motion='no-preference', service_workers='block')
+                    check(context.new_page(), f'http://127.0.0.1:{server.server_port}/', touch, scenario)
+                    context.close()
             browser.close()
     finally:
         server.shutdown()

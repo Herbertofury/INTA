@@ -23,6 +23,7 @@ export async function createInspection(canvas, onSelect, isCurrent, {inWorkstati
   let viewportObserver;
   let needsDraw = false;
   let uploads;
+  let interrupted = false;
   let fence;
   const builder = Boolean(canvas.closest('[data-build-stage]'));
   let inView = !builder || typeof IntersectionObserver !== 'function';
@@ -41,7 +42,13 @@ export async function createInspection(canvas, onSelect, isCurrent, {inWorkstati
 
   // The model can finish loading after a customer scrolls down or opens a request.
   // Coalesce camera changes, but don't upload textures or draw under the dialog.
-  const covered = () => builder && (!inView || document.hidden || document.querySelector('dialog[open]'));
+  const covered = () => {
+    if (builder && (document.hidden || document.querySelector('dialog[open]'))) {
+      interrupted = true;
+      return true;
+    }
+    return !inView;
+  };
   const resume = () => {
     if (!needsDraw || frameId || free || covered()) return;
     frameId = requestAnimationFrame(() => {
@@ -56,9 +63,9 @@ export async function createInspection(canvas, onSelect, isCurrent, {inWorkstati
         camera.aspect = width / height;
         camera.updateProjectionMatrix();
       }
-      if (builder && uploads) {
-        // Keep the full-resolution maps. Upload one per visible frame at most, and
-        // poll with a zero timeout so a busy GPU never blocks us waiting on the last map.
+      // Keep the normal first render for an uninterrupted view. Only on return
+      // from a dialog or hidden tab, pace uploads across frames without blocking on the GPU.
+      if (interrupted && uploads) {
         const gl = renderer.getContext();
         if (fence) {
           if (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) return resume();
@@ -70,17 +77,24 @@ export async function createInspection(canvas, onSelect, isCurrent, {inWorkstati
           fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
           return resume();
         }
-        uploads = undefined;
+      }
+      if (finishPreparation) {
         // Reveal at the final layout size before drawing, avoiding a second cold render.
         finishPreparation();
+        finishPreparation = undefined;
         return resume();
       }
+      uploads = undefined;
       needsDraw = false;
       renderer.render(scene, camera);
     });
   };
   const draw = () => {
     needsDraw = true;
+    resume();
+  };
+  const resumeAfterPause = () => {
+    interrupted = true;
     resume();
   };
   function dispose() {
@@ -90,8 +104,8 @@ export async function createInspection(canvas, onSelect, isCurrent, {inWorkstati
     cancelAnimationFrame(frameId);
     observer?.disconnect();
     viewportObserver?.disconnect();
-    document.removeEventListener('close', resume, true);
-    document.removeEventListener('visibilitychange', resume);
+    document.removeEventListener('close', resumeAfterPause, true);
+    document.removeEventListener('visibilitychange', resumeAfterPause);
     controls.dispose();
     if (fence) renderer.getContext().deleteSync(fence);
     for (const resource of resources) resource.dispose();
@@ -99,6 +113,11 @@ export async function createInspection(canvas, onSelect, isCurrent, {inWorkstati
     renderer.forceContextLoss();
   }
   try {
+    // A whole review can finish before the model download completes.
+    if (builder) {
+      document.addEventListener('close', resumeAfterPause, true);
+      document.addEventListener('visibilitychange', resumeAfterPause);
+    }
     const {scene: model} = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
       .loadAsync(new URL('./models/system_unit_update.glb', import.meta.url).href);
     model.traverse(node => {
@@ -190,8 +209,6 @@ export async function createInspection(canvas, onSelect, isCurrent, {inWorkstati
         });
         viewportObserver.observe(canvas);
       }
-      document.addEventListener('close', resume, true);
-      document.addEventListener('visibilitychange', resume);
     }
     controls.addEventListener('change', draw);
     observer = new ResizeObserver(draw);
