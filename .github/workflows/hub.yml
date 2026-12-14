@@ -62,6 +62,8 @@ jobs:
           python3 tests/browser_product_releases.py --html site/index.html --proof-dir reports/online-runtime
           python3 tests/browser_hub_navigation.py --html site/index.html
           python3 tests/browser_hub_offline.py --html site/index.html
+          # Source companion only; Pages uses the retained customer build below.
+          python3 tests/browser_hub_companion_viewport.py --html site/index.html
           python3 tests/browser_rogue_game.py --screenshot reports/online-runtime/defense-boss-report.png
           python3 tests/browser_packet_duel.py --html site/index.html
           python3 tests/browser_training_feedback.py --html site/index.html
