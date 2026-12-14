@@ -165,17 +165,23 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
   let dirty = false;
   let inspectedSlot = '';
   let reportGeneration = 0;
+  let importGeneration = 0;
+  let disposed = false;
   const stageMessage = find('[data-stage-message]');
-  const preview = mountHardwareInspection(find('[data-build-stage]'), {
+  const stage = find('[data-build-stage]');
+  let previewUnavailable = false;
+  const previewOptions = {
     parts: {case:'case', motherboard:'motherboard', cpu:'cpu', memory:'ram', gpu:'gpu',
       bootStorage:'m2-ssd', powerSupply:'psu', cooler:'radiator'},
     onSelect: inspectComponent,
     onStatus(status) {
+      previewUnavailable = status === 'unavailable';
       stageMessage.hidden = status === 'ready';
       stageMessage.textContent = status === 'unavailable' ? '3D preview unavailable on this device.'
         : status === 'loading' ? 'Loading the reference tower…' : '';
     },
-  });
+  };
+  let preview = mountHardwareInspection(stage, previewOptions);
   const anatomy = mountAnatomy(find('[data-builder-anatomy]'), {build: draft});
 
   function make(tag, text = '', className = '') {
@@ -244,6 +250,16 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
     browseInspected.textContent = label ? `Browse ${label.toLowerCase()} options` : '';
   }
 
+  // Only a user edit should write a recovery draft. A late category response or
+  // another tab's save must never resurrect a previous version.
+  function recordEdit() {
+    importGeneration++;
+    dirty = true;
+    try { localStorage.setItem(draftKey, JSON.stringify(currentDraft())); }
+    catch { say('Draft could not be stored. Export a copy to keep your edits.'); }
+    renderChecks();
+  }
+
   function renderChecks() {
     anatomy.update({build: draft});
     renderInspectedPart();
@@ -253,10 +269,6 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
     const meter = find('.pc-builder-progress');
     meter.setAttribute('aria-valuenow', String(partsCount));
     meter.style.setProperty('--parts-progress', `${100 * partsCount / Object.keys(BUILD_SLOTS).length}%`);
-    if (dirty) {
-      try { localStorage.setItem(draftKey, JSON.stringify(currentDraft())); }
-      catch { say('Draft could not be stored. Export a copy to keep your edits.'); }
-    }
     find('[data-build-undo]').disabled = !draft.history.length;
     find('[data-build-extras]').replaceChildren(...Object.entries(draft.parts).filter(([slot]) => !BUILD_SLOTS[slot]).map(([slot,id]) => {
       const row = make('li', CONFIG_SLOTS[slot] + ' · ' + (getBuildPart(id)?.name ?? id) + ' ');
@@ -303,9 +315,8 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
           else delete parts[item.slot];
         }
         draft = reviseBuild(draft, {upgrade: track, parts});
-        dirty = true;
         updatePartSelects(draft);
-        renderChecks();
+        recordEdit();
         if (intent && intent !== 'Keep') {
           filter.value = item.slot; search.value = intent === 'Find exact replacement' ? original.parts[item.slot] ?? '' : '';
           page = 0; renderCatalog(); search.focus();
@@ -318,7 +329,7 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
 
   function editUpgrade(change) {
     draft = reviseBuild(draft, {upgrade:{...draft.upgrade,...change}});
-    dirty = true; renderChecks();
+    recordEdit();
   }
   find('[data-capture]').onclick = () => {
     if (!inventory.updatedAt) { say('Save the current inventory first.'); return; }
@@ -334,10 +345,13 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
     saved.disabled = !library.builds.length;
   }
 
-  function loadDraft(build) {
+  function loadDraft(build, {clearRecovery = true} = {}) {
+    importGeneration++;
     draft = build;
     dirty = false;
-    try { localStorage.removeItem(draftKey); } catch {}
+    if (clearRecovery) {
+      try { localStorage.removeItem(draftKey); } catch {}
+    }
     name.value = build.name;
     updatePartSelects(build);
     renderLibrary();
@@ -368,8 +382,7 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
       if (id && !Array.from(select.options).some(item => item.value === id)) select.append(option(getBuildPart(id)?.name ?? id,id));
       select.value = id;
     }
-    dirty = true;
-    renderChecks();
+    recordEdit();
   }
 
   function renderPartComparison(details, part) {
@@ -528,12 +541,9 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
   find('[data-catalog-prev]').onclick = () => {if(page) page--; renderCatalog();};
   find('[data-catalog-next]').onclick = () => {if(page < lastPage) page++; renderCatalog();};
   find('[data-build-undo]').onclick = () => {
-    const next = undoBuild(currentDraft()); loadDraft(next); dirty = true; renderChecks();
+    const next = undoBuild(currentDraft()); loadDraft(next); recordEdit();
   };
-  name.addEventListener('input', () => {
-    dirty = true;
-    renderChecks();
-  });
+  name.addEventListener('input', recordEdit);
   form.addEventListener('submit', event => {
     event.preventDefault();
     keep(() => {
@@ -590,15 +600,25 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
     const input = event.currentTarget;
     const file = input.files?.[0];
     if (!file) return;
+    input.value = '';
+    // A slow file read must not replace a later edit, save or second import.
+    const generation = ++importGeneration;
+    const superseded = () => {
+      if (disposed) return true;
+      if (generation === importGeneration) return false;
+      const message = 'Earlier file import canceled by a newer action.';
+      if (!notice.textContent.endsWith(message)) say((notice.textContent + ' ' + message).trim());
+      return true;
+    };
     try {
       if (file.size > 8 * 1024 * 1024) throw Error('Choose a PC Builder JSON file no larger than 8 MB.');
-      const build = normalizeBuild(JSON.parse(await file.text()));
-      loadDraft({...build,id:createBuild().id,updatedAt:null}); dirty = true; renderChecks();
+      const contents = await file.text();
+      if (superseded()) return;
+      const build = normalizeBuild(JSON.parse(contents));
+      loadDraft({...build,id:createBuild().id,updatedAt:null}); recordEdit();
       say('Build imported as a new draft. Save to keep it in this browser.');
     } catch (error) {
-      say(error instanceof SyntaxError ? 'This file is not valid PC Builder JSON.' : error.message);
-    } finally {
-      input.value = '';
+      if (!superseded()) say(error instanceof SyntaxError ? 'This file is not valid PC Builder JSON.' : error.message);
     }
   });
   inventoryForm.addEventListener('submit', event => {
@@ -694,32 +714,62 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
     say('Selected component models saved to current inventory. Your proposed build is unchanged.');
   }));
 
-  function refresh() {
-    if (!dirty) loadDraft(readActiveBuild() ?? draft);
+  function refreshFromStorage(event) {
+    if (event.key !== BUILD_STORAGE_KEY) return;
+    if (!dirty) loadDraft(readActiveBuild() ?? draft, {clearRecovery: false});
     else {
+      importGeneration++;
       renderLibrary();
       renderChecks();
     }
   }
 
-  document.defaultView.addEventListener('storage', event => {
-    if (event.key === BUILD_STORAGE_KEY) refresh();
-  });
-  loadDraft(draft);
+  document.defaultView.addEventListener('storage', refreshFromStorage);
+  loadDraft(draft, {clearRecovery: false});
   if (recovered) {dirty = true; renderChecks();}
   setMode('build');
   renderCatalog();
   if (readBuildLibrary().unreadable) say('Saved builds could not be read in this browser. You can still plan and export a build.');
+  const retry = find('[data-snapshot-retry]');
   async function fetchCatalog() {
+    if (retry.disabled) return;
+    retry.disabled = true;
     const failures = await loadSnapshot();
+    if (disposed) return;
+    retry.disabled = false;
     find('[data-snapshot-status]').textContent = failures ? failures + ' snapshot categories unavailable.' : 'All 25 snapshot categories loaded.';
-    find('[data-snapshot-retry]').hidden = !failures;
+    retry.hidden = !failures;
     for (const select of Object.values(picks)) {
       const item = select.querySelector('[data-unavailable-part]');
       if (item && getBuildPart(item.value)) item.textContent = getBuildPart(item.value).name;
     }
     renderCatalog(); renderChecks();
   }
-  find('[data-snapshot-retry]').onclick = fetchCatalog;
+  retry.onclick = fetchCatalog;
   fetchCatalog();
+
+  // The router hides this view between visits. Keep the live form, frame and
+  // subscriptions, including a selected saved build that isn't the active one.
+  return {
+    refresh() {
+      if (disposed) return;
+      renderLibrary();
+      if (!retry.hidden) fetchCatalog();
+      if (previewUnavailable) {
+        preview.destroy();
+        previewUnavailable = false;
+        preview = mountHardwareInspection(stage, previewOptions);
+        if (inspectedSlot) preview.select(inspectedSlot);
+      }
+    },
+    destroy() {
+      if (disposed) return;
+      disposed = true;
+      reportGeneration++;
+      document.defaultView.removeEventListener('storage', refreshFromStorage);
+      preview.destroy();
+      anatomy.destroy();
+      if (root.contains(form)) root.replaceChildren();
+    },
+  };
 }
