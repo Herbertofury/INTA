@@ -64,21 +64,31 @@ namespace Inta.Desktop
                 refresh.IsEnabled = !busy; grid.IsEnabled = !busy;
             };
             Func<string,Task> reload = async delegate(string selectedId) {
+                grid.SelectedItem = null;
+                grid.ItemsSource = null;
+                status.Text = "Reading current sign-in entries…";
                 var report = Json.Object(await core.Read(new[] { "startup", "list" }, CancellationToken.None));
                 var entries = Json.Array(Json.Get(report, "entries")).Select(Json.Object).Select(r => new StartupEntry {
                     Name = Json.Text(r,"name"), State = Json.Text(r,"state"), Type = Json.Text(r,"type"), Id = Json.Text(r,"id"),
                     Revision = Json.Text(r,"revision"), Verb = Json.Text(r,"action") }).OrderBy(r => r.Name).ToList();
                 grid.ItemsSource = entries;
-                grid.SelectedItem = entries.FirstOrDefault(r => r.Id == selectedId);
+                grid.SelectedItem = String.IsNullOrEmpty(selectedId) ? null : entries.FirstOrDefault(r => r.Id == selectedId);
                 status.Text = entries.Count == 0 ? "This user has no Run registrations or saved INTA entries." : entries.Count + " entries reviewed. A conflict preserves both registrations for investigation.";
             };
             Func<Func<Task>,Task> work = async delegate(Func<Task> action) {
                 if (busy) return;
                 busy = true; buttons();
-                try { await action(); } catch (Exception e) { status.Text = e.GetBaseException().Message; }
+                try { await action(); }
+                catch (Exception e) {
+                    string reason = e.GetBaseException().Message;
+                    status.Text = grid.ItemsSource == null ? "Could not read sign-in entries. Select Refresh to try again. " + reason : reason;
+                }
                 finally { busy = false; buttons(); }
             };
-            refresh.Click += async delegate { await work(delegate { return reload(null); }); };
+            refresh.Click += async delegate {
+                var selected = grid.SelectedItem as StartupEntry;
+                await work(delegate { return reload(selected == null ? null : selected.Id); });
+            };
             grid.SelectionChanged += delegate { buttons(); };
             change.Click += async delegate {
                 var row = grid.SelectedItem as StartupEntry; if (row == null) return;
