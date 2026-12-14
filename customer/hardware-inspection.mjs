@@ -37,11 +37,14 @@ export function mountHardwareInspection(host, {onSelect, parts, inWorkstation = 
         const id = routes.get(part);
         if (id) onSelect(id);
       }, () => !disposed, {inWorkstation}))
-      .then(result => {
+      .then(async result => {
         if (disposed || !result) return;
         inspection = result;
         if (assembly) inspection.configure?.(assembly);
         if (selectedPart) inspection.focusPart(selectedPart);
+        // A deferred Builder frame must not replace the loading state with an empty canvas.
+        if (inspection.prepared) await inspection.prepared;
+        if (disposed) return;
         figure.inert = false;
         figure.classList.remove('hardware-inspection-loading');
         host.classList.add('has-inspection');

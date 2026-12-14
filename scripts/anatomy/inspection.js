@@ -20,6 +20,14 @@ export async function createInspection(canvas, onSelect, isCurrent, {inWorkstati
   const resources = new Set();
   let observer;
   let frameId;
+  let viewportObserver;
+  let needsDraw = false;
+  let uploads;
+  let fence;
+  const builder = Boolean(canvas.closest('[data-build-stage]'));
+  let inView = !builder || typeof IntersectionObserver !== 'function';
+  let finishPreparation;
+  const prepared = builder ? new Promise(resolve => { finishPreparation = resolve; }) : null;
   let free = false;
 
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -31,12 +39,16 @@ export async function createInspection(canvas, onSelect, isCurrent, {inWorkstati
   controls.rotateSpeed = .8;
   controls.domElement.style.touchAction = 'none';
 
-  const draw = () => {
-    if (frameId || free) return;
+  // The model can finish loading after a customer scrolls down or opens a request.
+  // Coalesce camera changes, but don't upload textures or draw under the dialog.
+  const covered = () => builder && (!inView || document.hidden || document.querySelector('dialog[open]'));
+  const resume = () => {
+    if (!needsDraw || frameId || free || covered()) return;
     frameId = requestAnimationFrame(() => {
       frameId = 0;
       const {clientWidth: width, clientHeight: height} = canvas;
-      if (!width || !height || document.hidden) return;
+      if (free || !width || !height || document.hidden || covered()) return;
+
       renderer.getSize(size);
       if (size.x !== width || size.y !== height) {
         renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
@@ -44,15 +56,44 @@ export async function createInspection(canvas, onSelect, isCurrent, {inWorkstati
         camera.aspect = width / height;
         camera.updateProjectionMatrix();
       }
+      if (builder && uploads) {
+        // Keep the full-resolution maps. Upload one per visible frame at most, and
+        // poll with a zero timeout so a busy GPU never blocks us waiting on the last map.
+        const gl = renderer.getContext();
+        if (fence) {
+          if (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) return resume();
+          gl.deleteSync(fence);
+          fence = undefined;
+        }
+        if (uploads.length) {
+          renderer.initTexture(uploads.pop());
+          fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+          return resume();
+        }
+        uploads = undefined;
+        // Reveal at the final layout size before drawing, avoiding a second cold render.
+        finishPreparation();
+        return resume();
+      }
+      needsDraw = false;
       renderer.render(scene, camera);
     });
+  };
+  const draw = () => {
+    needsDraw = true;
+    resume();
   };
   function dispose() {
     if (free) return;
     free = true;
+    finishPreparation?.();
     cancelAnimationFrame(frameId);
     observer?.disconnect();
+    viewportObserver?.disconnect();
+    document.removeEventListener('close', resume, true);
+    document.removeEventListener('visibilitychange', resume);
     controls.dispose();
+    if (fence) renderer.getContext().deleteSync(fence);
     for (const resource of resources) resource.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
@@ -140,6 +181,18 @@ export async function createInspection(canvas, onSelect, isCurrent, {inWorkstati
       });
       if (hit) onSelect(pick.get(hit.object));
     });
+    if (builder) {
+      uploads = Array.from(resources).filter(resource => resource.isTexture);
+      if (!inView) {
+        viewportObserver = new IntersectionObserver(entries => {
+          inView = entries[entries.length - 1].isIntersecting;
+          resume();
+        });
+        viewportObserver.observe(canvas);
+      }
+      document.addEventListener('close', resume, true);
+      document.addEventListener('visibilitychange', resume);
+    }
     controls.addEventListener('change', draw);
     observer = new ResizeObserver(draw);
     observer.observe(canvas);
@@ -154,7 +207,7 @@ export async function createInspection(canvas, onSelect, isCurrent, {inWorkstati
       }
       draw();
     }
-    return {focusPart, rotate, configure, dispose};
+    return {focusPart, rotate, configure, dispose, prepared};
   } catch (error) {
     dispose();
     throw error;
