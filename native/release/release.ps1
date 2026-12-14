@@ -2,6 +2,11 @@
 param([Parameter(Mandatory)][string]$OutputDirectory,[Parameter(Mandatory)][string]$Thumbprint,[string]$MsiPythonVersion='3.8')
 $ErrorActionPreference='Stop'
 $root=Split-Path (Split-Path $PSScriptRoot)
+# The MSI generation is the commit count. A shallow clone can turn a new
+# revision into an apparent downgrade; refuse before creating or signing files.
+$history=@(git -C $root rev-parse --is-shallow-repository --verify --quiet HEAD)
+if($LASTEXITCODE -or $history.Count -ne 2){throw 'Desktop release requires a Git checkout with a committed HEAD.'}
+if($history[0] -ne 'false'){throw 'Desktop MSI versions require full Git history. Use a full clone or fetch the missing history before retrying.'}
 $out=[IO.Path]::GetFullPath($OutputDirectory)
 if(Test-Path -LiteralPath $out){throw 'Select a new release output directory.'}
 [void][IO.Directory]::CreateDirectory($out)
