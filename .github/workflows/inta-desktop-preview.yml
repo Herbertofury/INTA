@@ -17,6 +17,8 @@ on:
       - 'agent/INTA.LocalAgent/StoragePreview.cs'
       - 'agent/INTA.LocalAgent/WindowsAllocation.cs'
       - 'agent/INTA.LocalAgent/WindowsPrograms.cs'
+      - 'tests/verify_initial_filters.ps1'
+      - 'tests/verify_favorite_feedback.ps1'
       - '.github/workflows/inta-desktop-preview.yml'
   push:
     branches: [main]
@@ -35,6 +37,8 @@ on:
       - 'agent/INTA.LocalAgent/StoragePreview.cs'
       - 'agent/INTA.LocalAgent/WindowsAllocation.cs'
       - 'agent/INTA.LocalAgent/WindowsPrograms.cs'
+      - 'tests/verify_initial_filters.ps1'
+      - 'tests/verify_favorite_feedback.ps1'
       - '.github/workflows/inta-desktop-preview.yml'
 permissions:
   contents: read
@@ -52,6 +56,11 @@ jobs:
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: '10.0.x'
+      - name: Verify first-route filters and Favorite Tweaks feedback
+        shell: pwsh
+        run: |
+          ./tests/verify_initial_filters.ps1
+          ./tests/verify_favorite_feedback.ps1
       - name: Verify category routing, filters and portable preferences
         shell: pwsh
         run: |

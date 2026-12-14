@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Windows.Forms.Automation;
 using Inta.Desktop.Tweaks;
 
 namespace INTA.Desktop;
@@ -14,7 +15,7 @@ internal sealed class FavoriteTweaksWindow : Form
         Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false,
         AccessibleName = "Favorite tweak cards"
     };
-    private readonly Label _feedback = new() { Dock = DockStyle.Fill, AutoSize = true, AccessibleName = "Favorite Tweaks status" };
+    private readonly Label _feedback = new() { Dock = DockStyle.Fill, AutoSize = true, LiveSetting = AutomationLiveSetting.Polite };
     private readonly Dictionary<FavoriteTweak, Panel> _panels = new();
 
     internal FavoriteTweaksWindow(FavoriteTweaks? favorites)
@@ -38,6 +39,7 @@ internal sealed class FavoriteTweaksWindow : Form
         layout.Controls.Add(new Label { Text = "Favorite Tweaks  /  Bookmarks stay on this device", AutoSize = true, Font = new Font(Font.FontFamily, 12F, FontStyle.Bold), Margin = new Padding(3, 4, 3, 12) }, 0, 1);
         layout.Controls.Add(_cards, 0, 2);
         _feedback.Padding = new Padding(3, 6, 3, 0);
+        _feedback.TextChanged += (_, _) => _feedback.AccessibleName = "Favorite Tweaks status: " + _feedback.Text;
         _feedback.Text = FavoriteTweaks.BookmarkDescription;
         layout.Controls.Add(_feedback, 0, 3);
         Controls.Add(layout);
@@ -94,7 +96,7 @@ internal sealed class FavoriteTweaksWindow : Form
             var stored = _favorites.SetPinned(card, pin.Checked);
             foreach (var next in _favorites.Rows().Reverse()) _cards.Controls.SetChildIndex(_panels[next], 0);
             _feedback.Text = stored ? "Favorite changed. No Windows setting was changed."
-                : "Favorite changed for this session only. Portable storage is unavailable.";
+                : "Couldn’t save the bookmark. The change applies to this session only.";
         };
         actions.Controls.Add(pin);
         body.Controls.Add(actions, 0, 3);
