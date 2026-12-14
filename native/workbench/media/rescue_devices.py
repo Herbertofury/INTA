@@ -44,6 +44,7 @@ def linux_volumes():
     output = subprocess.run(["lsblk", "--bytes", "--json", "--tree", "--output", columns],
                             check=True, capture_output=True, timeout=12)
     rows = []
+    first_error = None
     for disk in json.loads(output.stdout)["blockdevices"]:
         if disk["type"] != "disk" or disk["tran"] != "usb" or disk["ro"]:
             continue
@@ -71,11 +72,18 @@ def linux_volumes():
             # A USB volume may disappear between enumeration and this check.
             # Do not offer that candidate or hide the other eligible disks.
             continue
+        except OSError as error:
+            # Skip this mount, but keep checking independent USB volumes.
+            if first_error is None:
+                first_error = error
+            continue
         if info.f_flag & os.ST_RDONLY:
             continue
         rows.append(dict(root=mounts[0], id=f"{ident}|{data['uuid']}", model=disk["model"],
                          capacity=disk["size"], free=info.f_bavail * info.f_frsize,
                          filesystem=data["fstype"], bus="USB", partition=1, disk=disk["path"], label=data["label"]))
+    if not rows and first_error is not None:
+        raise first_error  # Do not report a failed inventory as an empty one.
     return rows
 
 

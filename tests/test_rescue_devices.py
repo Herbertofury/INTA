@@ -1,4 +1,5 @@
 """Check the read-only Ventoy inventory against disposable lsblk responses."""
+import errno
 import importlib.util
 import json
 import os
@@ -47,6 +48,35 @@ class RescueDeviceInventory(unittest.TestCase):
         found = self.discover([disk("removed"), disk("available")], storage)
         self.assertEqual([(row["root"], row["id"], row["free"]) for row in found],
                          [("/media/available", "available|available-data", 32768)])
+
+    def test_failed_mount_query_does_not_hide_independent_candidates(self):
+        for code in (errno.ENODEV, errno.EIO, errno.EACCES):
+            with self.subTest(code=code):
+                def storage(root):
+                    if root == "/media/unavailable":
+                        raise OSError(code, "mount query failed")
+                    return SimpleNamespace(f_flag=0, f_bavail=8, f_frsize=4096)
+
+                found = self.discover([disk("first"), disk("unavailable"), disk("last")], storage)
+                self.assertEqual([(row["id"], row["free"]) for row in found],
+                                 [("first|first-data", 32768), ("last|last-data", 32768)])
+
+    def test_no_eligible_candidate_preserves_the_first_query_error(self):
+        first = PermissionError("cannot inspect mount")
+
+        def storage(root):
+            if root == "/media/denied":
+                raise first
+            if root == "/media/failed":
+                raise OSError(errno.EIO, "second failure")
+            if root == "/media/removed":
+                raise FileNotFoundError(root)
+            return SimpleNamespace(f_flag=1, f_bavail=0, f_frsize=4096)
+
+        self.assertEqual(self.discover([disk("removed")], storage), [])
+        with self.assertRaises(PermissionError) as caught:
+            self.discover([disk("denied"), disk("failed"), disk("removed"), disk("readonly")], storage)
+        self.assertIs(caught.exception, first)
 
     def test_nullable_fields_do_not_bypass_system_or_read_only_checks(self):
         blocked = disk("system", [dict(partn=3, mountpoints=["/boot"], children=None)])
