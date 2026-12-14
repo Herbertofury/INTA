@@ -592,6 +592,19 @@ $('#request-next').addEventListener('click',()=>{
   renderFormStep();
   // Bring the first contact field into view, but don't scroll past the review to its checkbox.
   const entry = $('.form-step:not([hidden]) input,.form-step:not([hidden]) select,.form-step:not([hidden]) textarea');
+  if (formStep === 2 && entry) {
+    const review = $('#request-review');
+    const {top, bottom} = requestDialog.getBoundingClientRect();
+    const visible = rect => rect.top >= top && rect.bottom <= bottom;
+    const atStart = visible(review.querySelector('dt').getBoundingClientRect());
+    if (!atStart || !visible(entry.getBoundingClientRect())) {
+      // Start at the summary rather than an offscreen checkbox. Tab reaches consent.
+      review.tabIndex = -1;
+      review.focus({preventScroll:true});
+      if (!atStart) review.scrollIntoView({block:'start', behavior:'instant'});
+      return;
+    }
+  }
   entry?.focus({preventScroll: formStep !== 1});
 });
 $('#request-back').addEventListener('click',()=>{
