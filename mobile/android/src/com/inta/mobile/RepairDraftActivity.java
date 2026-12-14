@@ -44,6 +44,9 @@ public final class RepairDraftActivity extends Activity {
     private Path destination;
     private RepairDraft draft;
     private boolean pending;
+    private AlertDialog correction;
+    private EditText correctionField;
+    private int correctionSlot;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -79,10 +82,7 @@ public final class RepairDraftActivity extends Activity {
         kind.setContentDescription("Repair step name");
         kind.setMinimumHeight(dp(48));
         body.addView(kind, new LinearLayout.LayoutParams(-1,-2));
-        label = new EditText(this);
-        label.setHint("Step label, not a command");
-        label.setSingleLine(true);
-        label.setFilters(new InputFilter[]{new InputFilter.LengthFilter(RepairDraft.LABEL_LIMIT)});
+        label = labelField();
         body.addView(label, new LinearLayout.LayoutParams(-1,-2));
         add = button(body, "Add to draft", () -> {
             try { save(draft.append(new RepairDraft.Step((RepairDraft.Kind)kind.getSelectedItem(), label.getText().toString())), true); }
@@ -132,6 +132,11 @@ public final class RepairDraftActivity extends Activity {
             editor.putString("kind", ((RepairDraft.Kind)kind.getSelectedItem()).name());
             editor.putString("label", label.getText().toString());
             editor.putByteArray("adding", adding);
+            if (correction != null && correction.isShowing()) {
+                editor.putInt("correction-slot", correctionSlot);
+                editor.putString("correction-label", correctionField.getText().toString());
+                editor.putByteArray("correction-key", draft.editorKey(jobId));
+            }
         }
         if (editor != null) out.putBundle("draft-editor", editor);
     }
@@ -144,8 +149,11 @@ public final class RepairDraftActivity extends Activity {
             if (step.name().equals(editor.getString("kind"))) kind.setSelection(step.ordinal());
         // If the queued add committed during recreation, don't offer the same step a second time.
         byte[] submitted = editor.getByteArray("adding");
-        if (submitted != null && !draft.steps.isEmpty()
-                && Arrays.equals(submitted, RepairDraft.reviewKey(jobId, draft.exportText()))) return;
+        if (submitted != null && Arrays.equals(submitted, draft.editorKey(jobId))) return;
+        int slot = editor.getInt("correction-slot", -1);
+        if (slot >= 0 && slot < draft.steps.size() && draft.steps.get(slot).needsCorrection
+                && Arrays.equals(editor.getByteArray("correction-key"), draft.editorKey(jobId)))
+            correctLabel(slot, editor.getString("correction-label", draft.steps.get(slot).label));
         String value = editor.getString("label", "");
         if (value.length() <= RepairDraft.LABEL_LIMIT) {
             label.setText(value);
@@ -156,7 +164,7 @@ public final class RepairDraftActivity extends Activity {
     private void save(RepairDraft next, boolean clearInput) {
         if (busy()) return;
         pending = true;
-        if (clearInput) adding = RepairDraft.reviewKey(jobId, next.exportText());
+        if (clearInput) adding = next.editorKey(jobId);
         updateControls("Saving draft…");
         DISK.execute(() -> {
             boolean saved;
@@ -179,7 +187,7 @@ public final class RepairDraftActivity extends Activity {
 
     private void reviewExport() {
         if (staleDraft) { recreate(); return; }
-        if (draft == null || draft.steps.isEmpty() || busy()) return;
+        if (draft == null || !draft.canExport() || busy()) return;
         String report = draft.exportText();
         new AlertDialog.Builder(this)
             .setTitle("Review this draft before saving")
@@ -257,7 +265,7 @@ public final class RepairDraftActivity extends Activity {
         boolean editable = !busy();
         label.setEnabled(editable);
         kind.setEnabled(editable);
-        if (!staleDraft) export.setEnabled(editable && !draft.steps.isEmpty());
+        if (!staleDraft) export.setEnabled(editable && draft.canExport());
         add.setEnabled(editable && draft.steps.size() < RepairDraft.LIMIT);
         for (Button action : stepActions) action.setEnabled(editable);
     }
@@ -270,6 +278,10 @@ public final class RepairDraftActivity extends Activity {
             int slot = i;
             RepairDraft.Step step = draft.steps.get(i);
             text(rows, (i + 1) + ". " + step.kind.label + " · " + step.label, 17, WHITE, true);
+            if (step.needsCorrection) {
+                text(rows, "This label has a line break or incomplete character. Correct it before exporting.", 15, DIM, false);
+                stepActions.add(button(rows, "Correct label on step " + (slot + 1), () -> correctLabel(slot, step.label)));
+            }
             var controls = new LinearLayout(this);
             controls.setOrientation(LinearLayout.HORIZONTAL);
             rows.addView(controls);
@@ -286,6 +298,37 @@ public final class RepairDraftActivity extends Activity {
             remove.setContentDescription("Remove step " + (i + 1));
             stepActions.add(remove);
         }
+    }
+
+    private EditText labelField() {
+        EditText field = new EditText(this);
+        field.setHint("Step label, not a command");
+        field.setSingleLine(true);
+        field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(RepairDraft.LABEL_LIMIT)});
+        return field;
+    }
+
+    private void correctLabel(int slot, String value) {
+        correctionSlot = slot;
+        correctionField = labelField();
+        correctionField.setText(value);
+        correction = new AlertDialog.Builder(this)
+            .setTitle("Correct label on step " + (slot + 1))
+            .setView(correctionField)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save label", null)
+            .show();
+        correction.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(unused -> {
+            try {
+                save(draft.correctLabel(slot, correctionField.getText().toString()), false);
+                correction.dismiss();
+            } catch (IllegalArgumentException invalid) { correctionField.setError(invalid.getMessage()); }
+        });
+    }
+
+    @Override protected void onDestroy() {
+        if (correction != null) correction.dismiss();
+        super.onDestroy();
     }
 
     private int dp(int value) { return Math.round(getResources().getDisplayMetrics().density * value); }
