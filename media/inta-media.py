@@ -10,7 +10,6 @@ import subprocess
 import tempfile
 import threading
 import urllib.request
-import webbrowser
 import zipimport
 from contextlib import closing
 from pathlib import Path
@@ -345,7 +344,7 @@ def build_app():
             url = "https://www.ventoy.net/en/download.html"
         else:
             if os.name != "nt":
-                webbrowser.open("https://rufus.ie/en/")
+                brand_ui.open({"downloadPage": "https://rufus.ie/en/"}, new=0)
                 return
             names = ()
             url = "https://rufus.ie/en/"
@@ -356,7 +355,7 @@ def build_app():
         if choice is None:
             return
         if not choice:
-            webbrowser.open(url)
+            brand_ui.open({"downloadPage": url}, new=0)
             return
         selected = filedialog.askopenfilename(title=f"Select your official {tool} executable")
         if not selected:
