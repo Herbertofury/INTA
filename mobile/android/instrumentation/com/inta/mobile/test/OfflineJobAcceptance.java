@@ -306,10 +306,94 @@ public final class OfflineJobAcceptance extends Instrumentation {
         throw new AssertionError("appearance option was not visible: " + name);
     }
 
-    private void verifyDiagnosticImport(Activity activity) throws Exception {
+    private static final String PAIRING_ENDED = "The previous pairing ended when this screen reopened. "
+            + "Create a new pairing, then export a new report on the PC.";
+
+    private boolean inDocumentsUi() {
+        var root = getUiAutomation().getRootInActiveWindow();
+        if (root == null) return false;
+        String name = String.valueOf(root.getPackageName());
+        return "com.android.documentsui".equals(name) || "com.google.android.documentsui".equals(name);
+    }
+
+    private static void awaitDiagnostic(String what, java.util.function.BooleanSupplier ready) {
+        long deadline = SystemClock.uptimeMillis() + 12_000;
+        do {
+            if (ready.getAsBoolean()) return;
+            SystemClock.sleep(100);
+        } while (SystemClock.uptimeMillis() < deadline);
+        throw new AssertionError("Timed out: " + what);
+    }
+
+    private void cancelDiagnosticPicker(Activity activity) {
+        require(inDocumentsUi(), "No system picker to cancel");
+        for (int i = 0; i < 4 && inDocumentsUi(); i++) {
+            require(getUiAutomation().performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK),
+                    "Could not cancel the system picker");
+            SystemClock.sleep(650);
+        }
+        awaitDiagnostic("diagnostics screen after cancellation", () -> {
+            var focused = new AtomicReference<Boolean>();
+            runOnMainSync(() -> focused.set(activity.hasWindowFocus()));
+            return focused.get();
+        });
+    }
+
+    private Activity verifyDiagnosticRecovery(Activity initial) {
+        require(android.os.Build.VERSION.SDK_INT == 36 && "ranchu".equals(android.os.Build.HARDWARE),
+                "Requires the disposable API 36 emulator");
+        press(initial, "Create one-time pairing");
+        clickDialog("Create pairing", "android:id/button1");
+        press(initial, "Choose encrypted report");
+        awaitDiagnostic("system picker", this::inDocumentsUi);
+        cancelDiagnosticPicker(initial);
+        require(enabled(initial, "Choose encrypted report") && enabled(initial, "Revoke pairing"),
+                "Ordinary cancel ended the pairing");
+        runOnMainSync(() -> require(((TextView) initial.getWindow().getDecorView().findViewWithTag("pairing-code"))
+                .length() > 0, "Ordinary cancel cleared the pairing code"));
+
+        // Observe the original screen stopping under real DocumentsUI. Store no code, file or URI.
+        var watch = new android.app.Application.ActivityLifecycleCallbacks() {
+            volatile boolean stopped, saved, destroyed;
+            volatile Activity replacement;
+            @Override public void onActivityPostSaveInstanceState(Activity a, Bundle state) {
+                if (a == initial) saved = state.getBoolean("pairing-ended");
+            }
+            @Override public void onActivityPostCreated(Activity a, Bundle state) {
+                if (a != initial && a.getClass() == initial.getClass()) replacement = a;
+            }
+            @Override public void onActivityStopped(Activity a) { if (a == initial) stopped = true; }
+            @Override public void onActivityDestroyed(Activity a) { if (a == initial) destroyed = true; }
+            @Override public void onActivityCreated(Activity a, Bundle state) { }
+            @Override public void onActivityStarted(Activity a) { }
+            @Override public void onActivityResumed(Activity a) { }
+            @Override public void onActivityPaused(Activity a) { }
+            @Override public void onActivitySaveInstanceState(Activity a, Bundle state) { }
+        };
+        initial.getApplication().registerActivityLifecycleCallbacks(watch);
+        try {
+            press(initial, "Choose encrypted report");
+            awaitDiagnostic("stopped pairing under picker", () -> watch.stopped && watch.saved && inDocumentsUi());
+            runOnMainSync(initial::recreate);
+            awaitDiagnostic("replacement diagnostic screen", () -> watch.destroyed && watch.replacement != null);
+            Activity fresh = watch.replacement;
+            cancelDiagnosticPicker(fresh);
+            find(fresh, PAIRING_ENDED, false);
+            require(!enabled(fresh, "Choose encrypted report") && !enabled(fresh, "Revoke pairing")
+                    && enabled(fresh, "Create one-time pairing"), "Previous pairing remained active");
+            runOnMainSync(() -> require(((TextView) fresh.getWindow().getDecorView().findViewWithTag("pairing-code"))
+                    .length() == 0, "Previous code remained visible"));
+            return fresh;
+        } finally { initial.getApplication().unregisterActivityLifecycleCallbacks(watch); }
+    }
+
+    private void verifyDiagnosticImport(Activity initial) throws Exception {
+        Activity activity = verifyDiagnosticRecovery(initial);
         press(activity,"Create one-time pairing");
         clickDialog("Create pairing","android:id/button1");
         find(activity,"Choose encrypted report",true);
+        runOnMainSync(() -> require(search(activity.getWindow().getDecorView(), PAIRING_ENDED, false) == null,
+                "New pairing still shows an interruption"));
         var code=new AtomicReference<String>();
         runOnMainSync(() -> code.set(((TextView)activity.getWindow().getDecorView().findViewWithTag("pairing-code")).getText().toString()));
         String[] parts=code.get().split("\\.");
@@ -343,6 +427,10 @@ public final class OfflineJobAcceptance extends Instrumentation {
             press(activity,"Create one-time pairing");clickDialog("Create pairing","android:id/button1");
             press(activity,"Revoke pairing");require(!enabled(activity,"Choose encrypted report"),"Revoked pairing still active");
         } finally {require(resolver.delete(uri,null,null)==1,"Could not release fixture");}
+        Bundle proof = new Bundle();
+        proof.putString("stream", "\nAPI 36 diagnostic DocumentsUI: ordinary cancel kept pairing; stopped recreation "
+                + "cleared code and showed recovery; fresh synthetic import consumed the new pairing, revoke passed.\n");
+        sendStatus(1, proof);
     }
 
     private void clickDialog(String name, String buttonId) {

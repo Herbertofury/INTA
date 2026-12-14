@@ -32,7 +32,10 @@ public final class DiagnosticHandoffActivity extends Activity {
     private static final int PICK = 831;
     private final ExecutorService disk = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
+    private static final String INSTRUCTIONS = "Create a one-time pairing and enter its code on the Windows PC. Transfer the encrypted .intadiag file separately, then choose it here. The pairing expires in ten minutes.";
     private DiagnosticHandoff pairing;
+    private boolean pairingEnded;
+    private TextView instructions;
     private TextView code, status, results;
     private Button create, open, revoke;
     private CancellationSignal pending;
@@ -59,7 +62,10 @@ public final class DiagnosticHandoffActivity extends Activity {
         OpticalField field = new OpticalField(this); field.addView(scroll);
         LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); panel.setPadding(dp(18),dp(26),dp(18),dp(22)); scroll.addView(panel);
         label(panel, "PC diagnostics handoff", 26);
-        label(panel, "Create a one-time pairing and enter its code on the Windows PC. Transfer the encrypted .intadiag file separately, then choose it here. The pairing expires in ten minutes.", 16);
+        pairingEnded = state != null && state.getBoolean("pairing-ended");
+        instructions = label(panel, pairingEnded
+                ? "The previous pairing ended when this screen reopened. Create a new pairing, then export a new report on the PC."
+                : INSTRUCTIONS, 16);
         create = button(panel, "Create one-time pairing", this::startPair);
         code = label(panel, "", 18); code.setTypeface(android.graphics.Typeface.MONOSPACE); code.setSaveEnabled(false); code.setTag("pairing-code");
         open = button(panel, "Choose encrypted report", () -> {
@@ -74,11 +80,18 @@ public final class DiagnosticHandoffActivity extends Activity {
         results = label(panel, "", 17); results.setSaveEnabled(false);
         field.addAppearanceButton(panel); setContentView(field); refresh();
     }
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        // Only remember why the controls reset. Never retain the code, report or picker URI.
+        if (pairing != null || pairingEnded) out.putBoolean("pairing-ended", true);
+    }
     private void startPair() {
         new AlertDialog.Builder(this).setTitle("Pair with the attended Windows PC?")
             .setMessage("Anyone who receives this code can make a report for this pairing. Read it directly to the technician. Keep the code separate from the report.")
             .setNegativeButton("Cancel", null).setPositiveButton("Create pairing", (d,w) -> {
                 clearPair(); pairing = new DiagnosticHandoff(now(),SystemClock.elapsedRealtime()); results.setText("");
+                pairingEnded = false;
+                instructions.setText(INSTRUCTIONS);
                 status.setText("Enter this code in the Windows handoff tool. Expires " + time(pairing.expires()) + ".");
                 ui.postDelayed(expire,DiagnosticHandoff.SECONDS*1000L); refresh();
             }).show();
