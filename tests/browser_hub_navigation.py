@@ -397,6 +397,33 @@ def check_saved_removal(page):
         assert stored() == original
 
 
+def check_access_note_reflow(page):
+    """WinSCP's long checksums must stay selectable inside the detail column."""
+    page.goto(page.url.split("#", 1)[0] + "#tool/winscp")
+    note = page.locator(".detail-main .access-note")
+    expect(note).to_be_visible()
+    expected = page.evaluate("window.INTA_DATA.toolAccess.winscp.note")
+    # At 861px the page itself fits, but the note can overlap the side panel.
+    for width in (320, 390, 861, 1024, 1280):
+        page.set_viewport_size({"width": width, "height": 844})
+        text, fits = note.evaluate("""el => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const selection = getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+          const text = selection.toString();
+          selection.removeAllRanges();
+          const box = el.getBoundingClientRect();
+          const root = document.documentElement;
+          const fits = root.scrollWidth <= root.clientWidth + 1
+            && [...range.getClientRects()].every(r => r.left >= box.left - 1 && r.right <= box.right + 1);
+          return [text, fits];
+        }""")
+        assert text == expected, f"Selected access note differs at {width}px"
+        assert fits, f"Tool access note overflows its column at {width}px"
+
+
 def check_cross_tab_progress(page):
     """A full-guide write must not interrupt an unrelated or shorter view."""
     root = page.url.split("#", 1)[0]
@@ -784,13 +811,14 @@ def main():
                 check_saved_removal(page)
                 check_filtered_checklist(page)
                 check_cross_tab_progress(page)
+            check_access_note_reflow(page)
             check_playbook_undo(page)
             check_news(page)
             assert not errors, errors
             assert not requests, requests
         finally:
             browser.close()
-    print("PASS offline Hub navigation: keyboard, touch, search, Command Center, Updates links, Home guide and playbook Back and Undo, News, saved removal, filtered checklist focus and cross-tab progress, 390 → 1280 → 390 resize.")
+    print("PASS offline Hub navigation: keyboard, touch, search, Command Center, Updates links, Home guide and playbook Back and Undo, News, saved removal, filtered checklist focus, cross-tab progress and access-note reflow, 390 → 1280 → 390 resize.")
 
 
 if __name__ == "__main__":
