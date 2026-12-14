@@ -5952,15 +5952,18 @@ ${item.code}
     const hashLink = target.closest('a[href^="#"]');
     if (hashLink && hashLink.getAttribute('href') === location.hash) {
       const inDrawer = drawer.contains(hashLink);
+      const inSearch = searchResults.contains(hashLink);
+      if (inSearch && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) return;
       closeSearch(); closeNavigation();
       const route = parseRoute();
       const targetId = route.name === 'services' && route.params.get('area') ? `service-${route.params.get('area')}` : route.name === 'job' && route.params.get('section') ? `job-${route.params.get('section')}` : route.name === 'online' && onlineByTool.has(route.params.get('tool')) ? `online-service-${route.params.get('tool')}` : route.anchor;
-      const destination = targetId && document.getElementById(targetId);
+      const destination = targetId ? document.getElementById(targetId)
+        : inSearch && route.quickId && document.getElementById(`quick-${route.quickId}`);
       if (destination) {
         event.preventDefault();
         destination.scrollIntoView({ block: 'start', behavior: 'instant' });
         destination.querySelector('h2[tabindex],h3[tabindex]')?.focus({ preventScroll: true });
-      } else if (inDrawer) {
+      } else if (inDrawer || inSearch) {
         // Selecting the current page doesn't fire hashchange or run render().
         event.preventDefault();
         $('#main').focus({ preventScroll: true });
@@ -5987,16 +5990,36 @@ ${item.code}
     else if (event.target.id === 'jobs-category') filterJobs();
     else if (event.target.matches('[data-check-job]')) changeCheck(event.target,event);
   });
+  const searchWrap = search.closest('.global-search-wrap');
+  function reopenSearch() {
+    if (searchResults.hidden && search.value.trim()) updateSearch();
+  }
   search.addEventListener('input', updateSearch);
-  search.addEventListener('focus', () => { if (search.value.trim()) updateSearch(); });
+  search.addEventListener('focus', reopenSearch);
+  search.addEventListener('click', reopenSearch);
+  searchWrap.addEventListener('focusout', event => {
+    if (event.relatedTarget && !searchWrap.contains(event.relatedTarget)) closeSearch();
+  });
   document.addEventListener('keydown', event => {
+    if (event.isComposing) return;
     const tag = document.activeElement?.tagName;
     const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || document.activeElement?.isContentEditable;
     if ((event.key === '/' && !typing) || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k')) {
-      event.preventDefault(); search.focus(); search.select();
+      event.preventDefault(); search.focus(); search.select(); reopenSearch();
     } else if (event.key === 'Escape') { closeSearch(); closeNavigation(); }
-    else if ((event.key === 'ArrowDown' || event.key === 'Enter') && document.activeElement === search && !searchResults.hidden) {
-      const first = searchResults.querySelector('a'); if (first) { event.preventDefault(); first.focus(); }
+  });
+  searchWrap.addEventListener('keydown', event => {
+    if (event.isComposing) return;
+    if (event.key === 'Escape' && !searchResults.hidden) {
+      // Dismiss only the results. A second Escape can still clear the native search field.
+      event.preventDefault();
+      event.stopPropagation();
+      search.focus({ preventScroll: true });
+      closeSearch();
+    } else if ((event.key === 'ArrowDown' || event.key === 'Enter') && event.target === search) {
+      reopenSearch();
+      const first = !searchResults.hidden && searchResults.querySelector('a');
+      if (first) { event.preventDefault(); first.focus(); }
     } else if (!searchResults.hidden && searchResults.contains(document.activeElement) && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
       const links = Array.from(searchResults.querySelectorAll('a'));
       const index = links.indexOf(document.activeElement);
