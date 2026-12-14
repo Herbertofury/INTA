@@ -1,6 +1,6 @@
 use crate::{db, inspect};
 use anyhow::{Context, Result, ensure};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, Transaction, params};
 use serde_json::{Value, json};
 use std::fs::OpenOptions;
 use uuid::Uuid;
@@ -66,7 +66,6 @@ pub fn run(c: &Connection, id: &str, skip: &[String], resume: Option<&str>) -> R
         Uuid::new_v4().to_string()
     };
     let gates = stages(id)?;
-    let plan = serde_json::to_string(gates)?;
     for s in skip {
         ensure!(
             gates.contains(&s.as_str()),
@@ -80,8 +79,47 @@ pub fn run(c: &Connection, id: &str, skip: &[String], resume: Option<&str>) -> R
         .truncate(false)
         .open(db::data_dir()?.join("scenario.lock"))?;
     lock.try_lock().context("Another scenario is running")?;
-    let mut completed: serde_json::Map<String, Value> = if resume.is_some() {
-        let text: String = c
+    advance(c, id, &run_id, gates, skip, resume.is_some(), inspect::run)
+}
+
+type Progress = serde_json::Map<String, Value>;
+
+fn settled(progress: &Progress, stage: &str) -> bool {
+    matches!(
+        progress.get(stage).and_then(Value::as_str),
+        Some("complete" | "skipped")
+    )
+}
+
+fn record(
+    tx: &Transaction<'_>,
+    id: &str,
+    run_id: &str,
+    progress: &mut Progress,
+    stage: &str,
+    status: &str,
+) -> Result<()> {
+    progress.insert(stage.to_string(), json!(status));
+    tx.execute(
+        "UPDATE runs SET steps=? WHERE id=?",
+        params![serde_json::to_string(progress)?, run_id],
+    )?;
+    db::event(tx, &format!("scenario/{id}/{stage}"), status)
+}
+
+fn advance(
+    c: &Connection,
+    id: &str,
+    run_id: &str,
+    gates: &[&str],
+    skip: &[String],
+    resuming: bool,
+    mut inspect_stage: impl FnMut(&str) -> Result<Value>,
+) -> Result<Value> {
+    let plan = serde_json::to_string(gates)?;
+    let tx = c.unchecked_transaction()?;
+    let mut completed: Progress = if resuming {
+        let text: String = tx
             .query_row(
                 "SELECT steps FROM runs JOIN run_plans USING(id) WHERE id=? AND scenario=? AND run_plans.stages=?",
                 params![run_id, id, plan],
@@ -90,46 +128,42 @@ pub fn run(c: &Connection, id: &str, skip: &[String], resume: Option<&str>) -> R
             .context("Checkpoint unavailable for this scenario version. Start a new run.")?;
         serde_json::from_str(&text)?
     } else {
-        let tx = c.unchecked_transaction()?;
         tx.execute(
             "INSERT INTO runs VALUES(?,?,?,'{}')",
             params![run_id, id, db::now()],
         )?;
         tx.execute("INSERT INTO run_plans VALUES(?,?)", params![run_id, plan])?;
-        tx.commit()?;
-        serde_json::Map::new()
+        Progress::new()
     };
+    // Exclusions are part of the user's plan, not an outcome to discover when
+    // we reach that stage. Commit them and their audit records together before
+    // any provider can fail or be interrupted. Never change a settled result.
+    for &stage in gates {
+        if skip.iter().any(|s| s == stage) && !settled(&completed, stage) {
+            record(&tx, id, run_id, &mut completed, stage, "skipped")?;
+        }
+    }
+    tx.commit()?;
+
     let mut observations = vec![];
     let mut stopped = false;
-    for stage in gates {
-        if matches!(
-            completed.get(*stage).and_then(Value::as_str),
-            Some("complete" | "skipped")
-        ) {
+    for &stage in gates {
+        if settled(&completed, stage) {
             continue;
         }
-        let status = if skip.iter().any(|s| s == stage) {
-            "skipped"
-        } else {
-            match inspect::run(stage) {
-                Ok(value) => {
-                    observations.push(value);
-                    "complete"
-                }
-                Err(e) => {
-                    observations.push(json!({"kind":stage,"error":e.to_string()}));
-                    stopped = true;
-                    "failed"
-                }
+        let status = match inspect_stage(stage) {
+            Ok(value) => {
+                observations.push(value);
+                "complete"
+            }
+            Err(e) => {
+                observations.push(json!({"kind":stage,"error":e.to_string()}));
+                stopped = true;
+                "failed"
             }
         };
-        completed.insert(stage.to_string(), json!(status));
         let tx = c.unchecked_transaction()?;
-        tx.execute(
-            "UPDATE runs SET steps=? WHERE id=?",
-            params![serde_json::to_string(&completed)?, run_id],
-        )?;
-        db::event(&tx, &format!("scenario/{id}/{stage}"), status)?;
+        record(&tx, id, run_id, &mut completed, stage, status)?;
         tx.commit()?;
         if stopped {
             break;
@@ -150,3 +184,7 @@ pub fn checkpoints(c: &Connection) -> Result<Value> {
     }
     Ok(json!(items))
 }
+
+#[cfg(test)]
+#[path = "scenario_tests.rs"]
+mod tests;
