@@ -1625,8 +1625,16 @@
     const filter=()=>{
       let count=0;
       for(const card of cards) {
-        card.hidden=!!(category.value && card.dataset.digestCategory !== category.value) ||
+        const hidden=!!(category.value && card.dataset.digestCategory !== category.value) ||
           (onlyMedia.checked && card.dataset.hasMedia!=='true');
+        if (hidden && !card.hidden) {
+          // Hiding a card must not leave an invisible player running. Retain
+          // the native controls and position; only the reader can resume.
+          for (const player of card.querySelectorAll('.news-media audio, .news-media video')) {
+            if (!player.paused) player.pause();
+          }
+        }
+        card.hidden=hidden;
         if(!card.hidden)count++;
       }
       $('#news-digest-count').textContent=count ? `${count} of ${cards.length} items` : 'No items match these filters.';
