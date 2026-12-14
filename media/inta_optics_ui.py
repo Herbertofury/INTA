@@ -105,7 +105,8 @@ class OpticalHeader(ttk.Frame):
         self.canvas.pack(fill="both", expand=True)
         controls = ttk.Frame(self)
         controls.pack(anchor="e")
-        ttk.Label(controls, text="Appearance").pack(side="left", padx=(0, 6))
+        self.profile_label = ttk.Label(controls, text="Appearance")
+        self.profile_label.pack(side="left", padx=(0, 6))
         picker = ttk.Combobox(controls, textvariable=self.profile, values=PROFILES, state="readonly", width=13)
         picker.pack(side="left", pady=(3, 0))
         picker.bind("<<ComboboxSelected>>", self.choose)
@@ -130,6 +131,7 @@ class OpticalHeader(ttk.Frame):
 
     def choose(self, _event=None):
         self.impulses.clear()
+        saved = False
         try:
             self.settings.parent.mkdir(parents=True, exist_ok=True)
             temporary = tempfile.NamedTemporaryFile("w", encoding="ascii", dir=self.settings.parent, delete=False)
@@ -138,10 +140,12 @@ class OpticalHeader(ttk.Frame):
                 with temporary:
                     temporary.write(self.profile.get() + "\n")
                 os.replace(path, self.settings)
+                saved = True
             finally:
                 path.unlink(missing_ok=True)
         except OSError:
             pass  # Read-only live homes still apply the selected appearance to this session.
+        self.profile_label.configure(text="Appearance" if saved else "Appearance\nNot saved")
         self.queue()
 
     def interact(self, event):
