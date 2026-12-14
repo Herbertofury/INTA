@@ -1105,9 +1105,18 @@
       seal.classList.remove('mission-seal-flash');
       requestAnimationFrame(() => seal.classList.add('mission-seal-flash'));
     }
-    if (input?.closest('[data-mission-row]').hidden) {
-      const first = [...board.querySelectorAll('[data-mission-row]')].find(row => !row.hidden)?.querySelector('input');
-      (first || board.querySelector('[data-mission-filter][aria-pressed="true"]')).focus({ preventScroll: true });
+    const changed = input?.closest('[data-mission-row]');
+    if (changed?.hidden) {
+      // Follow the filtered checklist across stages, not the first check on the page.
+      const rows = [...board.querySelectorAll('[data-mission-row]')];
+      const index = rows.indexOf(changed);
+      const neighbor = rows.slice(index + 1).find(row => !row.hidden)
+        || rows.slice(0, index).reverse().find(row => !row.hidden);
+      const next = neighbor?.querySelector('input') || board.querySelector('[data-mission-filter][aria-pressed="true"]');
+      next.focus({ preventScroll: true });
+      const box = next.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      if (!next.contains(hit)) next.scrollIntoView({ block: 'center', behavior: 'instant' });
     }
   }
   function selectMissionView(board, mode) {

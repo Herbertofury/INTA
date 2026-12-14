@@ -397,6 +397,59 @@ def check_saved_removal(page):
         assert stored() == original
 
 
+def check_filtered_checklist(page):
+    """The next Space must never silently change an offscreen verification."""
+    page.goto(page.url.split("#", 1)[0] + "#checklist")
+    checks = page.locator("[data-mission-row] input")
+    search = page.locator("[data-mission-search]")
+    protect, verify, billing, handoff = (checks.nth(i) for i in (0, 5, 7, 8))
+
+    def focused(control):
+        expect(control).to_be_focused()
+        expect(control).to_be_in_viewport()
+        assert control.evaluate("""el => {
+          const r = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        }""")
+
+    for mode, mark in (("open", True), ("done", False)):
+        if not mark:
+            # In All steps the changed row stays present and keeps focus.
+            protect.press("Space")
+            expect(protect).to_be_focused()
+        search.fill("record")
+        page.locator(f'[data-mission-filter="{mode}"]').press("Enter")
+        if page.locator("#mobile-menu").is_visible():
+            verify.tap()
+        else:
+            verify.press("Space")
+        focused(billing)  # Skips a filtered step and crosses to the final stage.
+        page.keyboard.press("Space")
+        focused(handoff)
+        page.keyboard.press("Space")
+        focused(protect)  # No successor: move back to the previous match.
+        expect(search).to_have_value("record")
+        count = 3 if mark else 1
+        expect(page.locator("#progress-count")).to_have_text(f"{count} of 9 checks")
+        with page.expect_download() as event:
+            page.get_by_role("button", name="Export checklist", exact=True).press("Enter")
+        exported = event.value.path().read_text(encoding="utf-8")
+        assert f"Checklist: {count}/9 checks" in exported
+        page.reload()
+        for i, box in ((1, protect), (6, verify), (8, billing), (9, handoff)):
+            expected = not mark if i == 1 else mark
+            assert box.is_checked() == expected
+            title = box.get_attribute("data-check-title")
+            assert f"- [{'x' if expected else ' '}] {i}. {title}" in exported
+
+    verified = page.locator('[data-mission-filter="done"]')
+    verified.press("Enter")
+    protect.press("Space")
+    focused(verified)
+    page.keyboard.press("Space")
+    expect(page.locator("#progress-count")).to_have_text("0 of 9 checks")
+
+
 def check_playbook_back(page):
     """Back should resume the chosen control, not start a fresh directory."""
     directory = page.url.split("#", 1)[0] + "#playbooks"
@@ -565,13 +618,14 @@ def main():
                 check_command_center(page)
                 check_playbook_back(page)
                 check_saved_removal(page)
+                check_filtered_checklist(page)
             check_playbook_undo(page)
             check_news(page)
             assert not errors, errors
             assert not requests, requests
         finally:
             browser.close()
-    print("PASS offline Hub navigation: keyboard, touch, search, Command Center, playbook Back and Undo, News, saved removal focus and 390 → 1280 → 390 resize.")
+    print("PASS offline Hub navigation: keyboard, touch, search, Command Center, playbook Back and Undo, News, saved removal and filtered checklist focus, 390 → 1280 → 390 resize.")
 
 
 if __name__ == "__main__":
