@@ -20,6 +20,15 @@ export async function createInspection(canvas, onSelect, isCurrent, {inWorkstati
   const resources = new Set();
   let observer;
   let frameId;
+  let viewportObserver;
+  let needsDraw = false;
+  let uploads;
+  let interrupted = false;
+  let fence;
+  const builder = Boolean(canvas.closest('[data-build-stage]'));
+  let inView = !builder || typeof IntersectionObserver !== 'function';
+  let finishPreparation;
+  const prepared = builder ? new Promise(resolve => { finishPreparation = resolve; }) : null;
   let free = false;
 
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -31,12 +40,22 @@ export async function createInspection(canvas, onSelect, isCurrent, {inWorkstati
   controls.rotateSpeed = .8;
   controls.domElement.style.touchAction = 'none';
 
-  const draw = () => {
-    if (frameId || free) return;
+  // The model can finish loading after a customer scrolls down or opens a request.
+  // Coalesce camera changes, but don't upload textures or draw under the dialog.
+  const covered = () => {
+    if (builder && (document.hidden || document.querySelector('dialog[open]'))) {
+      interrupted = true;
+      return true;
+    }
+    return !inView;
+  };
+  const resume = () => {
+    if (!needsDraw || frameId || free || covered()) return;
     frameId = requestAnimationFrame(() => {
       frameId = 0;
       const {clientWidth: width, clientHeight: height} = canvas;
-      if (!width || !height || document.hidden) return;
+      if (free || !width || !height || document.hidden || covered()) return;
+
       renderer.getSize(size);
       if (size.x !== width || size.y !== height) {
         renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
@@ -44,20 +63,61 @@ export async function createInspection(canvas, onSelect, isCurrent, {inWorkstati
         camera.aspect = width / height;
         camera.updateProjectionMatrix();
       }
+      // Keep the normal first render for an uninterrupted view. Only on return
+      // from a dialog or hidden tab, pace uploads across frames without blocking on the GPU.
+      if (interrupted && uploads) {
+        const gl = renderer.getContext();
+        if (fence) {
+          if (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) return resume();
+          gl.deleteSync(fence);
+          fence = undefined;
+        }
+        if (uploads.length) {
+          renderer.initTexture(uploads.pop());
+          fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+          return resume();
+        }
+      }
+      if (finishPreparation) {
+        // Reveal at the final layout size before drawing, avoiding a second cold render.
+        finishPreparation();
+        finishPreparation = undefined;
+        return resume();
+      }
+      uploads = undefined;
+      needsDraw = false;
       renderer.render(scene, camera);
     });
+  };
+  const draw = () => {
+    needsDraw = true;
+    resume();
+  };
+  const resumeAfterPause = () => {
+    interrupted = true;
+    resume();
   };
   function dispose() {
     if (free) return;
     free = true;
+    finishPreparation?.();
     cancelAnimationFrame(frameId);
     observer?.disconnect();
+    viewportObserver?.disconnect();
+    document.removeEventListener('close', resumeAfterPause, true);
+    document.removeEventListener('visibilitychange', resumeAfterPause);
     controls.dispose();
+    if (fence) renderer.getContext().deleteSync(fence);
     for (const resource of resources) resource.dispose();
     renderer.dispose();
     renderer.forceContextLoss();
   }
   try {
+    // A whole review can finish before the model download completes.
+    if (builder) {
+      document.addEventListener('close', resumeAfterPause, true);
+      document.addEventListener('visibilitychange', resumeAfterPause);
+    }
     const {scene: model} = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
       .loadAsync(new URL('./models/system_unit_update.glb', import.meta.url).href);
     model.traverse(node => {
@@ -140,6 +200,16 @@ export async function createInspection(canvas, onSelect, isCurrent, {inWorkstati
       });
       if (hit) onSelect(pick.get(hit.object));
     });
+    if (builder) {
+      uploads = Array.from(resources).filter(resource => resource.isTexture);
+      if (!inView) {
+        viewportObserver = new IntersectionObserver(entries => {
+          inView = entries[entries.length - 1].isIntersecting;
+          resume();
+        });
+        viewportObserver.observe(canvas);
+      }
+    }
     controls.addEventListener('change', draw);
     observer = new ResizeObserver(draw);
     observer.observe(canvas);
@@ -154,7 +224,7 @@ export async function createInspection(canvas, onSelect, isCurrent, {inWorkstati
       }
       draw();
     }
-    return {focusPart, rotate, configure, dispose};
+    return {focusPart, rotate, configure, dispose, prepared};
   } catch (error) {
     dispose();
     throw error;
