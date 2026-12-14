@@ -56,6 +56,7 @@ export const SOURCES = Object.freeze({
   adwInstall:{label:'AdwCleaner Windows download instructions',url:'https://help.malwarebytes.com/hc/en-us/articles/31589247387163-Download-and-install-AdwCleaner-on-a-Windows-device'},
   malwarebytes:{label:'Malwarebytes official download page',url:'https://www.malwarebytes.com/mwb-download'},
   bitdefender:{label:'Bitdefender Antivirus Free official page',url:'https://www.bitdefender.com/en-us/consumer/free-antivirus'},
+  timeMachine:{label:'Apple: Time Machine backup troubleshooting',url:'https://support.apple.com/en-us/102220'},
   printerWindows:{label:'Microsoft printer connection and printing help',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-printer-connection-and-printing-problems-in-windows'},
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
@@ -119,12 +120,18 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function timeMachineMode(issue){
+  if(!/\btime machine\b/iu.test(issue)||/\b(?:ransomware|ransom|encrypted|clicking|grinding|lost|deleted|recover\w*|restor\w*)\b|\bmissing\s+(?:files?|photos?|documents?)\b/iu.test(issue))return '';
+  return /\b(?:full|space|capacity|larger disk)\b/iu.test(issue)?'time-machine-space':'time-machine-backup';
+}
+const macBackupMode=c=>c.category==='storage'&&['macos','unknown'].includes(c.os)?timeMachineMode(c.issue):'';
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
   if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
+  if(timeMachineMode(s))return 'storage';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
@@ -261,6 +268,34 @@ export function buildHelpGuide(input={}){
     base.questions=['os','app'];base.title='Separate the account from the app.';base.firstActions=['Keep the exact error message.','Try the provider’s official webmail site.','Do not send INTA your password or recovery codes.'];
     base.steps=[step('email-web','Check webmail first',['Open your email provider’s official website from your own bookmark or typed address.','Check whether you can sign in and see recent mail.','If webmail fails too, record that error; changing the desktop app may not help.'],'You know whether the account works independently of the app.',['outlook']),step('email-quota','Check storage and stuck mail',['Check mailbox and cloud-storage limits in the provider’s account settings.','Look in Outbox for a stuck large attachment. Save its contents before removing or changing it.','Try a small message to an address you own, if you want to test sending.'],'The mailbox has space and a small test can send and arrive.',['outlook','outlookWeb']),step('email-sync','Check the app connection',['In classic Outlook, check whether the status says Working Offline; the Send/Receive tab’s Work Offline control toggles that mode.','In new Outlook, use View → Sync when that option is available for your account. Other providers may use different controls.','If you recently changed the account password, sign in through the app’s official account prompt. Keep the password private.'],'The app reconnects and new messages appear.',['outlook']),step('email-handoff','Keep the account data safe',['If problems remain, record the app name, device and exact error.','Do not remove an account or delete its profile before checking that local mail and drafts are backed up.','Message INTA with the results of the webmail and app checks.'],'INTA can narrow the next step without risking locally stored messages.',['outlook'])];
     base.tools=[{...SOURCES.outlook,detail:'Steps are separated for new and classic Outlook.'}];
+  }else if(macBackupMode(c)){
+    const capacity=macBackupMode(c)==='time-machine-space',sources=['timeMachine'];
+    base.questions=['os'];base.title=capacity?'Check which disk is short on space.':'Find why your Time Machine backup stopped.';
+    base.firstActions=['Open Apple menu → System Settings → General → Time Machine.','Write down the exact message, backup destination and last successful backup date.','Keep the existing backup; do not erase or reformat its disk.'];
+    base.steps=[
+      step('time-machine-status','Identify the backup and the last successful date',[
+        'Open Apple menu → System Settings → General → Time Machine. Check the selected backup destination and note the most recent successful backup you can see.',
+        'Keep the exact message. A failed new backup does not tell you whether the older backup can be read.',
+        'If the disk clicks, disappears repeatedly or shows an erase or replace-backup prompt, do not erase it or keep retrying. Ask INTA to help protect the existing copy.',
+      ],'You know the selected destination and last reported success, or know why to stop.',sources),
+      capacity?step('time-machine-capacity','Check the Mac and backup disk separately',[
+        'Open System Settings → General → Storage to see whether the Mac’s own disk is nearly full. Time Machine can need free space on the Mac as well as on its backup destination.',
+        'Check which disk the warning names. If the backup destination is full, keep the old disk intact while you arrange another compatible destination or ask INTA about a larger disk.',
+        'Do not manually delete backup snapshots or exclude folders you need to recover just to clear the warning.',
+      ],'You can distinguish the Mac’s storage from the backup destination’s capacity.',sources):
+      step('time-machine-destination','Check whether the backup destination is reachable',[
+        'For a directly connected disk, check its power and cable, then look for it in Finder under Locations. If it is healthy and stable, connect it directly to the Mac rather than through a hub.',
+        'For a network backup, confirm that the Mac and the intended backup device are on the same local network and that the destination is reachable. Ask its owner if access has changed.',
+        'If the destination still does not appear, keep the original disk and settings intact. Do not choose a look-alike disk or approve a prompt to erase it.',
+      ],'The expected backup destination is visible, or you have isolated a connection issue.',sources),
+      step('time-machine-proof','Check for a new successful backup',[
+        'Only if the correct, healthy destination is reachable and the reported problem is cleared, use Back Up Now in the Time Machine menu.',
+        'Wait for the run to end. Compare the last successful backup date with the one you recorded; a progress spinner or a connected disk is not confirmation.',
+        'If it fails again, keep the older backup and report the date, destination type and exact error. A successful backup date alone does not establish that a particular file can be restored.',
+      ],'Time Machine reports a new successful backup to the intended destination, or you have the exact remaining error.',sources),
+    ];
+    base.tools=[{...SOURCES.timeMachine,detail:'Apple’s troubleshooting guide. Start with the checks above and preserve existing backup history.'}];
+    base.escalation='If the disk is unstable or the backup still fails, send INTA the exact message, last successful date and whether the destination is USB or network. Keep credentials and files private.';
   }else if(c.category==='storage'){
     const loss=/missing|lost|delete|recover|click|grind|encrypt|ransom/u.test(c.issue.toLowerCase());
     base.questions=['os'];base.title=loss?'Protect the files before trying repairs.':'Let’s check your storage.';base.firstActions=['Tell us which drive or files are affected.','Check whether you have a separate working backup.','If files are missing or the drive is noisy, stop adding data to that drive.'];
@@ -283,6 +318,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(macBackupMode(c))base.key+='|'+macBackupMode(c);
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -319,5 +355,5 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  return helpRequestContext(changed||macBackupMode(context)!==macBackupMode(prior)?createHelpState(context):{...state,context},intent);
 }
