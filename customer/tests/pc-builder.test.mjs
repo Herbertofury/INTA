@@ -3,9 +3,11 @@ import { test } from 'node:test';
 import { BUILD_CATALOG, BUILD_SLOTS, getBuildPart, searchBuildCatalog } from '../pc-builder-catalog.mjs';
 import {
   BUILD_STORAGE_KEY, compareBuildPart, createBuild, getBuildCompatibility, normalizeBuild, readBuildLibrary, readActiveBuild,
-  saveActiveBuild, selectActiveBuild, summarizeBuild,
+  reviseBuild, saveActiveBuild, selectActiveBuild, summarizeBuild, undoBuild,
 } from '../build-config.mjs';
 import { compareInventory, inspectBrowserHints, readBuildInventory, saveBuildInventory } from '../build-inventory.mjs';
+import { CIM_SOURCE, DXDIAG_SOURCE } from '../build-cim-inventory.mjs';
+import { WINDOWS_REPORT_SOURCE } from '../build-windows-report.mjs';
 
 function storageFixture() {
   const values = new Map();
@@ -123,4 +125,59 @@ test('manual inventory survives independently from proposed upgrades and never p
   assert.match(inspectBrowserHints({ userAgentData: { platform: 'Windows' }, hardwareConcurrency: 8, deviceMemory: 8 }), /8 logical processors/u);
   assert.match(inspectBrowserHints({}), /memory estimate unavailable/u);
   assert.deepEqual(readBuildInventory(storage), original);
+});
+
+test('a reviewed original keeps per-slot matching context through save, export, recapture and undo', () => {
+  const cpu = '12th Gen Intel(R) Core(TM) i5-12400';
+  const original = {cpu, motherboard: 'MSI PRO B760-P WIFI DDR4', gpu: 'NVIDIA GeForce RTX 4060'};
+  const originalSources = {
+    cpu: {model: cpu, source: DXDIAG_SOURCE},
+    motherboard: {model: original.motherboard, source: WINDOWS_REPORT_SOURCE},
+    gpu: {model: original.gpu, source: CIM_SOURCE},
+  };
+  const capturedAt = '2026-12-03T21:43:00Z';
+  const storage = storageFixture();
+  const captured = reviseBuild(createBuild(), {upgrade: {original, originalSources, capturedAt}});
+  saveActiveBuild(captured, storage);
+  const restored = normalizeBuild(JSON.parse(JSON.stringify(readActiveBuild(storage))));
+  assert.deepEqual(restored.upgrade.originalSources, originalSources);
+  const sources = Object.fromEntries(Object.entries(restored.upgrade.originalSources).map(([slot, item]) => [slot, item.source]));
+  const matches = compareInventory({parts: restored.upgrade.original, sources});
+  assert.equal(matches.find(row => row.slot === 'cpu').partId, 'intel-core-i5-12400');
+  assert.equal(matches.find(row => row.slot === 'motherboard').partId, 'msi-pro-b760-p-wifi-ddr4');
+  assert.equal(matches.find(row => row.slot === 'gpu').partId, null);
+  assert.doesNotMatch(summarizeBuild(restored), /windows-|12th Gen|MSI PRO|NVIDIA GeForce/u);
+
+  const manual = reviseBuild(restored, {upgrade: {original, capturedAt}});
+  assert.equal(manual.upgrade.originalSources, undefined);
+  assert.equal(compareInventory({parts: manual.upgrade.original}).find(row => row.slot === 'cpu').partId, null);
+  const exact = compareInventory({parts: {cpu: 'i5-12400'}}).find(row => row.slot === 'cpu');
+  assert.equal(exact.partId, 'intel-core-i5-12400');
+  assert.match(exact.current, /entered manually/u);
+  const previous = undoBuild(normalizeBuild(JSON.parse(JSON.stringify(manual))));
+  assert.deepEqual(previous.upgrade, restored.upgrade);
+});
+
+test('originals reject unsupported, anonymous and orphaned source metadata without changing old drafts', () => {
+  const draft = createBuild();
+  const original = {cpu: 'i5-12400', motherboard: 'MSI PRO B760-P WIFI DDR4', gpu: 'Example adapter'};
+  const upgrade = {original, capturedAt: '2026-12-03T21:43:00Z'};
+  const originalSources = {
+    cpu: {source: 'unreviewed-private-label', model: original.cpu},
+    motherboard: {source: DXDIAG_SOURCE, model: original.motherboard},
+    gpu: {source: CIM_SOURCE, model: 'Other model', raw: 'unapproved-report'},
+    memory: {source: CIM_SOURCE, model: 'No memory selected'},
+    extra: {source: WINDOWS_REPORT_SOURCE, model: 'Extra field'},
+  };
+  const legacy = normalizeBuild({...draft, upgrade});
+  const result = normalizeBuild({...draft, upgrade: {...upgrade, originalSources}});
+  assert.deepEqual(result, legacy);
+  assert.equal(result.upgrade.originalSources, undefined);
+  const cpu = {source: CIM_SOURCE, model: original.cpu, partId: 'stale-id', raw: 'private-fields'};
+  const clean = normalizeBuild({...draft, upgrade: {...upgrade, originalSources: {cpu}}});
+  assert.deepEqual(clean.upgrade.originalSources, {cpu: {model: original.cpu, source: CIM_SOURCE}});
+  for (const capturedAt of [null, 'invalid']) {
+    const record = normalizeBuild({...draft, upgrade: {original, capturedAt, originalSources: {cpu}}});
+    assert.equal(record.upgrade.originalSources, undefined);
+  }
 });

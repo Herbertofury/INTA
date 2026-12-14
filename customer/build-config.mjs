@@ -77,15 +77,32 @@ function normalizeAssembly(parts, assembly = {}) {
 
 const intents = ['Keep', 'Upgrade', 'Replace', 'Find exact replacement'];
 export {intents as UPGRADE_INTENTS};
+
+// A saved build can travel without the report or the original browser's inventory.
+// Keep only the protocol tags and slots the corresponding importers actually supply.
+const reportSlots = new Map([
+  ['windows-system-information', ['cpu', 'motherboard', 'gpu', 'bootStorage']],
+  ['windows-cim', ['cpu', 'motherboard', 'gpu', 'memory', 'bootStorage']],
+  ['windows-dxdiag', ['cpu', 'gpu']],
+]);
 function normalizeUpgrade(value = {}) {
+  const capturedAt = typeof value.capturedAt === 'string' && Number.isFinite(Date.parse(value.capturedAt)) ? value.capturedAt : null;
   const original = {};
+  const originalSources = {};
   const decisions = {};
   for (const slot of Object.keys(BUILD_SLOTS)) {
     const model = value.original?.[slot];
-    if (typeof model === 'string' && model.trim()) original[slot] = model.trim().slice(0, 100);
+    if (typeof model === 'string' && model.trim()) {
+      original[slot] = model.trim().slice(0, 100);
+      const reviewed = value.originalSources?.[slot];
+      // A changed model in an edited export must not inherit its predecessor's source.
+      if (capturedAt && original[slot] === model && reviewed?.model === model && reportSlots.get(reviewed.source)?.includes(slot)) {
+        originalSources[slot] = {model, source: reviewed.source};
+      }
+    }
     if (intents.includes(value.decisions?.[slot])) decisions[slot] = value.decisions[slot];
   }
-  return {original, decisions, capturedAt: typeof value.capturedAt === 'string' && Number.isFinite(Date.parse(value.capturedAt)) ? value.capturedAt : null,
+  return {original, ...(Object.keys(originalSources).length ? {originalSources} : {}), decisions, capturedAt,
     goal: typeof value.goal === 'string' ? value.goal.slice(0,120) : '', budget: typeof value.budget === 'string' ? value.budget.slice(0,40) : ''};
 }
 
