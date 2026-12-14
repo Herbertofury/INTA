@@ -110,6 +110,64 @@ def check_companion_loading(page, root, server):
         search.press("Escape")
 
 
+def check_library_share(page, source, width):
+    """Intercept both clipboard paths. Never put even synthetic values on the system clipboard."""
+    filters = "category=productivity&platform=Windows&sort=name&view=gallery"
+    page.goto(source + "?" + filters + "&saved=naps2&extra=synthetic-643")
+    expect(page.locator('[data-save="naps2"]')).to_have_attribute("aria-pressed", "true")
+    page.evaluate("""() => {
+      window.copied = [];
+      Object.defineProperty(navigator, 'clipboard', {value: {writeText: async value => {
+        if (window.denyCopy) throw new Error('Synthetic permission refusal');
+        copied.push(value);
+      }}});
+      Object.defineProperty(document, 'execCommand', {value: () => { copied.push('unexpected fallback'); return false; }});
+    }""")
+
+    def activate(button):
+        if width == 390:
+            button.tap()
+        else:
+            button.press("Enter")
+
+    share = page.get_by_role("button", name="Share view", exact=True)
+    dialog = page.get_by_role("dialog", name="Copy an online library link")
+    private = dialog.get_by_role("button", name="Copy without search text")
+    include = dialog.get_by_role("button", name="Copy with search text")
+    base = "https://herbertofury.github.io/INTA/#tools?"
+    activate(share)  # No search text: still a single action.
+    assert page.evaluate("copied") == [base + filters]
+    expect(page.locator("#toast")).to_contain_text("Online library link copied")
+    page.locator("#library-search").fill("Synthetic R&D <note>")
+    current = page.url
+    share.evaluate("button => button.click()")
+    expect(dialog).to_have_count(0)
+    activate(share)
+    expect(private).to_be_focused()
+    expect(dialog).to_contain_text("Synthetic R&D <note>")
+    include.evaluate("button => button.click()")
+    expect(dialog).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(share).to_be_focused()
+    activate(share)
+    activate(dialog.get_by_role("button", name="Cancel"))
+    expect(share).to_be_focused()
+    assert page.evaluate("copied") == [base + filters]
+    activate(share)
+    activate(private)
+    activate(share)
+    activate(include)
+    expected = [base + filters, base + filters, base + "q=Synthetic+R%26D+%3Cnote%3E&" + filters]
+    assert page.evaluate("copied") == expected
+    page.evaluate("window.denyCopy = true")
+    activate(share)
+    activate(include)
+    expect(page.locator("#toast")).to_have_text("Clipboard access is unavailable. No library link was copied.")
+    assert page.evaluate("copied") == expected
+    expect(page).to_have_url(current)
+    expect(page.locator("#saved-count")).to_have_text("1")
+
+
 def check_download(page, root):
     marker = "Synthetic companion note 38692"
     query = "Synthetic local filter 62531"
@@ -169,12 +227,14 @@ def check_download(page, root):
             saved.press("Enter")
             copy.reload()
             expect(saved).to_have_attribute("aria-pressed", "true")
+            check_library_share(copy, file.as_uri() + "#saved", width)
             copy.goto(file.as_uri() + "#job/printer-repair")
             step = copy.locator('[data-check-job="printer-repair"]').first
             step.check()
             copy.reload()
             expect(step).to_be_checked()
             assert not unexpected, unexpected
+        check_library_share(page, root + "index.html?unrelated=synthetic-731#tools", width)
 
 
 def check_companion_search(page, root):
@@ -357,7 +417,7 @@ def main():
             assert not errors, errors
         finally:
             browser.close()
-    print("PASS offline Hub: catalog and non-HTML isolation, root/index fallback, saved NAPS2, standalone export, lazy initialization and local companion search.")
+    print("PASS offline Hub: catalog and non-HTML isolation, root/index fallback, saved NAPS2, standalone export, library sharing, lazy initialization and local companion search.")
 
 
 if __name__ == "__main__":
