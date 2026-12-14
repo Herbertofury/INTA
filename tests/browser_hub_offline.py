@@ -4,7 +4,7 @@ import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import Thread
+from threading import Event, Thread
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
@@ -23,6 +23,13 @@ class HubHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlsplit(self.path).path
+        gate = getattr(self.server, "module_gate", None)
+        if gate and path == "/INTA/customer/mascot.js":
+            requested, release = gate
+            requested.set()
+            if not release.wait(timeout=15):
+                self.send_error(504)
+                return
         if path not in self.server.resources:
             self.send_error(404)
             return
@@ -34,6 +41,73 @@ class HubHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+
+def count_searches(search):
+    search.evaluate("""s => {
+        window.localSearches = 0;
+        s.addEventListener('input', () => window.localSearches++);
+    }""")
+
+
+def check_companion_loading(page, root, server):
+    """Delay the real module, not a mock widget, across a close and optional reopen."""
+    url = root + "index.html#resources"
+    page.goto(url)
+    host = page.locator("#inta-public-companion-root")
+    toggle = page.locator("#inta-public-companion-toggle")
+    search = page.locator("#global-search")
+
+    # A failed import may stay failed in the current document. A reload must work.
+    module = "/INTA/customer/mascot.js"
+    resource = server.resources.pop(module)
+    try:
+        toggle.tap()
+        expect(host).to_contain_text("Use the search bar above or reload")
+        page.keyboard.press("Escape")
+        search.fill("NAPS2")
+        expect(page.locator('#search-results [href="#tool/naps2"]')).to_be_visible()
+    finally:
+        server.resources[module] = resource
+
+    for width, reopen in ((390, True), (1280, False)):
+        page.set_viewport_size({"width": width, "height": 844})
+        page.reload()
+        requested, release = Event(), Event()
+        server.module_gate = requested, release
+        try:
+            toggle.tap()
+            if not requested.wait(timeout=10):
+                raise AssertionError("No lazy module request")
+            expect(host).to_have_text("Loading Clippy…")
+            page.keyboard.press("Escape")
+            expect(toggle).to_be_focused()
+            if reopen:
+                toggle.tap()
+        finally:
+            release.set()
+            del server.module_gate
+
+        if not reopen:
+            expect(host).to_be_empty()
+            expect(toggle).to_be_focused()
+            expect(toggle).to_have_attribute("aria-expanded", "false")
+            toggle.press("Enter")
+        expect(host.locator(".companion-question")).to_have_count(1)
+        expect(host.locator(".inta-companion[data-loaded=true]")).to_be_visible()
+        count_searches(search)
+        field = host.get_by_role("textbox", name="Describe your computer problem")
+        field.fill("printer")
+        if width == 390:
+            host.locator(".companion-question button").tap()
+        else:
+            field.press("Enter")
+        expect(search).to_be_focused()
+        expect(page.locator('[data-search-scenario="fix-a-printer"]')).to_be_visible()
+        expect(page.locator("#saved-count")).to_have_text("1")
+        assert page.url == url
+        assert page.evaluate("window.localSearches") == 1
+        search.press("Escape")
 
 
 def check_download(page, root):
@@ -132,10 +206,7 @@ def check_companion_search(page, root):
 
         page.on("request", record)
         field.fill(marker)
-        search.evaluate("""s => {
-            window.localSearches = 0;
-            s.addEventListener('input', () => window.localSearches++);
-        }""")
+        count_searches(search)
         field.evaluate("""field => {
             const button = field.form.querySelector('button');
             field.dispatchEvent(new CustomEvent('inta:question', {bubbles:true, detail:{issue: field.value}}));
@@ -240,6 +311,7 @@ def check(page, site, previous_worker=None):
               return response?.url === root + "index.html";
             }""", arg=root)
             expect(field).to_be_visible()
+            check_companion_loading(page, root, server)
             check_download(page, root)
             assert page.goto(root + "catalog.json").headers["content-type"] == "application/json"
             page.goto(root + "other.html")
@@ -285,7 +357,7 @@ def main():
             assert not errors, errors
         finally:
             browser.close()
-    print("PASS offline Hub: catalog and non-HTML isolation, root/index fallback, saved NAPS2, standalone export and local companion search.")
+    print("PASS offline Hub: catalog and non-HTML isolation, root/index fallback, saved NAPS2, standalone export, lazy initialization and local companion search.")
 
 
 if __name__ == "__main__":
