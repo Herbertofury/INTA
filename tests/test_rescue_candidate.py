@@ -158,12 +158,27 @@ class RescueCandidateIntegrity(unittest.TestCase):
             ([start, passed, fail], False),
             ([start, fail, start, passed], False),
             ([start, passed, passed], False),
+            ([start, "[  8.100] " + fail, passed], False),
+            ([start, passed, "\x1b[0m" + fail], False),
+            ([start, "\x1b[0m" + start, passed], False),
+            ([start, passed, "\t" + passed], False),
         ]
+        checks = [(("\r\n".join(lines) + "\r\n").encode(), expected) for lines, expected in cases]
+        # BIOS serial from Actions run 49003812191, artifact 16629807033.
+        bios = (b"\r\nINTA_SMOKE_START\r\nINTA_OPTICS_NATIVE_OK\r\n"
+                b"Verified 352 bundled native icon files\r\ncodex-cli 0.177.3\r\n"
+                b"2.1.346 (Claude Code)\r\n\r\nINTA_SMOKE_PASS\r\n")
+        checks.extend([
+            (bios, True),
+            (b"\x1b[2JUEFI banner\r\n" + bios + b"shutdown", True),
+            (b"INTA_SMOKE_START\nother INTA_SMOKE_SETTING=on\nINTA_SMOKE_PASS\n", True),
+            (bios[:-1], False),
+            (bios[:-2], False),
+        ])
         with tempfile.TemporaryDirectory() as directory:
             serial = Path(directory) / "bios-serial.log"
-            for lines, expected in cases:
-                with self.subTest(lines=lines):
-                    contents = ("\r\n".join(lines) + "\r\n").encode()
+            for contents, expected in checks:
+                with self.subTest(contents=contents):
                     serial.write_bytes(contents)
                     check = subprocess.run([sys.executable, str(ROOT / "scripts/rescue_boot_log.py"), str(serial)],
                                            capture_output=True)
