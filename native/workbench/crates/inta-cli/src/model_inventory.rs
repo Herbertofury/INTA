@@ -73,50 +73,81 @@ fn check_path(p: &Path) -> Result<()> {
     Ok(())
 }
 fn inventory(name: &str, path: &Path) -> Result<Value> {
+    inventory_with_limits(name, path, ENTRY_LIMIT, Duration::from_secs(6))
+}
+
+fn inventory_with_limits(
+    name: &str,
+    path: &Path,
+    entry_limit: usize,
+    time_limit: Duration,
+) -> Result<Value> {
     check_path(path)?;
     if !path.try_exists()? {
         return Ok(json!({"provider":name,"status":"location-absent","location":path}));
     }
     let mut files = 0usize;
     let mut bytes = 0u64;
-    let errors = std::cell::Cell::new(0u64);
-    let mut partial = false;
+    let mut errors = 0usize;
+    let mut visited = 0usize;
+    let mut excluded = 0usize;
+    let mut links = 0usize;
     let start = Instant::now();
-    let entries = WalkDir::new(path)
+    let mut entries = WalkDir::new(path)
         .follow_links(false)
-        .into_iter()
-        .filter_entry(|e| {
-            if name == "Hugging Face"
-                && e.depth() == 1
-                && !e.file_name().to_string_lossy().starts_with("models--")
-            {
-                return false;
-            }
-            match e.metadata() {
-                Ok(m) => !reparse(&m),
-                Err(_) => {
-                    errors.set(errors.get() + 1);
-                    false
+        .follow_root_links(false)
+        .into_iter();
+    // A filtered iterator can consume arbitrarily many excluded entries in one
+    // next() call. Charge the root, every encountered name and every walk error
+    // before pruning; do not descend into excluded caches or linked folders.
+    let stopped = loop {
+        if visited >= entry_limit {
+            break Some("entry-limit");
+        }
+        if start.elapsed() >= time_limit {
+            break Some("time-limit");
+        }
+        let Some(entry) = entries.next() else {
+            break None;
+        };
+        visited += 1;
+        // Directory enumeration itself can block on removable storage.
+        if start.elapsed() >= time_limit {
+            break Some("time-limit");
+        }
+        let Ok(entry) = entry else {
+            errors += 1;
+            continue;
+        };
+        if name == "Hugging Face"
+            && entry.depth() == 1
+            && !entry.file_name().to_string_lossy().starts_with("models--")
+        {
+            excluded += 1;
+        } else {
+            match entry.metadata() {
+                Ok(m) if reparse(&m) => links += 1,
+                Ok(m) => {
+                    if m.is_file() {
+                        files += 1;
+                        bytes = bytes.saturating_add(m.len());
+                    }
+                    continue;
                 }
+                Err(_) => errors += 1,
             }
-        });
-    for (index, entry) in entries.enumerate() {
-        if index >= ENTRY_LIMIT || start.elapsed() > Duration::from_secs(6) {
-            partial = true;
-            break;
         }
-        match entry.and_then(|e| e.metadata()) {
-            Ok(m) if m.is_file() => {
-                files += 1;
-                bytes = bytes.saturating_add(m.len());
-            }
-            Ok(_) => (),
-            Err(_) => errors.set(errors.get() + 1),
+        if entry.file_type().is_dir() {
+            entries.skip_current_dir();
         }
-    }
-    Ok(
-        json!({"provider":name,"status":if partial || errors.get()>0 {"partial"}else{"observed"},"location":path,"fileCount":files,"logicalBytes":bytes,"readErrors":errors.get()}),
-    )
+    };
+    Ok(json!({
+        "provider": name,
+        "status": if stopped.is_some() || errors > 0 { "partial" } else { "observed" },
+        "location": path, "fileCount": files, "logicalBytes": bytes, "readErrors": errors,
+        "entriesVisited": visited, "entryLimit": entry_limit, "timeLimitSeconds": time_limit.as_secs(),
+        "excludedCacheEntries": excluded, "skippedReparsePoints": links, "stopReason": stopped,
+    }))
 }
 pub fn models() -> Result<Value> {
     let home = PathBuf::from(
@@ -131,9 +162,15 @@ pub fn models() -> Result<Value> {
             )
         })
         .collect();
-    Ok(
-        json!({"schemaVersion":1,"kind":"models","observedAt":crate::db::now(),"observations":rows,"scope":"Local model-store contents, including metadata. Logical bytes count each regular file entry. Reparse points and links are skipped. Custom model paths can be selected through folder space analysis."}),
-    )
+    Ok(json!({
+        "schemaVersion": 1, "kind": "models", "observedAt": crate::db::now(), "observations": rows,
+        "scope": concat!(
+            "Local model-store contents, including metadata. Logical bytes count each regular file entry. ",
+            "Reparse points and links are skipped. Visited entries include the root, walk errors and ",
+            "excluded names; skipped subtrees are not counted. Partial totals cover only the files observed. ",
+            "Custom model paths can be selected through folder space analysis."
+        )
+    }))
 }
 #[cfg(test)]
 mod tests {
@@ -147,12 +184,67 @@ mod tests {
         }
         fs::write(dir.path().join("token"), b"ignore")?;
         let result = inventory("Hugging Face", dir.path())?;
+        assert_eq!(result["status"], "observed");
+        assert!(result["stopReason"].is_null());
+        assert_eq!(result["entriesVisited"], 5);
+        assert_eq!(result["entryLimit"], 100_000);
+        assert_eq!(result["timeLimitSeconds"], 6);
+        assert_eq!(result["excludedCacheEntries"], 2);
         assert_eq!(result["fileCount"], 1);
         assert_eq!(result["logicalBytes"], 5);
         assert_eq!(
             inventory("missing", &dir.path().join("missing"))?["status"],
             "location-absent"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn excluded_cache_entries_use_the_same_budget_as_model_files() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        for i in 0..8 {
+            let nested = dir.path().join(format!("datasets--ignored--{i}"));
+            fs::create_dir(&nested)?;
+            fs::write(nested.join("not-a-model"), b"ignored")?;
+        }
+        let result = inventory_with_limits("Hugging Face", dir.path(), 4, Duration::from_secs(6))?;
+        assert_eq!(result["status"], "partial");
+        assert_eq!(result["stopReason"], "entry-limit");
+        assert_eq!(result["entriesVisited"], 4); // Root plus three excluded names.
+        assert_eq!(result["excludedCacheEntries"], 3);
+        assert_eq!(result["fileCount"], 0);
+        assert_eq!(result["logicalBytes"], 0);
+        assert_eq!(result["readErrors"], 0);
+        Ok(())
+    }
+
+    #[test]
+    fn elapsed_budget_does_not_claim_an_empty_store() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        fs::write(dir.path().join("model.bin"), b"123")?;
+        let result = inventory_with_limits("Ollama", dir.path(), ENTRY_LIMIT, Duration::ZERO)?;
+        assert_eq!(result["status"], "partial");
+        assert_eq!(result["stopReason"], "time-limit");
+        assert_eq!(result["entriesVisited"], 0);
+        assert_eq!(result["readErrors"], 0);
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_consume_budget_without_counting_their_targets() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let outside = tempfile::tempdir()?;
+        fs::write(outside.path().join("blob"), b"not in this store")?;
+        std::os::unix::fs::symlink(outside.path(), dir.path().join("linked"))?;
+        fs::write(dir.path().join("blob"), b"12345")?;
+        let result = inventory("Ollama", dir.path())?;
+        assert_eq!(result["status"], "observed");
+        assert_eq!(result["entriesVisited"], 3);
+        assert_eq!(result["skippedReparsePoints"], 1);
+        assert_eq!(result["readErrors"], 0);
+        assert_eq!(result["fileCount"], 1);
+        assert_eq!(result["logicalBytes"], 5);
         Ok(())
     }
 }
