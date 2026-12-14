@@ -89,6 +89,8 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 find(activity, "Paused on this phone.", false);
             } else if (stage.startsWith("upgrade-")) {
                 verifyUpgrade(activity);
+            } else if ("jobs-name-create".equals(stage) || "jobs-name-reopen".equals(stage)) {
+                verifyJobNames(activity);
             } else if (stage.startsWith("jobs-")) {
                 verifyJobSwitch(activity);
             } else if ("optics".equals(stage)) {
@@ -586,6 +588,69 @@ public final class OfflineJobAcceptance extends Instrumentation {
                     && report.contains("Billable minutes: 15")
                     && report.contains("Draft subtotal: 7.50"), "handoff lost timing provenance"));
             selectUpgradeJob(activity, "Repair job", false);
+        }
+    }
+
+    private static final String MULTILINGUAL = "Cafe\u0301  👩‍🔧 · صيانة";
+
+    private void pasteJobName(Activity list, String title) {
+        var pasted = new AtomicReference<>(false);
+        runOnMainSync(() -> {
+            EditText input = (EditText) byDescription(list.getWindow().getDecorView(), "New job name");
+            if (input == null || !input.requestFocus()) return;
+            input.selectAll();
+            var clipboard = list.getSystemService(android.content.ClipboardManager.class);
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Synthetic job", title));
+            pasted.set(input.onTextContextMenuItem(android.R.id.paste));
+        });
+        require(pasted.get() && title.equals(jobName(list)), "Synthetic job name did not paste literally");
+    }
+
+    private void verifyJobNames(Activity job) throws Exception {
+        boolean create = "jobs-name-create".equals(stage);
+        if (!create) find(job, MULTILINGUAL, false); // Fresh process, not the submitting Activity.
+        Activity list = openFrom(job, "Switch or create job", "com.inta.mobile.JobsActivity");
+        find(list, "Create job", true);
+        var focused = new AtomicReference<>(false);
+        long focusDeadline = SystemClock.uptimeMillis() + 5000;
+        do {
+            runOnMainSync(() -> focused.set(list.hasWindowFocus()));
+            if (focused.get()) break;
+            SystemClock.sleep(50);
+        } while (SystemClock.uptimeMillis() < focusDeadline);
+        require(focused.get(), "Job selector never focused for clipboard test");
+        try {
+            if (create) {
+                pasteJobName(list, MULTILINGUAL);
+                press(list, "Create job");
+                selectionReceipt = "Submitted literal decomposed accent, double space, ZWJ emoji and RTL text.\n";
+            } else {
+                find(list, MULTILINGUAL, true);
+                var index = getTargetContext().getNoBackupFilesDir().toPath().resolve("job-book.v1");
+                byte[] before = java.nio.file.Files.readAllBytes(index);
+                String[] rejected = {"\u00a0", "\u200b", MULTILINGUAL + "\u00a0", "Café  👩‍🔧 · صيانة"};
+                for (int i = 0; i < rejected.length; ++i) {
+                    pasteJobName(list, rejected[i]);
+                    press(list, "Create job");
+                    find(list, "Create job", true);
+                    find(list, i < 2 ? "Enter a job name with visible text." : "A job with that name already exists.", false);
+                    require(!list.isFinishing() && rejected[i].equals(jobName(list))
+                            && Arrays.equals(before, java.nio.file.Files.readAllBytes(index)),
+                            "Invalid or duplicate name changed the job index or lost the input");
+                }
+                // Rejection does not block explicit selection by the existing button.
+                press(list, MULTILINGUAL);
+                selectionReceipt = "Cold launch and selector kept the exact name. Two blank and two duplicate "
+                        + "pastes refused, unchanged index bytes; original selection still works.\n";
+            }
+            long deadline = SystemClock.uptimeMillis() + 10000;
+            while (!list.isFinishing() && !list.isDestroyed() && SystemClock.uptimeMillis() < deadline)
+                SystemClock.sleep(50);
+            require(list.isFinishing() || list.isDestroyed(), "Name fixture did not return to the job");
+        } finally {
+            if (android.os.Build.VERSION.SDK_INT >= 28)
+                runOnMainSync(() -> getTargetContext().getSystemService(android.content.ClipboardManager.class)
+                        .clearPrimaryClip());
         }
     }
 
