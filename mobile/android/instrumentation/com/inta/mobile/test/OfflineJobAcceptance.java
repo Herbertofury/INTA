@@ -423,6 +423,10 @@ public final class OfflineJobAcceptance extends Instrumentation {
             try {
                 press(activity,"Choose encrypted report");find(activity,"Report authenticated. The pairing has been consumed.",false);
                 require(monitor.getHits()==1 && !enabled(activity,"Choose encrypted report"),"SAF or one-use invariant failed");
+                var slot = activity.getClass().getDeclaredField("PROVIDER");
+                slot.setAccessible(true);
+                require(((java.util.concurrent.Semaphore) slot.get(null)).availablePermits() == 1,
+                        "Authenticated import did not release the diagnostic file slot");
             } finally {removeMonitor(monitor);}
             press(activity,"Create one-time pairing");clickDialog("Create pairing","android:id/button1");
             press(activity,"Revoke pairing");require(!enabled(activity,"Choose encrypted report"),"Revoked pairing still active");
