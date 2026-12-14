@@ -778,7 +778,12 @@ h1 .prose-link, h2 .prose-link, h3 .prose-link { color: inherit; text-decoration
 .search-empty { padding: 18px 16px; color: var(--muted); font-size: 14px; }
 .toast { position: fixed; bottom: 24px; left: calc(var(--sidebar-width) + 32px); z-index: 70; display: flex; align-items: center; gap: 20px; max-width: min(680px, calc(100vw - var(--sidebar-width) - 64px)); padding: 13px 16px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); color: var(--text); box-shadow: 0 5px 20px #00000026; font-size: 14px; }
 .toast button { flex: 0 0 auto; border: 0; min-height: 30px; padding: 3px; background: transparent; color: var(--accent); }
-.nav-backdrop { position: fixed; inset: 0; z-index: 35; width: 100%; height: 100%; border: 0; background: #00000080; }
+.nav-backdrop { position: fixed; inset: 0; margin: 0; padding: 0; border: 0; width: 100%; height: 100%; max-width: none; max-height: none; background: transparent; color: var(--text); }
+.nav-backdrop::backdrop { background: #00000080; }
+.nav-backdrop[open] { display: flex; align-items: flex-start; gap: 8px; padding-right: 8px; }
+.nav-backdrop .sidebar { display: flex; position: static; width: 256px; height: 100%; overscroll-behavior: contain; }
+.nav-backdrop > .icon-button { flex-shrink: 0; margin-top: 10px; background: var(--surface); border-color: var(--line); }
+html:has(.nav-backdrop[open]) { overflow: hidden; }
 .noscript { position: fixed; bottom: 20px; left: 20px; z-index: 100; max-width: calc(100% - 40px); padding: 18px; background: var(--surface); border: 1px solid var(--line); }
 @media (min-width: 1800px) {
   :root { --tool-columns: minmax(280px, 1fr) 160px 135px 260px 44px; }
@@ -832,8 +837,7 @@ h1 .prose-link, h2 .prose-link, h3 .prose-link { color: inherit; text-decoration
 }
 @media (max-width: 860px) {
   :root { --sidebar-width: 0px; }
-  .sidebar { width: 256px; transform: translateX(-100%); visibility: hidden; }
-  .sidebar.is-open { transform: translateX(0); visibility: visible; }
+  .sidebar { display: none; }
   .mobile-menu { display: inline-flex !important; flex: 0 0 auto; margin-left: -6px; }
   .topbar { gap: 14px; padding: 10px 20px; }
   .global-search-wrap { width: min(540px, 100%); flex: 1 1 auto; }
@@ -2090,9 +2094,12 @@ h1 .prose-link, h2 .prose-link, h3 .prose-link { color: inherit; text-decoration
         <div class="sidebar-footer"><span>Appearance</span><button id="theme-toggle" class="icon-button" aria-label="Switch to light theme" title="Switch theme"><span data-icon="sun"></span></button></div>
       </div>
     </aside>
+    <dialog id="nav-backdrop" class="nav-backdrop" aria-label="Main navigation">
+      <button class="icon-button" id="nav-close" type="button" aria-label="Close navigation"><span data-icon="close"></span></button>
+    </dialog>
     <div class="workspace">
       <header class="topbar">
-        <button class="icon-button mobile-menu" id="mobile-menu" aria-label="Open navigation" aria-expanded="false" aria-controls="sidebar"><span data-icon="menu"></span></button>
+        <button class="icon-button mobile-menu" id="mobile-menu" aria-label="Open navigation" aria-expanded="false" aria-haspopup="dialog" aria-controls="nav-backdrop"><span data-icon="menu"></span></button>
         <div class="breadcrumb" id="breadcrumb">Workspace <span>/</span> Technician home</div>
         <div class="global-search-wrap">
           <span data-icon="search"></span>
@@ -2106,7 +2113,6 @@ h1 .prose-link, h2 .prose-link, h3 .prose-link { color: inherit; text-decoration
       <footer class="main-footer"><span>INTA Computer Services</span><a href="#resources">Sources &amp; project information<span data-icon="arrow"></span></a></footer>
     </div>
   </div>
-  <button id="nav-backdrop" class="nav-backdrop" aria-label="Close navigation" hidden></button>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <style id="inta-public-companion">
@@ -5340,10 +5346,22 @@ h1 .prose-link, h2 .prose-link, h3 .prose-link { color: inherit; text-decoration
     const anchor = path.startsWith('discipline-') || ['quick-start-heading', 'directory-heading', 'home-playbooks-heading'].includes(path) ? path : '';
     return { name: anchor ? 'home' : name, id, quickId, params: new URLSearchParams(query), raw, anchor };
   }
+  const mobileLayout = matchMedia('(max-width: 860px)');
+  const sidebar = $('#sidebar');
+  const menuButton = $('#mobile-menu');
+  const drawer = $('#nav-backdrop');
+  const closeButton = $('#nav-close');
+  function currentNavigationLink() {
+    return sidebar.querySelector('[aria-current="page"]') || sidebar.querySelector('a');
+  }
   function closeNavigation() {
-    $('#sidebar').classList.remove('is-open');
-    $('#mobile-menu').setAttribute('aria-expanded', 'false');
-    $('#nav-backdrop').hidden = true;
+    if (!drawer.open) return;
+    const active = document.activeElement;
+    drawer.close();
+    drawer.before(sidebar);
+    menuButton.setAttribute('aria-expanded', 'false');
+    if (mobileLayout.matches) menuButton.focus({ preventScroll: true });
+    else (sidebar.contains(active) ? active : currentNavigationLink()).focus();
   }
   function render() {
     const route = parseRoute();
@@ -5708,8 +5726,11 @@ h1 .prose-link, h2 .prose-link, h3 .prose-link { color: inherit; text-decoration
     const resultTarget = clone.querySelector('#search-results'); if (resultTarget) { resultTarget.innerHTML = ''; resultTarget.hidden = true; }
     const toastTarget = clone.querySelector('#toast'); if (toastTarget) { toastTarget.innerHTML = ''; toastTarget.hidden = true; }
     const searchTarget = clone.querySelector('#global-search'); if (searchTarget) { searchTarget.value = ''; searchTarget.setAttribute('value', ''); searchTarget.setAttribute('aria-expanded', 'false'); }
-    clone.querySelector('#sidebar')?.classList.remove('is-open');
-    const backdrop = clone.querySelector('#nav-backdrop'); if (backdrop) backdrop.hidden = true;
+    const backdrop = clone.querySelector('#nav-backdrop');
+    if (backdrop.open) {
+      backdrop.before(clone.querySelector('#sidebar'));
+      backdrop.removeAttribute('open');
+    }
     clone.querySelector('#mobile-menu')?.setAttribute('aria-expanded', 'false');
     download(`INTA-Technician-Workspace-${String(reviewDate).slice(0, 10)}.html`, '<!doctype html>\n' + clone.outerHTML, 'text/html;charset=utf-8');
     notify('Offline workspace saved. External downloads still need internet.');
@@ -5930,6 +5951,7 @@ ${item.code}
     if (!target.closest('.global-search-wrap')) closeSearch();
     const hashLink = target.closest('a[href^="#"]');
     if (hashLink && hashLink.getAttribute('href') === location.hash) {
+      const inDrawer = drawer.contains(hashLink);
       closeSearch(); closeNavigation();
       const route = parseRoute();
       const targetId = route.name === 'services' && route.params.get('area') ? `service-${route.params.get('area')}` : route.name === 'job' && route.params.get('section') ? `job-${route.params.get('section')}` : route.name === 'online' && onlineByTool.has(route.params.get('tool')) ? `online-service-${route.params.get('tool')}` : route.anchor;
@@ -5938,6 +5960,11 @@ ${item.code}
         event.preventDefault();
         destination.scrollIntoView({ block: 'start', behavior: 'instant' });
         destination.querySelector('h2[tabindex],h3[tabindex]')?.focus({ preventScroll: true });
+      } else if (inDrawer) {
+        // Selecting the current page doesn't fire hashchange or run render().
+        event.preventDefault();
+        $('#main').focus({ preventScroll: true });
+        window.scrollTo({ top: 0, behavior: 'instant' });
       }
     }
   });
@@ -5982,14 +6009,36 @@ ${item.code}
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     document.documentElement.dataset.theme = next; store(themeKey, next); setTheme();
   });
-  $('#mobile-menu').addEventListener('click', () => {
-    const open = !$('#sidebar').classList.contains('is-open');
-    $('#sidebar').classList.toggle('is-open', open);
-    $('#mobile-menu').setAttribute('aria-expanded', open);
-    $('#nav-backdrop').hidden = !open;
-    if (open) $('#sidebar a').focus();
+  menuButton.addEventListener('click', () => {
+    if (!mobileLayout.matches || drawer.open) return;
+    // Reuse the live links and counts. showModal makes everything behind them inert.
+    drawer.prepend(sidebar);
+    menuButton.setAttribute('aria-expanded', 'true');
+    drawer.showModal();
+    sidebar.querySelector('a').focus();
   });
-  $('#nav-backdrop').addEventListener('click', closeNavigation);
+  closeButton.addEventListener('click', closeNavigation);
+  drawer.addEventListener('click', event => { if (event.target === drawer) closeNavigation(); });
+  drawer.addEventListener('cancel', event => { event.preventDefault(); closeNavigation(); });
+  drawer.addEventListener('keydown', event => {
+    // Let the native cancel event handle Escape without dismissing a second layer.
+    if (event.key === 'Escape') { event.stopPropagation(); return; }
+    if (event.key === '/' || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k')) {
+      closeNavigation(); // The document shortcut can now focus the visible search field.
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const first = sidebar.querySelector('a');
+    if (event.target === (event.shiftKey ? first : closeButton)) {
+      event.preventDefault();
+      (event.shiftKey ? closeButton : first).focus();
+    }
+  });
+  mobileLayout.addEventListener('change', () => {
+    if (drawer.open) closeNavigation();
+    else if (mobileLayout.matches && sidebar.contains(document.activeElement)) menuButton.focus();
+    else if (!mobileLayout.matches && document.activeElement === menuButton) currentNavigationLink().focus();
+  });
   window.addEventListener('hashchange', render);
   window.addEventListener('storage', event => {
     if (event.key === savedKey) { const next = load(savedKey, []); favorites = new Set(Array.isArray(next) ? next.filter(id => toolMap.has(id)) : []); updateCounts(); if (parseRoute().name === 'saved') filterTools(); else if (parseRoute().name === 'online') filterOnline(); }
