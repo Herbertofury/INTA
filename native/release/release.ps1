@@ -9,8 +9,8 @@ if($LASTEXITCODE -or $history.Count -ne 2){throw 'Desktop release requires a Git
 if($history[0] -ne 'false'){throw 'Desktop MSI versions require full Git history. Use a full clone or fetch the missing history before retrying.'}
 $out=[IO.Path]::GetFullPath($OutputDirectory)
 if(Test-Path -LiteralPath $out){throw 'Select a new release output directory.'}
-[void][IO.Directory]::CreateDirectory($out)
-$stage=[IO.Directory]::CreateDirectory((Join-Path $root ("target\release-bundle-"+[Guid]::NewGuid().ToString('N')))).FullName
+& (Join-Path $PSScriptRoot 'release-transaction.ps1') -Destination $out -WorkRoot (Join-Path $root 'target') -Assemble {
+param($out,$stage)
 $payload=Join-Path $stage 'app'
 [void][IO.Directory]::CreateDirectory($payload)
 $python=(Get-Command python.exe -ErrorAction Stop).Source
@@ -39,3 +39,4 @@ $lines=foreach($file in $msi,$zip){"$((Get-FileHash -Algorithm SHA256 -LiteralPa
 [IO.File]::WriteAllLines((Join-Path $out 'SHA256SUMS'),[string[]]$lines,[Text.UTF8Encoding]::new($false))
 $manifest | Select-Object sourceDigest,revision
 
+}
