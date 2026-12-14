@@ -93,7 +93,7 @@ jobs:
           node scripts/build-customer.mjs --pages
       - name: Preserve the already-published customer site while refreshing the Hub
         env:
-          INTA_PUBLIC_CUSTOMER_SHA: 58a9b102cd18d50f7a68e1ab643bfca252349a8e
+          INTA_PUBLIC_CUSTOMER_SHA: 96d4ca454c659ef5746f95fe08c8592918180fbd
         run: |
           set -euo pipefail
           [[ "$INTA_PUBLIC_CUSTOMER_SHA" =~ ^[0-9a-f]{40}$ ]]
