@@ -55,16 +55,26 @@ Use an amd64 <a href="https://www.debian.org/" title="Open Debian official downl
 sudo apt-get update
 sudo apt-get install live-build debootstrap debian-archive-keyring ca-certificates rustc gcc libc6-dev python3
 sudo ./scripts/build-iso
-cd dist
-sha256sum -c SHA256SUMS
+(cd dist && sha256sum --check --strict SHA256SUMS)
 ```
 
 On a <a href="https://www.kernel.org/" title="Open Linux official download or service page" aria-label="Open Linux official download or service page" data-inta-brand="app-linux"><img src="https://raw.githubusercontent.com/Herbertofury/INTA/main/assets/brand-icons/c274b9b1ea45948db04e.png" alt="Linux official page" width="18" height="18" valign="middle" /></a> [Linux](https://www.kernel.org/) host with QEMU and xorriso, the following check opens the installed
 launcher in a networkless guest and records Full Prism and Classic screenshots.
-Pass the checksum recorded for the completed source build.
+Continue from the repository root only after the default full-source build and
+checksum check succeed. Use the single checksum recorded by that build, not a
+new hash of the image. Choose a new output directory for each run.
 
 ```sh
+(
+ISO_SHA256=$(python3 -c '
+import re, sys
+record = re.fullmatch(rb"([0-9a-f]{64})  inta-rescue-amd64\.iso\n", sys.stdin.buffer.read(128))
+if not record:
+    raise SystemExit("Expected exactly one checksum for inta-rescue-amd64.iso")
+print(record[1].decode("ascii"))
+' < dist/SHA256SUMS) || exit 1
 python3 scripts/smoke-rescue-optics.py dist/inta-rescue-amd64.iso "$ISO_SHA256" new-optical-proof
+)
 ```
 
 The build targets BIOS and UEFI. Secure Boot and physical USB boot require separate hardware validation. The test service activates only on a QEMU guest explicitly marked by the smoke-test script.
