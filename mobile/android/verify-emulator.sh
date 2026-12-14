@@ -173,6 +173,7 @@ test_id=com.inta.mobile.test/.DraftPickerAcceptance run_stage jobs-real-picker 1
 printf 'commit=%s tree=%s unsigned=%s disposable_signed=%s\n' "$revision" \
   "$(git -C "$root" rev-parse 'HEAD^{tree}')" "${expected%% *}" \
   "$(sha256sum < "$scratch/signed/INTA-Mobile-Android.apk" | cut -d' ' -f1)" >> "$out/jobs-real-picker.log"
+run_stage jobs-draft-labels
 cp "$scratch/app/inta-mobile-unsigned.apk" "$out/"
 cp "$scratch/signed/verification.txt" "$out/disposable-signing-proof.txt"
 (cd "$out"; sha256sum inta-mobile-unsigned.apk > SHA256SUMS)

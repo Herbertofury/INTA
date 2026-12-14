@@ -3,6 +3,8 @@ package com.inta.mobile.test;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.accessibilityservice.AccessibilityServiceInfo;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -16,6 +18,8 @@ import android.view.View;
 import android.view.MotionEvent;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.inputmethod.EditorInfo;
+import android.view.inspector.WindowInspector;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.Spinner;
@@ -23,6 +27,8 @@ import android.widget.TextView;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -38,11 +44,13 @@ public final class OfflineJobAcceptance extends Instrumentation {
 
     @Override public void onStart() {
         Bundle result = new Bundle();
+        String evidence = "";
         try {
             if ("interrupted-billing".equals(stage)) seedInterruptedBilling();
+            Path fixture = "jobs-draft-labels".equals(stage) ? seedLegacyLabel() : null;
             Activity activity = startActivitySync(new Intent()
                 .setClassName(getTargetContext(), "diagnostic-import".equals(stage)
-                    ? "com.inta.mobile.DiagnosticHandoffActivity" : stage.startsWith("draft")
+                    ? "com.inta.mobile.DiagnosticHandoffActivity" : stage.startsWith("draft") || fixture != null
                     ? "com.inta.mobile.RepairDraftActivity" : "com.inta.mobile.JobActivity")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             require(getTargetContext().checkSelfPermission("android.permission.INTERNET")
@@ -73,6 +81,10 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 find(activity, "Paused on this phone.", false);
             } else if (stage.startsWith("upgrade-")) {
                 verifyUpgrade(activity);
+            } else if (fixture != null) {
+                verifyLabelInput(activity, fixture);
+                evidence = "Draft input: clipboard, IME, correction cancel, 120-unit pair, "
+                    + "142-unit edit, atomic rejection across recreation, unchanged bytes and exact reviewed export passed.\n";
             } else if (stage.startsWith("jobs-")) {
                 verifyJobSwitch(activity);
             } else if ("optics".equals(stage)) {
@@ -189,7 +201,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
             } else {
                 throw new IllegalArgumentException("unknown acceptance stage");
             }
-            result.putString("stream", "\nINTA_ANDROID_ACCEPTANCE_OK " + stage + "\n");
+            result.putString("stream", "\n" + evidence + "INTA_ANDROID_ACCEPTANCE_OK " + stage + "\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {
             result.putString("stream", "\nINTA_ANDROID_ACCEPTANCE_FAILED " + stage + " " + failure + "\n");
@@ -499,8 +511,8 @@ public final class OfflineJobAcceptance extends Instrumentation {
 
     private static final String BILLING_WARNING = "Unverified time was excluded. Review billable minutes.";
 
-    private void seedInterruptedBilling() throws Exception {
-        // Only the isolated emulator gets this synthetic third job.
+    private Path syntheticJob(String name) throws Exception {
+        // Only the isolated emulator gets these synthetic jobs.
         java.nio.file.Path root = getTargetContext().getNoBackupFilesDir().toPath();
         Class<?> book = getTargetContext().getClassLoader().loadClass("com.inta.mobile.JobBook");
         var create = book.getDeclaredMethod("create", java.nio.file.Path.class, String.class);
@@ -509,8 +521,112 @@ public final class OfflineJobAcceptance extends Instrumentation {
         create.setAccessible(true);
         read.setAccessible(true);
         directory.setAccessible(true);
-        create.invoke(null, root, "Recovered billing fixture");
-        java.nio.file.Path job = (java.nio.file.Path) directory.invoke(read.invoke(null, root));
+        create.invoke(null, root, name);
+        return (Path) directory.invoke(read.invoke(null, root));
+    }
+
+    private Path seedLegacyLabel() throws Exception {
+        Path file = syntheticJob("Draft input fixture").resolve("repair-plan-draft.v1");
+        try (var out = new java.io.DataOutputStream(Files.newOutputStream(file, java.nio.file.StandardOpenOption.CREATE_NEW))) {
+            out.writeInt(0x44520100);
+            out.writeByte(1);
+            out.writeUTF("FIX");
+            out.writeUTF("Legacy\u2028step");
+        }
+        return file;
+    }
+
+    // Only synthetic clipboard data in the disposable API 36 test profile.
+    private EditText labelEditor(boolean dialog) {
+        AtomicReference<EditText> field = new AtomicReference<>();
+        long deadline = SystemClock.uptimeMillis() + 8000;
+        do {
+            runOnMainSync(() -> {
+                for (View root : WindowInspector.getGlobalWindowViews()) {
+                    if (!root.hasWindowFocus() || (root.findViewById(android.R.id.button1) != null) != dialog) continue;
+                    EditText input = byType(root, EditText.class);
+                    if (input != null && input.isEnabled() && input.requestFocus()) field.set(input);
+                }
+            });
+            if (field.get() != null) return field.get();
+            SystemClock.sleep(50);
+        } while (SystemClock.uptimeMillis() < deadline);
+        throw new AssertionError("unavailable draft input, correction=" + dialog);
+    }
+
+    private void replaceLabel(EditText input, String value, boolean paste, String expected) {
+        AtomicReference<String> actual = new AtomicReference<>();
+        runOnMainSync(() -> {
+            input.selectAll();
+            if (paste) {
+                input.getContext().getSystemService(ClipboardManager.class)
+                    .setPrimaryClip(ClipData.newPlainText("Synthetic step", value));
+                if (!input.onTextContextMenuItem(android.R.id.paste)) return;
+            } else {
+                var connection = input.onCreateInputConnection(new EditorInfo());
+                if (connection == null) return;
+                try { if (!connection.commitText(value, 1)) return; }
+                finally { connection.closeConnection(); }
+            }
+            actual.set(input.getText().toString());
+        });
+        require(expected.equals(actual.get()), "unexpected draft text after " + (paste ? "paste" : "IME"));
+    }
+
+    private void verifyLabelInput(Activity draft, Path file) throws Exception {
+        String exact = "x".repeat(118) + "\ud83c\udfa7";
+        String longLabel = exact + " - only after approval";
+        String oversized = "x".repeat(479) + "\ud83c\udfa7";
+        byte[] old = Files.readAllBytes(file);
+        press(draft, "Correct label on step 1");
+        EditText correction = labelEditor(true);
+        replaceLabel(correction, longLabel, true, longLabel);
+        runOnMainSync(() -> correction.getRootView().findViewById(android.R.id.button1).performClick());
+        runOnMainSync(() -> require(correction.getError() != null, "no label correction guidance"));
+        require(labelEditor(true) == correction && Arrays.equals(old, Files.readAllBytes(file)),
+            "over-limit correction closed the dialog or altered the legacy draft");
+        runOnMainSync(() -> correction.getRootView().findViewById(android.R.id.button2).performClick());
+        press(draft, "Correct label on step 1");
+        EditText fresh = labelEditor(true);
+        runOnMainSync(() -> require("Legacy\u2028step".contentEquals(fresh.getText()), "cancel lost the original label"));
+        replaceLabel(fresh, exact, false, exact);
+        runOnMainSync(() -> fresh.getRootView().findViewById(android.R.id.button1).performClick());
+        find(draft, "1. Apply a repair · " + exact, false);
+        find(draft, "Review draft export", true);
+        byte[] corrected = Files.readAllBytes(file);
+
+        EditText entry = labelEditor(false);
+        replaceLabel(entry, longLabel, false, longLabel);
+        press(draft, "Add to draft");
+        find(draft, "Shorten the label to 120 characters or fewer. Some symbols count as two.", false);
+        require(!enabled(draft, "Review draft export") && Arrays.equals(corrected, Files.readAllBytes(file)),
+            "over-limit add changed or offered the prior draft");
+        replaceLabel(entry, "Pending", true, "Pending");
+        replaceLabel(entry, oversized, true, "Pending");
+        ActivityMonitor monitor = addMonitor(draft.getClass().getName(), null, false);
+        Activity restored;
+        try {
+            runOnMainSync(draft::recreate);
+            restored = waitForMonitorWithTimeout(monitor, 10000);
+        } finally { removeMonitor(monitor); }
+        require(restored != null && restored != draft && draft.isDestroyed(), "draft was not recreated");
+        find(restored, "Pending", false);
+        press(restored, "Add to draft");
+        find(restored, "Edit not applied. Re-enter a label of up to 120 characters.", false);
+        require(!enabled(restored, "Review draft export") && Arrays.equals(corrected, Files.readAllBytes(file)),
+            "recreation saved or offered a rejected replacement");
+        String valid = "確認 · Café";
+        replaceLabel(labelEditor(false), valid, true, valid);
+        runOnMainSync(() -> byType(restored.getWindow().getDecorView(), Spinner.class).setSelection(3));
+        press(restored, "Add to draft");
+        find(restored, "2. Run a malware scan · " + valid, false);
+        verifyTextExport(restored, "Review draft export", "Reviewed draft saved.", report ->
+            require(report.equals("INTA repair plan draft\nNot approved. Nothing in this document runs or grants access.\n\n"
+                + "1. Apply a repair — " + exact + "\n2. Run a malware scan — " + valid + "\n"), "unexpected corrected export"));
+    }
+
+    private void seedInterruptedBilling() throws Exception {
+        Path job = syntheticJob("Recovered billing fixture");
         try (var out = new java.io.DataOutputStream(java.nio.file.Files.newOutputStream(
                 job.resolve("offline-job.v2"), java.nio.file.StandardOpenOption.CREATE_NEW))) {
             out.writeInt(0x494E5402);
