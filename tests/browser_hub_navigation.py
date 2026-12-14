@@ -397,6 +397,63 @@ def check_saved_removal(page):
         assert stored() == original
 
 
+def check_cross_tab_progress(page):
+    """A full-guide write must not interrupt an unrelated or shorter view."""
+    root = page.url.split("#", 1)[0]
+    page.goto(root + "#job/remote-support")
+    expect(page.locator('[data-job-workspace="remote-support"]')).to_be_visible()
+    page.evaluate("""() => {
+      window.progressEvents = 0;
+      addEventListener('storage', event => {
+        if (event.key === 'inta:job-checklists:v1') window.progressEvents++;
+      });
+    }""")
+    other = page.context.new_page()
+    other.set_viewport_size(page.viewport_size)
+    other.goto(root + "#job/client-handoff")
+
+    def toggle(selector):
+        count = page.evaluate("window.progressEvents")
+        control = other.locator(selector + " [data-check-job]")
+        if other.locator("#mobile-menu").is_visible():
+            control.tap()
+        else:
+            control.press("Space")
+        page.wait_for_function("previous => window.progressEvents > previous", arg=count)
+        page.bring_to_front()
+
+    try:
+        page.keyboard.press("Control+k")
+        page.keyboard.type("NA")
+        toggle("#job-step-01")
+        expect(page.locator("#global-search")).to_be_focused()
+        page.keyboard.type("PS2")
+        expect(page.locator('#search-results [href="#tool/naps2"]')).to_be_visible()
+        page.goto(root + "#job/client-handoff")
+        expect(page.locator("#job-step-01 [data-check-job]")).to_be_checked()
+
+        # Full-guide step 01 is not one of the nine short handoff checks.
+        page.goto(root + "#checklist")
+        remaining = page.locator('[data-mission-filter="open"]')
+        remaining.press("Enter")
+        query = page.locator("[data-mission-search]")
+        query.fill("record")
+        toggle("#job-step-01")
+        expect(query).to_be_focused()
+        expect(query).to_have_value("record")
+        expect(remaining).to_have_attribute("aria-pressed", "true")
+        expect(page.locator("[data-mission-row]:visible")).to_have_count(4)
+
+        # This filtered-out step still affects the short checklist total.
+        count = page.locator("#progress-count")
+        toggle("#job-step-closeout-threats")
+        expect(count).to_have_text("1 of 9 checks")
+        toggle("#job-step-closeout-threats")
+        expect(count).to_have_text("0 of 9 checks")
+    finally:
+        other.close()
+
+
 def check_home_guide_back(page):
     """Back reopens the first steps, including the link inside an expanded row."""
     home = page.url.split("#", 1)[0] + "#home"
@@ -726,13 +783,14 @@ def main():
                 check_playbook_back(page)
                 check_saved_removal(page)
                 check_filtered_checklist(page)
+                check_cross_tab_progress(page)
             check_playbook_undo(page)
             check_news(page)
             assert not errors, errors
             assert not requests, requests
         finally:
             browser.close()
-    print("PASS offline Hub navigation: keyboard, touch, search, Command Center, Updates links, Home guide and playbook Back and Undo, News, saved removal and filtered checklist focus, 390 → 1280 → 390 resize.")
+    print("PASS offline Hub navigation: keyboard, touch, search, Command Center, Updates links, Home guide and playbook Back and Undo, News, saved removal, filtered checklist focus and cross-tab progress, 390 → 1280 → 390 resize.")
 
 
 if __name__ == "__main__":

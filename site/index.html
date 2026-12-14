@@ -6328,7 +6328,24 @@ ${item.code}
   window.addEventListener('storage', event => {
     if (event.key === newsFollowsKey || event.key === null) syncNewsFollows?.();
     if (event.key === savedKey) { const next = load(savedKey, []); favorites = new Set(Array.isArray(next) ? next.filter(id => toolMap.has(id)) : []); updateCounts(); if (parseRoute().name === 'saved') filterTools(); else if (parseRoute().name === 'online') filterOnline(); }
-    if (event.key === checksKey) { const next = load(checksKey, {}); if (next && typeof next === 'object' && !Array.isArray(next)) checklists = next; migrateChecklistState(); if (['job','checklist'].includes(parseRoute().name)) render(); }
+    if (event.key === checksKey || event.key === null) {
+      // Read the latest snapshot, not an older queued event. Only a missing
+      // record is a clear; a blocked or malformed read must not erase progress.
+      let next;
+      try { next = JSON.parse(localStorage.getItem(checksKey) ?? '{}'); }
+      catch (_) { storageAvailable = false; return; }
+      if (!next || typeof next !== 'object' || Array.isArray(next)) return;
+      checklists = next;
+      migrateChecklistState();
+      // A different job can change without interrupting this tab. Include
+      // filtered checks in the comparison, since they still count in progress.
+      const changed = $$('input[data-check-job]').some(input => {
+        const { checkJob, checkType, checkIndex, checkTitle } = input.dataset;
+        const job = jobMap.get(checkJob);
+        return job && input.checked !== checked(job, checkType, checkIndex, checkTitle);
+      });
+      if (changed) render();
+    }
   });
   $$('[data-icon]').forEach(element => { element.innerHTML = icon(element.dataset.icon); });
   migrateChecklistState(); setTheme(); render();
