@@ -61,8 +61,11 @@
   }
   const rawFavorites = load(savedKey, []);
   let favorites = new Set(Array.isArray(rawFavorites) ? rawFavorites.filter(id => toolMap.has(id)) : []);
-  let checklists = load(checksKey, {});
-  if (!checklists || typeof checklists !== 'object' || Array.isArray(checklists)) checklists = {};
+  function readChecklists(fallback = {}) {
+    const stored = load(checksKey, fallback);
+    return stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : fallback;
+  }
+  let checklists = readChecklists();
   const theme = load(themeKey, 'dark');
   document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
 
@@ -2302,19 +2305,22 @@ ${item.code}
       const previous = { ...(checklists[id] || {}) };
       const mission = reset.closest('[data-mission-board]');
       const job = jobMap.get(id);
-      const scope = mission && job ? closeoutRows(job).map(({step,index}) => checklistKey(job,'step',index,step.title)) : null;
-      if (scope) { checklists[id] = { ...previous }; scope.forEach(key => delete checklists[id][key]); }
-      else checklists[id] = {};
+      const scope = mission && job
+        ? closeoutRows(job).map(({step,index}) => checklistKey(job,'step',index,step.title))
+        : Object.keys(previous);
+      checklists[id] = { ...previous };
+      for (const key of scope) delete checklists[id][key];
       store(checksKey, checklists); render();
       notify('Fresh checklist started.', () => {
-        if (scope) {
-          const current = { ...(checklists[id] || {}) };
-          for (const key of scope) {
-            // Keep checks made since the reset by this or another open tab.
-            if (!Object.hasOwn(current,key) && Object.hasOwn(previous,key)) current[key] = previous[key];
-          }
-          checklists[id] = current;
-        } else checklists[id] = previous;
+        // Other tabs may have saved before their storage event arrives.
+        // Never replace temporary changes if this browser could not save.
+        if (storageAvailable) checklists = readChecklists(checklists);
+        const current = { ...(checklists[id] || {}) };
+        // Restore only missing checks. A later uncheck here or in another tab is explicit.
+        for (const key of scope) {
+          if (!Object.hasOwn(current,key) && Object.hasOwn(previous,key)) current[key] = previous[key];
+        }
+        checklists[id] = current;
         store(checksKey, checklists); render(); notify('Previous checklist restored.');
       });
       return;

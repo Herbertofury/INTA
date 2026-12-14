@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the built Hub's navigation, search, Command Center and News with keyboard and touch."""
+"""Check the built Hub's navigation, search, Command Center, checklist and News with keyboard and touch."""
 import argparse
 from pathlib import Path
 
@@ -333,6 +333,74 @@ def check_news(page):
     phone.close()
 
 
+def check_playbook_undo(page):
+    page.goto(page.url.split("#", 1)[0] + "#job/printer-repair")
+    first = page.locator("#job-step-01 [data-check-job]")
+    second = page.locator("#job-step-02 [data-check-job]")
+    results = page.locator('[data-check-type="verify"]')
+    count = page.locator("#progress-count")
+    reset = page.get_by_role("button", name="Start a fresh checklist")
+    undo = page.get_by_role("button", name="Undo", exact=True)
+    first.press("Space")
+    results.nth(1).press("Space")
+    total = page.locator("[data-check-job]").count()
+
+    # The collapsed companion and its transparent wrapper must not steal Undo.
+    for width in (320, 390, 540):
+        page.set_viewport_size({"width": width, "height": 844})
+        reset.press("Enter")
+        expect(count).to_have_text(f"0 of {total} checks")
+        page.locator("#inta-public-companion-toggle").tap(trial=True)
+        undo.tap()
+        expect(count).to_have_text(f"2 of {total} checks")
+
+    # Undo should only replace missing entries, not the newer decision on a
+    # verification item or steps checked here and in a second open tab.
+    page.set_viewport_size({"width": 1280, "height": 844})
+    # Delay the notifications only in this tab. Undo still needs to respect
+    # the other tab's completed writes before those events have arrived.
+    page.add_init_script("""window.addEventListener('storage', event => {
+        if (window.holdChecklistEvents && event.key === 'inta:job-checklists:v1') event.stopImmediatePropagation();
+    }, true)""")
+    page.reload()
+    other = page.context.new_page()
+    other.goto(page.url)
+    result = other.locator('[data-check-type="verify"]').nth(1)
+    expect(result).to_be_checked()
+    reset.press("Enter")
+    expect(result).not_to_be_checked()
+    second.press("Space")
+    expect(other.locator("#job-step-02 [data-check-job]")).to_be_checked()
+    result.press("Space")
+    expect(results.nth(1)).to_be_checked()
+    page.evaluate("window.holdChecklistEvents = true")
+    result.press("Space")
+    other.locator('[data-check-type="verify"]').first.press("Space")
+    expect(result).not_to_be_checked()
+    expect(results.nth(1)).to_be_checked()
+    expect(results.first).not_to_be_checked()
+    undo.press("Enter")
+    expect(other.locator("#progress-count")).to_have_text(f"3 of {total} checks")
+    other.close()
+
+    page.reload()
+    expect(first).to_be_checked()
+    expect(second).to_be_checked()
+    expect(results.first).to_be_checked()
+    expect(results.nth(1)).not_to_be_checked()
+    expect(count).to_have_text(f"3 of {total} checks")
+    saved = page.evaluate("JSON.parse(localStorage.getItem('inta:job-checklists:v1'))['printer-repair']")
+    assert saved["step:anchor:step-01"] is True and saved["step:anchor:step-02"] is True
+    title = results.nth(1).get_attribute("data-check-title")
+    assert saved["verify:title:" + title] is False
+    with page.expect_download() as event:
+        page.get_by_role("button", name="Export checklist", exact=True).press("Enter")
+    exported = event.value.path().read_text(encoding="utf-8")
+    assert f"Checklist: 3/{total} checks" in exported
+    assert "- [x] 2. " + second.get_attribute("data-check-title") in exported
+    assert "- [ ] " + title in exported
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--html", type=Path, default=Path("site/index.html"))
@@ -354,12 +422,13 @@ def main():
                 page.set_viewport_size({"width": width, "height": 844})
                 check_search(page)
                 check_command_center(page)
+            check_playbook_undo(page)
             check_news(page)
             assert not errors, errors
             assert not requests, requests
         finally:
             browser.close()
-    print("PASS offline Hub navigation: keyboard, touch, search, Command Center, News, saved tools and 390 → 1280 → 390 resize.")
+    print("PASS offline Hub navigation: keyboard, touch, search, Command Center, playbook Undo, News, saved tools and 390 → 1280 → 390 resize.")
 
 
 if __name__ == "__main__":
