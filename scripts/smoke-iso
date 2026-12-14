@@ -66,7 +66,9 @@ for ((second = 0; second < 340; second += 5)); do
         # Debian's live menu waits for input. Select its default entry once;
         # desktop readiness and clean guest shutdown are still required below.
         printf 'Selecting the default %s live boot entry.\n' "$mode"
-        python3 - "$work/monitor" <<'PY_SELECT_BOOT'
+        # Keep the raw monitor reply and runtime paths out of the build log.
+        selection_rc=0
+        python3 - "$work/monitor" >/dev/null 2>&1 <<'PY_SELECT_BOOT' || selection_rc=$?
 import socket
 import sys
 
@@ -89,6 +91,13 @@ with socket.socket(socket.AF_UNIX) as monitor:
     if any(word in response.lower() for word in (b"error", b"unknown", b"invalid")):
         raise RuntimeError("QEMU rejected the default boot selection: " + response.decode(errors="replace"))
 PY_SELECT_BOOT
+        if ((selection_rc != 0)); then
+            printf 'Default %s boot selection failed (status %s).\n' "$mode" "$selection_rc" >&2
+            if ! publish_serial 2>/dev/null; then
+                printf 'Could not preserve %s serial diagnostics.\n' "$mode" >&2
+            fi
+            exit "$selection_rc"
+        fi
     fi
     if ((second == 35 || second == 175 || second == 325)); then
         python3 - "$work/monitor" "$diagnostics/$mode-$second.ppm" <<'PY' || true
