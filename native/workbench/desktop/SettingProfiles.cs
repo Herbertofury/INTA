@@ -27,17 +27,23 @@ namespace Inta.Desktop
             var result = Json.Object(await core.Read(new[]{"tweak","profile","preview",item.Id},token));
             if (token.IsCancellationRequested) return;
             var rows = Json.Array(Json.Get(result,"settings")).Select(Json.Object).ToList();
+            bool incomplete = false;
             foreach (var row in rows) {
                 Note(Json.Text(row,"setting") + "  ·  " + Json.Text(row,"disposition"));
+                if (Object.Equals(Json.Get(row,"valueUnavailable"), true)) {
+                    incomplete = true;
+                    Note("Current value unavailable. Undo will leave this preference unchanged.");
+                    continue;
+                }
                 Note(Json.Text(row,"registryPath") + "\\" + Json.Text(row,"valueName") + "   " +
                     (Json.Get(row,"registryValue") == null ? "default" : Json.Text(row,"registryValue")) + " → " + Json.Text(row,"targetRegistryValue"));
             }
             string phase = Json.Text(result,"phase");
             var apply = Action(detailActions, "Apply profile…", delegate { ConfirmProfile(item,false); });
-            apply.IsEnabled = phase != "restoring" && (phase == "prepared" || rows.Any(r => Json.Text(r,"disposition") == "change"));
+            apply.IsEnabled = !incomplete && phase != "restoring" && (phase == "prepared" || rows.Any(r => Json.Text(r,"disposition") == "change"));
             var undo = Action(detailActions, "Undo profile…", delegate { ConfirmProfile(item,true); });
             undo.IsEnabled = Object.Equals(Json.Get(result,"undoAvailable"), true);
-            Status("Profile preview loaded.");
+            Status(incomplete ? "Some values are unavailable. Undo only affects settings in this profile's snapshot." : "Profile preview loaded.");
         }
         private void ConfirmProfile(Entry item, bool undo)
         {
