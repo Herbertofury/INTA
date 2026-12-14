@@ -49,6 +49,46 @@ class AccessibilitySettingsTests(unittest.TestCase):
         self.assertEqual(self.accessibility(normal, INTA_HIGH_CONTRAST="1", INTA_REDUCED_MOTION="1"), (True, True))
 
 
+class AppearanceSaveTests(unittest.TestCase):
+    def test_save_errors_keep_the_selection_visible_and_clear_after_a_successful_retry(self):
+        for stage in ("directory", "temporary", "write", "close", "replace", "cleanup"):
+            with self.subTest(stage=stage):
+                header = mock.Mock(impulses=[1])
+                header.profile.get.return_value = "Classic"
+                path = mock.Mock()
+                temporary = mock.MagicMock()
+                temporary.name = "private-name"
+                create = mock.Mock(return_value=temporary)
+                replace = mock.Mock()
+                failure = {
+                    "directory": header.settings.parent.mkdir, "temporary": create,
+                    "write": temporary.write, "close": temporary.__exit__,
+                    "replace": replace, "cleanup": path.unlink,
+                }[stage]
+                failure.side_effect = OSError("private detail")
+                with (
+                    mock.patch.object(optics, "Path", return_value=path),
+                    mock.patch.object(optics.tempfile, "NamedTemporaryFile", create),
+                    mock.patch.object(optics.os, "replace", replace),
+                ):
+                    optics.OpticalHeader.choose(header)
+                    # Cleanup after a completed replacement is not a failed save.
+                    status = "Appearance" if stage == "cleanup" else "Appearance\nNot saved"
+                    header.profile_label.configure.assert_called_once_with(text=status)
+                    header.profile.set.assert_not_called()
+                    header.queue.assert_called_once_with()
+                    self.assertEqual(header.impulses, [])
+                    if stage not in ("directory", "temporary"):
+                        path.unlink.assert_called_once_with(missing_ok=True)
+
+                    failure.side_effect = None
+                    optics.OpticalHeader.choose(header)
+                    header.profile_label.configure.assert_called_with(text="Appearance")
+                    temporary.write.assert_called_with("Classic\n")
+                    replace.assert_called_with(path, header.settings)
+                    self.assertEqual(header.queue.call_count, 2)
+
+
 @unittest.skipUnless(tk, "Python Tk is required")
 class SoftwareFieldTests(unittest.TestCase):
     def test_touch_rest_and_static_profiles(self):
