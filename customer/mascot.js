@@ -949,6 +949,25 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     offset = { x:Math.max(minX,Math.min(maxX,Number(x)||0)), y:Math.max(minY,Math.min(maxY,Number(y)||0)) };
     actor.style.translate = `${offset.x}px ${offset.y}px`;
   }
+  const siteHeader=roaming?document.querySelector('.site-header'):null;
+  function protectPageHeader(viewport,size){
+    if(!siteHeader||popup||drag||manualPlacement||siteHeader.getBoundingClientRect().bottom<=intended.y)return intended;
+    const {y}=intended, width=header.offsetWidth||90, top=y+size.height+3;
+    const boxesAt=x=>{
+      const left=x+(size.width-width)/2;
+      return [{left:x,top:y,right:x+size.width,bottom:y+size.height},
+        {left,top,right:left+width,bottom:top+(header.offsetHeight||32)}];
+    };
+    const targets=[...siteHeader.querySelectorAll('a[href],button')].map(node=>node.getBoundingClientRect())
+      .filter(r=>r.width&&r.height&&r.bottom>viewport.top);
+    if(safeOverlayOffset(boxesAt(intended.x),targets,viewport,{gap:0,inset:0,fixed:true}))return intended;
+    // Prefer the free edge of the navigation, away from the start of the page copy.
+    const x=viewport.right-size.width-8, boxes=boxesAt(x);
+    const {items,text}=visibleControlRects(viewport,true);
+    const fit=avoid=>safeOverlayOffset(boxes,avoid,viewport,{gap:3,inset:8});
+    const shift=fit([...items,...text])||fit(items)||fit(targets);
+    return shift?{x:x+shift.x,y:y+shift.y}:intended;
+  }
   const actionSelector='button,a[href],input:not([type=hidden]),textarea,select,summary,label,[contenteditable=true],[tabindex]:not([tabindex="-1"]),[role=button],[role=menuitem],[role=option],canvas,.emulator-display';
   function visibleControlRects(viewport, includeText=false) {
     const scope=popup?.open?popup:document.querySelector('dialog:modal')||document;
@@ -1048,7 +1067,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     actor.style.translate=`${offset.x}px ${offset.y}px`;
     if(settings.followStyle==='classic'){
       root.removeAttribute('data-yield-actor');root.removeAttribute('data-yield-bubble');
-      offset=popup&&!drag?protectPopupControls(intended,viewport,size):{...intended};
+      offset=popup&&!drag?protectPopupControls(intended,viewport,size):protectPageHeader(viewport,size);
       actor.style.translate=`${offset.x}px ${offset.y}px`;
       return layoutClassicOverlays();
     }
@@ -1218,7 +1237,14 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   if(roaming)on(document,'pointerleave',()=>{pointerSample=null;if(travel){travel=null;scheduleLayout();}},{passive:true});
   on(document,'focusin',event=>{if(settings.followStyle==='classic')scheduleLayout({classicPopup:true});else if(!root.contains(event.target))scheduleLayout();});
   on(document,'input',event=>{if(!root.contains(event.target))scheduleLayout();});
-  on(document,'scroll',event=>{if(settings.followStyle==='classic'){if(popup?.contains(event.target))scheduleLayout({classicPopup:true});}else if(!root.contains(event.target))scheduleLayout();},{capture:true,passive:true});
+  on(document,'scroll',event=>{
+    if(settings.followStyle==='classic'){
+      if(popup?.contains(event.target))scheduleLayout({classicPopup:true});
+      // A fixed companion can overlap the header when it scrolls back into view.
+      else if(!popup&&!drag&&!manualPlacement&&event.target===document&&siteHeader?.getBoundingClientRect().bottom>offset.y)
+        scheduleLayout({force:true});
+    }else if(!root.contains(event.target))scheduleLayout();
+  },{capture:true,passive:true});
   const layoutObserver=roaming&&typeof MutationObserver==='function'?new MutationObserver(records=>{
     if(records.some(record=>!root.contains(record.target)))scheduleLayout();
   }):null;
