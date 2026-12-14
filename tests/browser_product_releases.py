@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify pinned Downloads cards from built INTA Resources, hosted and file://."""
+"""Verify built INTA Downloads and Local Agent links, hosted and file://."""
 import argparse
 import functools
 import re
@@ -74,6 +74,32 @@ def check(page):
     return cover
 
 
+def check_local_agent(page):
+    """The maintenance panel links to successful main builds, not a dated run or installer."""
+    panel = page.get_by_role("region", name="Local maintenance agent", exact=True)
+    connect = panel.locator("[data-agent-connect]")
+    expect(panel.locator("#agent-connection-status")).to_have_text("Not connected")
+    expect(connect).to_be_enabled()
+    expect(panel.locator("[data-agent-refresh]")).to_be_disabled()
+    expect(panel.locator("[data-agent-disconnect]")).to_be_hidden()
+    info = panel.locator("#agent-capabilities")
+    root = "https://github.com/Herbertofury/INTA"
+    check_link(info, "Browse successful Local Agent builds on GitHub",
+               root + "/actions/workflows/local-agent.yml?query=branch%3Amain+event%3Apush+is%3Asuccess")
+    check_link(info, "Windows x64 installation", root + "/blob/main/agent/README.md#install-on-windows")
+    expect(info).to_contain_text("Sign in with read access")
+    expect(info).to_contain_text("choose the newest push to main")
+    expect(info).to_contain_text("download inta-agent-win-x64 under Artifacts. Artifacts expire after 30 days.")
+    links = info.locator("a")
+    expect(links).to_have_count(2)
+    connect.focus()  # Never activate Connect or follow build links.
+    for link in links.all():
+        expect(link).to_have_attribute("target", "_blank")
+        expect(link).to_have_attribute("rel", "noopener noreferrer")
+        page.keyboard.press("Tab")
+        expect(link).to_be_focused()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--html", type=Path, default=Path("site/index.html"))
@@ -114,13 +140,15 @@ def main():
                         page.set_viewport_size({"width": width, "height": max(1000, bottom + 100)})
                         page.evaluate("window.scrollTo(0, 0)")
                         cover.screenshot(path=args.proof_dir / f"product-releases-{mode}.png")
+                    page.goto(f"{url}#updates")
+                    check_local_agent(page)
                     if errors or remote:
                         raise AssertionError(f"{mode}: JS errors {errors}, unexpected requests {remote}")
         finally:
             browser.close()
             server.shutdown()
             thread.join()
-    print("PASS Desktop, Mobile and Rescue: visible, keyboard-focusable labels match pinned release and file links; "
+    print("PASS Desktop, Mobile, Rescue and Local Agent: verified keyboard-accessible release and build links; "
           "scope, badges and overflow checked at 1280px hosted and 390px standalone offline.")
 
 
