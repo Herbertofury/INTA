@@ -3,6 +3,8 @@ package com.inta.mobile.test;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.accessibilityservice.AccessibilityServiceInfo;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -12,10 +14,13 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.provider.MediaStore;
+import android.text.InputType;
 import android.view.View;
 import android.view.MotionEvent;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.inputmethod.EditorInfo;
+import android.view.inspector.WindowInspector;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.Spinner;
@@ -23,6 +28,8 @@ import android.widget.TextView;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -54,11 +61,13 @@ public final class OfflineJobAcceptance extends Instrumentation {
 
     @Override public void onStart() {
         Bundle result = new Bundle();
+        String evidence = "";
         try {
             if ("interrupted-billing".equals(stage)) seedInterruptedBilling();
+            Path fixture = "jobs-draft-labels".equals(stage) ? seedLegacyLabel() : null;
             Activity activity = startActivitySync(new Intent()
                 .setClassName(getTargetContext(), "diagnostic-import".equals(stage)
-                    ? "com.inta.mobile.DiagnosticHandoffActivity" : stage.startsWith("draft")
+                    ? "com.inta.mobile.DiagnosticHandoffActivity" : stage.startsWith("draft") || fixture != null
                     ? "com.inta.mobile.RepairDraftActivity" : "com.inta.mobile.JobActivity")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             require(getTargetContext().checkSelfPermission("android.permission.INTERNET")
@@ -91,6 +100,12 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 verifyUpgrade(activity);
             } else if ("jobs-isolation".equals(stage)) {
                 verifyIsolation(activity);
+            } else if ("jobs-name-create".equals(stage) || "jobs-name-reopen".equals(stage)) {
+                verifyJobNames(activity);
+            } else if (fixture != null) {
+                verifyLabelInput(activity, fixture);
+                evidence = "Draft input: clipboard, IME, correction cancel, 120-unit pair, "
+                    + "142-unit edit, atomic rejection across recreation, unchanged bytes and exact reviewed export passed.\n";
             } else if (stage.startsWith("jobs-")) {
                 verifyJobSwitch(activity);
             } else if ("optics".equals(stage)) {
@@ -158,6 +173,8 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 press(activity, "Save invoice draft");
                 find(activity, "Saved on this phone · Draft subtotal US$7.92 · 5 billable min", false);
                 require(seconds(activity)==frozen, "billing cannot rewrite recorded time");
+            } else if ("invoice-input".equals(stage)) {
+                evidence = verifyInvoiceInput(activity);
             } else if ("invoice-verify".equals(stage)) {
                 find(activity, "Saved on this phone · Draft subtotal US$7.92 · 5 billable min", false);
                 runOnMainSync(() -> {
@@ -207,12 +224,94 @@ public final class OfflineJobAcceptance extends Instrumentation {
             } else {
                 throw new IllegalArgumentException("unknown acceptance stage");
             }
-            result.putString("stream", "\n" + selectionReceipt + "INTA_ANDROID_ACCEPTANCE_OK " + stage + "\n");
+            result.putString("stream", "\n" + selectionReceipt + evidence + "INTA_ANDROID_ACCEPTANCE_OK " + stage + "\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {
             result.putString("stream", "\nINTA_ANDROID_ACCEPTANCE_FAILED " + stage + " " + failure + "\n");
             finish(Activity.RESULT_CANCELED, result);
         }
+    }
+
+    // Synthetic plaintext only. Exercise Android's editing paths instead of setText,
+    // which bypasses the numeric key listener during programmatic field updates.
+    private String enterAmount(Activity activity, String field, String value, boolean paste) {
+        AtomicReference<String> visible = new AtomicReference<>();
+        runOnMainSync(() -> {
+            EditText edit = (EditText) byDescription(activity.getWindow().getDecorView(), field);
+            if (edit == null || !edit.isEnabled() || !edit.requestFocus()) return;
+            edit.selectAll();
+            if (paste) {
+                ClipboardManager clipboard = activity.getSystemService(ClipboardManager.class);
+                clipboard.setPrimaryClip(ClipData.newPlainText("INTA test amount", value));
+                if (!edit.onTextContextMenuItem(android.R.id.paste)) return;
+            } else {
+                EditorInfo info = new EditorInfo();
+                var connection = edit.onCreateInputConnection(info);
+                if (connection == null) return;
+                try {
+                    if ((info.inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_NUMBER
+                            || !connection.commitText(value, 1)) return;
+                } finally { connection.closeConnection(); }
+            }
+            visible.set(edit.getText().toString());
+        });
+        require(visible.get() != null, "Unavailable edit route: " + (paste ? "clipboard" : "IME"));
+        return visible.get();
+    }
+
+    private String verifyInvoiceInput(Activity activity) throws Exception {
+        final String hourly = "Hourly rate (USD)", minutes = "Billable minutes (optional)";
+        final String save = "Save invoice draft";
+        final String saved = "Saved on this phone · Draft subtotal US$7.92 · 5 billable min";
+        find(activity, saved, false);
+        find(activity, save, true);
+        long frozen = seconds(activity);
+        var file = getTargetContext().getNoBackupFilesDir().toPath().resolve("offline-invoice-draft.v1");
+        byte[] original = Files.readAllBytes(file);
+        String[][] rejected = {{"95,50", "60"}, {"95.50", "1.5"}, {"-12.35", "60"},
+                {"95.50", "-10"}, {"12.34.56", "60"}};
+        int changedText = 0, changedFile = 0, missingErrors = 0;
+        String firstDifference = "";
+        try {
+            for (boolean paste : new boolean[]{true, false}) {
+                require("95.50".equals(enterAmount(activity, hourly, "95.50", paste))
+                        && "60".equals(enterAmount(activity, minutes, "60", paste)), "Valid route failed");
+                find(activity, "Unsaved preview · Draft subtotal US$95.50", false);
+                for (String[] sample : rejected) {
+                    byte[] prior = Files.readAllBytes(file);
+                    String rate = enterAmount(activity, hourly, sample[0], paste);
+                    String duration = enterAmount(activity, minutes, sample[1], paste);
+                    if (!sample[0].equals(rate) || !sample[1].equals(duration)) {
+                        if (changedText++ == 0) firstDifference = "; " + sample[0] + " at " + sample[1]
+                                + " min became " + rate + " at " + duration + " min";
+                    }
+                    press(activity, save);
+                    find(activity, save, true); // Wait for any erroneous background write to finish.
+                    if (!Arrays.equals(prior, Files.readAllBytes(file))) changedFile++;
+                    String message = "95.50".equals(sample[0]) ? "Enter whole billable minutes or leave blank."
+                            : "Enter a USD hourly rate, e.g. 95.00.";
+                    AtomicReference<TextView> error = new AtomicReference<>();
+                    runOnMainSync(() -> error.set(search(activity.getWindow().getDecorView(), message, false)));
+                    if (error.get() == null) missingErrors++;
+                }
+            }
+        } finally {
+            if (android.os.Build.VERSION.SDK_INT >= 28)
+                runOnMainSync(() -> activity.getSystemService(ClipboardManager.class).clearPrimaryClip());
+        }
+        require(changedText == 0 && changedFile == 0 && missingErrors == 0,
+                "10 synthetic paste/InputConnection attempts: altered text=" + changedText
+                + ", changed saved records=" + changedFile + ", missing validation=" + missingErrors + firstDifference);
+        require(Arrays.equals(original, Files.readAllBytes(file)), "Invalid amount overwrote the saved invoice");
+        require("95.00".equals(enterAmount(activity, hourly, "95.00", false))
+                && "5".equals(enterAmount(activity, minutes, "5", false)), "Valid correction failed");
+        find(activity, "Unsaved preview · Draft subtotal US$7.92", false);
+        press(activity, save);
+        find(activity, saved, false);
+        require(Arrays.equals(original, Files.readAllBytes(file)) && seconds(activity) == frozen,
+                "Valid corrected invoice or recorded time changed");
+        return "Clipboard paste and InputConnection: 10 invalid attempts kept literal values and prior bytes; "
+                + "valid decimal preview and corrected Save passed, timer unchanged.\n";
     }
 
     private void verifyHandoff(Activity activity) throws Exception {
@@ -324,10 +423,94 @@ public final class OfflineJobAcceptance extends Instrumentation {
         throw new AssertionError("appearance option was not visible: " + name);
     }
 
-    private void verifyDiagnosticImport(Activity activity) throws Exception {
+    private static final String PAIRING_ENDED = "The previous pairing ended when this screen reopened. "
+            + "Create a new pairing, then export a new report on the PC.";
+
+    private boolean inDocumentsUi() {
+        var root = getUiAutomation().getRootInActiveWindow();
+        if (root == null) return false;
+        String name = String.valueOf(root.getPackageName());
+        return "com.android.documentsui".equals(name) || "com.google.android.documentsui".equals(name);
+    }
+
+    private static void awaitDiagnostic(String what, java.util.function.BooleanSupplier ready) {
+        long deadline = SystemClock.uptimeMillis() + 12_000;
+        do {
+            if (ready.getAsBoolean()) return;
+            SystemClock.sleep(100);
+        } while (SystemClock.uptimeMillis() < deadline);
+        throw new AssertionError("Timed out: " + what);
+    }
+
+    private void cancelDiagnosticPicker(Activity activity) {
+        require(inDocumentsUi(), "No system picker to cancel");
+        for (int i = 0; i < 4 && inDocumentsUi(); i++) {
+            require(getUiAutomation().performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK),
+                    "Could not cancel the system picker");
+            SystemClock.sleep(650);
+        }
+        awaitDiagnostic("diagnostics screen after cancellation", () -> {
+            var focused = new AtomicReference<Boolean>();
+            runOnMainSync(() -> focused.set(activity.hasWindowFocus()));
+            return focused.get();
+        });
+    }
+
+    private Activity verifyDiagnosticRecovery(Activity initial) {
+        require(android.os.Build.VERSION.SDK_INT == 36 && "ranchu".equals(android.os.Build.HARDWARE),
+                "Requires the disposable API 36 emulator");
+        press(initial, "Create one-time pairing");
+        clickDialog("Create pairing", "android:id/button1");
+        press(initial, "Choose encrypted report");
+        awaitDiagnostic("system picker", this::inDocumentsUi);
+        cancelDiagnosticPicker(initial);
+        require(enabled(initial, "Choose encrypted report") && enabled(initial, "Revoke pairing"),
+                "Ordinary cancel ended the pairing");
+        runOnMainSync(() -> require(((TextView) initial.getWindow().getDecorView().findViewWithTag("pairing-code"))
+                .length() > 0, "Ordinary cancel cleared the pairing code"));
+
+        // Observe the original screen stopping under real DocumentsUI. Store no code, file or URI.
+        var watch = new android.app.Application.ActivityLifecycleCallbacks() {
+            volatile boolean stopped, saved, destroyed;
+            volatile Activity replacement;
+            @Override public void onActivityPostSaveInstanceState(Activity a, Bundle state) {
+                if (a == initial) saved = state.getBoolean("pairing-ended");
+            }
+            @Override public void onActivityPostCreated(Activity a, Bundle state) {
+                if (a != initial && a.getClass() == initial.getClass()) replacement = a;
+            }
+            @Override public void onActivityStopped(Activity a) { if (a == initial) stopped = true; }
+            @Override public void onActivityDestroyed(Activity a) { if (a == initial) destroyed = true; }
+            @Override public void onActivityCreated(Activity a, Bundle state) { }
+            @Override public void onActivityStarted(Activity a) { }
+            @Override public void onActivityResumed(Activity a) { }
+            @Override public void onActivityPaused(Activity a) { }
+            @Override public void onActivitySaveInstanceState(Activity a, Bundle state) { }
+        };
+        initial.getApplication().registerActivityLifecycleCallbacks(watch);
+        try {
+            press(initial, "Choose encrypted report");
+            awaitDiagnostic("stopped pairing under picker", () -> watch.stopped && watch.saved && inDocumentsUi());
+            runOnMainSync(initial::recreate);
+            awaitDiagnostic("replacement diagnostic screen", () -> watch.destroyed && watch.replacement != null);
+            Activity fresh = watch.replacement;
+            cancelDiagnosticPicker(fresh);
+            find(fresh, PAIRING_ENDED, false);
+            require(!enabled(fresh, "Choose encrypted report") && !enabled(fresh, "Revoke pairing")
+                    && enabled(fresh, "Create one-time pairing"), "Previous pairing remained active");
+            runOnMainSync(() -> require(((TextView) fresh.getWindow().getDecorView().findViewWithTag("pairing-code"))
+                    .length() == 0, "Previous code remained visible"));
+            return fresh;
+        } finally { initial.getApplication().unregisterActivityLifecycleCallbacks(watch); }
+    }
+
+    private void verifyDiagnosticImport(Activity initial) throws Exception {
+        Activity activity = verifyDiagnosticRecovery(initial);
         press(activity,"Create one-time pairing");
         clickDialog("Create pairing","android:id/button1");
         find(activity,"Choose encrypted report",true);
+        runOnMainSync(() -> require(search(activity.getWindow().getDecorView(), PAIRING_ENDED, false) == null,
+                "New pairing still shows an interruption"));
         var code=new AtomicReference<String>();
         runOnMainSync(() -> code.set(((TextView)activity.getWindow().getDecorView().findViewWithTag("pairing-code")).getText().toString()));
         String[] parts=code.get().split("\\.");
@@ -361,6 +544,10 @@ public final class OfflineJobAcceptance extends Instrumentation {
             press(activity,"Create one-time pairing");clickDialog("Create pairing","android:id/button1");
             press(activity,"Revoke pairing");require(!enabled(activity,"Choose encrypted report"),"Revoked pairing still active");
         } finally {require(resolver.delete(uri,null,null)==1,"Could not release fixture");}
+        Bundle proof = new Bundle();
+        proof.putString("stream", "\nAPI 36 diagnostic DocumentsUI: ordinary cancel kept pairing; stopped recreation "
+                + "cleared code and showed recovery; fresh synthetic import consumed the new pairing, revoke passed.\n");
+        sendStatus(1, proof);
     }
 
     private void clickDialog(String name, String buttonId) {
@@ -521,8 +708,8 @@ public final class OfflineJobAcceptance extends Instrumentation {
 
     private static final String BILLING_WARNING = "Unverified time was excluded. Review billable minutes.";
 
-    private void seedInterruptedBilling() throws Exception {
-        // Only the isolated emulator gets this synthetic third job.
+    private Path syntheticJob(String name) throws Exception {
+        // Only the isolated emulator gets these synthetic jobs.
         java.nio.file.Path root = getTargetContext().getNoBackupFilesDir().toPath();
         Class<?> book = getTargetContext().getClassLoader().loadClass("com.inta.mobile.JobBook");
         var create = book.getDeclaredMethod("create", java.nio.file.Path.class, String.class);
@@ -531,8 +718,112 @@ public final class OfflineJobAcceptance extends Instrumentation {
         create.setAccessible(true);
         read.setAccessible(true);
         directory.setAccessible(true);
-        create.invoke(null, root, "Recovered billing fixture");
-        java.nio.file.Path job = (java.nio.file.Path) directory.invoke(read.invoke(null, root));
+        create.invoke(null, root, name);
+        return (Path) directory.invoke(read.invoke(null, root));
+    }
+
+    private Path seedLegacyLabel() throws Exception {
+        Path file = syntheticJob("Draft input fixture").resolve("repair-plan-draft.v1");
+        try (var out = new java.io.DataOutputStream(Files.newOutputStream(file, java.nio.file.StandardOpenOption.CREATE_NEW))) {
+            out.writeInt(0x44520100);
+            out.writeByte(1);
+            out.writeUTF("FIX");
+            out.writeUTF("Legacy\u2028step");
+        }
+        return file;
+    }
+
+    // Only synthetic clipboard data in the disposable API 36 test profile.
+    private EditText labelEditor(boolean dialog) {
+        AtomicReference<EditText> field = new AtomicReference<>();
+        long deadline = SystemClock.uptimeMillis() + 8000;
+        do {
+            runOnMainSync(() -> {
+                for (View root : WindowInspector.getGlobalWindowViews()) {
+                    if (!root.hasWindowFocus() || (root.findViewById(android.R.id.button1) != null) != dialog) continue;
+                    EditText input = byType(root, EditText.class);
+                    if (input != null && input.isEnabled() && input.requestFocus()) field.set(input);
+                }
+            });
+            if (field.get() != null) return field.get();
+            SystemClock.sleep(50);
+        } while (SystemClock.uptimeMillis() < deadline);
+        throw new AssertionError("unavailable draft input, correction=" + dialog);
+    }
+
+    private void replaceLabel(EditText input, String value, boolean paste, String expected) {
+        AtomicReference<String> actual = new AtomicReference<>();
+        runOnMainSync(() -> {
+            input.selectAll();
+            if (paste) {
+                input.getContext().getSystemService(ClipboardManager.class)
+                    .setPrimaryClip(ClipData.newPlainText("Synthetic step", value));
+                if (!input.onTextContextMenuItem(android.R.id.paste)) return;
+            } else {
+                var connection = input.onCreateInputConnection(new EditorInfo());
+                if (connection == null) return;
+                try { if (!connection.commitText(value, 1)) return; }
+                finally { connection.closeConnection(); }
+            }
+            actual.set(input.getText().toString());
+        });
+        require(expected.equals(actual.get()), "unexpected draft text after " + (paste ? "paste" : "IME"));
+    }
+
+    private void verifyLabelInput(Activity draft, Path file) throws Exception {
+        String exact = "x".repeat(118) + "\ud83c\udfa7";
+        String longLabel = exact + " - only after approval";
+        String oversized = "x".repeat(479) + "\ud83c\udfa7";
+        byte[] old = Files.readAllBytes(file);
+        press(draft, "Correct label on step 1");
+        EditText correction = labelEditor(true);
+        replaceLabel(correction, longLabel, true, longLabel);
+        runOnMainSync(() -> correction.getRootView().findViewById(android.R.id.button1).performClick());
+        runOnMainSync(() -> require(correction.getError() != null, "no label correction guidance"));
+        require(labelEditor(true) == correction && Arrays.equals(old, Files.readAllBytes(file)),
+            "over-limit correction closed the dialog or altered the legacy draft");
+        runOnMainSync(() -> correction.getRootView().findViewById(android.R.id.button2).performClick());
+        press(draft, "Correct label on step 1");
+        EditText fresh = labelEditor(true);
+        runOnMainSync(() -> require("Legacy\u2028step".contentEquals(fresh.getText()), "cancel lost the original label"));
+        replaceLabel(fresh, exact, false, exact);
+        runOnMainSync(() -> fresh.getRootView().findViewById(android.R.id.button1).performClick());
+        find(draft, "1. Apply a repair · " + exact, false);
+        find(draft, "Review draft export", true);
+        byte[] corrected = Files.readAllBytes(file);
+
+        EditText entry = labelEditor(false);
+        replaceLabel(entry, longLabel, false, longLabel);
+        press(draft, "Add to draft");
+        find(draft, "Shorten the label to 120 characters or fewer. Some symbols count as two.", false);
+        require(!enabled(draft, "Review draft export") && Arrays.equals(corrected, Files.readAllBytes(file)),
+            "over-limit add changed or offered the prior draft");
+        replaceLabel(entry, "Pending", true, "Pending");
+        replaceLabel(entry, oversized, true, "Pending");
+        ActivityMonitor monitor = addMonitor(draft.getClass().getName(), null, false);
+        Activity restored;
+        try {
+            runOnMainSync(draft::recreate);
+            restored = waitForMonitorWithTimeout(monitor, 10000);
+        } finally { removeMonitor(monitor); }
+        require(restored != null && restored != draft && draft.isDestroyed(), "draft was not recreated");
+        find(restored, "Pending", false);
+        press(restored, "Add to draft");
+        find(restored, "Edit not applied. Re-enter a label of up to 120 characters.", false);
+        require(!enabled(restored, "Review draft export") && Arrays.equals(corrected, Files.readAllBytes(file)),
+            "recreation saved or offered a rejected replacement");
+        String valid = "確認 · Café";
+        replaceLabel(labelEditor(false), valid, true, valid);
+        runOnMainSync(() -> byType(restored.getWindow().getDecorView(), Spinner.class).setSelection(3));
+        press(restored, "Add to draft");
+        find(restored, "2. Run a malware scan · " + valid, false);
+        verifyTextExport(restored, "Review draft export", "Reviewed draft saved.", report ->
+            require(report.equals("INTA repair plan draft\nNot approved. Nothing in this document runs or grants access.\n\n"
+                + "1. Apply a repair — " + exact + "\n2. Run a malware scan — " + valid + "\n"), "unexpected corrected export"));
+    }
+
+    private void seedInterruptedBilling() throws Exception {
+        Path job = syntheticJob("Recovered billing fixture");
         try (var out = new java.io.DataOutputStream(java.nio.file.Files.newOutputStream(
                 job.resolve("offline-job.v2"), java.nio.file.StandardOpenOption.CREATE_NEW))) {
             out.writeInt(0x494E5402);
@@ -592,6 +883,69 @@ public final class OfflineJobAcceptance extends Instrumentation {
                     && report.contains("Billable minutes: 15")
                     && report.contains("Draft subtotal: 7.50"), "handoff lost timing provenance"));
             selectUpgradeJob(activity, "Repair job", false);
+        }
+    }
+
+    private static final String MULTILINGUAL = "Cafe\u0301  👩‍🔧 · صيانة";
+
+    private void pasteJobName(Activity list, String title) {
+        var pasted = new AtomicReference<>(false);
+        runOnMainSync(() -> {
+            EditText input = (EditText) byDescription(list.getWindow().getDecorView(), "New job name");
+            if (input == null || !input.requestFocus()) return;
+            input.selectAll();
+            var clipboard = list.getSystemService(android.content.ClipboardManager.class);
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Synthetic job", title));
+            pasted.set(input.onTextContextMenuItem(android.R.id.paste));
+        });
+        require(pasted.get() && title.equals(jobName(list)), "Synthetic job name did not paste literally");
+    }
+
+    private void verifyJobNames(Activity job) throws Exception {
+        boolean create = "jobs-name-create".equals(stage);
+        if (!create) find(job, MULTILINGUAL, false); // Fresh process, not the submitting Activity.
+        Activity list = openFrom(job, "Switch or create job", "com.inta.mobile.JobsActivity");
+        find(list, "Create job", true);
+        var focused = new AtomicReference<>(false);
+        long focusDeadline = SystemClock.uptimeMillis() + 5000;
+        do {
+            runOnMainSync(() -> focused.set(list.hasWindowFocus()));
+            if (focused.get()) break;
+            SystemClock.sleep(50);
+        } while (SystemClock.uptimeMillis() < focusDeadline);
+        require(focused.get(), "Job selector never focused for clipboard test");
+        try {
+            if (create) {
+                pasteJobName(list, MULTILINGUAL);
+                press(list, "Create job");
+                selectionReceipt = "Submitted literal decomposed accent, double space, ZWJ emoji and RTL text.\n";
+            } else {
+                find(list, MULTILINGUAL, true);
+                var index = getTargetContext().getNoBackupFilesDir().toPath().resolve("job-book.v1");
+                byte[] before = java.nio.file.Files.readAllBytes(index);
+                String[] rejected = {"\u00a0", "\u200b", MULTILINGUAL + "\u00a0", "Café  👩‍🔧 · صيانة"};
+                for (int i = 0; i < rejected.length; ++i) {
+                    pasteJobName(list, rejected[i]);
+                    press(list, "Create job");
+                    find(list, "Create job", true);
+                    find(list, i < 2 ? "Enter a job name with visible text." : "A job with that name already exists.", false);
+                    require(!list.isFinishing() && rejected[i].equals(jobName(list))
+                            && Arrays.equals(before, java.nio.file.Files.readAllBytes(index)),
+                            "Invalid or duplicate name changed the job index or lost the input");
+                }
+                // Rejection does not block explicit selection by the existing button.
+                press(list, MULTILINGUAL);
+                selectionReceipt = "Cold launch and selector kept the exact name. Two blank and two duplicate "
+                        + "pastes refused, unchanged index bytes; original selection still works.\n";
+            }
+            long deadline = SystemClock.uptimeMillis() + 10000;
+            while (!list.isFinishing() && !list.isDestroyed() && SystemClock.uptimeMillis() < deadline)
+                SystemClock.sleep(50);
+            require(list.isFinishing() || list.isDestroyed(), "Name fixture did not return to the job");
+        } finally {
+            if (android.os.Build.VERSION.SDK_INT >= 28)
+                runOnMainSync(() -> getTargetContext().getSystemService(android.content.ClipboardManager.class)
+                        .clearPrimaryClip());
         }
     }
 
