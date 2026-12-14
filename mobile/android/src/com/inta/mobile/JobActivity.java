@@ -62,6 +62,7 @@ public final class JobActivity extends Activity {
     private boolean billingLoaded, billingPending, billingDamaged, invoiceEdited;
     private static final int BILLING_FIELD_LIMIT = 10;
     private Bundle restoredBilling;
+    private boolean rateTooLong, minutesTooLong;
     private Button handoff;
     private TextView handoffStatus;
     private InvoiceDraft savedInvoice;
@@ -305,6 +306,8 @@ public final class JobActivity extends Activity {
             edit.putString("job", book.current);
             edit.putLong("recorded", state.recordedMs);
             edit.putString("rate", rate.getText().toString());
+            edit.putBoolean("rate-too-long", rateTooLong);
+            edit.putBoolean("minutes-too-long", minutesTooLong);
             edit.putString("minutes", billableMinutes.getText().toString());
             edit.putBoolean("business", business.isChecked());
             edit.putBoolean("saving", billingPending);
@@ -468,8 +471,19 @@ public final class JobActivity extends Activity {
         value.setContentDescription(field);
         value.setSingleLine();
         value.setTextColor(WHITE);
-        value.setInputType(inputType);
-        value.setFilters(new InputFilter[] { new InputFilter.LengthFilter(BILLING_FIELD_LIMIT) });
+        // Keep the numeric keyboard, but let InvoiceDraft validate the literal edit.
+        // DigitsKeyListener silently turns e.g. a pasted "95,50" into "9550".
+        value.setRawInputType(inputType);
+        value.setFilters(new InputFilter[] { (source, start, end, dest, from, to) -> {
+            boolean tooLong = end - start > BILLING_FIELD_LIMIT - (dest.length() - (to - from));
+            if (value == rate) rateTooLong = tooLong;
+            else minutesTooLong = tooLong;
+            if (!tooLong) return null;
+            // Reject the entire edit, never a potentially billable prefix. A refused
+            // insertion need not fire the text watcher, so flag it immediately.
+            refreshBilling();
+            return dest.subSequence(from, to).toString();
+        } });
         card.addView(value, new LinearLayout.LayoutParams(-1, -2));
         return value;
     }
@@ -546,11 +560,16 @@ public final class JobActivity extends Activity {
         }
         rate.setText(hourly);
         billableMinutes.setText(minutes);
+        rateTooLong = edit.getBoolean("rate-too-long");
+        minutesTooLong = edit.getBoolean("minutes-too-long");
         business.setChecked(commercial);
         return true;
     }
 
     private InvoiceDraft billingDraftFromFields() {
+        if (rateTooLong || minutesTooLong)
+            throw new IllegalArgumentException((rateTooLong ? "Rate" : "Minutes")
+                    + " too long. Re-enter up to " + BILLING_FIELD_LIMIT + " characters.");
         return InvoiceDraft.prepare(state, rate.getText().toString(), billableMinutes.getText().toString(),
                 business.isChecked() ? InvoiceDraft.Profile.BUSINESS : InvoiceDraft.Profile.RESIDENTIAL);
     }
