@@ -61,6 +61,8 @@ export const SOURCES = Object.freeze({
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
+  windowsSmartCharging:{label:'Microsoft: Use Smart charging in Windows',url:'https://support.microsoft.com/en-us/windows/experience/power-battery/use-smart-charging-in-windows'},
+  windowsSlowCharging:{label:'Microsoft: Slow charging while plugged in',url:'https://support.microsoft.com/en-us/windows/experience/power-battery/pc-is-charging-slowly-or-discharging-while-it-s-plugged-in'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
@@ -147,6 +149,7 @@ export function inferCategory(text='',part=''){
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
   if(/monitor|display|screen|graphics|\bgpu\b/u.test(s))return 'display';
+  if(windowsChargeRoute({category:'power',os:'unknown',issue:s}))return 'power';
   if(/\bpsu\b|power supply|won.t (?:turn|power|start)|no power|battery/u.test(s))return 'power';
   if(/\bssd\b|\bhdd\b|storage|hard.?drive|disk|files/u.test(s))return 'storage';
   if(/cpu|processor|motherboard|case|cooling|fan|upgrade|build|hardware/u.test(s))return 'hardware';
@@ -237,8 +240,17 @@ function malwareSteps(c){
   const scan=isWindows(c)?step('scan','Check with your installed security app',['Open Windows Security from Start, then Virus & threat protection.','Check protection updates, then choose Scan options → Full scan. If another security product manages protection, use its own scan instead.','Review the completed result and quarantine recommendations. Record the detection name for INTA.'],'A completed scan gives you an actual security result. A pop-up’s claim is not that result.',['defender']):step('scan','Use the security guidance for your device',[c.os==='macos'?'Update macOS, review unexpected Applications and Safari extensions, and restart after saving your work.':isMobile(c)?'Tell INTA the phone or tablet model and which app was installed. Use its own app store and system update controls; Windows scanners do not run on this device.':'Choose your operating system above so we do not send you Windows-only tools.','If you installed a suspicious app or gave someone access, ask INTA to review the device and keep the exact app name.'],'You have an appropriate next step for the affected device.',['safariPopups','scam']);
   return [scan,step('review','Check whether the original symptom has stopped',['Return to the task that was interrupted without reopening the suspicious link.','Note any new warning, unexpected extension or repeated redirect.','If the problem persists, send INTA the symptoms and completed steps using the buttons below.'],'The unwanted behavior no longer returns during ordinary use, or INTA receives a useful starting point.',['chromeCleanup','scam'])];
 }
+function windowsChargeRoute(c){
+  const s=c.issue;
+  if(c.category!=='power'||!['windows10','windows11','unknown'].includes(c.os)||/\b(?:smok\w*|spark\w*|burn\w*|swoll\w*|bulg\w*|liquid|spill|macbook|macos|iphone|ipad|android|chromebook|linux)\b/iu.test(s))return '';
+  if(c.os==='unknown'&&!/\b(?:windows|surface|smart charging)\b/iu.test(s))return '';
+  if(!/\b(?:battery|plugged in|charg\w*)\b/iu.test(s))return '';
+  if(/\b(?:smart charging|charge limit|charging limit|battery limit)\b/iu.test(s)||/\b(?:stops?|holds?|stuck|caps?|limit\w*)\b.{0,16}\b\d{2}\s*%/iu.test(s))return 'limit';
+  return /\b(?:not charging|isn.t charging|won.t charge|doesn.t charge|does not charge|slow charg\w*|charging slowly|discharg\w* while plugged in|battery drain\w* while plugged in)\b/iu.test(s)?'input':'';
+}
 export function buildHelpGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
+  const chargeRoute=windowsChargeRoute(c);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
   if(c.category==='popup'||c.category==='malware'){
     base.title=c.popup==='remote'?'Let’s secure the computer first.':c.category==='malware'?'Check suspicious software.':'Let’s stop those unwanted alerts.';
@@ -285,6 +297,28 @@ export function buildHelpGuide(input={}){
   }else if(c.category==='display'){
     base.questions=['os'];base.title='Follow the picture from PC to monitor.';base.firstActions=['Check the monitor’s power and input selection.','Check both ends of the display cable.','Tell us whether the monitor says No signal or stays completely dark.'];
     base.steps=[step('display-input','Check the screen and input',['Use the monitor’s own menu to select the cable you connected: HDMI, DisplayPort or another labeled input.','Check its power light and plug connections.','If the PC has a separate graphics card, note which display port the cable uses.'],'The monitor shows its own menu and listens to the intended connection.',['display']),step('display-cable','Compare one part at a time',['Try a known-working cable or another monitor if you have one.','If using a laptop, disconnect an external display and check its built-in screen.','Note whether the computer makes normal startup sounds or shows keyboard lights.'],'The comparison narrows the issue to the screen, cable, output or computer.',['display']),step('display-wake','Check the display output',[isWindows(c)?'Press Windows + Ctrl + Shift + B once to restart the graphics driver; a beep or flicker may follow.':'Choose your operating system above for device-specific guidance.','If the screen remains blank, send INTA what you observed and any recent driver or hardware change.','Avoid repeatedly forcing shutdowns when work may still be running.'],'The picture returns or INTA has the results of the cable and output checks.',['display'])];
+  }else if(chargeRoute){
+    const limit=chargeRoute==='limit',sources=['windowsSmartCharging','windowsSlowCharging'];
+    base.questions=['os','model'];
+    base.title=limit?'Check whether Windows is holding the battery at a charge limit.':'Check whether the charger is supplying enough power.';
+    base.firstActions=limit?['Check the battery status and the maker’s charge-limit setting.','Keep the current protection on while you identify it.','Check whether the laptop stays powered at its limit.']:['Save open work and read the battery status.','Check the approved charger and charging port for this exact model.','Test a direct connection without the dock.'];
+    base.steps=[
+      step('win-charge-status',limit?'Check for an active charge limit':'Read the charging status',[
+        'Read the percent and the exact battery message while plugged in. In supporting Windows setups a heart on the battery icon can indicate Smart charging; other makers may show their limit in their own app.',
+        'Compare what you see with the exact model’s official instructions. A percentage by itself does not prove a configured limit.',
+        'If the battery is swollen or there is smoke, sparking, a burning smell or liquid damage, stop using the device instead of testing a charger.',
+      ],'You recorded the status and know whether a charge limit is actually confirmed.',sources),
+      step('win-charge-source','Compare a direct approved charger',[
+        'If a documented charge limit is active and the battery holds steady, keep that protection on. There is no need to force a full charge just to test it.',
+        'If the battery is dropping or the charger is not recognized, save work. With a local way to reconnect accessories, try the manufacturer-approved charger and cable directly in the model’s supported charging port, not through a dock.',
+        'Do not assume any USB-C cable or charger can deliver the PC’s required power. Do not use a damaged cable or force a connector.',
+      ],'You distinguished a confirmed limit from a charger, cable, dock, or device fault.',sources),
+      step('win-charge-proof','Check that the original work stays powered',[
+        'With the approved charger connected, note whether the status changes and whether the battery rises when below an active limit or holds at the verified limit. Compare during your usual light workload.',
+        'If status stays unchanged with no confirmed limit, the battery keeps falling, or the laptop shuts down, stop that test and give INTA the charger rating, direct-versus-dock result and exact warning.',
+      ],'The original workload stays powered, or the exact failed charging path is recorded.',sources),
+    ];
+    base.escalation='Tell INTA the model, exact battery message, charger rating and whether the approved charger worked directly. Leave firmware and driver changes until the charging path is identified.';
   }else if(c.category==='power'){
     const damage=/smoke|spark|burning|swollen|liquid|spill/u.test(c.issue.toLowerCase());
     base.questions=['model'];base.title=damage?'Stop using the damaged equipment.':'Check the power path.';base.firstActions=damage?['Stop using the affected equipment.','Disconnect external power only if you can do so safely.','Tell INTA about the smell, spill, swelling or damage.']:['Check the outlet, power strip and cable.','Look for charging or power lights.','Note any beep or flashing-light pattern.'];
@@ -300,6 +334,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(chargeRoute)base.key+='|windows-charge-'+chargeRoute;
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -342,5 +377,5 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  return helpRequestContext(changed||windowsChargeRoute(context)!==windowsChargeRoute(prior)?createHelpState(context):{...state,context},intent);
 }
