@@ -294,7 +294,11 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
 
   function renderInventoryComparison() {
     if (inventoryPanel.hidden) return;
-    const original = draft.upgrade.capturedAt ? {parts:draft.upgrade.original} : inventory;
+    const original = draft.upgrade.capturedAt ? {
+      parts: draft.upgrade.original,
+      sources: Object.fromEntries(Object.entries(draft.upgrade.originalSources ?? {})
+        .map(([slot, reviewed]) => [slot, reviewed.source])),
+    } : inventory;
     const rows = compareInventory(original, draft.parts);
     find('[data-baseline]').textContent = draft.upgrade.capturedAt ? 'Original saved ' + draft.upgrade.capturedAt + '. Latest inventory edits stay separate until you capture again.' : 'Comparing the latest saved inventory.';
     find('[data-inventory-comparison]').replaceChildren(...rows.map(item => {
@@ -332,7 +336,10 @@ export function mountPCBuilder(root, { onOpenInteractivePC, onRequestReview } = 
   }
   find('[data-capture]').onclick = () => {
     if (!inventory.updatedAt) { say('Save the current inventory first.'); return; }
-    editUpgrade({original:{...inventory.parts},capturedAt:inventory.updatedAt});
+    const original = {...inventory.parts};
+    const originalSources = Object.fromEntries(Object.entries(inventory.sources)
+      .map(([slot, source]) => [slot, {model: original[slot], source}]));
+    editUpgrade({original, originalSources, capturedAt: inventory.updatedAt});
   };
   for (const [field, input] of upgradeFields) {
     // Typing takes precedence over an older file read, but only change commits the edit.
