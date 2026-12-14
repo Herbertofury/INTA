@@ -13,10 +13,12 @@ try:
     from inta_optics_ui import OpticalHeader, PROFILES, SETTLE_MS, software_cell
 except ImportError:
     tk = None
+    # The settings parser needs only the base class at import time, not a GUI.
+    with mock.patch.dict(sys.modules, {"tkinter": SimpleNamespace(ttk=SimpleNamespace(Frame=object))}):
+        import inta_optics_ui as optics
 
 
-@unittest.skipUnless(tk, "Python Tk is required")
-class SoftwareFieldTests(unittest.TestCase):
+class AccessibilitySettingsTests(unittest.TestCase):
     def accessibility(self, document=None, **overrides):
         with tempfile.TemporaryDirectory() as folder:
             if document is not None:
@@ -46,6 +48,9 @@ class SoftwareFieldTests(unittest.TestCase):
         self.assertEqual(self.accessibility(normal), (False, False))
         self.assertEqual(self.accessibility(normal, INTA_HIGH_CONTRAST="1", INTA_REDUCED_MOTION="1"), (True, True))
 
+
+@unittest.skipUnless(tk, "Python Tk is required")
+class SoftwareFieldTests(unittest.TestCase):
     def test_touch_rest_and_static_profiles(self):
         event = 32768 | (32768 << 16) | (250 << 32) | (255 << 48)
         for profile in range(5):
