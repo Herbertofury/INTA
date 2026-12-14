@@ -1876,19 +1876,27 @@
   function toggleFavorite(id) {
     if (!toolMap.has(id)) return;
     const wasSaved = favorites.has(id);
+    const route = parseRoute().name;
+    const onlineSaved = route === 'online' && $('#online-saved-only')?.checked;
+    const results = route === 'saved' ? '#tool-results [data-save]' : onlineSaved ? '#online-results [data-save]' : '';
+    // Use the visible filtered order, not the order bookmarks were saved.
+    const index = wasSaved && results ? $$(results).findIndex(button => button.dataset.save === id) : -1;
     if (wasSaved) favorites.delete(id); else favorites.add(id);
     store(savedKey, [...favorites]);
     updateCounts();
-    if (parseRoute().name === 'saved') {
-      filterTools();
-      if (wasSaved) ($('#tool-results [data-save]') || $('#library-search'))?.focus({ preventScroll: true });
-    }
+    if (route === 'saved') filterTools();
     syncLibraryStorageStatus();
-    if (parseRoute().name === 'online' && $('#online-saved-only')?.checked) {
-      filterOnline();
-      if (wasSaved) ($('#online-results [data-save]') || $('#online-saved-only')).focus({ preventScroll: true });
-    }
+    if (onlineSaved) filterOnline();
     notify(`${toolMap.get(id).name} ${wasSaved ? 'removed from' : 'saved to'} your toolkit.${!storageAvailable ? ' Browser storage is unavailable; this lasts for this visit.' : ''}`);
+    if (index >= 0) {
+      const remaining = $$(results);
+      const next = remaining[index] || remaining[index - 1] || $(onlineSaved ? '#online-saved-only' : '#library-search');
+      next.focus({ preventScroll: true });
+      // Keep the list still unless the target is offscreen or covered by an overlay.
+      const box = next.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      if (!next.contains(hit)) next.scrollIntoView({ block: 'center', behavior: 'instant' });
+    }
   }
   function changeCheck(input, event) {
     const job = jobMap.get(input.dataset.checkJob);
