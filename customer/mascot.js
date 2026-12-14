@@ -981,14 +981,15 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     }
     return includeText?{items,text}:items;
   }
+  const supportPopup=()=>popup?.matches('#help-dialog,#request-dialog');
   function scheduleLayout(options={}){
     const {classicPopup=false,force=false}=options;
     if(!roaming||popupFrame!==null||dead)return;
-    if(settings.followStyle==='classic'&&!force&&(!classicPopup||!popup||drag))return;
+    if(settings.followStyle==='classic'&&!force&&(!popup||drag||(!classicPopup&&!supportPopup())))return;
     popupFrame=requestAnimationFrame(()=>{
       popupFrame=null;
       if(dead||drag)return;
-      if(settings.followStyle==='classic'&&classicPopup&&popup)positionAt(offset.x,offset.y);
+      if(settings.followStyle==='classic'&&classicPopup&&popup&&!supportPopup())positionAt(offset.x,offset.y);
       else layoutOverlays();
     });
   }
@@ -1046,7 +1047,11 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     const viewport=visibleViewport(),size={width:actor.offsetWidth||124,height:actor.offsetHeight||108};
     offset={...intended};
     actor.style.translate=`${offset.x}px ${offset.y}px`;
-    if(settings.followStyle==='classic'){
+    // In both support dialogs the assistant and form share one top layer. Use the
+    // existing collision-free placement here, even in Classic mode.
+    const classic=settings.followStyle==='classic';
+    if(classic&&(!supportPopup()||bubbleExpanded||drag)){
+      if(actor.style.scale)actor.style.removeProperty('scale');
       root.removeAttribute('data-yield-actor');root.removeAttribute('data-yield-bubble');
       offset=popup&&!drag?protectPopupControls(intended,viewport,size):{...intended};
       actor.style.translate=`${offset.x}px ${offset.y}px`;
@@ -1066,8 +1071,8 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     const actualHeight=speechBubble.offsetHeight||place.height;
     speechBubble.style.left=`${place.left}px`;speechBubble.style.top=`${Math.max(viewport.top+12,Math.min(place.top,place.regionBottom-actualHeight))}px`;
     const headerWidth=header.offsetWidth||90,headerHeight=header.offsetHeight||32;
-    const headerLeft=Math.max(viewport.left+8,Math.min(viewport.right-headerWidth-8,offset.x+size.width/2-headerWidth/2));
-    const headerTop=Math.max(viewport.top+8,Math.min(viewport.bottom-headerHeight-8,offset.y+size.height+3));
+    let headerLeft=Math.max(viewport.left+8,Math.min(viewport.right-headerWidth-8,offset.x+size.width/2-headerWidth/2));
+    let headerTop=Math.max(viewport.top+8,Math.min(viewport.bottom-headerHeight-8,offset.y+size.height+3));
     const box=(left,top,width,height)=>({left,top,right:left+width,bottom:top+height});
     const actorBoxes=[box(offset.x,offset.y,size.width,size.height),box(headerLeft,headerTop,headerWidth,headerHeight)];
     const baseBubble=speechBubble.getBoundingClientRect();
@@ -1075,7 +1080,23 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     const stay=settings.followStyle==='stay';
     const safePlace=boxes=>safeOverlayOffset(boxes,avoid,viewport,{gap:2,fixed:stay});
     const full=drag?{x:0,y:0}:safePlace([...actorBoxes,...bubbleBoxes]);
-    const actorPlacement=full||safePlace(actorBoxes);
+    let actorPlacement=full||safePlace(actorBoxes),actorScale='';
+    if(!actorPlacement&&classic){
+      // A dense phone form may only have room for a compact character and More.
+      // Keep the full-size button and scale only the artwork's hit region.
+      const scale=Math.min(1,60/Math.max(size.width,size.height));
+      const width=size.width*scale,height=size.height*scale;
+      const compactActor=box(offset.x,offset.y,width,height);
+      for(const [left,top] of [[offset.x+width+3,offset.y+(height-headerHeight)/2],[offset.x+(width-headerWidth)/2,offset.y+height+3]]){
+        const fit=safePlace([compactActor,box(left,top,headerWidth,headerHeight)]);
+        if(!fit)continue;
+        actorPlacement=fit;headerLeft=left;headerTop=top;
+        size.width=width;size.height=height;
+        actorScale=String(scale);
+        break;
+      }
+    }
+    if(actor.style.scale!==actorScale)actor.style.scale=actorScale;
     root.toggleAttribute('data-yield-actor',!actorPlacement);
     const placement=actorPlacement||{x:0,y:0};
     offset={x:offset.x+placement.x,y:offset.y+placement.y};
@@ -1089,11 +1110,13 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
       // The anchored pair can be impossible even when another side of the
       // actor has room. Try each side, then a smaller scrollable card.
       const ax=offset.x,ay=offset.y,gap=6;
+      const right=actorScale?Math.max(ax+size.width,headerLeft+placement.x+headerWidth):ax+size.width;
+      const bottom=actorScale?Math.max(ay+size.height,headerTop+placement.y+headerHeight):headerTop+placement.y+headerHeight;
       const regions=[
         ['above',{...viewport,bottom:ay-gap}],
         ['left',{...viewport,right:ax-gap}],
-        ['right',{...viewport,left:ax+size.width+gap}],
-        ['below',{...viewport,top:headerTop+placement.y+headerHeight+gap}]
+        ['right',{...viewport,left:right+gap}],
+        ['below',{...viewport,top:bottom+gap}]
       ];
       for(const wantedWidth of [...new Set([desiredWidth,Math.min(200,desiredWidth),Math.min(154,desiredWidth)])]){
         if(hasBubble)break;

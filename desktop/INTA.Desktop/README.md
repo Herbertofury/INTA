@@ -41,6 +41,10 @@ coverage. It never opens file contents or deletes anything. Drive roots,
 network locations and link-backed roots are not scanned. Reported bytes are
 logical size, not a guarantee of disk space you can reclaim. The Windows UI
 test uses disposable files only.
+Changing the folder, age threshold, entry limit or allocation option clears
+the previous totals immediately. Select **Preview** to scan again. If the
+entry limit stops a scan, choose a smaller folder or raise **Maximum entries**
+before retrying. A folder with exactly that many entries is not truncated.
 Select **Include observed disk allocation** for an additional Windows
 metadata pass during the scan. It counts allocation once per identified file,
 reports repeats and files with links not seen in the selected scope, and
