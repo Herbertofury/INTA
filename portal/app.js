@@ -1363,6 +1363,17 @@
       <section class="updates-library"><div class="updates-section-heading"><div><p class="page-label">REPAIR & UPDATE LIBRARY</p><h2>Find the exact action</h2><p>Search by app, error, manager, repair, uninstall, cache, rollback or update status.</p></div></div><div class="updates-filters"><label class="input-wrap">${icon('search')}<span class="sr-only">Search update commands</span><input id="updates-search" type="search" placeholder="Search failed update, uninstall, Chocolatey, WinGet repair…" value="${esc(query)}"></label><label class="sr-only" for="updates-shell">Shell</label><select class="filter-select" id="updates-shell"><option value="">All shells</option><option>PowerShell</option><option>CMD</option><option>Bash</option></select><label class="sr-only" for="updates-risk">Impact</label><select class="filter-select" id="updates-risk"><option value="">All impacts</option><option value="read-only">Read only</option><option value="changes-system">Changes system</option><option value="long-running">Long-running</option><option value="downloads-file">Downloads file</option><option value="installs-software">Installs software</option></select></div><nav class="updates-category-tabs" aria-label="Filter update commands"><button class="${selected==='all'?'active':''}" data-update-category="all">All</button><button class="${selected==='updates'?'active':''}" data-update-category="updates">Software updates</button><button class="${selected==='recovery'?'active':''}" data-update-category="recovery">Repairs & recovery</button><button class="${selected==='uninstall'?'active':''}" data-update-category="uninstall">Uninstallers</button><button class="${selected==='Windows Update'?'active':''}" data-update-category="Windows Update">Windows Update</button><button class="${selected==='WinGet'?'active':''}" data-update-category="WinGet">WinGet</button><button class="${selected==='Chocolatey'?'active':''}" data-update-category="Chocolatey">Chocolatey</button><button class="${selected==='Scoop'?'active':''}" data-update-category="Scoop">Scoop</button><button class="${selected==='UniGetUI'?'active':''}" data-update-category="UniGetUI">UniGetUI</button><button class="${selected==='Ninite Pro'?'active':''}" data-update-category="Ninite Pro">Ninite Pro</button><button class="${selected==='Linux'?'active':''}" data-update-category="Linux">Linux</button><button class="${selected==='macOS Software Update'?'active':''}" data-update-category="macOS Software Update">macOS</button></nav><p class="updates-result-count" id="updates-count" aria-live="polite"></p><div class="updates-command-grid" id="updates-command-grid">${commands.map(updateCommandCard).join('')}</div></section>
       <section class="updates-recovery-principles"><p class="page-label">RECOVERY SAFETY</p><h2>When an update goes wrong</h2><div class="updates-principle-grid">${array(updatesCenter.principles).map((principle,index)=>`<div><span>${String(index+1).padStart(2,'0')}</span><p>${formatted(principle)}</p></div>`).join('')}</div></section>`;
   }
+  function updatesLinkTarget(params) {
+    // A global result carries a catalog title. The broader text filter can
+    // match other actions first; never guess if an exact title is ambiguous.
+    const title = params.get('q');
+    const matches = title ? array(updatesCenter.commands).filter(item => item.title === title) : [];
+    if (!matches.length && !['updates', 'recovery'].includes(params.get('category'))) return null;
+    const card = matches.length === 1 && $(`[data-update-command-card="${CSS.escape(matches[0].id)}"]:not([hidden])`);
+    const target = card || $('.updates-library');
+    if (target) target.querySelector('h2,h3').tabIndex = -1;
+    return target;
+  }
   function filterUpdatesCenter() {
     const root=$('#updates-command-grid'); if(!root)return;
     const query=($('#updates-search')?.value||'').trim().toLocaleLowerCase();
@@ -1825,8 +1836,9 @@
     else if (lastRoute !== route.raw) window.scrollTo({ top: 0, behavior: 'instant' });
     const serviceTarget = route.name === 'services' && document.getElementById(`service-${route.params.get('area')}`);
     const section = route.name === 'job' && route.params.get('section');
-    const sectionTarget = route.name === 'resources' && route.params.get('section') === 'find-inta'
-      ? document.getElementById('find-inta') : section && document.getElementById(`job-${section}`);
+    const sectionTarget = route.name === 'updates' ? updatesLinkTarget(route.params)
+      : route.name === 'resources' && route.params.get('section') === 'find-inta' ? document.getElementById('find-inta')
+      : section && document.getElementById(`job-${section}`);
     const selectedAnswer = route.quickId && document.getElementById(`quick-${route.quickId}`);
     const onlineTarget = route.name === 'online' && onlineByTool.has(route.params.get('tool'))
       && document.getElementById(`online-service-${route.params.get('tool')}`);
@@ -2408,11 +2420,12 @@ ${item.code}
     if (hashLink && hashLink.getAttribute('href') === location.hash) {
       const inDrawer = drawer.contains(hashLink);
       const inSearch = searchResults.contains(hashLink);
-      if (inSearch && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) return;
+      if ((inSearch || hashLink.closest('.updates-hero-actions')) && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) return;
       closeSearch(); closeNavigation();
       const route = parseRoute();
       const targetId = route.name === 'services' && route.params.get('area') ? `service-${route.params.get('area')}` : route.name === 'job' && route.params.get('section') ? `job-${route.params.get('section')}` : route.name === 'online' && onlineByTool.has(route.params.get('tool')) ? `online-service-${route.params.get('tool')}` : route.anchor;
-      const destination = targetId ? document.getElementById(targetId)
+      const destination = route.name === 'updates' ? updatesLinkTarget(route.params)
+        : targetId ? document.getElementById(targetId)
         : inSearch && route.quickId && document.getElementById(`quick-${route.quickId}`);
       if (destination) {
         event.preventDefault();
