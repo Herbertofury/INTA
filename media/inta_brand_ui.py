@@ -14,7 +14,7 @@ from pathlib import Path, PurePosixPath
 import re
 import sys
 import tkinter as tk
-from tkinter import font as tkfont, ttk
+from tkinter import font as tkfont, messagebox, ttk
 import webbrowser
 import weakref
 import zipfile
@@ -216,7 +216,18 @@ class BrandUI:
         url = record["downloadPage"]
         if not url.startswith("https://"):
             raise ValueError("Publisher links must use HTTPS.")
-        return webbrowser.open(url, new=2)
+        try:
+            opened = webbrowser.open(url, new=2)
+        except (webbrowser.Error, OSError):
+            opened = False
+        if not opened:
+            # Keep the address plain: branded text would turn it into another broken link.
+            messagebox.showerror(
+                "Could not open the publisher page",
+                f"Check your default browser or open this address manually:\n\n{url}",
+                parent=self.root.grab_current() or self.root,
+            )
+        return opened
 
     def text(self, parent, value, *, font=None, foreground=MUTED, background=BG, icon_size=22, **geometry):
         widget = BrandText(parent, self, value, font=native_font(self.root, font or ("TkDefaultFont", 11)), foreground=foreground, background=background, icon_size=icon_size)
