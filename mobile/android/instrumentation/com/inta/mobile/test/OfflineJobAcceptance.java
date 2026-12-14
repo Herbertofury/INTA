@@ -232,6 +232,42 @@ public final class OfflineJobAcceptance extends Instrumentation {
         return visible.get();
     }
 
+    // The unsaved preview must differ from the saved invoice so a stale Save is observable.
+    private void verifyEmptyInvoiceEdits(Activity activity, String hourly, String minutes, String save,
+            java.nio.file.Path file, byte[] original) throws Exception {
+        String preview = "Unsaved preview · Draft subtotal US$25.50";
+        require("25.50".equals(enterAmount(activity, hourly, "25.50", false))
+                && "60".equals(enterAmount(activity, minutes, "60", false)), "Unsaved setup failed");
+        find(activity, preview, false);
+        for (String field : new String[]{hourly, minutes}) {
+            String prior = field.equals(hourly) ? "25.50" : "60";
+            String warning = (field.equals(hourly) ? "Rate" : "Minutes") + " too long. Re-enter up to 10 characters.";
+            for (boolean compose : new boolean[]{false, true}) {
+                require(prior.equals(enterAmount(activity, field, "99999999999", false)), "Oversize edit changed text");
+                find(activity, warning, false);
+                AtomicReference<String> visible = new AtomicReference<>();
+                runOnMainSync(() -> {
+                    EditText edit = (EditText) byDescription(activity.getWindow().getDecorView(), field);
+                    edit.setSelection(edit.length());
+                    var connection = edit.onCreateInputConnection(new EditorInfo());
+                    if (connection == null) return;
+                    try {
+                        if (compose ? connection.setComposingText("", 1) : connection.commitText("", 1))
+                            visible.set(edit.getText().toString());
+                    } finally { connection.closeConnection(); }
+                });
+                require(prior.equals(visible.get()), "Empty IME edit failed or changed text");
+                find(activity, warning, false);
+                press(activity, save);
+                find(activity, save, true);
+                require(Arrays.equals(original, Files.readAllBytes(file)), "Empty IME edit allowed a stale invoice save");
+                find(activity, warning, false);
+                require(prior.equals(enterAmount(activity, field, prior, false)), "Literal re-entry failed");
+                find(activity, preview, false);
+            }
+        }
+    }
+
     private String verifyInvoiceInput(Activity activity) throws Exception {
         final String hourly = "Hourly rate (USD)", minutes = "Billable minutes (optional)";
         final String save = "Save invoice draft";
@@ -276,6 +312,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 "10 synthetic paste/InputConnection attempts: altered text=" + changedText
                 + ", changed saved records=" + changedFile + ", missing validation=" + missingErrors + firstDifference);
         require(Arrays.equals(original, Files.readAllBytes(file)), "Invalid amount overwrote the saved invoice");
+        verifyEmptyInvoiceEdits(activity, hourly, minutes, save, file, original);
         require("95.00".equals(enterAmount(activity, hourly, "95.00", false))
                 && "5".equals(enterAmount(activity, minutes, "5", false)), "Valid correction failed");
         find(activity, "Unsaved preview · Draft subtotal US$7.92", false);
@@ -284,7 +321,8 @@ public final class OfflineJobAcceptance extends Instrumentation {
         require(Arrays.equals(original, Files.readAllBytes(file)) && seconds(activity) == frozen,
                 "Valid corrected invoice or recorded time changed");
         return "Clipboard paste and InputConnection: 10 invalid attempts kept literal values and prior bytes; "
-                + "valid decimal preview and corrected Save passed, timer unchanged.\n";
+                + "valid decimal preview and corrected Save passed, timer unchanged.\n"
+                + "4 empty IME commits/compositions kept the warning and saved bytes after Save; explicit re-entry restored the preview.\n";
     }
 
     private void verifyHandoff(Activity activity) throws Exception {
