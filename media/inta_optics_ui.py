@@ -61,7 +61,8 @@ def system_accessibility():
     contrast = "highcontrast" in os.environ.get("GTK_THEME", "").replace("-", "").lower()
     reduced = os.environ.get("GTK_ANIMATION_DURATION_FACTOR") == "0"
     if sys.platform.startswith("linux"):
-        base = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
+        config = os.environ.get("XDG_CONFIG_HOME")
+        base = Path(config) if config else Path.home() / ".config"
         try:
             channel = ElementTree.parse(base / "xfce4/xfconf/xfce-perchannel-xml/xsettings.xml")
         except (OSError, ElementTree.ParseError, LookupError, ValueError):

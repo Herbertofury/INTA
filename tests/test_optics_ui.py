@@ -40,6 +40,27 @@ class AccessibilitySettingsTests(unittest.TestCase):
                 self.assertEqual(self.accessibility(document, GTK_THEME="HighContrast",
                                                     GTK_ANIMATION_DURATION_FACTOR="0"), (True, True))
 
+    def test_xfce_config_uses_home_only_when_xdg_is_empty_or_unset(self):
+        home = Path("/fixture/home")
+        channel = optics.ElementTree.fromstring(
+            '<channel><property name="ThemeName" value="High-Contrast"/>'
+            '<property name="EnableAnimations" value="false"/></channel>')
+        for config in ("/fixture/explicit config", "", None):
+            environment = {} if config is None else {"XDG_CONFIG_HOME": config}
+            with (
+                self.subTest(config=config),
+                mock.patch.object(optics, "os", SimpleNamespace(name="posix", environ=environment)),
+                mock.patch.object(optics, "sys", SimpleNamespace(platform="linux")),
+                mock.patch.object(optics.Path, "home", return_value=home) as lookup,
+                mock.patch.object(optics.ElementTree, "parse", return_value=channel) as parse,
+            ):
+                if config:
+                    lookup.side_effect = RuntimeError("No home directory")
+                self.assertEqual(optics.system_accessibility(), (True, True))
+                base = Path(config) if config else home / ".config"
+                parse.assert_called_once_with(base / "xfce4/xfconf/xfce-perchannel-xml/xsettings.xml")
+                self.assertEqual(lookup.call_count, 0 if config else 1)
+
     def test_valid_xfce_settings_still_apply(self):
         document = (b'<channel><property name="ThemeName" value="High-Contrast"/>'
                     b'<property name="EnableAnimations" value="false"/></channel>')
