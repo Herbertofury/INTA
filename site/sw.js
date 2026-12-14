@@ -16,7 +16,11 @@ self.addEventListener("install", event => {
     const home = await fetch(ROOT, { cache: "reload" });
     if (!isDocument(home)) throw new Error("Missing INTA Hub HTML");
     const cache = await caches.open(CACHE);
-    await cache.addAll(ASSETS);
+    await Promise.all([
+      cache.addAll(ASSETS),
+      // Pages includes the companion; a standalone Hub can install without it.
+      cache.add("./customer/mascot.css").catch(() => {}),
+    ]);
     await cache.put(ROOT, home);
     await self.skipWaiting();
   })());

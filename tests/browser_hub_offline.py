@@ -109,6 +109,7 @@ def check(page, site, previous_worker=None):
         assert response.from_service_worker and response.headers["content-type"].startswith("text/html")
         manifest = page.evaluate("async () => (await fetch('./manifest.webmanifest')).json()")
         assert manifest["start_url"] == "./#updates"
+        assert page.locator('link[href="./customer/mascot.css"]').evaluate("link => !!link.sheet")
         field.fill("NAPS2")
         expect(saved).to_have_attribute("aria-pressed", "true")
 
