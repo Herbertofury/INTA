@@ -387,7 +387,9 @@ def build_app():
         ("Historical Rescue", "Download the historical image selected by the bundled Rescue channel.", "Historical download", download),
         ("Ventoy", "Check the selected ISO against its adjacent SHA256SUMS and copy it to an existing Ventoy volume.", "Copy checked ISO", ventoy),
         ("Ventoy", "Open a downloaded executable, or get the official Ventoy download.", "Open / download", lambda: official_tool("Ventoy")),
-        ("Rufus", "Open a downloaded executable, or get the official Rufus download.", "Open / download", lambda: official_tool("Rufus")),
+        ("Rufus", ("Open a downloaded executable, or get the official Rufus download." if os.name == "nt"
+                   else "Open the official Rufus download page, not a local executable."),
+         "Open / download", lambda: official_tool("Rufus")),
     ]
     for name, description, label, callback in actions:
         row = ttk.Frame(panel, padding=(0, 11))

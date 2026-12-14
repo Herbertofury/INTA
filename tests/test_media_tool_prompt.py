@@ -34,10 +34,24 @@ class ToolPromptTests(unittest.TestCase):
             for platform, tools in (("nt", ("Ventoy", "Rufus")), ("posix", ("Ventoy",))):
                 creator.os = SimpleNamespace(name=platform, startfile=blocked)
                 ttk.Button.reset_mock()
+                owner.text.reset_mock()
                 creator.build_app()
                 buttons = [call.kwargs["command"] for call in ttk.Button.call_args_list
                            if call.kwargs.get("text") == "Open / download"]
                 self.assertEqual(len(buttons), 2)
+                labels = [call.args[1] for call in owner.text.call_args_list]
+                description = labels[labels.index("Rufus") + 1]
+                if platform == "nt":
+                    self.assertEqual(description, "Open a downloaded executable, or get the official Rufus download.")
+                else:
+                    self.assertEqual(description, "Open the official Rufus download page, not a local executable.")
+                    owner.dialog.reset_mock()
+                    with patch.object(modules["webbrowser"], "open", return_value=True) as page:
+                        buttons[1]()
+                    owner.dialog.assert_not_called()
+                    page.assert_called_once()
+                    self.assertEqual(page.call_args.args, ("https://rufus.ie/en/",))
+                    self.assertEqual(page.call_args.kwargs.get("new", 0), 0)
                 for tool, click in zip(tools, buttons):
                     with self.subTest(platform=platform, tool=tool):
                         owner.dialog.reset_mock()
