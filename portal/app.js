@@ -1106,7 +1106,7 @@
     { icon: 'book', title: 'Athena research', body: 'Explore the research collection behind specialist additions to the toolkit. Bring proven findings into a practical workflow.', label: 'Explore Athena', url: 'https://github.com/Herbertofury/Athena' },
     { icon: 'github', title: 'Source repository', body: 'The repository holds the hub, guides, source catalog, and rescue tooling. Share a reproducible fix or suggest a useful tool.', label: 'Open the repository', url: repo },
     { icon: 'activity', title: 'Build & publication checks', body: 'Follow the repository workflows and review the result of each build. Release and source history remain easy to inspect.', label: 'View workflow runs', url: `${repo}/actions` },
-    { icon: 'download', title: 'Offline workspace', body: 'Save a complete copy of this workspace. The catalog and playbooks work offline; vendor downloads and external references need a connection.', label: 'Save offline workspace', action: 'offline' }
+    { icon: 'download', title: 'Offline workspace', body: 'The catalog and playbooks work offline. Saved items and checklist progress stay in this browser. The companion, customer site, external links and downloads need a connection.', label: 'Save offline workspace', action: 'offline' }
   ];
 
   function commandRiskLabel(risk) {
@@ -2077,18 +2077,31 @@
     download(`INTA-${job.id}-checklist.md`, decorateChecklistMarkdown(lines.join('\n')));
     notify('Checklist exported with your current progress.');
   }
+  // Capture just the empty shell before rendering. A live document can contain
+  // companion messages, search results, saved counts and in-progress work.
+  const offlineShell = $('.app-shell').cloneNode(true);
   function downloadOffline() {
-    const clone = document.documentElement.cloneNode(true);
-    const target = clone.querySelector('#app'); if (target) target.innerHTML = '';
-    const resultTarget = clone.querySelector('#search-results'); if (resultTarget) { resultTarget.innerHTML = ''; resultTarget.hidden = true; }
-    const toastTarget = clone.querySelector('#toast'); if (toastTarget) { toastTarget.innerHTML = ''; toastTarget.hidden = true; }
-    const searchTarget = clone.querySelector('#global-search'); if (searchTarget) { searchTarget.value = ''; searchTarget.setAttribute('value', ''); searchTarget.setAttribute('aria-expanded', 'false'); }
-    const backdrop = clone.querySelector('#nav-backdrop');
-    if (backdrop.open) {
-      backdrop.before(clone.querySelector('#sidebar'));
-      backdrop.removeAttribute('open');
+    const clone = document.createElement('html');
+    clone.lang = document.documentElement.lang;
+    const head = document.createElement('head');
+    const body = document.createElement('body');
+    clone.append(head, body);
+    // The standalone copy needs the embedded assets, not sibling files,
+    // the hosted companion or service-worker registration.
+    for (const node of $$('head > meta, head > title, head > link[rel="icon"], #inta-styles')) {
+      head.append(node.cloneNode(true));
     }
-    clone.querySelector('#mobile-menu')?.setAttribute('aria-expanded', 'false');
+    const toast = $('#toast').cloneNode(false);
+    toast.hidden = true;
+    body.append($('.skip-link').cloneNode(true), offlineShell.cloneNode(true), toast);
+    for (const node of $$('body > noscript, #inta-home-brand, #inta-data, #inta-arcade, #inta-app')) {
+      body.append(node.cloneNode(true));
+    }
+    const customer = body.querySelector('.secondary-nav a[href="./customer/"]');
+    if (customer) {
+      customer.href = new URL('customer/', meta.hubUrl).href;
+      customer.replaceChildren(customer.firstElementChild, 'Customer website (online)', customer.lastElementChild);
+    }
     download(`INTA-Technician-Workspace-${String(reviewDate).slice(0, 10)}.html`, '<!doctype html>\n' + clone.outerHTML, 'text/html;charset=utf-8');
     notify('Offline workspace saved. External downloads still need internet.');
   }

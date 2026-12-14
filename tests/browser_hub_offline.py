@@ -3,6 +3,7 @@
 import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Thread
 from urllib.parse import urlsplit
 
@@ -35,10 +36,84 @@ class HubHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
+def check_download(page, root):
+    marker = "Synthetic companion note 38692"
+    query = "Synthetic local filter 62531"
+    for width, closed in ((390, False), (1280, True)):
+        page.set_viewport_size({"width": width, "height": 844})
+        page.goto(root + ("#resources" if closed else "index.html#resources"))
+        search = page.locator("#global-search")
+        search.fill(query)
+        search.press("Escape")
+        toggle = page.locator("#inta-public-companion-toggle")
+        toggle.tap()
+        expect(page.locator(".inta-companion[data-loaded=true]")).to_be_visible()
+        page.locator(".companion-menu-toggle").press("Enter")
+        page.locator("[data-command=studio]").press("Enter")
+        page.get_by_label("A little something to say").fill(marker)
+        page.locator("[data-command=think]").press("Enter")
+        message = page.locator(".companion-message")
+        expect(message).to_have_text(marker)
+        page.get_by_role("button", name="Close character studio").press("Enter")
+        if closed:
+            page.locator("#inta-public-companion-close").press("Enter")
+
+        with page.expect_download() as download:
+            page.locator("[data-download-offline]").press("Enter")
+        expect(message).to_have_text(marker)
+        expect(search).to_have_value(query)
+        expect(toggle).to_have_attribute("aria-expanded", str(not closed).lower())
+        expect(page.locator("#saved-count")).to_have_text("1")
+
+        with TemporaryDirectory() as temp, page.context.browser.new_context(
+            viewport={"width": width, "height": 844}, offline=True, has_touch=True
+        ) as context:
+            file = Path(temp) / "workspace.html"
+            download.value.save_as(file)
+            content = file.read_text(encoding="utf-8")
+            assert all(value not in content for value in (marker, query, root))
+            copy = context.new_page()
+            unexpected = []
+            context.on("weberror", lambda event: unexpected.append(str(event.error)))
+            context.on("page", lambda other: unexpected.append(other.url))
+            context.on("request", lambda req: unexpected.append(req.url)
+                       if not req.url.startswith((file.as_uri(), "data:", "blob:")) else None)
+            copy.goto(file.as_uri())
+            expect(copy.locator("#app .home-deck")).to_be_visible()
+            expect(copy.locator(".inta-public-companion")).to_have_count(0)
+            expect(copy.locator("#global-search")).to_have_value("")
+            expect(copy.locator("#saved-count")).to_have_text("0")
+            if width == 390:
+                copy.locator("#mobile-menu").tap()
+            customer = copy.get_by_role("link", name="Customer website (online)", exact=True)
+            expect(customer).to_be_visible()
+            expect(customer).to_have_text("Customer website (online)", use_inner_text=True)
+            expect(customer).to_have_attribute("href", "https://herbertofury.github.io/INTA/customer/")
+            copy.locator('[data-nav="tools"]').press("Enter")
+            copy.locator("#library-search").fill("NAPS2")
+            saved = copy.locator('[data-save="naps2"]')
+            saved.press("Enter")
+            copy.reload()
+            expect(saved).to_have_attribute("aria-pressed", "true")
+            copy.goto(file.as_uri() + "#job/printer-repair")
+            step = copy.locator('[data-check-job="printer-repair"]').first
+            step.check()
+            copy.reload()
+            expect(step).to_be_checked()
+            assert not unexpected, unexpected
+
+
 def check(page, site, previous_worker=None):
     resources = {"/INTA/" + name: (TYPES[name], body) for name, body in site.items()}
-    stylesheet = Path(__file__).resolve().parents[1] / "customer/mascot.css"
-    resources["/INTA/customer/mascot.css"] = ("text/css", stylesheet.read_bytes())
+    customer = Path(__file__).resolve().parents[1] / "customer"
+    # Exercise the real lazy companion and studio, not a mock DOM.
+    types = {".mjs": "text/javascript", ".js": "text/javascript", ".css": "text/css",
+             ".json": "application/json", ".png": "image/png", ".wasm": "application/wasm"}
+    for name in ("mascot.css", "mascot.js", "domain.mjs", "companion-layout.mjs", "mascot-atlas.mjs",
+                 "help-data.mjs", "agent-voice.mjs", "agent-truvoice.mjs", "assets/mascots/companion-core.wasm",
+                 "assets/mascots/clippy/agent.json", "assets/mascots/clippy/map.png"):
+        file = customer / name
+        resources["/INTA/customer/" + name] = (types[file.suffix], file.read_bytes())
     resources["/INTA/"] = resources["/INTA/index.html"]
     resources["/INTA/other.html"] = ("text/html", b"<!doctype html><title>Not the Hub</title>")
     current = resources["/INTA/sw.js"]
@@ -90,6 +165,7 @@ def check(page, site, previous_worker=None):
               return response?.url === root + "index.html";
             }""", arg=root)
             expect(field).to_be_visible()
+            check_download(page, root)
             assert page.goto(root + "catalog.json").headers["content-type"] == "application/json"
             page.goto(root + "other.html")
             assert page.title() == "Not the Hub"
@@ -125,14 +201,14 @@ def main():
     with sync_playwright() as runtime:
         browser = runtime.chromium.launch(executable_path=args.browser)
         try:
-            page = browser.new_page(viewport={"width": 390, "height": 844})
+            page = browser.new_page(viewport={"width": 390, "height": 844}, has_touch=True, reduced_motion="reduce")
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             check(page, site, args.previous_worker.read_bytes() if args.previous_worker else None)
             assert not errors, errors
         finally:
             browser.close()
-    print("PASS offline Hub: catalog and non-HTML isolation, root/index fallback and saved NAPS2.")
+    print("PASS offline Hub: catalog and non-HTML isolation, root/index fallback, saved NAPS2 and standalone export.")
 
 
 if __name__ == "__main__":
