@@ -2144,22 +2144,45 @@ html:has(.nav-backdrop[open]) { overflow: hidden; }
     const toggle=document.getElementById('inta-public-companion-toggle');
     const panel=document.getElementById('inta-public-companion-panel');
     const close=document.getElementById('inta-public-companion-close');
+    const host=document.getElementById('inta-public-companion-root');
     let companion=null;
+    function bindQuestion(){
+      const form=host.querySelector('form.companion-question');
+      const field=form?.querySelector('input[type="text"]');
+      const ask=form?.querySelector('button[type="submit"]');
+      const search=document.getElementById('global-search');
+      if(!field||!ask||!search)return;
+      // Native Enter also activates this button. Do not route page-wide
+      // custom events or scripted submissions into the technician workspace.
+      ask.addEventListener('click',event=>{
+        if(!event.isTrusted||panel.hidden||!host.contains(form)||ask.form!==form||field.form!==form)return;
+        event.preventDefault();
+        event.stopPropagation(); // The outer click handler dismisses search.
+        const issue=field.value.trim();
+        if(!issue||issue.length>600){field.focus();return;}
+        panel.hidden=true;
+        toggle.setAttribute('aria-expanded','false');
+        search.value=issue;
+        search.dispatchEvent(new Event('input'));
+        search.focus();
+      });
+    }
     async function openCompanion(){
       panel.hidden=false;toggle.setAttribute('aria-expanded','true');close.focus();
       if(!companion){
         try{
           const {mountMascot}=await import('./customer/mascot.js');
-          companion=mountMascot({container:document.getElementById('inta-public-companion-root'),settings:{enabled:true,character:'clippy',motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,voice:false,sounds:false,hints:true},onAction(action){
+          companion=mountMascot({container:host,settings:{enabled:true,character:'clippy',motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,voice:false,sounds:false,hints:true},onAction(action){
             if(action==='schedule')location.href='./customer/#services';
             else if(action==='call')location.href='tel:+17206219202';
             else if(action==='email')location.href='mailto:herb@intacomputerservices.com';
             else if(action==='games')location.href='./customer/#arcade';
             else if(action==='tour'){location.hash='home';document.getElementById('main')?.focus({preventScroll:true});}
           }});
+          bindQuestion();
           await companion.ready;
           companion.setContext('home');
-        }catch{document.getElementById('inta-public-companion-root').textContent='Your INTA guide could not load. Visit the customer website for help.';}
+        }catch{host.textContent='Your INTA guide could not load. Visit the customer website for help.';}
       }
     }
     toggle.addEventListener('click',()=>panel.hidden?openCompanion():(panel.hidden=true,toggle.setAttribute('aria-expanded','false')));
