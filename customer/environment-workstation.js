@@ -1,8 +1,7 @@
 import {fluent,isModernWindows} from './windows-practice.mjs';
-import { OS, BROWSERS, DEVICES, DEFAULTS, normalizeEnvironment, resolveEnvironment, localEnvironment } from './environment.mjs';
+import { OS, BROWSERS, DEVICES, ENVIRONMENT_STORAGE_KEY, readEnvironmentPreferences, normalizeEnvironment, resolveEnvironment, localEnvironment } from './environment.mjs';
 import { LOCAL_PAGES, createBrowserSession, activeBrowserTab, navigateBrowser, browserHistoryStep, addBrowserTab, closeBrowserTab, normalizeBookmarks, resolveLocalAddress } from './environment-browser.mjs';
 
-const STORAGE = 'inta.customer.environment.v1';
 const BOOKMARK_STORAGE = 'inta.customer.browser.bookmarks.v1';
 const esc = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
 const symbol = name => {
@@ -22,10 +21,9 @@ const symbol = name => {
 /** Adds presentation and local browser apps to the existing window manager. */
 export function mountAdaptiveEnvironment(root, { openApp, onHelp, onRequest, onAction, announce, download, onResize } = {}) {
   const doc = root.ownerDocument, win = doc.defaultView;
-  let detected = localEnvironment(win.navigator), preferences = { ...DEFAULTS, os: 'windows-xp' }, resolved;
+  let detected = localEnvironment(win.navigator), preferences = readEnvironmentPreferences(win), resolved;
   let session = createBrowserSession(), bookmarks, browserElement = null, settingsElement = null;
   let paused = false, disposed = false, clockTimer = null, allowDemoNotifications = true, downloads = [];
-  try { const saved = win.localStorage.getItem(STORAGE); if (saved !== null) preferences = normalizeEnvironment(JSON.parse(saved)); } catch {}
   try { bookmarks = normalizeBookmarks(JSON.parse(win.localStorage.getItem(BOOKMARK_STORAGE))); } catch { bookmarks = normalizeBookmarks(); }
   const bar = doc.createElement('div');
   bar.className = 'ws-environment-bar';
@@ -45,7 +43,7 @@ export function mountAdaptiveEnvironment(root, { openApp, onHelp, onRequest, onA
   root.querySelector('.ws-start').insertAdjacentHTML('afterbegin',fluent('apps','plain'));
 
   function save() {
-    try { win.localStorage.setItem(STORAGE, JSON.stringify(preferences)); }
+    try { win.localStorage.setItem(ENVIRONMENT_STORAGE_KEY, JSON.stringify(preferences)); }
     catch { announce?.('Your appearance works for this visit. This browser could not save the preference.'); }
   }
   function saveBookmarks() { try { win.localStorage.setItem(BOOKMARK_STORAGE, JSON.stringify(bookmarks)); } catch { announce?.('The bookmark is available for this visit. This browser could not save it.'); } }
@@ -220,7 +218,7 @@ export function mountAdaptiveEnvironment(root, { openApp, onHelp, onRequest, onA
     setEnvironment, getEnvironment: () => ({ settings: { ...preferences }, detected: { ...detected }, environment: { ...resolved } }),
     pause() { paused = true; if (clockTimer !== null) win.clearTimeout(clockTimer); clockTimer = null; },
     resume() { if (disposed) return; paused = false; updateClock(); },
-    clearSaved() { try { win.localStorage.removeItem(STORAGE); win.localStorage.removeItem(BOOKMARK_STORAGE); } catch {} },
+    clearSaved() { try { win.localStorage.removeItem(ENVIRONMENT_STORAGE_KEY); win.localStorage.removeItem(BOOKMARK_STORAGE); } catch {} },
     destroy() { disposed = true; if (clockTimer !== null) win.clearTimeout(clockTimer); root.removeEventListener('click', handleClick); root.removeEventListener('change', handleChange); root.removeEventListener('submit', handleSubmit); root.removeEventListener('keydown', handleKey); doc.removeEventListener('visibilitychange', visibility); bar.remove(); clock.remove(); menu.remove(); startMark.remove(); },
   };
 }
