@@ -33,8 +33,10 @@ def packages(root):
     # A suite label by itself does not establish the origin of the installed packages.
     # Match the official reviewed exact source AND binary tuples below.
     os_release = regular(root / "usr/lib/os-release", 65536).read_text(encoding="utf-8")
-    if not re.search(r'^VERSION_CODENAME=(?:"trixie"|trixie)$', os_release, re.M):
-        raise ValueError("Expected a Debian Trixie image root")
+    key = "VERSION_CODENAME"
+    declarations = [line for line in os_release.split("\n") if line.partition("=")[0].strip() == key]
+    if len(declarations) != 1 or declarations[0] not in (f"{key}={SUITE}", f'{key}="{SUITE}"'):
+        raise ValueError("Expected exactly one Debian Trixie image codename")
     data = subprocess.run(["dpkg-query", f"--admindir={directory}", "-W", f"-f={FORMAT}",
                            "clamav", "libclamav[0-9]*"],
                           check=True, capture_output=True, text=True, timeout=10).stdout
@@ -57,6 +59,13 @@ def packages(root):
     if len(rows) != 2 or sorted(r["package"].startswith("libclamav") for r in rows) != [False, True]:
         raise ValueError("Exactly one installed scanner and one installed engine library required")
     return sorted(rows, key=lambda r: r["package"])
+
+def unique_review_fields(pairs):
+    # Check each object separately, including each installed package record.
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Duplicate scanner review field")
+    return fields
 
 def qualify(rows, review, today):
     if any(OLD in (row["source_version"], row["binary_version"]) for row in rows):
@@ -88,7 +97,10 @@ def main():
         if not HEX.fullmatch(a.expected_sha256) or digest != a.expected_sha256:
             raise ValueError("ISO digest mismatch")
         rows = packages(a.image_root)
-        review = json.loads(regular(a.review, 65536).read_text(encoding="utf-8")) if a.review else None
+        review = None
+        if a.review:
+            review = json.loads(regular(a.review, 65536).read_text(encoding="utf-8"),
+                                object_pairs_hook=unique_review_fields)
         state = qualify(rows, review, dt.datetime.now(dt.timezone.utc).date())
         print(json.dumps(dict(iso_sha256=digest, suite=SUITE, architecture=ARCH, packages=rows,
                               qualification=state, evidence=review["evidence"] if state == "reviewed-exact-match" else [TRACKER],

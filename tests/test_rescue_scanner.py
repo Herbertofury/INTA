@@ -57,6 +57,44 @@ class Tests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "identity"):
             self.inventory(scan.OLD, arch="arm64")
 
+    def test_cli_rejects_ambiguous_review_and_image_suite(self):
+        rows = self.inventory("1.4.7+dfsg-1~deb13u99")  # synthetic tuple only
+        image = self.fixture_root / "inert.txt"
+        image.write_bytes(b"fixture, not a bootable image")
+        digest = hashlib.sha256(image.read_bytes()).hexdigest()
+        review = self.fixture_root / "review.json"
+        today = dt.datetime.now(dt.timezone.utc).date().isoformat()
+        valid = json.dumps(self.review(rows, reviewed_on=today))
+        stable = "VERSION_CODENAME=trixie\n"
+        other = "VERSION_CODENAME=testing\n"
+
+        def run(record, release):
+            review.write_text(record)
+            (self.fixture_root / "usr/lib/os-release").write_text(release)
+            return subprocess.run([sys.executable, "-B", str(p), "--image-root", str(self.fixture_root),
+                                   "--iso", str(image), "--expected-sha256", digest, "--review", str(review)],
+                                  capture_output=True, text=True, timeout=10)
+
+        for release in (stable, 'ID=debian\nVERSION_CODENAME="trixie"\n',
+                        "NAME=Debian\n# VERSION_CODENAME=testing\n" + stable + 'NAME="Debian GNU/Linux"\n'):
+            result = run(valid, release)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout)["qualification"], "reviewed-exact-match")
+        nested = valid.replace('"binary_version":', '"binary_version": "0", "binary_version":', 1)
+        for name, record, release in (
+                ("suite", '{"suite": "testing", ' + valid[1:], stable),
+                ("date", '{"reviewed_on": "2001-01-01", ' + valid[1:], stable),
+                ("package", nested, stable),
+                ("repeated codename", valid, stable + stable),
+                ("indented duplicate", valid, stable + "  " + other),
+                ("first codename", valid, other + stable),
+                ("last codename", valid, stable + other)):
+            with self.subTest(name=name):
+                result = run(record, release)
+                self.assertEqual(result.returncode, 2)
+                self.assertFalse(result.stdout)
+                self.assertIn("qualification refused", result.stderr)
+
     def test_cli_binds_report_to_iso_digest_and_exits_nonzero(self):
         self.inventory(scan.OLD)
         iso = self.fixture_root / "fixture.iso"
