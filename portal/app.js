@@ -733,7 +733,7 @@
     const savedOnly = container.dataset.savedOnly === 'true';
     const baseCount = savedOnly ? favorites.size : tools.length;
     const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const found = librarySortOrder(sort).filter(tool => (!savedOnly || favorites.has(tool.id)) && (!category || tool.category === category) && (!platform || array(tool.platforms).includes(platform)) && (!tier || tool.tier === tier) && (!mode || libraryModeById.get(tool.id).has(mode)) && (!cli || cliStatus(tool) === cli) && terms.every(term => toolSearchText.get(tool.id).includes(term)));
+    const found = librarySortOrder(sort).filter(tool => (!savedOnly || favorites.has(tool.id)) && (!category || tool.category === category) && (!platform || array(tool.platforms).includes(platform)) && (!tier || tool.tier === tier) && (!mode || libraryModeById.get(tool.id).has(mode)) && (!cli || cliStatus(tool) === cli) && terms.every(term => term === tool.id || toolSearchText.get(tool.id).includes(term)));
     const filterSummary = $('#active-tool-filters');
     const activeFilters = [query ? `Search: ${query}` : '', category ? categoryLabel(category) : '', platform, tier ? tierLabel(tier) : '', mode ? modeLabel(mode) : '', cli ? cliLabels[cli] : ''];
     filterSummary.hidden = !activeFilters.some(Boolean);
@@ -1642,6 +1642,30 @@
     if (mobileLayout.matches) menuButton.focus({ preventScroll: true });
     else (sidebar.contains(active) ? active : currentNavigationLink()).focus();
   }
+  // Keep only the tool ID for this exact lobby history entry. A matching URL
+  // alone is not a return, and no state needs to survive a document reload.
+  const duelReturns = new WeakMap();
+  function bindDuelCollection(stage) {
+    const entry = window.navigation?.currentEntry;
+    if (!entry) return null;
+    const cards = '.inta-duel-lobby ~ details .inta-duel-collection a[href^="#tool/"]';
+    stage.addEventListener('click', event => {
+      if (!event.isTrusted || event.defaultPrevented || event.button !== 0 ||
+          event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const link = event.target.closest(cards);
+      if (!link || link.target || link.hasAttribute('download')) return;
+      const id = link.hash.slice('#tool/'.length);
+      if (toolMap.has(id)) duelReturns.set(entry, id);
+    });
+    const id = duelReturns.get(entry);
+    if (!id || lastRoute !== 'tool/' + id) return null;
+    const link = Array.from(stage.querySelectorAll(cards)).find(a => a.hash === '#' + lastRoute);
+    if (!link) return null;
+    const rules = link.closest('details');
+    rules.open = true;
+    rules.addEventListener('toggle', () => { if (!rules.open) duelReturns.delete(entry); });
+    return link;
+  }
   function render() {
     const route = parseRoute();
     if (route.raw !== lastRoute) window.INTATrainingAudio?.stop();
@@ -1679,6 +1703,7 @@
     else if (route.name === 'resources') app.innerHTML = resources();
     else if (route.name === 'knowledge') app.innerHTML = knowledgePage();
     else app.innerHTML = notFound('page');
+    const duelTarget = route.raw === 'packet-duel' && bindDuelCollection(app.firstElementChild);
     const title = route.name === 'job' ? jobMap.get(route.id)?.title : route.name === 'tool' ? toolMap.get(route.id)?.name : names[route.name];
     document.title = `${title || 'Technician workspace'} | INTA Computer Services`;
     filterTools(false); filterJobs(false); filterSources(false); filterOnline(false); filterCommandCenter(); filterUpdatesCenter(); bindNews();
@@ -1717,6 +1742,9 @@
     } else if (selectedAnswer) {
       selectedAnswer.scrollIntoView({ block: 'start', behavior: 'instant' });
       selectedAnswer.querySelector('h3')?.focus({ preventScroll: true });
+    } else if (duelTarget) {
+      duelTarget.focus({ preventScroll: true });
+      duelTarget.scrollIntoView({ block: 'center', behavior: 'instant' });
     } else if (lastRoute && !homeAnchor) $('#main').focus({ preventScroll: true });
     lastRoute = route.raw;
   }
