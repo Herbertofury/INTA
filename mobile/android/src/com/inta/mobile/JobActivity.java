@@ -307,9 +307,11 @@ public final class JobActivity extends Activity {
                             .setType("text/plain").putExtra(Intent.EXTRA_TITLE, "INTA-service-handoff.txt");
                     try {
                         startActivityForResult(create, CREATE_HANDOFF);
-                    } catch (android.content.ActivityNotFoundException unavailable) {
+                    } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
                         pendingHandoff = null;
-                        handoffStatus.setText("This device has no document picker.");
+                        handoffStatus.setText(unavailable instanceof SecurityException
+                                ? "This device blocked the document picker. Try again when access is available."
+                                : "This device has no document picker.");
                         updateHandoff();
                     }
                 }).show();

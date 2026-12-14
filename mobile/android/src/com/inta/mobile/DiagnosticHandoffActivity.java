@@ -43,6 +43,7 @@ public final class DiagnosticHandoffActivity extends Activity {
     private TextView instructions;
     private TextView code, status, waiting, results;
     private Button create, open, revoke;
+    private boolean pickerUnavailable;
     private CancellationSignal pending;
     private long expiresElapsed, readDeadline;
     private final Runnable expire = this::refresh;
@@ -71,7 +72,22 @@ public final class DiagnosticHandoffActivity extends Activity {
             if (!refresh()) return;
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
             i.putExtra(Intent.EXTRA_LOCAL_ONLY,true);
-            try { startActivityForResult(i,PICK); } catch (android.content.ActivityNotFoundException unavailable) { status.setText("This device has no document picker."); }
+            try {
+                startActivityForResult(i, PICK);
+                if (pickerUnavailable && pairing != null && pending == null) {
+                    status.setText("Enter this code in the Windows handoff tool. Expires " + time(pairing.expires()) + ".");
+                }
+                pickerUnavailable = false;
+            } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
+                // A delayed refusal must not overwrite the expired-pairing notice.
+                refresh();
+                if (open.isEnabled()) {
+                    pickerUnavailable = true;
+                    status.setText(unavailable instanceof SecurityException
+                            ? "This device blocked the document picker. Try again when access is available."
+                            : "This device has no document picker.");
+                }
+            }
         });
         revoke = button(panel, "Revoke pairing", () -> {
             clearPair(); status.setText("Pairing revoked. Previously exported files for this pairing cannot be opened here."); refresh();
@@ -106,6 +122,7 @@ public final class DiagnosticHandoffActivity extends Activity {
     }
     private static String time(long seconds) { return DateFormat.getDateTimeInstance().format(new Date(seconds * 1000L)); }
     private void clearPair() {
+        pickerUnavailable = false;
         ui.removeCallbacks(expire);
         if (pending != null) pending.cancel();
         if (pairing != null) pairing.revoke();
