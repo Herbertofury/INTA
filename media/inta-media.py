@@ -307,7 +307,14 @@ def build_app():
             else:
                 responses.put(("ISO ready · SHA-256 checksum matched", None))
 
-        threading.Thread(target=worker, daemon=True).start()
+        transfer = None
+        try:
+            transfer = threading.Thread(target=worker, daemon=True)
+            transfer.start()
+        except (RuntimeError, OSError):
+            # A started worker owns its result. Its identifier survives even after it exits.
+            if transfer is None or transfer.ident is None:
+                responses.put(("", "The transfer could not start. Try again or restart this app."))
         root.after(150, collect)
 
     def download():
