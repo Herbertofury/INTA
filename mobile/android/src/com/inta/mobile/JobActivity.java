@@ -308,6 +308,7 @@ public final class JobActivity extends Activity {
             edit.putString("minutes", billableMinutes.getText().toString());
             edit.putBoolean("business", business.isChecked());
             edit.putBoolean("saving", billingPending);
+            edit.putLongArray("baseline", invoiceValues(savedInvoice));
         }
         if (edit != null) saved.putBundle("invoice-edit", edit);
     }
@@ -516,6 +517,12 @@ public final class JobActivity extends Activity {
         });
     }
 
+    private static long[] invoiceValues(InvoiceDraft invoice) {
+        if (invoice == null) return null;
+        return new long[] { invoice.rateCents, invoice.minutes,
+                invoice.profile == InvoiceDraft.Profile.BUSINESS ? 1 : 0 };
+    }
+
     private boolean restoreBillingEdit() {
         Bundle edit = restoredBilling;
         if (edit == null || !book.current.equals(edit.getString("job"))
@@ -530,9 +537,12 @@ public final class JobActivity extends Activity {
             try {
                 InvoiceDraft submitted = InvoiceDraft.prepare(state, hourly, minutes,
                         commercial ? InvoiceDraft.Profile.BUSINESS : InvoiceDraft.Profile.RESIDENTIAL);
-                if (submitted.rateCents == savedInvoice.rateCents && submitted.minutes == savedInvoice.minutes
-                        && submitted.profile == savedInvoice.profile) return false;
+                if (java.util.Arrays.equals(invoiceValues(submitted), invoiceValues(savedInvoice))) return false;
             } catch (IllegalArgumentException invalid) { /* Keep the partial input editable. */ }
+        }
+        if (!java.util.Arrays.equals(edit.getLongArray("baseline"), invoiceValues(savedInvoice))) {
+            billingStatus.append("\nThe saved invoice changed. Earlier edits were not applied.");
+            return false;
         }
         rate.setText(hourly);
         billableMinutes.setText(minutes);
