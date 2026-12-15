@@ -8,8 +8,22 @@ and System Tools. Startup Items, App Uninstaller, Disk Space Analysis and
 System Optimization contain their existing native previews. Other categories
 explain the current limit; they do not run unavailable cleanup or repair actions.
 The tool search and INTA Recommended filter apply only to the current category.
-The last selected category is saved in the portable app’s `state/` folder on
-close if writable; otherwise there is no roaming or AppData fallback.
+The standalone extracted preview (`INTA.Desktop.exe`) saves its last manually
+selected category on close and its Favorite Tweaks bookmarks in `state/` next
+to the executable, when writable. It does not fall back to AppData or roaming
+storage if that folder cannot be written.
+
+The bundled `INTA System Tools.exe` keeps these preferences outside the verified
+payload, in a separate `system-tools` folder under Desktop's state root:
+
+- Installed Desktop: `%LOCALAPPDATA%\INTA\state\system-tools` by default.
+- Official portable Desktop: `state/system-tools/` in the folder that contains `base/`.
+- With a valid explicit `INTA_DATA_DIR`: the `system-tools` folder under that
+  directory. A rejected explicit path does not make the app save elsewhere.
+
+These locations describe the current preference layout, not a supported
+migration or restore procedure. Do not put preference files inside the verified
+payload.
 
 The Startup Items inventory shows schema-2 registration names and provenance. It does not
 infer enabled state. The Windows Settings button opens the system Startup
