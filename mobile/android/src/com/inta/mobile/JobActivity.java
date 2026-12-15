@@ -325,7 +325,8 @@ public final class JobActivity extends Activity {
         if (staleHandoff || billingDamaged) { recreate(); return; }
         if (state == null || !billingLoaded || billingPending || writingHandoff || pendingHandoff != null) return;
         String report = JobHandoff.review(book, state, savedInvoice, STEPS);
-        new AlertDialog.Builder(this).setTitle("Review service handoff").setMessage(report)
+        String preview = invoiceEdited ? "Unsaved invoice edits are not included in this export.\n\n" + report : report;
+        new AlertDialog.Builder(this).setTitle("Review service handoff").setMessage(preview)
                 .setNegativeButton("Cancel", null).setPositiveButton("Choose save location", (dialog, which) -> {
                     pendingHandoff = JobHandoff.reviewKey(book.current, report);
                     updateHandoff();
