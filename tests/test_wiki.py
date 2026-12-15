@@ -91,6 +91,44 @@ A["Windows"] --> B["PowerShell"]
         self.assertTrue(any('unlinked' in x for x in result['errors']))
         self.assertTrue(any('missing Wiki page' in x for x in result['errors']))
 
+    def test_clickable_wiki_icons_are_audited_like_markdown_links(self):
+        page = {
+            'wiki/Home.md': """<a href="https://github.com/Herbertofury/INTA/wiki/Missing"><img alt="tool"></a>
+<A CLASS='tool' HREF='https://github.com/Herbertofury/INTA/wiki/Tools#absent'>Bad section</A>
+<a href="Tools#tools">Working relative section</a>
+<a href="https://github.com/Herbertofury/INTA/wiki-archive">Outside the wiki</a>
+<a href="https://example.com/?id=1&amp;utm_source=ref">Tracking parameter</a>
+<a href="http://example.com/download">Non-HTTPS tool</a>
+<a href="https://[invalid/download">Malformed URL</a>
+[Working markdown](Tools)
+""",
+            'wiki/Tools.md': '# Tools\n',
+        }
+        result = audit.inspect(page, {}, [])
+        self.assertEqual(result['inlineLinks'], 1)
+        self.assertEqual(result['htmlLinks'], 7)
+        self.assertEqual(result['errors'], [
+            'Home: missing Wiki page Missing',
+            'Home: missing anchor Tools#absent',
+            'Home: tracking destination https://example.com/?id=1&utm_source=ref',
+            'Home: non-HTTPS destination http://example.com/download',
+            'Home: malformed destination https://[invalid/download',
+        ])
+
+    def test_non_clickable_html_and_examples_are_not_audited_as_links(self):
+        text = """<!-- <a href="Missing-comment">Example</a> -->
+`<a href="Missing-inline">Example</a>`
+~~~html
+<a href="Missing-fenced">Example</a>
+~~~
+<a id="local"></a>
+<img src="Missing-image">
+<a href="#local">Working local anchor</a>
+"""
+        result = audit.inspect({'wiki/Home.md': text}, {}, [])
+        self.assertEqual(result['htmlLinks'], 1)
+        self.assertEqual(result['errors'], [])
+
     def test_sidebar_exposes_every_scenario_and_tool_category_without_expansion(self):
         output = build.build_outputs()
         sidebar = brand_markup.strip_icons(output['wiki/_Sidebar.md'])
