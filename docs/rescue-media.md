@@ -97,7 +97,7 @@ Copy `site/index.html` to the <a href="https://www.ventoy.net/en/download.html" 
 - [ ] Hibernated or dirty filesystems are handled through the appropriate [recovery guide](https://github.com/Herbertofury/INTA/wiki/Job-failing-drive) before writes.
 - [ ] <a href="https://learn.microsoft.com/en-us/windows/security/operating-system-security/data-protection/bitlocker/" title="Open BitLocker official download or service page" aria-label="Open BitLocker official download or service page" data-inta-brand="app-bitlocker"><img src="https://raw.githubusercontent.com/Herbertofury/INTA/main/assets/brand-icons/4538691198fe0ea7526e.png" alt="BitLocker official page" width="18" height="18" valign="middle" /></a> [BitLocker recovery readiness](https://github.com/Herbertofury/INTA/wiki/Job-boot-recovery) is established where applicable.
 - [ ] Required tools and detection data have their own freshness record.
-- [ ] Important evidence can be exported before the live session shuts down.
+- [ ] Before restarting or shutting down stock Recovery, confirm needed notes and logs open from a separate approved destination. Don’t rely on the live session’s Desktop or Home to retain them.
 - [ ] The offline knowledge copy opens and the needed hardware is visible.
 - [ ] Online AI and remote sessions are signed out or closed before handoff.
 
