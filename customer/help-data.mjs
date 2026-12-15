@@ -64,6 +64,7 @@ export const SOURCES = Object.freeze({
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
+  windowsZip:{label:'Microsoft: zip and unzip files in Windows',url:'https://support.microsoft.com/en-us/windows/experience/storage-filemanagement/zip-and-unzip-files'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
   memory:{label:'Intel memory form factor and compatibility guide',url:'https://www.intel.com/content/www/us/en/gaming/resources/how-much-ram-gaming.html'},
   processor:{label:'Intel processor upgrade compatibility',url:'https://www.intel.com/content/www/us/en/support/articles/000005682/processors.html'},
@@ -136,6 +137,13 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function zipExtractIssue(value){
+  const text=clean(value).toLowerCase();
+  if(/\b(?:zip code|postal code|blocked attachment|blocks? (?:a |the )?zip attachment|can.t download|cannot download|not downloaded|missing files|lost files|deleted files|recover files|drive (?:clicking|clicks|grinding))\b/u.test(text))return false;
+  return /\b(?:unzip|extract all)\b/u.test(text)
+    || (/\b(?:zip(?:ped)? (?:file|archive|folder)|compressed folder)\b|\.zip\b/u.test(text)
+      && /\b(?:extract\w*|unpack\w*|invalid|corrupt\w*|can.t open|cannot open|won.t open|password)\b/u.test(text));
+}
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
@@ -144,6 +152,7 @@ export function inferCategory(text='',part=''){
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
+  if(zipExtractIssue(s))return 'storage';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
   if(/monitor|display|screen|graphics|\bgpu\b/u.test(s))return 'display';
@@ -240,7 +249,19 @@ function malwareSteps(c){
 export function buildHelpGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
-  if(c.category==='popup'||c.category==='malware'){
+  const zipExtract=c.category==='storage'&&(isWindows(c)||c.os==='unknown')&&zipExtractIssue(c.issue);
+  if(zipExtract){
+    base.questions=['os'];
+    base.title='Open a ZIP safely in Windows.';
+    base.intro='Opening a ZIP lets you look inside it. Extracting makes separate files you can open without working inside the archive.';
+    base.firstActions=['Keep the original ZIP.','Make sure you expected it and trust the source.','Use Extract All into a new, empty local folder.'];
+    base.steps=[
+      step('zip-source','Check that the ZIP is safe to open',['Make sure the download has finished and the name ends in .zip.','If it was unexpected or the sender or site is unfamiliar, stop. Verify the source separately; do not run files inside it or turn off protection.','Keep the original ZIP unchanged. If you know the source publishes a file size or checksum, compare it before retrying.'],'You have the intended ZIP from a source you trust.'),
+      step('zip-extract','Extract to a new local folder',['In File Explorer, right-click the ZIP, choose Extract All, then select a new, empty folder you can write to.','Make sure the destination has room for the extracted files, which can be larger than the ZIP.','When extraction finishes, open the destination and check that the expected files are there. Open a known document from that folder, not from inside the ZIP.'],'The expected files appear in the new folder, and the original ZIP is unchanged.',['windowsZip']),
+      step('zip-error','Use the exact error to choose what to check',['If Windows says the ZIP is invalid or incomplete, keep it and download a separate copy only from the trusted source. Compare the file size or checksum if one is provided.','A request for a password is different from a damaged ZIP. Windows’ built-in tools don’t handle encrypted archives in all cases. Ask the sender what format and approved app to use, and do not share the password in a help request.','If Windows reports a space or access problem, use another local folder with free space and normal write access. Don’t change system permissions or turn off security.'],'You know whether the issue is with the copy, its encryption, or the destination, or you have the exact message to share.',['windowsZip']),
+    ];
+    base.escalation='Send INTA the exact extraction error, file extension, approximate size, and what you tried. Leave out passwords and private file contents.';
+  }else if(c.category==='popup'||c.category==='malware'){
     base.title=c.popup==='remote'?'Let’s secure the computer first.':c.category==='malware'?'Check suspicious software.':'Let’s stop those unwanted alerts.';
     base.intro='A website notification can look alarming without proving an infection. The kind of alert decides the next step.';
     base.questions=['os','browser','popup'];
@@ -300,6 +321,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(zipExtract)base.key+='|zip-extract';
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -342,5 +364,6 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const rebuilt=createHelpState(context);
+  return helpRequestContext(changed||rebuilt.guide.key!==state.guide.key?rebuilt:{...state,context},intent);
 }
