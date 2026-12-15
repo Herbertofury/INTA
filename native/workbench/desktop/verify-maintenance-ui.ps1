@@ -191,6 +191,10 @@ try {
     $null = Wait-Until { Find-Name $width } 'The sanitized width did not render.'
     if ($imageBox.GetCurrentPattern($valuePattern).Current.Value -ne '') { throw 'Image report input was retained.' }
     $refused = 'Needs review: paste a complete, supported CLI Anything image report.'
+    $imageReview.GetCurrentPattern($invokePattern).Invoke()
+    $null = Wait-Until { Find-Name $refused } 'An empty repeat review was not refused.'
+    if ((Find-Name $width) -or (Find-Name 'Reported image type: PNG')) { throw 'Image rows survived an empty repeat review.' }
+    Write-Host 'Empty image re-review cleared the previous report.'
     foreach ($invalid in @($png.Replace('"schema":1','"schema":1,"schema":1'),
         $png.Replace('"value":120','"value":true'), $png.Replace('"value":120','"value":120,"GPS":"private"'),
         ($png + '{}'), $png.Replace('"tag":"ImageHeight"','"tag":"ImageWidth"'))) {
