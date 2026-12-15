@@ -190,6 +190,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
                     evidence = "Native Service handoff heading verified.\n";
                 }
                 verifyHandoff(activity);
+                evidence += "Handoff review warned for unsaved invoice edits; export matched the unedited review bytes.\n";
             } else if ("start".equals(stage)) {
                 find(activity, "Paused on this phone.", false);
                 TextView billing=find(activity,"Invoice draft",false);
@@ -359,12 +360,21 @@ public final class OfflineJobAcceptance extends Instrumentation {
         verifyTextExport(activity, "Review handoff export", "Reviewed handoff saved.", report ->
             require(report.startsWith("INTA service handoff\n") && report.contains("[x] Confirm scope and back up")
                 && report.contains("Billing profile: Business") && report.contains("Billable minutes: 5")
-                && report.contains("Draft subtotal: 7.92"), "unexpected handoff contents"));
+                && report.contains("Draft subtotal: 7.92"), "unexpected handoff contents"), () -> {
+            runOnMainSync(() -> ((EditText) byDescription(activity.getWindow().getDecorView(),
+                    "Hourly rate (USD)")).setText("120.00"));
+            find(activity, "Unsaved preview · Draft subtotal US$10.00", false);
+        });
         require(seconds(activity) == recorded, "export altered the source timer");
     }
 
     private void verifyTextExport(Activity activity, String button, String completed,
             java.util.function.Consumer<String> checkReport) throws Exception {
+        verifyTextExport(activity, button, completed, checkReport, null);
+    }
+
+    private void verifyTextExport(Activity activity, String button, String completed,
+            java.util.function.Consumer<String> checkReport, Runnable editAfterReviewCancel) throws Exception {
         var resolver = getTargetContext().getContentResolver();
         ContentValues file = new ContentValues();
         file.put(MediaStore.Downloads.DISPLAY_NAME, "inta-ci-handoff-" + SystemClock.elapsedRealtime() + ".txt");
@@ -379,29 +389,60 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 bytes.write(original);
             }
             press(activity, button);
+            String savedPreview = editAfterReviewCancel == null ? null : handoffReviewMessage();
+            if (savedPreview != null) {
+                require(savedPreview.startsWith("INTA service handoff\n"), "unedited handoff review added a warning");
+                checkReport.accept(savedPreview);
+            }
             clickDialog("Cancel", "android:id/button2");
             find(activity, button, true);
             try (InputStream bytes = resolver.openInputStream(uri)) {
                 require(bytes != null && Arrays.equals(bytes.readAllBytes(), original), "cancel changed the test file");
             }
+            if (editAfterReviewCancel != null) editAfterReviewCancel.run();
             IntentFilter create = new IntentFilter(Intent.ACTION_CREATE_DOCUMENT, "text/plain");
             create.addCategory(Intent.CATEGORY_OPENABLE);
             var monitor = addMonitor(create,
                     new ActivityResult(Activity.RESULT_OK, new Intent().setData(uri)), true);
             try {
                 press(activity, button);
+                if (savedPreview != null) {
+                    require(("Unsaved invoice edits are not included in this export.\n\n" + savedPreview)
+                            .equals(handoffReviewMessage()), "handoff warning or saved preview differs after an unsaved edit");
+                }
                 clickDialog("Choose save location", "android:id/button1");
                 find(activity, completed, false);
                 require(monitor.getHits() == 1, "Android create-document action was not launched");
             } finally { removeMonitor(monitor); }
             try (InputStream bytes = resolver.openInputStream(uri)) {
                 require(bytes != null, "document provider did not return an export");
-                String report = new String(bytes.readAllBytes(), StandardCharsets.UTF_8);
-                checkReport.accept(report);
+                byte[] exported = bytes.readAllBytes();
+                if (savedPreview != null)
+                    require(Arrays.equals(exported, savedPreview.getBytes(StandardCharsets.UTF_8)),
+                            "a review-only warning or unsaved invoice edits changed the exported bytes");
+                checkReport.accept(new String(exported, StandardCharsets.UTF_8));
             }
         } finally {
             resolver.delete(uri, null, null);
         }
+    }
+
+    private String handoffReviewMessage() {
+        var automation = getUiAutomation();
+        var service = automation.getServiceInfo();
+        service.flags |= AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
+        automation.setServiceInfo(service);
+        long deadline = SystemClock.uptimeMillis() + 8000;
+        do {
+            AccessibilityNodeInfo root = automation.getRootInActiveWindow();
+            if (root != null) {
+                for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByViewId("android:id/message")) {
+                    if (node.getText() != null) return node.getText().toString();
+                }
+            }
+            SystemClock.sleep(100);
+        } while (SystemClock.uptimeMillis() < deadline);
+        throw new AssertionError("missing service handoff review message");
     }
 
     private void awaitProfile(Activity activity, int expected) {
