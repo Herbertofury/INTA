@@ -59,6 +59,7 @@ export const SOURCES = Object.freeze({
   printerWindows:{label:'Microsoft printer connection and printing help',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-printer-connection-and-printing-problems-in-windows'},
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
+  appAudio:{label:'Microsoft troubleshooting for sound in one app',url:'https://support.microsoft.com/en-us/windows/hardware/audio/fix-app-audio-not-working-while-system-sounds-work-in-windows'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
@@ -136,6 +137,16 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function oneAppAudioIssue(text){
+  if(/\b(?:mic|microphone|no output device|no audio output device|no sound anywhere|all apps (?:are )?(?:silent|muted))\b/iu.test(text))return false;
+  const silent=/\b(?:no (?:sound|audio)|cannot hear|can[’']?t hear|silent|muted|(?:audio|sound) (?:isn[’']t working|doesn[’']t work|not working|stopped))\b/iu;
+  const one=/\b(?:only (?:in )?(?:one|this|that) app|(?:one|this|that) app (?:alone|has no (?:sound|audio)|is (?:silent|muted))|(?:other apps|system sounds|sound elsewhere|audio elsewhere)(?:\s+(?:still|do|can|are|is|all))*\s+(?:works?|working|plays?|playing|fine))\b/iu;
+  return silent.test(text)&&one.test(text);
+}
+function appAudioVariant(c){
+  return c.category==='performance'&&(isWindows(c)||c.os==='unknown')&&oneAppAudioIssue(c.issue)?'one-app-audio':'';
+}
+
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
@@ -143,6 +154,7 @@ export function inferCategory(text='',part=''){
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
+  if(oneAppAudioIssue(s))return 'performance';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
@@ -289,6 +301,19 @@ export function buildHelpGuide(input={}){
     const damage=/smoke|spark|burning|swollen|liquid|spill/u.test(c.issue.toLowerCase());
     base.questions=['model'];base.title=damage?'Stop using the damaged equipment.':'Check the power path.';base.firstActions=damage?['Stop using the affected equipment.','Disconnect external power only if you can do so safely.','Tell INTA about the smell, spill, swelling or damage.']:['Check the outlet, power strip and cable.','Look for charging or power lights.','Note any beep or flashing-light pattern.'];
     base.steps=damage?[step('power-damage','Leave damaged parts alone',['Do not keep trying to start equipment that is smoking, sparking, swollen or liquid-damaged.','Do not open a power supply or puncture a battery.','Keep clear of an active electrical hazard and seek local emergency assistance if there is fire or immediate danger.'],'The damaged equipment is out of use while the situation is assessed.'),step('power-record','Describe the event',['Tell INTA the device model, what happened and whether it was connected to power.','Keep valuable files in mind; tell us if they have a separate backup.','Use the request controls below to arrange an assessment.'],'INTA can plan an appropriate hardware and data check.')]:[step('power-cable','Check external power',['Check that the cable or correct-rated charger is fully seated and the power strip is switched on.','Try an outlet you know works, if it is safe and accessible.','For a desktop, check the external power-supply switch; do not open the supply.'],'Power reaches the device or a particular outlet, adapter or cable is suspect.'),step('power-signs','Read the startup clues',['Press the normal power button once and observe lights, fans, beeps and the screen.','Record the exact beep or flashing pattern and the computer model.','If it sounds as though it starts but the screen is blank, use the Monitor & graphics guide.'],'You distinguish no power from a computer starting without a picture.',['display']),step('power-request','Match the replacement correctly',['Send INTA the computer model and the label from its charger or power supply, without serial numbers you do not need to share.','Connector shape alone does not establish electrical compatibility.','Ask for a checked replacement or diagnostic visit before purchasing parts.'],'The requested part can be checked against the real computer.')];
+  }else if(appAudioVariant(c)){
+    base.variant=appAudioVariant(c);
+    base.questions=['os'];
+    base.title='Check the sound in the affected app.';
+    base.intro='When other apps still have sound, check the quiet app before changing drivers or restarting Windows audio.';
+    base.firstActions=['Play a short sample in the affected app at a comfortable level.','Compare another app using the same speakers or headphones.','If nothing has sound or the device is missing, report that as a wider issue.'];
+    base.steps=c.os==='unknown'?[
+      step('app-audio-platform','Confirm which device has the sound problem',['Choose the operating system of the affected device above.','Check the app’s own mute button and, in a browser, whether the tab is muted.','Tell INTA whether another app can play through the same speakers or headphones.'],'You know whether the issue affects one app on the same output.'),
+    ]:[
+      step('app-audio-volume','Check only the affected app’s volume',[c.os==='windows11'?'With the app playing, open Settings → System → Sound → Volume mixer and look under Apps.':'With the app playing, right-click the Windows taskbar speaker and choose Open Volume Mixer. Look for that app’s slider.','Check the app, player or browser tab for its own mute control. If the app is not listed, start a short sample and check again before changing anything.','Unmute just the affected app at a comfortable volume. Leave the other sliders alone.'],'That app plays on the expected device, or its volume is ruled out.',['appAudio']),
+      step('app-audio-output','Compare the app’s output with the working one',[c.os==='windows11'?'In Volume mixer, open the affected app’s row and check its Output device if shown. Choose the same working speakers or headphones, or Default if it already uses them.':'Check the app’s own Speaker or Output setting if it offers one. Select the same known-working output as the comparison app, not an unfamiliar device.','Test the same short sample again. If audio is silent in every app or the device is absent, stop treating it as a single-app problem.','If the comparison still works but this app is silent, report just the app name and output label. Do not reset every app, restart audio services during a call, or remove drivers for this check.'],'You have confirmed sound from that app or isolated the problem to it.',['appAudio']),
+    ];
+    base.escalation='Tell INTA which app is quiet, which one plays on the same output, and what the affected app showed for mute and output.';
   }else if(c.category==='memory'||c.category==='performance'||c.category==='hardware'){
     base.questions=c.category==='performance'?['os','model','app']:['os','model'];base.title=c.category==='memory'?'Find out whether memory is the bottleneck.':c.category==='hardware'?'Choose parts that fit the real computer.':'Let’s find what is slowing things down.';
     base.firstActions=['Save your work and note when the problem happens.','Check which resource is busy during the slowdown.','Tell us the computer model and any recent changes.'];
@@ -299,7 +324,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||'',...(base.variant?[base.variant]:[])].join('|');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -342,5 +367,6 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const changedVariant=appAudioVariant(context)!==(state.guide.variant||'');
+  return helpRequestContext(changed||changedVariant?createHelpState(context):{...state,context},intent);
 }
