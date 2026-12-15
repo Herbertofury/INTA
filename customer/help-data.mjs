@@ -35,7 +35,18 @@ export const POPUP_TYPES = Object.freeze([
   {id:'downloaded',label:'I downloaded or installed something'},
   {id:'remote',label:'I let someone connect to the computer'},
 ]);
+const MS_FILESYSTEM_LIMITS='https://learn.microsoft.com/en-us/windows/win32/fileio/filesystem-functionality-comparison/';
 export const SOURCES = Object.freeze({
+  windowsAppControl:{label:'Microsoft: Windows app and browser protection',url:'https://support.microsoft.com/en-us/windows/security/windows-security/app-browser-control-in-the-windows-security-app'},
+  windowsProtectionHistory:{label:'Microsoft: Windows Security Protection History',url:'https://support.microsoft.com/en-us/windows/security/windows-security/protection-history-in-the-windows-security-app'},
+  chromeCertificate:{label:'Google: Chrome connection and certificate errors',url:'https://support.google.com/chrome/answer/95669'},
+  firefoxCertificate:{label:'Mozilla: time-related errors on secure websites',url:'https://support.mozilla.org/en-US/kb/troubleshoot-time-errors-secure-websites'},
+  temporaryProfile:{label:'Microsoft: Windows temporary profile sign-in',url:'https://support.microsoft.com/en-us/windows/security/identity-signin/we-can-t-sign-in-to-your-account-error-message'},
+  fileSizeLimits:{label:'Microsoft: file-size limits by drive format',url:MS_FILESYSTEM_LIMITS},
+  macDiskFormats:{label:'Apple: disk formats for Mac and Windows',url:'https://support.apple.com/guide/disk-utility/file-system-formats-dsku19ed921c/mac'},
+  filePathLengths:{label:'Microsoft: file path limits in Windows, Office and OneDrive',url:'https://support.microsoft.com/en-us/onedrive/what-are-file-path-length-limits'},
+  iphoneHotspot:{label:'Apple: Personal Hotspot troubleshooting',url:'https://support.apple.com/en-us/119837'},
+  usbCDisplay:{label:'Microsoft: USB-C display connection troubleshooting',url:'https://support.microsoft.com/en-gb/windows/hardware/usb/fix-usb-c-problems-in-windows'},
   chromeNotifications:{label:'Chrome notification settings',url:'https://support.google.com/chrome/answer/3220216'},
   chromeAndroid:{label:'Chrome for Android notification settings',url:'https://support.google.com/chrome/answer/3220216?co=GENIE.Platform%3DAndroid&hl=en'},
   androidNotifications:{label:'Android app notification controls',url:'https://support.google.com/android/answer/9079661'},
@@ -59,8 +70,16 @@ export const SOURCES = Object.freeze({
   printerWindows:{label:'Microsoft printer connection and printing help',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-printer-connection-and-printing-problems-in-windows'},
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
+  oneDrivePending:{label:'Microsoft OneDrive Sync pending guidance',url:'https://support.microsoft.com/en-us/onedrive/onedrive-is-stuck-on-sync-pending'},
+  oneDriveProcessing:{label:'Microsoft OneDrive Processing changes guidance',url:'https://support.microsoft.com/en-us/onedrive/troubleshoot-onedrive-sync-issues-stuck-on-processing-changes'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
+  windowsDefaults:{label:'Microsoft: Change default apps in Windows',url:'https://support.microsoft.com/en-us/windows/apps/change-default-apps-in-windows'},
+  outlookTeamsBrowser:{label:'Microsoft: Change link handling in Outlook and Teams',url:'https://support.microsoft.com/en-us/outlook/web-links-from-outlook-emails-and-teams-chats-open-in-microsoft-edge'},
+  windowsSnipping:{label:'Microsoft: Capture and save screenshots with Snipping Tool',url:'https://support.microsoft.com/en-us/windows/apps/use-snipping-tool-to-capture-screenshots'},
+  windowsScreenshotKeys:{label:'Microsoft: Windows screenshot keyboard shortcuts',url:'https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
+  outlookPersonalStorage:{label:'Outlook.com mailbox and Microsoft cloud limits',url:'https://support.microsoft.com/en-us/outlook/storage-limits-in-outlook-com'},
+  outlookWorkStorage:{label:'Microsoft work or school mailbox limits',url:'https://support.microsoft.com/en-us/outlook/mailbox-storage-limits-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
@@ -90,7 +109,7 @@ export const PRINTERS = Object.freeze([
 const LIMIT=1200, clean=(s,n=LIMIT)=>typeof s==='string'?s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/gu,'').trim().slice(0,n):'';
 const enumId=(value,options,fallback='unknown')=>options.some(x=>x.id===value)?value:fallback;
 export function safeHelpURL(url){
-  try {const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&['support.google.com','support.microsoft.com','support.mozilla.org','support.apple.com','support.brave.app','help.opera.com','help.vivaldi.com','www.malwarebytes.com','help.malwarebytes.com','www.bitdefender.com','support.hp.com','support.brother.com','epson.com','support.epson.com','www.usa.canon.com','www.seagate.com','www.intel.com'].includes(u.hostname)?u.href:null;}catch{return null;}
+  try {const u=new URL(url);if(u.href===MS_FILESYSTEM_LIMITS)return u.href;return u.protocol==='https:'&&!u.username&&!u.password&&['support.google.com','support.microsoft.com','support.mozilla.org','support.apple.com','support.brave.app','help.opera.com','help.vivaldi.com','www.malwarebytes.com','help.malwarebytes.com','www.bitdefender.com','support.hp.com','support.brother.com','epson.com','support.epson.com','www.usa.canon.com','www.seagate.com','www.intel.com'].includes(u.hostname)?u.href:null;}catch{return null;}
 }
 const modelWords=value=>clean(value,160).toLowerCase().replace(/[^a-z0-9]+/gu,' ').trim().split(/\s+/u).filter(Boolean);
 const printerBrands=value=>PRINTER_MANUFACTURERS.filter(m=>new RegExp(`\\b${m.id}\\b`,'iu').test(clean(value)));
@@ -136,18 +155,142 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function appBlockWarning(issue){
+  if(/\b(?:scam|fake|remote (?:access|control)|tech support|browser (?:tab|pop.up)|ran (?:it|the installer)|installed (?:it|anyway)|malware|trojan|virus|ransom\w*)\b/iu.test(issue))return '';
+  if(/\bsmart app control\b/iu.test(issue)&&/\b(?:block\w*|warn\w*|prevent\w*)\b/iu.test(issue))return 'smart-app-control';
+  if(/\bwindows protected your pc\b/iu.test(issue)||/\bsmartscreen\b/iu.test(issue)&&/\b(?:block\w*|unrecognized|prevent\w*)\b/iu.test(issue))return 'smartscreen';
+  return '';
+}
+const appBlockRoute=c=>['malware','popup'].includes(c.category)&&c.popup!=='remote'&&['unknown','windows10','windows11'].includes(c.os)?appBlockWarning(c.issue):'';
+function certificateWarning(issue=''){
+  if(/\b(?:scam|fake|tech support|remote access|malware|virus|phishing|smok\w*|burning|liquid|spill)\b/iu.test(issue))return '';
+  if(/\b(?:err_cert_date_invalid|sec_error_expired_certificate|mozilla_pkix_error_not_yet_valid_certificate|your (?:computer )?clock is (?:ahead|behind|wrong))\b/iu.test(issue))return 'certificate-date';
+  return /\b(?:your connection (?:is not|isn['’]t) private|certificate (?:error|warning)|err_cert_authority_invalid|err_cert_common_name_invalid|sec_error_unknown_issuer)\b/iu.test(issue)?'certificate-trust':'';
+}
+const certificateRoute=c=>c.category==='popup'&&!['remote','downloaded'].includes(c.popup)?certificateWarning(c.issue):'';
+function browserLinkRoute(issue){
+  if(/\b(?:macos|macbook|mac|ios|iphone|ipad|android|chromebook|chromeos|linux|ubuntu|phishing|scam|suspicious|popup|pop-up|redirects?|pdf|mailto|spreadsheet)\b|\b(?:file|document|sharepoint|onedrive)\s+links?\b|\b(?:won.t|doesn.t|cannot|can.t|not)\s+open\b/iu.test(issue))return '';
+  const webLink=/\b(?:hyperlinks?|web links?|website links?|links?)\b/iu.test(issue);
+  const mismatch=/\b(?:wrong browser|different browser|default browser|keeps? opening in|always opens? in)\b|\bopens?(?: (?:web )?(?:hyper)?links?)? in .{1,40}?\b(?:instead|not)\b/iu.test(issue);
+  if(!webLink||!mismatch)return '';
+  if(/\boutlook\b/iu.test(issue)){
+    if(/\b(?:outlook\.com|outlook on the web|outlook web|webmail)\b/iu.test(issue))return '';
+    if(/\bclassic outlook\b/iu.test(issue))return 'classic-outlook';
+    if(/\bnew outlook\b/iu.test(issue))return 'new-outlook';
+    return 'outlook';
+  }
+  if(/\b(?:microsoft )?teams\b/iu.test(issue))return 'teams';
+  return 'windows';
+}
+const defaultLinkRoute=c=>['unknown','windows10','windows11'].includes(c.os)&&['email','performance','other'].includes(c.category)?browserLinkRoute(c.issue):'';
+const screenshotSubject=/\b(?:screenshots?|screen shots?|screen snip\w*|snipping tool|print\s?screen|prt\s?sc\w*)\b|\b(?:win(?:dows)?|windows logo key)\s*\+\s*shift\s*\+\s*s\b/iu;
+const screenshotWindows=/\b(?:windows|win\s*(?:10|11)|snipping tool|print\s?screen|prt\s?sc\w*)\b|\bwin\s*\+\s*shift\s*\+\s*s\b/iu;
+const deletedScreenshot=/\bdeleted\s+(?:(?:my|the|a|some|saved)\s+){0,3}(?:screenshots?|screen shots?)\b|\b(?:screenshots?|screen shots?)\s+(?:(?:was|were|got|are)\s+)?deleted\b/iu;
+function screenshotRoute(c){
+  const s=c.issue;
+  if(!['display','performance','storage','other'].includes(c.category)||!['unknown','windows10','windows11'].includes(c.os))return '';
+  if(!screenshotSubject.test(s)||c.os==='unknown'&&!screenshotWindows.test(s))return '';
+  if(/\b(?:deleted?|erased?|recycle bin|formatted?|ransom\w*|black screen|screen recording|recording|battery|printing|printer|ios|iphone|ipad|macos|macbook|android|chromeos|chromebook|linux|ubuntu)\b/iu.test(s))return '';
+  if(/\b(?:not opening|won.t open|doesn.t open|not launching|shortcut .{0,16}(?:not work\w*|doesn.t work)|nothing happens|not working|doesn.t work|does not work|stopped working|unable to capture|can.t (?:take|capture)|cannot (?:take|capture))\b/iu.test(s))return 'capture';
+  if(/\b(?:not sav\w+|aren.t sav\w+|isn.t sav\w+|won.t save|doesn.t save|didn.t save|can.t find|cannot find|where|missing|lost|clipboard|not showing|save location)\b/iu.test(s))return 'save';
+  return '';
+}
+function temporaryWindowsProfile(issue){
+  if(/\b(?:clicking|grinding|ransom\w*|malware|scam|phishing|fake|browser|smok\w*|spark\w*|burning|liquid|spill)\b/iu.test(issue))return false;
+  return /\b(?:signed|logged) (?:in|on) (?:with|to) (?:a )?temporary profile\b/iu.test(issue)||
+    /\bwindows\b/iu.test(issue)&&/\b(?:temporary (?:user )?profile|(?:we|windows) (?:can['’]t|cannot) sign in ?to your account)\b/iu.test(issue);
+}
+const temporaryProfileRoute=c=>c.category==='storage'&&['windows11','windows10','unknown'].includes(c.os)&&temporaryWindowsProfile(c.issue);
+function driveFileSizeIssue(issue){
+  if(/\b(?:click\w*|grind\w*|ransom\w*|encrypt\w*|deleted|lost|scam|malware|format the disk|format the drive|write.protected)\b/iu.test(issue))return false;
+  return /\btoo large for (?:the )?destination file system\b/iu.test(issue)||
+    /\b(?:fat32|usb (?:flash )?(?:drive|stick)|thumb drive|flash drive|external (?:drive|disk))\b/iu.test(issue)&&
+    /\b(?:file (?:is )?too (?:large|big)|(?:large|big) file)\b/iu.test(issue);
+}
+const driveFileSizeRoute=c=>c.category==='storage'&&driveFileSizeIssue(c.issue);
+function longFilePath(issue){
+  if(/\b(?:lost|deleted|grinding|clicking|ransom\w*|smok\w*|burning|liquid|spill|scam|phishing|malware)\b|\bmissing files\b/iu.test(issue))return '';
+  if(!/\b(?:destination path too long|file path (?:is )?too long|file ?name (?:is )?too long|path (?:is )?too long)\b/iu.test(issue))return '';
+  if(/\b(?:website|url|browser|link)\b/iu.test(issue)&&!/\b(?:file|folder|onedrive|sharepoint|extract)\b/iu.test(issue))return '';
+  return /\b(?:onedrive|sharepoint|sync(?:ing)?)\b/iu.test(issue)?'cloud-file-path':'local-file-path';
+}
+const filePathRoute=c=>c.category==='storage'?longFilePath(c.issue):'';
+function appleHotspotMode(issue=''){
+  if(!/\bhot[ -]?spot\b/iu.test(issue)||!/\b(?:iphone|ipad|personal hot[ -]?spot)\b/iu.test(issue)||
+    /\b(?:malware|scam|phishing|android|pixel|galaxy|hotel|public|windows mobile hotspot)\b/iu.test(issue))return '';
+  if(/\b(?:no internet|without internet|no data|no connection to (?:the )?internet|nothing loads|internet (?:does not|doesn.t|won.t) work)\b/iu.test(issue))return 'apple-hotspot-data';
+  if(/\b(?:option|setting|menu)\b/iu.test(issue)&&/\b(?:missing|no|gone|can.t find|not (?:shown|listed|there))\b/iu.test(issue))return 'apple-hotspot-plan';
+  return 'apple-hotspot-join';
+}
+const hotspotRoute=c=>c.category==='wifi'?appleHotspotMode(c.issue):'';
+const usbCDisplayWarning=issue=>/\bdisplay connection (?:might|may) be limited\b/iu.test(issue)
+  && !/\b(?:smok\w*|sparks?|scam|malware|phishing|burn\w*|liquid|spill)\b/iu.test(issue);
+const usbCDisplayRoute=c=>c.category==='display'&&['windows11','windows10','unknown'].includes(c.os)&&usbCDisplayWarning(c.issue);
+function hasOneDrivePendingStatus(text){
+  return /\bonedrive\b/iu.test(text)&&/\b(?:sync pending|processing changes)\b/iu.test(text);
+}
+function oneDrivePendingVariant(c){
+  const recovery=/\b(?:deleted|lost|missing|ransomware|ransom|grinding|clicking)\b/iu.test(c.issue);
+  return c.category==='storage'&&!recovery&&(isWindows(c)||c.os==='unknown')&&hasOneDrivePendingStatus(c.issue)?'onedrive-pending':'';
+}
+
+// The Outlook desktop app can open personal, work and third-party mailboxes.
+function mailQuota(issue){
+  const s=issue.toLowerCase().replaceAll('’',"'");
+  const cloud=/\bmicrosoft unified storage (?:is )?full\b/u.test(s);
+  const quota=/\bmailbox (?:is )?full\b|\bmailbox(?: storage)? quota (?:is |was )?(?:exceeded|reached)\b|\bmailbox.{0,22}over quota\b/u.test(s);
+  if(!cloud&&!quota)return '';
+  if(/\brecipient\b|\b(?:their|destination) mailbox\b/u.test(s))return 'recipient';
+  if(cloud)return 'cloud';
+  if(/\bwork (?:outlook|mailbox|account|email)\b|\bschool (?:outlook|mailbox|account|email)\b|\bexchange online\b/u.test(s))return 'work';
+  if(/\boutlook\.com\b|\bhotmail\b/u.test(s))return 'personal';
+  return 'provider';
+}
+function quotaHelp(base,kind){
+  const recipient=kind==='recipient', cloud=kind==='cloud';
+  const source=kind==='work'?'outlookWorkStorage':cloud||kind==='personal'?'outlookPersonalStorage':null;
+  const links=source?[source]:[];
+  base.questions=['os','app'];
+  base.title=recipient?'Check whose mailbox is full.':cloud?'Check your Microsoft cloud storage.':'Check the affected mailbox’s storage.';
+  base.firstActions=[recipient?'Read the delivery error and confirm it names the recipient.':'Open your provider’s official webmail from a trusted bookmark and choose the affected account.','Note the exact warning without including email addresses or private message text.','Keep your messages and account settings unchanged while you verify the limit.'];
+  const account=cloud||kind==='personal'
+    ?['For personal Outlook.com, open Settings → Account → Storage to check email storage. Check Microsoft cloud usage separately using the official guide below.','Either limit can stop Outlook.com mail. Moving a file to OneDrive is not a fix for a full Microsoft cloud quota.']
+    :kind==='work'
+      ?['Use the work or school webmail for the affected mailbox or ask your IT admin to check the quota.','For a shared mailbox, give IT its name through your approved support channel; don’t remove messages or change retention yourself.']
+      :['Look for storage or quota in the affected provider’s webmail. Do not assume that the app name tells you which provider holds the mail.','A full computer disk and a full mailbox are different. Freeing local disk space does not change a provider quota.'];
+  base.steps=recipient?[
+    step('mail-quota-recipient','Confirm the delivery error names the recipient',[base.firstActions[0],'If it does, ask the recipient through another known channel to check their mailbox, then resend once they confirm it works. Save your original message.','If it names your account instead, edit the issue above to describe your own mailbox.'],'You know which mailbox needs attention; no local account changes are needed.'),
+  ]:[
+    step(cloud?'mail-quota-cloud':'mail-quota-account',cloud?'Check the cloud and mailbox limits separately':'Check the affected mailbox limit',[base.firstActions[0],...account],'You can identify which meter is over its limit, or who can check it.',links),
+    step('mail-quota-protect','Keep important mail before making changes',['Review what uses the space without deleting anything. If your organization manages the mailbox, ask IT about approved retention and cleanup.','Before any removal, verify a separate readable copy of important mail and attachments. Leave the account profile and local drafts in place.'],'Important mail stays recoverable while you choose the next step.',links),
+    step('mail-quota-delivery','Verify delivery after space is available',['Once the affected quota is below the limit, send a short test to an address you control and confirm a reply can arrive.','Ask senders to resend messages that bounced while the mailbox was full; do not assume those messages will arrive automatically.'],'A new message can go out and a reply can arrive.',links),
+  ];
+  base.tools=source?[SOURCES[source]]:[];
+}
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
+  if(deletedScreenshot.test(s))return 'storage';
   if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
+  if(appBlockWarning(s))return 'malware';
+  if(certificateWarning(s))return 'popup';
+  if(temporaryWindowsProfile(s))return 'storage';
+  if(usbCDisplayWarning(s))return 'display';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
+  if(screenshotRoute({issue:s,category:'other',os:'unknown'}))return 'performance';
+  if(driveFileSizeIssue(s))return 'storage';
+  if(longFilePath(s))return 'storage';
+  if(appleHotspotMode(s))return 'wifi';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
-  if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
+  const linkRoute=browserLinkRoute(s);
+  if(linkRoute)return linkRoute.includes('outlook')?'email':'performance';
+  if(mailQuota(s)||/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
   if(/monitor|display|screen|graphics|\bgpu\b/u.test(s))return 'display';
   if(/\bpsu\b|power supply|won.t (?:turn|power|start)|no power|battery/u.test(s))return 'power';
+  if(hasOneDrivePendingStatus(s))return 'storage';
   if(/\bssd\b|\bhdd\b|storage|hard.?drive|disk|files/u.test(s))return 'storage';
   if(/cpu|processor|motherboard|case|cooling|fan|upgrade|build|hardware/u.test(s))return 'hardware';
   if(/slow|freez|crash|update|windows|laptop|computer|boot|software|\bapp\b/u.test(s))return 'performance';
@@ -162,6 +305,7 @@ export function normalizeHelpContext(input={}){
   const explicit=aliases[x.category]||x.category;
   let category=HELP_CATEGORIES.some(c=>c.id===explicit)?explicit:inferCategory(issue,part||clean(x.app));
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(raw))category='power';
+  else if(deletedScreenshot.test(raw))category='storage';
   else if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(raw))category='storage';
   if(['hardware','performance'].includes(category)&&part){const partId=part.toLowerCase(),specific={ram:'memory',memory:'memory',storage:'storage',gpu:'display',monitor:'display',power:'power',psu:'power'}[partId]||inferCategory('',part);if(['memory','storage','display','power'].includes(specific))category=specific;}
   const suppliedModel=clean(x.model,160),mention=category==='printer'?printerMention(issue):null;
@@ -240,7 +384,117 @@ function malwareSteps(c){
 export function buildHelpGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
-  if(c.category==='popup'||c.category==='malware'){
+  let variant='';
+  const linkRoute=defaultLinkRoute(c);
+  const screenshot=screenshotRoute(c);
+  if(appBlockRoute(c)){
+    variant=appBlockRoute(c);
+    const smart=appBlockRoute(c)==='smart-app-control',sources=['windowsAppControl','windowsProtectionHistory'];
+    base.questions=['os'];base.title=smart?'Keep the app blocked and verify the source.':'Check the installer before trying it again.';
+    base.intro=smart?'Smart App Control is a Windows 11 protection. A block is a reason to check the app, not evidence that you should turn protection off.':'SmartScreen can warn about an unrecognized download. A reputation warning alone does not prove the file is either safe or malicious.';
+    base.firstActions=['Close the warning without running the file.','Record the exact message, app name and any publisher shown.','Check the publisher’s own download page or ask your IT administrator.'];
+    base.steps=[
+      step('windows-app-block-stop','Leave the file unopened and identify the warning',[
+        'Keep the file closed. Do not choose to run it anyway, change protection settings, or download another copy from a link in an unexpected message.',
+        'Open Windows Security yourself from Start. Review App & browser control. If there is a related event in Protection History, record the exact wording; not seeing an event does not establish that the file is safe.',
+        'If the file already ran or you notice unusual activity afterward, report that separately to INTA or your administrator.',
+      ],'You can describe what Windows displayed and whether the app actually ran.',sources),
+      step('windows-app-block-publisher','Verify the publisher and installation route',[
+        'Find the app independently on the publisher’s official site or Microsoft Store if it is offered there. Compare the app name, publisher and version before considering a replacement.',
+        'If you cannot verify the download or the publisher is unexpected, keep the file unopened. If it is a work or school PC, ask your administrator for the approved software source.',
+        'If an official copy still shows the warning, ask the publisher or IT to review it. Do not disable protection or allow the original file just to make the warning disappear.',
+      ],'You have an approved source to check, or a precise escalation without weakening protection.',sources),
+      step('windows-app-block-proof','Proceed only with a verified, approved copy',[
+        'If your administrator or the publisher confirms a suitable version, use that approved route. Confirm the normal installer opens without dismissing a security warning.',
+        'If the warning remains, keep it blocked and provide the app name, version, publisher and exact message. Do not send the executable or private download links unless IT asks through an approved channel.',
+      ],'Only a verified copy runs without an override, or the app stays blocked pending review.',sources),
+    ];
+    base.tools=sourceLinks(sources).map(source=>({...source,detail:'Official reference. Leave the protection enabled.'}));
+    base.escalation='Tell INTA the exact warning, publisher and whether the file ran. For managed Windows devices, use your organization’s approved software process.';
+  }else if(certificateRoute(c)){
+    variant=certificateRoute(c);
+    const date=certificateRoute(c)==='certificate-date',sources=c.browser==='chrome'?['chromeCertificate']:c.browser==='firefox'?['firefoxCertificate']:['chromeCertificate','firefoxCertificate'];
+    base.questions=['os','browser'];base.title='Stop at the browser’s certificate warning.';
+    base.intro='The browser could not confirm that this connection is secure. That does not prove malware or tell you whether the problem is on your device, the network or the site.';
+    base.firstActions=['Do not continue past the warning or enter passwords or payment information.','Write down the exact error code and the site’s domain, not the full private link.','Compare a known safe site from your usual bookmark on a trusted connection.'];
+    base.steps=[
+      step('certificate-stop','Keep the warning in place',[
+        'Close the affected tab if you do not need it. Do not accept a certificate exception or install a certificate offered by the page.',
+        'Record just the domain and error code. Always use a saved bookmark or a known official address rather than a link in an unexpected message.',
+      ],'No sensitive information has been entered on the blocked connection.',sources),
+      step('certificate-scope',date?'Check the date, then compare a trusted site':'Find out whether one site or several are affected',[
+        date?'Compare the device’s date, time and time zone with a trusted device. If they are wrong, correct them using the device’s normal automatic settings, or contact IT if they are managed. A correct clock does not prove the site’s certificate is valid.':'On your usual trusted network, open one other familiar HTTPS site using its known address. Do not test by signing in on a page that warns.',
+        'If only one site warns and the address is correct, tell that site’s owner through a separate trusted route. If several familiar sites warn, compare on a different trusted device or network and report what changed.',
+        'On work or school equipment, or when the problem occurs only on a work network, ask the administrator. Do not disable security software or change certificate trust settings.',
+      ],'You know whether the warning follows one site, a device or a network, or have the exact results to report.',sources),
+      step('certificate-verify','Only continue after the warning is gone',[
+        'Open the intended site again from a trusted bookmark. Confirm the exact domain and that there is no security warning before entering information.',
+        'If it still warns, leave the page blocked and share the domain, error code, browser and comparison results with the appropriate support contact.',
+      ],'The intended site opens normally without a warning, or you have a safe handoff.',sources),
+    ];
+    base.tools=sourceLinks(sources).map(source=>({...source,detail:'Official browser reference. Do not bypass the warning.'}));
+    base.escalation='Send INTA the public domain, exact error code, browser, device and whether other known sites work. Do not include credentials or a private URL.';
+  }else if(linkRoute){
+    variant='web-link-'+linkRoute;
+    const app=linkRoute!=='windows',teams=linkRoute==='teams';
+    const newOutlook='New Outlook: Settings → General → Files and links → Open hyperlinks from Outlook in.';
+    const classicOutlook='Classic Outlook: File → Options → Advanced → File and browser preferences → Open hyperlinks from Outlook in.';
+    const appPaths=teams?['Teams for Windows: Settings → Files and links → Link open preferences.']:linkRoute==='new-outlook'?[newOutlook]:linkRoute==='classic-outlook'?[classicOutlook]:[newOutlook,classicOutlook];
+    const sources=app?['outlookTeamsBrowser','windowsDefaults']:['windowsDefaults'];
+    base.title=app?'Find out if the app is choosing the browser.':'Check which browser Windows uses for web links.';
+    base.questions=['os'];
+    base.firstActions=['Use a known, safe web link for the comparison.','Compare what opens from the original app and from Windows.','Change only the setting that explains the difference.'];
+    base.steps=[
+      step('web-link-compare','Check whether it happens outside the app',[
+        'Use a trusted public web address, not an unexpected message link. Open that address from another trusted desktop app without its own browser preference. If you cannot verify which setting that app uses, check HTTP and HTTPS in Windows Default apps without changing them yet.',
+        'Note which browser opens. Compare it with a safe ordinary web link opened from the original app. Do not use a PDF, an Office document, or a mailto link for this comparison.',
+      ],'You can tell whether Windows and the original app choose the same browser.',sources),
+      step('web-link-setting','Check the setting that controls your link',[
+        ...(app?[...appPaths,'If only the app differs, select Default browser if offered. Microsoft notes that the setting can be shared between Outlook and Teams; check both if you use both. If the choice is missing or managed, ask IT.']:[]),
+        'If the Windows comparison also opens the wrong browser, go to Settings → Apps → Default apps, select your installed browser, and choose Set default if available. Check the HTTP and HTTPS link types if a web link still opens in a different browser.',
+        'Leave unrelated file associations and security settings alone.',
+      ],'You changed only the applicable link setting, or identified a managed setting.',sources),
+      step('web-link-proof','Repeat the same trusted comparison',[
+        'Retest the trusted address from Windows and a safe link from the original app. If either still differs, note which one, the app edition and the browser that opened.',
+      ],'The intended browser opens, or you have a reproducible app-by-app comparison for IT.',sources),
+    ];
+    base.tools=sourceLinks(sources).map(source=>({...source,detail:'Official instructions for web-link settings.'}));
+    base.escalation='Send INTA the app edition, which browser opened in each test, and whether the setting was available. Leave out private links.';
+  }else if(screenshot){
+    variant='screenshot-'+screenshot;
+    const missing=screenshot==='save',sources=['windowsSnipping','windowsScreenshotKeys'];
+    base.title=missing?'Find where Windows put your screenshot.':'Find out if Windows can still capture an image.';
+    base.questions=['os'];
+    base.firstActions=missing?[
+      'Check the clipboard before taking another screenshot.',
+      'Check which capture shortcut you used and its save settings.',
+      'Save a copy to a folder you can open and verify it.',
+    ]:[
+      'Save open work, then open Snipping Tool from Start.',
+      'Try New on a blank or non-private part of the screen.',
+      'Check whether capture, saving, or only the shortcut is failing.',
+    ];
+    base.steps=[
+      step('screenshot-check',missing?'Try pasting before you capture again':'Test Snipping Tool from Start',missing?[
+        'Open Paint and try Ctrl + V now, before copying anything else. If your screenshot appears, save it as a new PNG to a folder you can find. This checks for an image in the clipboard, not for a saved file.',
+        'If the paste is empty or shows something else, that does not mean a file was deleted. The clipboard might already have been replaced.',
+      ]:[
+        'Open Snipping Tool from Start. Choose New and capture a small, non-private area. If the image opens in the editor, save it with Save as. You have isolated the app from its keyboard shortcut.',
+        'If the app will not open, or New cannot capture, note the exact behavior. Do not reset the app or change permissions just to test the shortcut.',
+      ],missing?'You saved the clipboard image or know to look for a file.':'You know if the app itself captures independently of the keys.',sources),
+      step('screenshot-location','Check the shortcut and actual save location',[
+        'Print Screen may copy an image or open screen snipping, depending on Windows keyboard settings. Do not assume that it wrote a file. Windows + Print Screen normally saves a full screenshot under Pictures → Screenshots.',
+        'For Snipping Tool, open its Settings and check the automatic screenshot save option and destination, if available. Check the Pictures folder shown on this PC rather than assuming its path; Pictures might be redirected, including to OneDrive.',
+        'If a screenshot file definitely existed and was deleted, tell Guided Help that it was deleted so you get file recovery steps, not capture troubleshooting.',
+      ],'You know whether to look for a saved file or recreate the capture.',sources),
+      step('screenshot-proof','Save and reopen one image',[
+        'If the app opens, use Save as and give a non-private test snip a new name. Open that exact file from its folder in File Explorer and check that it contains the image.',
+        'If only the shortcut fails, note the keys you used and whether saving from the app works. If manual Save as fails too, record the destination and exact error; do not overwrite an existing image.',
+      ],'A known file opens from the folder you intended, or the failed step is identified.',sources),
+    ];
+    base.tools=sourceLinks(sources).map(source=>({...source,detail:'Official Windows screenshot instructions.'}));
+    base.escalation='Tell INTA which shortcut you used, where you looked, and whether Paint paste, Snipping Tool New, or Save as worked. Do not send private screenshots.';
+  }else if(c.category==='popup'||c.category==='malware'){
     base.title=c.popup==='remote'?'Let’s secure the computer first.':c.category==='malware'?'Check suspicious software.':'Let’s stop those unwanted alerts.';
     base.intro='A website notification can look alarming without proving an infection. The kind of alert decides the next step.';
     base.questions=['os','browser','popup'];
@@ -271,17 +525,172 @@ export function buildHelpGuide(input={}){
       step('printer-driver','Use the exact model’s official software',[printer.match?`Open the verified ${printer.match.model} page below.`:'Use the manufacturer lookup below and match every character of the model on the printer label.',c.os==='unknown'?'Select the operating-system version of the computer that will use the printer.':`On that page, select ${osLabel(c)} and its exact version. Do not trust automatic detection if you are browsing on another device.`,'Choose the recommended driver or setup package only when the vendor lists it for that model and OS. Follow its connection timing; a driver cannot fix a paper jam.'],'The matching vendor setup completes and a small test document prints. If the OS is not listed, ask INTA about a supported alternative.',['printerWindows','printerMac'])];
     base.tools=printer.match?[{label:`${printer.match.model} — official drivers & downloads`,url:printer.match.url,detail:printer.note}]:printer.manufacturers.map(m=>({label:`${m.label} — official model lookup`,url:m.url,detail:'Enter your exact model, then choose the operating system. This is a lookup page, not an installer.'}));
     base.escalation='Still offline or no matching driver? Send the full model, device, connection type, exact error and completed checks to INTA.';
+  }else if(hotspotRoute(c)){
+    variant=hotspotRoute(c);
+    const mode=hotspotRoute(c),sources=['iphoneHotspot'];
+    base.questions=['os'];base.title=mode==='apple-hotspot-data'?'Check the phone’s cellular internet first.':mode==='apple-hotspot-plan'?'Check whether your plan supports Personal Hotspot.':'Find and join your iPhone’s hotspot.';
+    base.firstActions=[
+      'Check cellular data on the iPhone or cellular iPad that shares the connection.',
+      'Open Personal Hotspot on the device sharing the connection.',
+      'On the other device, choose the name of that iPhone or iPad in Wi-Fi.',
+    ];
+    const plan=step('hotspot-plan','Check the hotspot setting and carrier plan',[
+      'On the iPhone or cellular iPad, check Settings → Personal Hotspot or Settings → Cellular → Personal Hotspot.',
+      'If the setting is missing or will not turn on, ask your carrier whether Personal Hotspot is enabled for this line and included in your plan.',
+      'A Wi-Fi-only iPad cannot share a cellular connection. Do not reset the phone or remove its SIM or eSIM for this check.',
+    ],'The hotspot setting is available, or you know what to ask the carrier.',sources);
+    const data=step('hotspot-data','Test cellular internet on the device sharing it',[
+      'With Cellular Data on, briefly turn off Wi-Fi in Settings on the device sharing the connection, and open a familiar lightweight page. Restore Wi-Fi afterward for the hotspot test.',
+      'If the page fails on cellular data, check service, data allowance or your carrier before changing the other device. If the phone can browse but the connected device cannot, note that difference.',
+    ],'You know whether the phone’s own cellular connection works.',sources);
+    const join=step('hotspot-join','Find the hotspot in Wi-Fi',[
+      'On the iPhone or cellular iPad, open Settings → Personal Hotspot and turn on Allow Others to Join. Stay on that screen while the other device connects.',
+      'On the other device, choose the exact iPhone or iPad name from Wi-Fi and use the hotspot password shown on the sharing device. Do not send the password to INTA.',
+      'If the network still does not appear and the phone offers Maximize Compatibility, try it temporarily. It can reduce Wi-Fi performance and security; turn it back off if it does not help.',
+    ],'The other device joins the intended hotspot, or you know whether the network or password was the barrier.',sources);
+    const proof=step('hotspot-proof','Confirm internet on the connected device',[
+      'Confirm the connected device shows the iPhone or cellular iPad as its Wi-Fi network. Open a familiar lightweight page there. A Wi-Fi checkmark alone does not prove internet access.',
+      'If the phone can browse on cellular data but the connected device still cannot, report both results and the exact error. Turn off Allow Others to Join when you are done if you do not need it.',
+    ],'The connected device loads a page through the intended hotspot, or you have isolated the remaining failure.',sources);
+    base.steps=mode==='apple-hotspot-plan'?[plan,data,join,proof]:mode==='apple-hotspot-data'?[data,join,proof]:[join,data,proof];
+    base.tools=[{...SOURCES.iphoneHotspot,detail:'Official Apple instructions. Start with the matching check before changing network settings.'}];
+    base.escalation='Tell INTA whether the setting is missing, the network does not appear, or it connects without internet. Include which device provides the hotspot and the other device’s OS. Keep the password private.';
   }else if(c.category==='wifi'){
     base.questions=['os'];base.title='Find where the connection stops.';base.firstActions=['Check one other device on the same Wi-Fi.','Read the router or modem’s status lights.','Tell us whether one device or every device is affected.'];
     base.steps=[step('wifi-scope','Compare two devices',['On the affected device, try two familiar websites.','Try the same sites on another device using the same Wi-Fi, with mobile data off for the comparison.','If only one website fails, note that name; it may be a site issue.'],'One-device trouble points toward that device; multiple devices suggest the router or service.',['wifi']),step('wifi-radio','Check the affected device',[isWindows(c)?'Open Settings → Network & internet. Make sure Airplane mode is off and Wi-Fi is on.':'Open the device’s network settings. Make sure Wi-Fi is enabled and airplane mode is off.','Choose the network you recognize and check its connection status.','Move closer to the router for a quick signal comparison.'],'The device joins the intended network with a usable signal.',['wifi']),step('wifi-router','Check the shared connection',['Check the cables between modem, router and wall connection.','If all devices are affected, check your provider’s outage page using mobile data.','If the provider reports no outage, follow your router’s normal restart instructions when others are ready. A restart interrupts connected calls; avoid the factory-reset button.'],'Devices reconnect after the router finishes starting, or an outage is confirmed.',['wifi']),step('wifi-next','Run the appropriate guided check',[c.os==='windows11'?'Open the Get Help app and search for the Network and Internet troubleshooter.':c.os==='windows10'?'Open Settings → Network & Internet → Status → Network troubleshooter.':'Use the device or router manufacturer’s connection guide, or ask INTA for the exact next step.','Record the result and whether a wired connection works if you can test one.','Send those details to INTA if the issue continues.'],'You have a specific failed connection stage, not just “the internet is broken.”',['wifi'])];
+  }else if(c.category==='email'&&mailQuota(c.issue)){
+    variant='mail-quota-'+mailQuota(c.issue);
+    quotaHelp(base,mailQuota(c.issue));
   }else if(c.category==='email'){
     base.questions=['os','app'];base.title='Separate the account from the app.';base.firstActions=['Keep the exact error message.','Try the provider’s official webmail site.','Do not send INTA your password or recovery codes.'];
     base.steps=[step('email-web','Check webmail first',['Open your email provider’s official website from your own bookmark or typed address.','Check whether you can sign in and see recent mail.','If webmail fails too, record that error; changing the desktop app may not help.'],'You know whether the account works independently of the app.',['outlook']),step('email-quota','Check storage and stuck mail',['Check mailbox and cloud-storage limits in the provider’s account settings.','Look in Outbox for a stuck large attachment. Save its contents before removing or changing it.','Try a small message to an address you own, if you want to test sending.'],'The mailbox has space and a small test can send and arrive.',['outlook','outlookWeb']),step('email-sync','Check the app connection',['In classic Outlook, check whether the status says Working Offline; the Send/Receive tab’s Work Offline control toggles that mode.','In new Outlook, use View → Sync when that option is available for your account. Other providers may use different controls.','If you recently changed the account password, sign in through the app’s official account prompt. Keep the password private.'],'The app reconnects and new messages appear.',['outlook']),step('email-handoff','Keep the account data safe',['If problems remain, record the app name, device and exact error.','Do not remove an account or delete its profile before checking that local mail and drafts are backed up.','Message INTA with the results of the webmail and app checks.'],'INTA can narrow the next step without risking locally stored messages.',['outlook'])];
     base.tools=[{...SOURCES.outlook,detail:'Steps are separated for new and classic Outlook.'}];
+  }else if(temporaryProfileRoute(c)){
+    variant='temporary-windows-profile';
+    const sources=['temporaryProfile'];
+    base.questions=['os'];base.title='Save your current work before signing out.';
+    base.intro='Windows may have opened a temporary profile instead of your normal one. Files made or changed during this session can be lost when you sign out.';
+    base.firstActions=['Leave this Windows session open for now.','Save any work from this session to a separate, approved drive.','Open the saved copies from that drive before restarting or signing out.'];
+    base.steps=[
+      step('temporary-profile-copy','Save and verify work from this session',[
+        'Save unsaved work from each app to a separate external drive you are allowed to use. Copy any files you created or changed since the warning, including on the temporary Desktop or in Documents.',
+        'Open the copied files from the separate drive and check your latest changes are present. Saving back into the temporary profile does not protect the files.',
+        'If you have nowhere approved to save the files, keep the session open and contact your administrator or INTA before signing out.',
+      ],'You can open the current work from a separate destination, or know to keep the session open.',sources),
+      step('temporary-profile-retry','Return to your usual Windows profile only after the copies work',[
+        'Once the copies open, try a normal restart and sign in with your usual Windows account. Stop and check with your administrator first on a managed PC if you are not allowed to restart.',
+        'Look for your familiar Desktop and Documents and confirm the temporary-profile warning does not return. An absent file alone is not proof that Windows deleted it.',
+        'If the warning returns, keep the old profile and the separate copies. Do not edit the registry, delete a user folder, reset Windows or turn off security tools to try to recover the profile.',
+      ],'Your usual profile and files are visible without the warning, or you know that profile recovery is still needed.',sources),
+      step('temporary-profile-verify','Check the older files and your saved changes',[
+        'Open one familiar file from your normal profile, and separately check the newer copy you saved externally.',
+        'Do not overwrite an older original until you know which copy has the changes you want. If your normal profile is still unavailable, share the exact warning and whether the copies opened, not account passwords.',
+      ],'Both the normal profile and the copied work are accounted for, or the unresolved item is clear.',sources),
+    ];
+    base.tools=[{...SOURCES.temporaryProfile,detail:'Microsoft’s sign-in article. Save and verify current work before attempting its restart steps.'}];
+    base.escalation='If the warning returns or you cannot copy current work, contact INTA or your administrator with the exact Windows message. Keep passwords and document contents private.';
+  }else if(driveFileSizeRoute(c)){
+    variant='drive-file-size';
+    const sources=c.os==='macos'?['fileSizeLimits','macDiskFormats']:['fileSizeLimits'];
+    base.questions=['os'];base.title='Check the file-size limit before clearing space.';
+    base.intro='One file can be too large for a USB drive’s format even when the drive has plenty of free space.';
+    base.firstActions=['Keep the original file and note the exact copy error.','Check the file’s size and the destination drive’s free space and format.','Do not format or erase the drive to test this.'];
+    base.steps=[
+      step('drive-file-size-check','Compare file size, free space and drive format',[
+        isWindows(c)?'In File Explorer, check the file’s Properties → Size. In This PC, open Properties for the destination drive to see its File system and free space.':c.os==='macos'?'In Finder, select the file and choose File → Get Info to see its Size. Select the destination volume and use Get Info again to check Format and Available.':'Check the size of the original file and the format and free space of the exact destination volume. Choose the computer above for the Windows or Mac steps.',
+        'If the file is larger than the available space, the destination is too full for this copy. That is separate from the format’s single-file limit.',
+        'A FAT32 volume cannot hold a single file of 4 GiB (4,294,967,296 bytes) or more, regardless of the available space. If the drive is not FAT32, do not assume that limit is the cause.',
+      ],'You can tell whether this copy exceeds the free space or an identified FAT32 file-size limit.',sources),
+      step('drive-file-size-destination','Use a compatible destination without erasing this drive',[
+        'Try a different drive that is already formatted for large files and has enough room. An exFAT drive is one option for Windows and Mac if the receiving device also supports it.',
+        'If the drive goes into a TV, console, camera or other device, check that model’s supported formats first. Do not change an existing drive just to try a different format.',
+        'If a drive instead asks to be formatted, disappears repeatedly or has unreadable files, stop and keep it unchanged. Treat that as a separate storage problem.',
+      ],'You have another compatible destination without changing or erasing the original drive.',sources),
+      step('drive-file-size-verify','Copy and check the result before moving anything',[
+        'Copy rather than move the file. When the copy finishes, compare its size with the original and open it on the receiving device if possible.',
+        'Keep the original until the copied file works where you need it.',
+        'If the copy still fails despite enough free space and a compatible format, report the exact error, file size, and destination format to INTA.',
+      ],'The full copy opens on the intended device, or you have the details needed to diagnose the failure.',sources),
+    ];
+    base.tools=sourceLinks(sources).map(source=>({...source,detail:'Reference only. No need to erase the drive for these checks.'}));
+    base.escalation='Tell INTA the exact error, file size, drive format, available space and the device that needs to read the file.';
+  }else if(filePathRoute(c)){
+    variant=filePathRoute(c);
+    const cloud=filePathRoute(c)==='cloud-file-path',sources=['filePathLengths'];
+    base.questions=['os'];base.title=cloud?'Check the full path in the sync destination.':'Check the folder path, not the file size.';
+    base.intro='A path includes the file name and all the folders leading to it. A small file can hit a path length limit, and different apps and destinations can enforce different limits.';
+    base.firstActions=['Keep the original and note the exact error.','Check the full destination path, including the file name and every parent folder.','Try one non-sensitive copy or extraction in a short, approved path before changing anything shared.'];
+    base.steps=[
+      step('file-path-identify','Find where the path gets long',[
+        'Note the app that reported the error and whether you were copying, extracting an archive, or syncing. Do not include sensitive filenames or internal folder paths in a support message.',
+        'Check the requested destination path. For an archive, include its internal folder names as well as the folder you are extracting into.',
+        'If the message says the file itself is too large or the disk is full, record that instead. Those are different problems.',
+      ],'You know the operation, destination type and which part adds length.',sources),
+      cloud?step('file-path-cloud','Test sync without renaming shared work',[
+        'On OneDrive or SharePoint, use one non-sensitive test copy in an approved shallow folder, if your permissions allow. Moving or renaming a live shared folder can affect other people and their links.',
+        'Check whether the copy appears in the correct library in the web browser and opens there. A local file does not prove it synced.',
+        'If a shorter path works, ask the folder owner about a coordinated change. Do not bulk rename shared folders, change sync settings or remove your account for this test.',
+      ],'The short path works, or you can report whether the local copy or sync failed.',sources):
+      step('file-path-local','Try a shorter path without moving the original',[
+        'Choose a folder you can use that sits a few levels higher, and test by copying one file, not moving it. Keep the original extension.',
+        'If you were extracting an archive, retry into an empty, short destination folder you control. Compare the test result without replacing or deleting the original archive.',
+        'A short path working in one app does not prove every app or sync service supports the longer path. Do not change system policy or the registry to test this.',
+      ],'One test copy or extraction succeeds at a shorter path, or the exact error remains.',sources),
+      step('file-path-proof','Open the result before changing the original',[
+        'Open the test file from the new location. If the original operation was sync, open the copy from the intended online library as well.',
+        'Keep the original until you know the actual app or receiving person can use the new copy. If it still fails, share the exact error and the operation, not private path contents.',
+      ],'The intended copy opens from its destination, or you have isolated the failure.',sources),
+    ];
+    base.tools=[{...SOURCES.filePathLengths,detail:'Official limits vary by platform and app; use the comparison above to isolate the cause.'}];
+    base.escalation='Tell INTA which app and operation failed, the exact error, whether the destination was local or synced, and whether a shorter test path worked.';
+  }else if(oneDrivePendingVariant(c)){
+    variant=oneDrivePendingVariant(c);
+    const reference=/\bsync pending\b/iu.test(c.issue)?'oneDrivePending':'oneDriveProcessing';
+    base.questions=['os'];
+    base.title='Check whether your latest OneDrive file has synced.';
+    base.intro='Sync pending or Processing changes does not confirm that your latest edit is in the cloud.';
+    base.firstActions=['Save any open work normally. Do not delete or move the local file while sync is pending.','Keep the name of the exact affected file and the status message.','Compare that file in the same OneDrive account online before trying a reset.'];
+    base.steps=[
+      step('onedrive-pending-status','Read the sync status without changing it',[
+        isWindows(c)?'Open the OneDrive cloud icon near the Windows clock. If you have personal and work accounts, check the correct one.':'Confirm the operating system and check the OneDrive app that reports the status. If the status is on someone else’s managed PC, ask their IT team.',
+        'Look for the affected file, movement in the progress display, or a specific error such as a full account. A large upload that is still advancing is not stuck.',
+        'Do not mark the file online-only, reset OneDrive, or unlink the account to clear the badge.',
+      ],'You know whether sync is advancing or has a specific pending item or error.',[reference]),
+      step('onedrive-pending-verify','Verify the latest edit in OneDrive online',[
+        'Open OneDrive through your usual signed-in browser or organization portal. Confirm the account and open the exact file from the matching folder.',
+        'Compare the latest saved change with what opens online. A matching name, a sync icon, or an older online copy is not proof that the latest edit arrived.',
+        'If the latest change is missing online, keep the local copy. If it opens locally and a backup is needed, copy it to an approved separate location and verify the copy opens. For work data, ask IT before copying anywhere.',
+      ],'The latest edit is visible online, or you have identified a local copy to protect.',[reference]),
+    ];
+    base.escalation='Tell INTA which status stayed stuck and whether the exact latest version opened online. Do not include account credentials or private file contents.';
   }else if(c.category==='storage'){
     const loss=/missing|lost|delete|recover|click|grind|encrypt|ransom/u.test(c.issue.toLowerCase());
     base.questions=['os'];base.title=loss?'Protect the files before trying repairs.':'Let’s check your storage.';base.firstActions=['Tell us which drive or files are affected.','Check whether you have a separate working backup.','If files are missing or the drive is noisy, stop adding data to that drive.'];
     base.steps=loss?[step('storage-preserve','Preserve the affected drive',['Do not install recovery software or save recovered files onto the affected drive.','If a drive is grinding, stop using it and power it down. Tell INTA about repeated clicking or other new sounds.','Avoid formatting, initializing or running repair commands before a recovery plan is agreed.'],'The drive stays available for an informed recovery attempt.',['drive']),step('storage-backup','Check independent copies',['Look for a separate backup, cloud recycle bin or version history using another device if available.','Record file names and the approximate time they disappeared.','Keep the original drive unchanged while you check the copies.'],'You may locate a safe copy without writing to the affected drive.',['drive']),step('storage-handoff','Ask INTA for a recovery plan',['Describe the drive model if known, the symptom and any damage.','Tell us whether the missing files have another copy.','Use Message INTA below before further repairs when the files are valuable.'],'The next action can prioritize the files’ value and the drive’s condition.',['drive'])]:[step('storage-space','Check available space',[isWindows(c)?'Open Settings → System → Storage to see which drive is nearly full.':'Open the device’s storage settings and check the affected drive.','Record the available space and the categories using it.','Before deleting anything, check your backup and identify what the files are.'],'You can distinguish low free space from a drive that is not detected.',['performance']),step('storage-review','Choose what to keep',['Move unique files only after confirming a separate backup.','Review cleanup choices individually; Downloads and Recycle Bin can contain files you still need.','If a drive vanishes or reports errors, stop cleanup and ask INTA to check its health.'],'Space is available without sacrificing wanted files.',['performance','drive']),step('storage-upgrade','Plan compatible storage',['Tell INTA the computer or motherboard model and your current drive type.','A SATA drive and an NVMe drive require different connections; the virtual PC’s selection does not prove your real computer supports either.','Include the capacity and what you use the computer for in your request.'],'A real compatibility and migration plan can be prepared.',['drive'])];
+  }else if(usbCDisplayRoute(c)){
+    variant='usb-c-display';
+    const sources=['usbCDisplay'];
+    base.questions=['os'];base.title='Check whether this USB-C connection carries video.';
+    base.intro='A USB-C port can charge a laptop without sending video. Check the exact port, cable and adapter before replacing hardware or installing drivers.';
+    base.firstActions=['Keep the exact Windows warning.','Identify the laptop port and exact model of the cable, adapter or dock.','Check whether each part of that connection supports video.'];
+    base.steps=[
+      step('usbc-video-requirements','Check video support on the port, cable and adapter',[
+        'Look up your exact computer model and port in its manufacturer’s specifications. USB-C is the shape of the connector; not every USB-C port provides video output.',
+        'For a DisplayPort Alt Mode adapter or dock, confirm the port supports DisplayPort Alt Mode and that the cable and adapter are rated for that connection. For a Thunderbolt dock, use the dock maker’s documented host-port and cable requirements.',
+        'Charging or a working keyboard does not prove the connection can carry video. If a required feature is unlisted, ask the manufacturer instead of assuming compatibility.',
+      ],'You can identify each component and whether it supports the video mode the adapter needs.',sources),
+      step('usbc-video-direct','Try a supported direct connection with one display',[
+        'If it is safe to disconnect the dock, save work and safely eject any attached storage first.',
+        'If you have a known compatible USB-C video cable or adapter, connect one display directly to the confirmed video-capable port, without the dock. Select that input on the monitor.',
+        'If the monitor works directly, reconnect the dock and compare one part at a time. If direct connection is not possible with your hardware, do not treat that as a failed test.',
+      ],'You know whether the direct display works or why it could not be tested.',sources),
+      step('usbc-video-proof','Confirm the picture on the intended monitor',[
+        'When the external display lights up, open Windows Settings → System → Display and confirm the intended monitor appears. Try the connection you normally use.',
+        'If the warning remains even after the monitor works, record both facts. If the display works directly but not through the dock, report the exact dock and cable before purchasing replacements.',
+      ],'The intended external monitor shows a stable picture with the expected connection, or you can identify which connection did not work.',sources),
+    ];
+    base.tools=[{...SOURCES.usbCDisplay,detail:'Official Windows advice for the “Display connection might be limited” message.'}];
+    base.escalation='Tell INTA the PC, port, adapter or dock and monitor models, and whether one direct connection produced a picture.';
   }else if(c.category==='display'){
     base.questions=['os'];base.title='Follow the picture from PC to monitor.';base.firstActions=['Check the monitor’s power and input selection.','Check both ends of the display cable.','Tell us whether the monitor says No signal or stays completely dark.'];
     base.steps=[step('display-input','Check the screen and input',['Use the monitor’s own menu to select the cable you connected: HDMI, DisplayPort or another labeled input.','Check its power light and plug connections.','If the PC has a separate graphics card, note which display port the cable uses.'],'The monitor shows its own menu and listens to the intended connection.',['display']),step('display-cable','Compare one part at a time',['Try a known-working cable or another monitor if you have one.','If using a laptop, disconnect an external display and check its built-in screen.','Note whether the computer makes normal startup sounds or shows keyboard lights.'],'The comparison narrows the issue to the screen, cable, output or computer.',['display']),step('display-wake','Check the display output',[isWindows(c)?'Press Windows + Ctrl + Shift + B once to restart the graphics driver; a beep or flicker may follow.':'Choose your operating system above for device-specific guidance.','If the screen remains blank, send INTA what you observed and any recent driver or hardware change.','Avoid repeatedly forcing shutdowns when work may still be running.'],'The picture returns or INTA has the results of the cable and output checks.',['display'])];
@@ -300,6 +709,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(variant)base.key+='|'+variant;
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -342,5 +752,7 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const guide=buildHelpGuide(context);
+  const next=changed||guide.key!==state.guide.key?{context,guide,index:0,outcomes:{},resolved:false}:{...state,context,guide};
+  return helpRequestContext(next,intent);
 }

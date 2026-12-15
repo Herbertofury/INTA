@@ -202,3 +202,37 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('explicit mailbox-full reports open account quota checks, not app repair or disk cleanup',()=>{
+  for(const [issue,id,source] of [
+    ['Mailbox full','mail-quota-account',null],
+    ['My Outlook.com mailbox is full','mail-quota-account','outlookPersonalStorage'],
+    ['Work Outlook mailbox full','mail-quota-account','outlookWorkStorage'],
+    ['Microsoft Unified Storage is full','mail-quota-cloud','outlookPersonalStorage'],
+    ['Gmail mailbox full','mail-quota-account',null],
+    ['The recipient’s mailbox is full','mail-quota-recipient',null],
+  ]){
+    const g=buildHelpGuide(issue);
+    assert.equal(g.category,'email',issue);
+    assert.equal(g.steps[0].id,id,issue);
+    assert.equal(g.tools[0]?.url,source?SOURCES[source].url:undefined,issue);
+    assert.ok(g.steps.every(s=>!s.instructions.join(' ').match(/empty (?:your |the )?(?:trash|deleted items)|reset outlook/i)),issue);
+  }
+});
+test('unrelated disk, general Outlook, oversized attachments and suspicious quota alerts stay on their own routes',()=>{
+  for(const [issue,id] of [
+    ['My disk storage is full','storage-space'],['Outlook keeps going offline','email-web'],
+    ['Outlook says attachment is too large','email-web'],['Fake pop-up says Outlook mailbox full','close-warning'],
+  ])assert.equal(buildHelpGuide(issue).steps[0].id,id,issue);
+});
+test('moving between general mail, own mailbox, and a recipient bounce clears only stale quota checks',()=>{
+  const generic=recordHelpOutcome(createHelpState('Outlook cannot receive email'),'done');
+  const context=helpDraftRequest(generic,'Outlook.com mailbox full');
+  assert.deepEqual(context.attemptedSteps,[]);
+  const personal=recordHelpOutcome(updateHelpState(generic,{issue:'Outlook.com mailbox full'}),'done');
+  assert.equal(helpDraftRequest(personal,'My Outlook.com mailbox is full').attemptedSteps.length,1);
+  const work=helpDraftRequest(personal,'Work Outlook mailbox full');
+  assert.deepEqual(work.attemptedSteps,[]);
+  assert.deepEqual(helpDraftRequest(personal,'Recipient mailbox full').attemptedSteps,[]);
+  assert.deepEqual(helpDraftRequest(personal,'Outlook cannot receive email').attemptedSteps,[]);
+});
