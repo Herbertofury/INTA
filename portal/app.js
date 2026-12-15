@@ -2074,7 +2074,8 @@
     });
     const foundNotes = fieldNotes.filter(note => matches(fieldNoteSearchText.get(note.id), query));
     const foundJobs = jobs.filter(job => matches(jobSearchText.get(job.id), query));
-    const foundTools = tools.filter(tool => matches(toolSearchText.get(tool.id), query));
+    const toolTerms = query.toLowerCase().split(/\s+/);
+    const foundTools = tools.filter(tool => toolTerms.every(term => term === tool.id || toolSearchText.get(tool.id).includes(term)));
     const foundCommands = array(commandCenter.commands).filter(item => matches(commandCenterSearch.get(item.id) || '', query));
     const foundUpdateCommands = array(updatesCenter.commands).filter(item => matches([item.title,item.summary,item.code,item.safety,item.shell,item.sourceTitle,item.category].join(' ').toLowerCase(), query));
     let html = `<div class="search-summary">${foundScenarios.length + foundNotes.length + foundJobs.length + foundTools.length + foundCommands.length + foundUpdateCommands.length} results for “${esc(query)}”</div>`;

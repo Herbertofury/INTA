@@ -39,6 +39,23 @@ def check_library_ids(page, field):
     expect(field).to_have_value("")
 
 
+def check_header_ids(page, search):
+    # Match a full tool ID as one term, without broadening partial/extra terms.
+    panel = page.locator("#search-results")
+    quick = panel.locator('[data-search-tool="quick-assist"] .search-tool-details')
+    search.fill("QuIcK-AsSiSt Windows")
+    expect(quick).to_have_attribute("href", "#tool/quick-assist")
+    for query in ("quick-assis", "quick-assist no-such-token"):
+        search.fill(query)
+        expect(quick).to_have_count(0)
+    search.fill("notepadplusplus")
+    note = panel.locator('[data-search-tool="notepadplusplus"] .search-tool-details')
+    expect(note).to_have_attribute("href", "#tool/notepadplusplus")
+    expect(search).to_be_focused()
+    search.fill("")
+    expect(panel).to_be_hidden()
+
+
 def check(page):
     menu = page.locator("#mobile-menu")
     drawer = page.locator("#nav-backdrop")
@@ -94,6 +111,7 @@ def check(page):
         menu.press("Enter")
         press(key)
         closed(search)
+    check_header_ids(page, search)
 
     # The current page has no hashchange event. A different destination does.
     menu.press("Enter")
