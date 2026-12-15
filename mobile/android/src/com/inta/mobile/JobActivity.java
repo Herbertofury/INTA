@@ -183,7 +183,7 @@ public final class JobActivity extends Activity {
         billableMinutes.addTextChangedListener(preview);
         business.setOnCheckedChangeListener((button, enabled) -> refreshBilling());
         LinearLayout handoffCard = card(body);
-        label(handoffCard, "Service handoff", 22, WHITE, true);
+        heading(handoffCard, "Service handoff", 22);
         handoff = button(handoffCard, "Review handoff export", this::reviewHandoff);
         handoffStatus = label(handoffCard, HANDOFF_INCOMPLETE, 14, MUTED, false);
         button(body, "Draft a repair plan", () -> startActivity(new Intent(this, RepairDraftActivity.class)));
