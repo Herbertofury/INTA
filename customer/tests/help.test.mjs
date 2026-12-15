@@ -202,3 +202,38 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('monitor range warnings switch to supported video settings without guessing',()=>{
+  for(const issue of [
+    'My Windows 11 monitor says Out of Range after I changed the refresh rate',
+    'The monitor shows Input Not Supported after I changed resolution',
+    'Input signal out of range',
+  ]){
+    const guide=buildHelpGuide(issue);
+    assert.equal(guide.steps[0].id,'monitor-range-confirm',issue);
+    assert.equal(guide.steps.length,3);
+    assert.match(JSON.stringify(guide.steps),/Advanced display/);
+    assert.match(JSON.stringify(guide.steps),/BitLocker recovery key/);
+    assert.match(JSON.stringify(guide.steps),/Enable low-resolution video/);
+    assert.match(JSON.stringify(guide.steps),/do not navigate blindly/i);
+    assert.ok(guide.sources.some(s=>s.url===SOURCES.lowResolutionVideo.url));
+  }
+});
+
+test('monitor range warnings leave no signal, non-Windows and other range errors alone',()=>{
+  for(const issue of [
+    'Windows 11 monitor says No signal',
+    'On my Mac the external monitor shows Out of Range',
+    'Excel says input not supported',
+    'My Wi-Fi is out of range',
+    'Monitor is smoking and says Out of Range',
+  ])assert.notEqual(buildHelpGuide(issue).steps[0].id,'monitor-range-confirm',issue);
+});
+
+test('changing a monitor range report into No signal drops the old checks',()=>{
+  const prior=recordHelpOutcome(createHelpState('My Windows 11 monitor says Out of Range'),'done');
+  assert.equal(Object.keys(prior.outcomes).length,1);
+  const draft=helpDraftRequest(prior,'My Windows 11 monitor says No signal');
+  assert.deepEqual(draft.attemptedSteps,[]);
+  assert.doesNotMatch(draft.summary,/Checks:/);
+});
