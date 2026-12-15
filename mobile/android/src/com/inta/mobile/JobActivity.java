@@ -51,7 +51,7 @@ public final class JobActivity extends Activity {
     private static final String HANDOFF_INCOMPLETE = "Complete the job to export its recorded time and checklist.";
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final CheckBox[] checks = new CheckBox[STEPS.length];
-    private TextView clock, detail, progress, jobTitle;
+    private TextView clock, detail, progress, jobTitle, checklistFeedback;
     private Button selectJob;
     private JobBook book;
     private Button timer, complete;
@@ -149,11 +149,14 @@ public final class JobActivity extends Activity {
             box.setTextSize(15);
             box.setMinimumHeight(dp(48));
             box.setOnCheckedChangeListener((view, checked) -> {
-                if (!updating && !pending && state != null) save(state.check(step, checked));
+                if (!updating && !pending && state != null) save(state.check(step, checked), true);
             });
             checks[index] = box;
             checklist.addView(box, new LinearLayout.LayoutParams(-1, -2));
         }
+        checklistFeedback = label(checklist, "", 14, ACCENT, false);
+        checklistFeedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        checklistFeedback.setVisibility(View.GONE);
         complete = button(checklist, "Mark job complete", () -> {
             if (state.steps == JobTimer.ALL_STEPS) finishJob();
             else new AlertDialog.Builder(this).setTitle("Finish with unchecked steps?")
@@ -430,8 +433,14 @@ public final class JobActivity extends Activity {
             insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
     }
 
-    private void save(JobTimer next) {
+    private void save(JobTimer next) { save(next, false); }
+
+    private void save(JobTimer next, boolean checklistChange) {
         if (pending || state == null || next == state) return;
+        if (checklistChange && checklistFeedback.getVisibility() == View.VISIBLE) {
+            checklistFeedback.setVisibility(View.GONE);
+            checklistFeedback.setText("");
+        }
         pending = true;
         render();
         DISK.execute(() -> {
@@ -439,7 +448,11 @@ public final class JobActivity extends Activity {
             ui.post(() -> {
                 if (isDestroyed()) return;
                 if (ok) state = next;
-                failed = !ok;
+                if (ok || !checklistChange) failed = !ok;
+                if (!ok && checklistChange) {
+                    checklistFeedback.setVisibility(View.VISIBLE);
+                    checklistFeedback.setText("Could not save this checklist change. Previous selections are unchanged.");
+                }
                 pending = false;
                 render();
             });
