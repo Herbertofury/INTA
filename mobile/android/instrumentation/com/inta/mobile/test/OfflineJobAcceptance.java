@@ -11,15 +11,18 @@ import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.graphics.Rect;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.view.inputmethod.EditorInfo;
 import android.view.View;
 import android.view.MotionEvent;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.Spinner;
@@ -100,9 +103,13 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 press(activity, "Appearance");
                 tapOption("Classic");
                 awaitProfile(activity, 4);
+                int launcherWindow = awaitAppearance("Classic", -1);
                 press(activity, "Appearance");
+                awaitAppearance("Classic", launcherWindow);
                 tapOption("Full Prism");
                 awaitProfile(activity, 0);
+                awaitAppearance("Full Prism", -1);
+                evidence = "Appearance selection verified: Classic checked; launcher Classic then Full Prism.\n";
             } else if ("draft".equals(stage)) {
                 find(activity, "Saved on this phone.", false);
                 edit(activity, 3, "Scan the serviced PC");
@@ -373,6 +380,70 @@ public final class OfflineJobAcceptance extends Instrumentation {
         } finally {
             resolver.delete(uri, null, null);
         }
+    }
+
+    private static final String[] APPEARANCE_CHOICES = {
+        "Full Prism", "Professional", "Deep Focus", "Silent Eco", "Classic"
+    };
+
+    // The launcher describes the saved choice; only the dialog rows are checkable.
+    private static boolean appearanceButtonMatches(AccessibilityNodeInfo root, String selected) {
+        AccessibilityNodeInfo button = null;
+        for (var node : root.findAccessibilityNodeInfosByText("Appearance")) {
+            if (!node.isVisibleToUser() || !TextUtils.equals(Button.class.getName(), node.getClassName())
+                    || !TextUtils.equals("Appearance", node.getText())) continue;
+            if (button != null || node.getWindowId() != root.getWindowId()
+                    || !TextUtils.equals(root.getPackageName(), node.getPackageName())) return false;
+            button = node;
+        }
+        if (button == null || !button.isEnabled() || !button.isClickable() || button.isCheckable()) return false;
+        String state = "Selected profile: " + selected;
+        if (Build.VERSION.SDK_INT >= 30)
+            return TextUtils.equals(state, button.getStateDescription())
+                    && TextUtils.isEmpty(button.getContentDescription());
+        return TextUtils.equals("Appearance. " + state, button.getContentDescription());
+    }
+
+    @SuppressWarnings("deprecation") // Pre-36 exposes the checked state only as a boolean.
+    private static boolean appearanceChecked(AccessibilityNodeInfo row, boolean expected) {
+        if (Build.VERSION.SDK_INT >= 36)
+            return row.getChecked() == (expected ? AccessibilityNodeInfo.CHECKED_STATE_TRUE
+                    : AccessibilityNodeInfo.CHECKED_STATE_FALSE);
+        return row.isChecked() == expected;
+    }
+
+    private static int appearanceRows(AccessibilityNodeInfo node, int next, String selected, String app) {
+        if (node.isVisibleToUser() && node.isCheckable()) {
+            if (next >= APPEARANCE_CHOICES.length || !node.isEnabled() || !TextUtils.equals(app, node.getPackageName())
+                    || !TextUtils.equals(APPEARANCE_CHOICES[next], node.getText())
+                    || !appearanceChecked(node, APPEARANCE_CHOICES[next].equals(selected))) return -1;
+            next++;
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            var child = node.getChild(i);
+            if (child == null || child.getWindowId() != node.getWindowId()) return -1;
+            next = appearanceRows(child, next, selected, app);
+            if (next < 0) return -1;
+        }
+        return next;
+    }
+
+    // A previous launcher window requires the fresh dialog, never the underlying screen.
+    private int awaitAppearance(String selected, int launcherWindow) {
+        String app = getTargetContext().getPackageName();
+        long deadline = SystemClock.uptimeMillis() + 5000;
+        boolean dialog = launcherWindow >= 0;
+        do {
+            var root = getUiAutomation().getRootInActiveWindow();
+            if (root != null && root.getWindowId() >= 0
+                    && TextUtils.equals(app, root.getPackageName())) {
+                if (!dialog && appearanceButtonMatches(root, selected)) return root.getWindowId();
+                if (dialog && root.getWindowId() != launcherWindow
+                        && appearanceRows(root, 0, selected, app) == APPEARANCE_CHOICES.length) return root.getWindowId();
+            }
+            SystemClock.sleep(60);
+        } while (SystemClock.uptimeMillis() < deadline);
+        throw new AssertionError("Missing appearance " + (dialog ? "checked row" : "button state") + ": " + selected);
     }
 
     private void awaitProfile(Activity activity, int expected) {

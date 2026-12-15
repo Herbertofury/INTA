@@ -43,6 +43,7 @@ final class OpticalField extends FrameLayout {
     private final SharedPreferences settings;
     private final float pitch;
     private int profile;
+    private Button appearanceButton;
     private long point, previous, time = -SETTLE_MS, previousTime = -SETTLE_MS;
     private boolean reduced, contrast;
 
@@ -73,12 +74,15 @@ final class OpticalField extends FrameLayout {
         button.setTextColor(0xff9fc7ed);
         button.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         button.setMinHeight(Math.round(pitch * 48f / 13f));
+        appearanceButton = button;
+        describeAppearance();
         button.setOnClickListener(view -> {
             AlertDialog.Builder picker = new AlertDialog.Builder(getContext())
                     .setTitle("Appearance")
                     .setSingleChoiceItems(PROFILES, profile, (dialog, choice) -> {
                         profile = choice;
                         settings.edit().putInt("profile", choice).apply();
+                        describeAppearance();
                         refreshSystemSettings();
                         invalidate();
                         dialog.dismiss();
@@ -89,11 +93,19 @@ final class OpticalField extends FrameLayout {
         parent.addView(button, new LinearLayout.LayoutParams(-2,-2));
     }
 
+    private void describeAppearance() {
+        if (appearanceButton == null) return;
+        String selected = "Selected profile: " + PROFILES[profile];
+        if (Build.VERSION.SDK_INT >= 30) appearanceButton.setStateDescription(selected);
+        else appearanceButton.setContentDescription(appearanceButton.getText() + ". " + selected);
+    }
+
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
         if (focused) {
             profile = settings.getInt("profile", 0);
             if (profile < 0 || profile >= PROFILES.length) profile = 0;
+            describeAppearance();
             refreshSystemSettings();
         }
         time = previousTime = -SETTLE_MS;
