@@ -133,6 +133,7 @@ jobs:
             mobile-proof/draft-verify.log
             mobile-proof/invoice.log
             mobile-proof/invoice-verify.log
+            mobile-proof/invoice-input.log
             mobile-proof/handoff.log
             mobile-proof/diagnostic-import.log
             mobile-proof/jobs-*.log
