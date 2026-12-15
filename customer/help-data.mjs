@@ -59,6 +59,8 @@ export const SOURCES = Object.freeze({
   printerWindows:{label:'Microsoft printer connection and printing help',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-printer-connection-and-printing-problems-in-windows'},
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
+  oneDrivePending:{label:'Microsoft OneDrive Sync pending guidance',url:'https://support.microsoft.com/en-us/onedrive/onedrive-is-stuck-on-sync-pending'},
+  oneDriveProcessing:{label:'Microsoft OneDrive Processing changes guidance',url:'https://support.microsoft.com/en-us/onedrive/troubleshoot-onedrive-sync-issues-stuck-on-processing-changes'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
@@ -136,6 +138,14 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function hasOneDrivePendingStatus(text){
+  return /\bonedrive\b/iu.test(text)&&/\b(?:sync pending|processing changes)\b/iu.test(text);
+}
+function oneDrivePendingVariant(c){
+  const recovery=/\b(?:deleted|lost|missing|ransomware|ransom|grinding|clicking)\b/iu.test(c.issue);
+  return c.category==='storage'&&!recovery&&(isWindows(c)||c.os==='unknown')&&hasOneDrivePendingStatus(c.issue)?'onedrive-pending':'';
+}
+
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
@@ -148,7 +158,7 @@ export function inferCategory(text='',part=''){
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
   if(/monitor|display|screen|graphics|\bgpu\b/u.test(s))return 'display';
   if(/\bpsu\b|power supply|won.t (?:turn|power|start)|no power|battery/u.test(s))return 'power';
-  if(/\bssd\b|\bhdd\b|storage|hard.?drive|disk|files/u.test(s))return 'storage';
+  if(hasOneDrivePendingStatus(s)||/\bssd\b|\bhdd\b|storage|hard.?drive|disk|files/u.test(s))return 'storage';
   if(/cpu|processor|motherboard|case|cooling|fan|upgrade|build|hardware/u.test(s))return 'hardware';
   if(/slow|freez|crash|update|windows|laptop|computer|boot|software|\bapp\b/u.test(s))return 'performance';
   return 'other';
@@ -278,6 +288,26 @@ export function buildHelpGuide(input={}){
     base.questions=['os','app'];base.title='Separate the account from the app.';base.firstActions=['Keep the exact error message.','Try the provider’s official webmail site.','Do not send INTA your password or recovery codes.'];
     base.steps=[step('email-web','Check webmail first',['Open your email provider’s official website from your own bookmark or typed address.','Check whether you can sign in and see recent mail.','If webmail fails too, record that error; changing the desktop app may not help.'],'You know whether the account works independently of the app.',['outlook']),step('email-quota','Check storage and stuck mail',['Check mailbox and cloud-storage limits in the provider’s account settings.','Look in Outbox for a stuck large attachment. Save its contents before removing or changing it.','Try a small message to an address you own, if you want to test sending.'],'The mailbox has space and a small test can send and arrive.',['outlook','outlookWeb']),step('email-sync','Check the app connection',['In classic Outlook, check whether the status says Working Offline; the Send/Receive tab’s Work Offline control toggles that mode.','In new Outlook, use View → Sync when that option is available for your account. Other providers may use different controls.','If you recently changed the account password, sign in through the app’s official account prompt. Keep the password private.'],'The app reconnects and new messages appear.',['outlook']),step('email-handoff','Keep the account data safe',['If problems remain, record the app name, device and exact error.','Do not remove an account or delete its profile before checking that local mail and drafts are backed up.','Message INTA with the results of the webmail and app checks.'],'INTA can narrow the next step without risking locally stored messages.',['outlook'])];
     base.tools=[{...SOURCES.outlook,detail:'Steps are separated for new and classic Outlook.'}];
+  }else if(oneDrivePendingVariant(c)){
+    base.variant=oneDrivePendingVariant(c);
+    const reference=/\bsync pending\b/iu.test(c.issue)?'oneDrivePending':'oneDriveProcessing';
+    base.questions=['os'];
+    base.title='Check whether your latest OneDrive file has synced.';
+    base.intro='Sync pending or Processing changes does not confirm that your latest edit is in the cloud.';
+    base.firstActions=['Save any open work normally. Do not delete or move the local file while sync is pending.','Keep the name of the exact affected file and the status message.','Compare that file in the same OneDrive account online before trying a reset.'];
+    base.steps=[
+      step('onedrive-pending-status','Read the sync status without changing it',[
+        isWindows(c)?'Open the OneDrive cloud icon near the Windows clock. If you have personal and work accounts, check the correct one.':'Confirm the operating system and check the OneDrive app that reports the status. If the status is on someone else’s managed PC, ask their IT team.',
+        'Look for the affected file, movement in the progress display, or a specific error such as a full account. A large upload that is still advancing is not stuck.',
+        'Do not mark the file online-only, reset OneDrive, or unlink the account to clear the badge.',
+      ],'You know whether sync is advancing or has a specific pending item or error.',[reference]),
+      step('onedrive-pending-verify','Verify the latest edit in OneDrive online',[
+        'Open OneDrive through your usual signed-in browser or organization portal. Confirm the account and open the exact file from the matching folder.',
+        'Compare the latest saved change with what opens online. A matching name, a sync icon, or an older online copy is not proof that the latest edit arrived.',
+        'If the latest change is missing online, keep the local copy. If it opens locally and a backup is needed, copy it to an approved separate location and verify the copy opens. For work data, ask IT before copying anywhere.',
+      ],'The latest edit is visible online, or you have identified a local copy to protect.',[reference]),
+    ];
+    base.escalation='Tell INTA which status stayed stuck and whether the exact latest version opened online. Do not include account credentials or private file contents.';
   }else if(c.category==='storage'){
     const loss=/missing|lost|delete|recover|click|grind|encrypt|ransom/u.test(c.issue.toLowerCase());
     base.questions=['os'];base.title=loss?'Protect the files before trying repairs.':'Let’s check your storage.';base.firstActions=['Tell us which drive or files are affected.','Check whether you have a separate working backup.','If files are missing or the drive is noisy, stop adding data to that drive.'];
@@ -299,7 +329,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||'',...(base.variant?[base.variant]:[])].join('|');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -342,5 +372,6 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const changedVariant=oneDrivePendingVariant(context)!==(state.guide.variant||'');
+  return helpRequestContext(changed||changedVariant?createHelpState(context):{...state,context},intent);
 }
