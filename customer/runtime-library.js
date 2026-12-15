@@ -69,7 +69,9 @@ export function mountScreensaverLibrary(dialog) {
         try{localStorage.setItem(FAVORITES_KEY,JSON.stringify([...favorites]));}catch{}
         render(saver.name);
       });
-      row.querySelector('a').href=saver.source;
+      const sourceLink=row.querySelector('a');
+      sourceLink.href=saver.source;
+      sourceLink.setAttribute('aria-label','Source for '+saver.name);
       list.append(row);
       if(focusName===saver.name)star.focus();
     }
