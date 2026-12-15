@@ -58,7 +58,7 @@ export function addBrowserTab(session, address = 'inta://home') {
 
 export function closeBrowserTab(session, id) {
   if (!session.tabs.some(tab => tab.id === id)) return session;
-  if (session.tabs.length === 1) return createBrowserSession();
+  if (session.tabs.length === 1) return { ...createBrowserSession(), visits: session.visits };
   const index = session.tabs.findIndex(tab => tab.id === id), tabs = session.tabs.filter(tab => tab.id !== id);
   return { ...session, tabs, active: session.active === id ? tabs[Math.min(index, tabs.length - 1)].id : session.active };
 }
