@@ -64,6 +64,7 @@ export const SOURCES = Object.freeze({
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
+  windowsEject:{label:'Microsoft: safely remove hardware in Windows',url:'https://support.microsoft.com/en-us/windows/hardware/safely-remove-hardware-in-windows'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
   memory:{label:'Intel memory form factor and compatibility guide',url:'https://www.intel.com/content/www/us/en/gaming/resources/how-much-ram-gaming.html'},
   processor:{label:'Intel processor upgrade compatibility',url:'https://www.intel.com/content/www/us/en/support/articles/000005682/processors.html'},
@@ -136,6 +137,13 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function usbEjectIssue(issue){
+  const text=clean(issue).toLowerCase();
+  if(/\b(?:format\w*|initializ\w*|not recognized|not detected|disappeared|(?:missing|lost|deleted) (?:files?|photos?|documents?|data)|(?:files?|photos?|documents?|data) (?:are |were )?(?:missing|lost|deleted)|printer|dvd|recover\w*|clicking|clicks|grind\w*|ransom\w*)\b/u.test(text))return false;
+  return /\bsafely remove hardware\b/u.test(text)
+    || (/\b(?:usb (?:flash |hard )?drive|(?:flash|thumb) drive|usb stick|external (?:hard drive|drive|ssd|disk))\b/u.test(text)
+      && /\b(?:eject|safely remove|currently in use)\b/u.test(text));
+}
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
@@ -143,6 +151,7 @@ export function inferCategory(text='',part=''){
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
+  if(usbEjectIssue(s))return 'storage';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
@@ -240,7 +249,19 @@ function malwareSteps(c){
 export function buildHelpGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
-  if(c.category==='popup'||c.category==='malware'){
+  const usbEject=c.category==='storage'&&(isWindows(c)||c.os==='unknown')&&usbEjectIssue(c.issue);
+  if(usbEject){
+    base.questions=['os'];
+    base.title='Safely eject a USB drive in Windows.';
+    base.intro='A drive that is still in use is different from a missing drive or missing files. These steps are for Windows 10 and 11.';
+    base.firstActions=['Leave the drive connected.','Wait for copies, sync jobs, and backups using it to finish.','Save and close anything open from that drive.'];
+    base.steps=[
+      step('usb-eject-idle','Finish activity on the USB drive',['Wait for copies, sync jobs, and backups using the drive to finish.','Save and close files and apps using that drive. Close File Explorer windows showing it.','Leave it connected while you retry. Do not force-close an app that is still writing to it.'],'No work you started is still using the USB drive.'),
+      step('usb-eject-confirm','Try the Windows eject control',['In the Windows taskbar, open the hidden icons if needed. Right-click Safely Remove Hardware and Eject Media.','Select Eject for the exact drive you intend to unplug. If the icon is missing, use the matching Windows section in Microsoft’s guide below.','Unplug the drive only after Windows confirms it can be removed. If Windows still says it is in use, leave it connected.'],'Windows displays Safe To Remove Hardware and the selected drive disappears from the eject menu.',['windowsEject']),
+      step('usb-eject-blocked','If Windows still won’t eject it',['Leave the drive connected. Do not force-eject it or unplug it to clear the message.','If you can stop working for now, save your work and shut down Windows normally. Wait until the computer is fully off, not asleep, before disconnecting the drive.','If you cannot shut down or the warning keeps coming back, note the drive name, exact message, and what was open.'],'You either removed it after Windows shut down or have the details to get help without forcing removal.',['windowsEject']),
+    ];
+    base.escalation='If Windows still won’t eject the drive, send INTA the exact warning and what was using the drive. Do not format it to clear an eject warning.';
+  }else if(c.category==='popup'||c.category==='malware'){
     base.title=c.popup==='remote'?'Let’s secure the computer first.':c.category==='malware'?'Check suspicious software.':'Let’s stop those unwanted alerts.';
     base.intro='A website notification can look alarming without proving an infection. The kind of alert decides the next step.';
     base.questions=['os','browser','popup'];
@@ -300,6 +321,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(usbEject)base.key+='|usb-eject';
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -342,5 +364,6 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const rebuilt=createHelpState(context);
+  return helpRequestContext(changed||rebuilt.guide.key!==state.guide.key?rebuilt:{...state,context},intent);
 }
