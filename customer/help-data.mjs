@@ -39,6 +39,8 @@ export const SOURCES = Object.freeze({
   chromeNotifications:{label:'Chrome notification settings',url:'https://support.google.com/chrome/answer/3220216'},
   chromeAndroid:{label:'Chrome for Android notification settings',url:'https://support.google.com/chrome/answer/3220216?co=GENIE.Platform%3DAndroid&hl=en'},
   androidNotifications:{label:'Android app notification controls',url:'https://support.google.com/android/answer/9079661'},
+  chromeCookies:{label:'Google Chrome site cookie controls',url:'https://support.google.com/chrome/answer/95647'},
+  edgeCookies:{label:'Microsoft Edge site cookie controls',url:'https://support.microsoft.com/en-us/edge/manage-cookies-in-microsoft-edge-view-allow-block-delete-and-use'},
   chromeCleanup:{label:'Chrome unwanted ads and software guide',url:'https://support.google.com/chrome/answer/2765944'},
   edgeNotifications:{label:'Edge website notification settings',url:'https://support.microsoft.com/en-us/edge/manage-website-notifications-in-microsoft-edge'},
   firefoxNotifications:{label:'Firefox notification permissions',url:'https://support.mozilla.org/en-US/kb/push-notifications-firefox'},
@@ -237,10 +239,40 @@ function malwareSteps(c){
   const scan=isWindows(c)?step('scan','Check with your installed security app',['Open Windows Security from Start, then Virus & threat protection.','Check protection updates, then choose Scan options → Full scan. If another security product manages protection, use its own scan instead.','Review the completed result and quarantine recommendations. Record the detection name for INTA.'],'A completed scan gives you an actual security result. A pop-up’s claim is not that result.',['defender']):step('scan','Use the security guidance for your device',[c.os==='macos'?'Update macOS, review unexpected Applications and Safari extensions, and restart after saving your work.':isMobile(c)?'Tell INTA the phone or tablet model and which app was installed. Use its own app store and system update controls; Windows scanners do not run on this device.':'Choose your operating system above so we do not send you Windows-only tools.','If you installed a suspicious app or gave someone access, ask INTA to review the device and keep the exact app name.'],'You have an appropriate next step for the affected device.',['safariPopups','scam']);
   return [scan,step('review','Check whether the original symptom has stopped',['Return to the task that was interrupted without reopening the suspicious link.','Note any new warning, unexpected extension or repeated redirect.','If the problem persists, send INTA the symptoms and completed steps using the buttons below.'],'The unwanted behavior no longer returns during ordinary use, or INTA receives a useful starting point.',['chromeCleanup','scam'])];
 }
+function websiteSignInLoop(c){
+  const issue=c.issue.toLowerCase();
+  return ['other','performance','email'].includes(c.category)
+    && /\b(?:website|web ?page|browser|chrome|edge|firefox|safari|opera|brave|vivaldi|my site)\b/u.test(issue)
+    && /\b(?:sign[ -]?in|log[ -]?in) loop\b|\b(?:keeps? asking|keeps? redirecting|(?:sends?|takes?|goes?) (?:me )?back|returns? (?:me )?).{0,52}\b(?:sign[ -]?in|log[ -]?in)\b|\b(?:won.t|can.t|doesn.t) stay (?:signed|logged) in\b/u.test(issue)
+    && !/\b(?:fake|scam|phishing|suspicious|certificate|not secure|unsafe|compromised|locked|recovery|stolen|windows (?:account|hello)|login screen|sign-in screen)\b/u.test(issue);
+}
 export function buildHelpGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
-  if(c.category==='popup'||c.category==='malware'){
+  const webSignIn=websiteSignInLoop(c);
+  if(webSignIn){
+    const cookieSources=c.browser==='chrome'?['chromeCookies']:c.browser==='edge'?['edgeCookies']:c.browser==='unknown'?['chromeCookies','edgeCookies']:[];
+    base.service='windows';
+    base.title='Check why a website keeps signing you out.';
+    base.intro='A repeated website sign-in can come from the browser or the account. Compare them before clearing anything.';
+    base.questions=['os','browser'];
+    base.firstActions=['Open the site from its known official address.','Save any unsent work before comparing browsers.','Leave browser-wide cookie and security settings alone.'];
+    base.steps=[
+      step('web-sign-in-address','Open the website from a trusted address',[
+        'Save any unsent work. Use your usual bookmark or type the official address you already know instead of opening an email or pop-up link.',
+        'Note where the page sends you after one sign-in attempt. If the address looks wrong or you see a certificate warning, stop and do not enter credentials.',
+      ],'You know whether the loop also happens from the official sign-in page.'),
+      step('web-sign-in-compare','Compare one other browser without changing settings',[
+        'If another browser is already installed and allowed on this device, open the same official address in another browser with its normal settings. Try the same account once, then open one signed-in page.',
+        'If the other browser stays signed in, focus on the first browser. If both loop, check the provider’s official service status or contact the account administrator before resetting anything. If you have no second browser, skip this comparison.',
+      ],'You can report whether the issue affects one browser or more than one.'),
+      step('web-sign-in-site-data','Check site-specific settings or get account help',[
+        'If only one browser loops, check whether its settings show a cookie or site-data block for the exact official site. Follow the service’s official guidance or ask your administrator on a managed device.',
+        'Do not clear all browsing data or loosen browser-wide protections. Removing one site’s data can sign you out and discard local drafts. Save your work and check that you can sign back in before considering it.',
+        'Retest on one signed-in page. If it still loops, share the domain, browser and point where it returns to sign-in. Do not share passwords, security codes or full sign-in links.',
+      ],'The account stays signed in on the original browser, or support has the specific failure to investigate.',cookieSources),
+    ];
+  }else if(c.category==='popup'||c.category==='malware'){
     base.title=c.popup==='remote'?'Let’s secure the computer first.':c.category==='malware'?'Check suspicious software.':'Let’s stop those unwanted alerts.';
     base.intro='A website notification can look alarming without proving an infection. The kind of alert decides the next step.';
     base.questions=['os','browser','popup'];
@@ -299,7 +331,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|')+(webSignIn?'|web-sign-in':'');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}

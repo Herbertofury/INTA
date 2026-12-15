@@ -202,3 +202,36 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('website sign-in loops use a scoped comparison before changing browser data',()=>{
+  for(const [issue,source] of [
+    ['A website keeps asking me to sign in on Chrome','chromeCookies'],
+    ['Microsoft Edge sends me back to the login page after logging in','edgeCookies'],
+    ['Website login loop after I enter my password','chromeCookies'],
+  ]){
+    const guide=buildHelpGuide(issue);
+    assert.equal(guide.steps[0].id,'web-sign-in-address',issue);
+    assert.equal(guide.steps.length,3);
+    const copy=JSON.stringify(guide.steps);
+    assert.match(copy,/Save any unsent work/);
+    assert.match(copy,/same official address in another browser/);
+    assert.match(copy,/do not clear all browsing data/i);
+    assert.ok(guide.sources.some(s=>s.url===SOURCES[source].url));
+  }
+});
+
+test('website sign-in routing does not absorb Windows, network, or suspicious login reports',()=>{
+  for(const issue of [
+    'Windows 11 sends me back to the login screen after logging in',
+    'Fake website keeps asking me to sign in on Chrome',
+    'Website login loop on Edge with a certificate warning',
+    'Website login loop on Chrome because Wi-Fi keeps disconnecting',
+    'My password is wrong on a website in Chrome',
+  ])assert.notEqual(buildHelpGuide(issue).steps[0].id,'web-sign-in-address',issue);
+});
+
+test('changing from a website sign-in loop to generic browser slowness drops stale checks',()=>{
+  const prior=recordHelpOutcome(createHelpState('Chrome website login loop'),'done');
+  assert.equal(Object.keys(prior.outcomes).length,1);
+  assert.deepEqual(updateHelpState(prior,{issue:'Chrome is slow when opening a website'}).outcomes,{});
+});
