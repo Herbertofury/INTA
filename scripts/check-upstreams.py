@@ -5,13 +5,16 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 import re
+from tempfile import NamedTemporaryFile
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
+CATALOG = ROOT / "data/tools.json"
 
 
 def github_repo(tool):
@@ -63,15 +66,44 @@ def inspect(tool, timeout=15, opener=urlopen):
     return result
 
 
+def shares_file(left, right):
+    if left.resolve() == right.resolve():
+        return True
+    try:
+        return left.samefile(right)
+    except FileNotFoundError:
+        return False
+
+
+def write_report(output, report):
+    output.parent.mkdir(parents=True, exist_ok=True)
+    staged = None
+    try:
+        # Same directory keeps replacement on one filesystem. Close before
+        # replacing so the report is never visible partially written.
+        with NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n",
+                                dir=output.parent, prefix=".upstreams-", suffix=".tmp",
+                                delete=False) as stream:
+            staged = Path(stream.name)
+            json.dump(report, stream, indent=2, ensure_ascii=False)
+            stream.write("\n")
+        os.replace(staged, output)
+    finally:
+        if staged is not None:
+            staged.unlink(missing_ok=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--catalog", type=Path, default=ROOT / "data/tools.json")
+    parser.add_argument("--catalog", type=Path, default=CATALOG)
     parser.add_argument("--output", type=Path, default=ROOT / "reports/upstreams.json")
     parser.add_argument("--workers", type=int, default=6)
     parser.add_argument("--timeout", type=int, default=15)
     args = parser.parse_args()
     if not 1 <= args.workers <= 16 or not 1 <= args.timeout <= 60:
         parser.error("Use 1-16 workers and a 1-60 second request timeout")
+    if any(shares_file(args.output, source) for source in (args.catalog, CATALOG)):
+        parser.error("Choose a report output path separate from the tool catalog")
     tools = json.loads(args.catalog.read_text(encoding="utf-8"))
     if isinstance(tools, dict):
         tools = tools["tools"]
@@ -80,8 +112,7 @@ def main():
     unresolved = sum(x["status"] == "unresolved" for x in results)
     report = {"checkedAt": datetime.now(timezone.utc).isoformat(), "expected": len(tools), "reported": len(results),
               "unresolved": unresolved, "installed": False, "results": results}
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    write_report(args.output, report)
     print(f"Reported {len(results)}/{len(tools)} tools; {unresolved} unresolved. No software installed or catalog entries changed.")
     print(args.output)
     if unresolved:
