@@ -59,6 +59,7 @@ export const SOURCES = Object.freeze({
   printerWindows:{label:'Microsoft printer connection and printing help',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-printer-connection-and-printing-problems-in-windows'},
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
+  dnsLookup:{label:'Microsoft DNS name lookup reference',url:'https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/nslookup'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
@@ -90,7 +91,8 @@ export const PRINTERS = Object.freeze([
 const LIMIT=1200, clean=(s,n=LIMIT)=>typeof s==='string'?s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/gu,'').trim().slice(0,n):'';
 const enumId=(value,options,fallback='unknown')=>options.some(x=>x.id===value)?value:fallback;
 export function safeHelpURL(url){
-  try {const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&['support.google.com','support.microsoft.com','support.mozilla.org','support.apple.com','support.brave.app','help.opera.com','help.vivaldi.com','www.malwarebytes.com','help.malwarebytes.com','www.bitdefender.com','support.hp.com','support.brother.com','epson.com','support.epson.com','www.usa.canon.com','www.seagate.com','www.intel.com'].includes(u.hostname)?u.href:null;}catch{return null;}
+  try {const u=new URL(url);if(u.href===SOURCES.dnsLookup.url)return u.href;
+    return u.protocol==='https:'&&!u.username&&!u.password&&['support.google.com','support.microsoft.com','support.mozilla.org','support.apple.com','support.brave.app','help.opera.com','help.vivaldi.com','www.malwarebytes.com','help.malwarebytes.com','www.bitdefender.com','support.hp.com','support.brother.com','epson.com','support.epson.com','www.usa.canon.com','www.seagate.com','www.intel.com'].includes(u.hostname)?u.href:null;}catch{return null;}
 }
 const modelWords=value=>clean(value,160).toLowerCase().replace(/[^a-z0-9]+/gu,' ').trim().split(/\s+/u).filter(Boolean);
 const printerBrands=value=>PRINTER_MANUFACTURERS.filter(m=>new RegExp(`\\b${m.id}\\b`,'iu').test(clean(value)));
@@ -136,6 +138,13 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function hasDnsLookupError(text){
+  return /\b(?:dns_probe_finished_nxdomain|err_name_not_resolved|dns lookup failed|dns server\s+(?:(?:is\s+)?not|isn[’']t)\s+responding)\b/iu.test(text);
+}
+function dnsGuideVariant(c){
+  return c.category==='wifi'&&hasDnsLookupError(c.issue)?'dns-name-lookup':'';
+}
+
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
@@ -143,7 +152,7 @@ export function inferCategory(text='',part=''){
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
-  if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
+  if(hasDnsLookupError(s)||/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
   if(/monitor|display|screen|graphics|\bgpu\b/u.test(s))return 'display';
@@ -271,6 +280,19 @@ export function buildHelpGuide(input={}){
       step('printer-driver','Use the exact model’s official software',[printer.match?`Open the verified ${printer.match.model} page below.`:'Use the manufacturer lookup below and match every character of the model on the printer label.',c.os==='unknown'?'Select the operating-system version of the computer that will use the printer.':`On that page, select ${osLabel(c)} and its exact version. Do not trust automatic detection if you are browsing on another device.`,'Choose the recommended driver or setup package only when the vendor lists it for that model and OS. Follow its connection timing; a driver cannot fix a paper jam.'],'The matching vendor setup completes and a small test document prints. If the OS is not listed, ask INTA about a supported alternative.',['printerWindows','printerMac'])];
     base.tools=printer.match?[{label:`${printer.match.model} — official drivers & downloads`,url:printer.match.url,detail:printer.note}]:printer.manufacturers.map(m=>({label:`${m.label} — official model lookup`,url:m.url,detail:'Enter your exact model, then choose the operating system. This is a lookup page, not an installer.'}));
     base.escalation='Still offline or no matching driver? Send the full model, device, connection type, exact error and completed checks to INTA.';
+  }else if(dnsGuideVariant(c)){
+    base.variant=dnsGuideVariant(c);
+    base.questions=['os','browser'];
+    base.title='Check whether one website name or many fail.';
+    base.intro='A name lookup error means a site name could not be found. It does not prove the internet is down or that your DNS settings are wrong.';
+    base.firstActions=['Check the spelling against a trusted bookmark.','Try two unrelated public sites in your usual browser.','Leave DNS, VPN and security settings unchanged.'];
+    base.steps=[
+      step('dns-scope','Compare one site with other sites',['Check the failing address against your own bookmark or the service’s official address. Do not follow a warning or an unexpected replacement link.','Try two unrelated, familiar public websites. If they open, note whether just one address fails; do not change the whole network for one site.','When practical, try the same public sites on a second device on the same network. Avoid mistaking cellular data for the same Wi-Fi connection.'],'You know whether the problem affects one name, one device, or multiple devices.'),
+      isWindows(c)
+        ?step('dns-readonly','Read a Windows name lookup without changing settings',['If you are comfortable with Command Prompt, run nslookup example.com. It checks a known public name with the default DNS server without changing settings.','Look for an answer for example.com; the server name and address at the top are not the answer. Note an answer, a timeout or a name-not-found result.','A successful lookup does not prove the browser or website works. On a managed PC, or for a work-only site, ask IT before changing DNS, secure DNS or VPN settings.'],'You can report the public lookup result separately from the browser symptom.',['dnsLookup'])
+        :step('dns-report','Record where the error appears',['If another browser is already installed, compare the same trusted public address without changing its security or privacy settings.','On a managed device, or for a work-only site, ask your IT team. Do not test internal names using an outside DNS service.','Share which devices and browsers were affected and the exact error. Leave out private work addresses and full network details.'],'The next check can focus on the affected browser, device, or network.'),
+    ];
+    base.escalation='Send INTA the exact error, how many public sites and devices were affected, and whether the optional Windows lookup answered. Do not include private work URLs.';
   }else if(c.category==='wifi'){
     base.questions=['os'];base.title='Find where the connection stops.';base.firstActions=['Check one other device on the same Wi-Fi.','Read the router or modem’s status lights.','Tell us whether one device or every device is affected.'];
     base.steps=[step('wifi-scope','Compare two devices',['On the affected device, try two familiar websites.','Try the same sites on another device using the same Wi-Fi, with mobile data off for the comparison.','If only one website fails, note that name; it may be a site issue.'],'One-device trouble points toward that device; multiple devices suggest the router or service.',['wifi']),step('wifi-radio','Check the affected device',[isWindows(c)?'Open Settings → Network & internet. Make sure Airplane mode is off and Wi-Fi is on.':'Open the device’s network settings. Make sure Wi-Fi is enabled and airplane mode is off.','Choose the network you recognize and check its connection status.','Move closer to the router for a quick signal comparison.'],'The device joins the intended network with a usable signal.',['wifi']),step('wifi-router','Check the shared connection',['Check the cables between modem, router and wall connection.','If all devices are affected, check your provider’s outage page using mobile data.','If the provider reports no outage, follow your router’s normal restart instructions when others are ready. A restart interrupts connected calls; avoid the factory-reset button.'],'Devices reconnect after the router finishes starting, or an outage is confirmed.',['wifi']),step('wifi-next','Run the appropriate guided check',[c.os==='windows11'?'Open the Get Help app and search for the Network and Internet troubleshooter.':c.os==='windows10'?'Open Settings → Network & Internet → Status → Network troubleshooter.':'Use the device or router manufacturer’s connection guide, or ask INTA for the exact next step.','Record the result and whether a wired connection works if you can test one.','Send those details to INTA if the issue continues.'],'You have a specific failed connection stage, not just “the internet is broken.”',['wifi'])];
@@ -299,7 +321,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||'',...(base.variant?[base.variant]:[])].join('|');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -342,5 +364,6 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const changedVariant=dnsGuideVariant(context)!==(state.guide.variant||'');
+  return helpRequestContext(changed||changedVariant?createHelpState(context):{...state,context},intent);
 }
