@@ -100,19 +100,34 @@ and its checksum. Windows requires a trusted publisher signature for deployment.
 
 To rebuild on Windows, use Python 3.11 or later, the Windows SDK 10.0.26100.0
 x64 packaging tools, the extracted preview, and its independently recorded
-executable digest. Provide an unused output path and a four-part package version.
+executable digest. Choose an unused output path and a four-part package version.
+Keep that version with the build record; verification requires an exact match.
 
-```text
-python -B desktop/INTA.Desktop/msix/package.py build EXTRACTED_PREVIEW OUTPUT.msix --version 0.1.7.0 --exe-sha256 EXECUTABLE_SHA256
+```powershell
+$PreviewDirectory = Read-Host 'Path to the verified extracted preview'
+$MsixOutput = Read-Host 'Unused output path for the MSIX'
+$MsixVersion = Read-Host 'Four-part version for this build'
+$ExecutableSha256 = Read-Host 'Independently recorded executable SHA-256'
+python -B desktop/INTA.Desktop/msix/package.py build $PreviewDirectory $MsixOutput --version $MsixVersion --exe-sha256 $ExecutableSha256
 ```
 
 An authorized publisher can sign the verified candidate outside CI. The certificate
 subject must match the manifest identity and the signing operation must include a
 trusted timestamp. Before distribution, independently obtain the organization's
 approved signing certificate fingerprint, then check the exact signed installer.
+For a local build, use the recorded build version. For a candidate built by CI,
+open the **installer** job summary for the matching successful **Verify INTA
+Desktop preview** run. Use the four-part version in the line beginning
+**Unsigned Desktop installer**. Use the executable SHA-256 from the same run’s
+**native-startup** job summary. Do not infer the version from a filename or a
+different run.
 
-```text
-python -B desktop/INTA.Desktop/msix/package.py verify SIGNED.msix --version 0.1.7.0 --exe-sha256 EXECUTABLE_SHA256 --publisher-sha256 CERTIFICATE_SHA256
+```powershell
+$SignedMsix = Read-Host 'Path to the signed MSIX to verify'
+$MsixVersion = Read-Host 'Exact four-part version from the build record or matching run'
+$ExecutableSha256 = Read-Host 'Independently recorded executable SHA-256'
+$PublisherSha256 = Read-Host 'Independently approved publisher certificate SHA-256'
+python -B desktop/INTA.Desktop/msix/package.py verify $SignedMsix --version $MsixVersion --exe-sha256 $ExecutableSha256 --publisher-sha256 $PublisherSha256
 ```
 
 This gate verifies the Windows trust chain, timestamp, certificate fingerprint,
