@@ -164,6 +164,18 @@ public final class OfflineJobAcceptance extends Instrumentation {
                     require(profile != null && profile.isChecked(), "business category did not survive");
                 });
             } else if ("handoff".equals(stage)) {
+                if (android.os.Build.VERSION.SDK_INT >= 28) {
+                    TextView view = find(activity, "Service handoff", false);
+                    runOnMainSync(() -> {
+                        AccessibilityNodeInfo node = view.createAccessibilityNodeInfo();
+                        require(view.isAttachedToWindow() && node != null && node.getText() != null
+                                && "Service handoff".contentEquals(node.getText())
+                                && node.isImportantForAccessibility() && node.isEnabled()
+                                && !node.isClickable() && !node.isFocusable() && node.isHeading(),
+                                "Service handoff is not a plain native heading");
+                    });
+                    evidence = "Native Service handoff heading verified.\n";
+                }
                 verifyHandoff(activity);
             } else if ("start".equals(stage)) {
                 find(activity, "Paused on this phone.", false);
