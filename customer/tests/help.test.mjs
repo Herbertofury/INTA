@@ -202,3 +202,42 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('Outlook offline guidance distinguishes a Classic toggle, a server disconnect and New Outlook cache',()=>{
+  const cases=[
+    ['Classic Outlook says Working Offline on Windows 11','outlook-offline-classic','Send / Receive → Work Offline'],
+    ['Classic Outlook says Disconnected on Windows 11','outlook-offline-disconnected','same mailbox in webmail'],
+    ['New Outlook is offline and mail is sitting in the Outbox on Windows 11','outlook-offline-new','does not reconnect'],
+    ['Outlook keeps saying Working Offline','outlook-offline-identify','Which Outlook are you using'],
+  ];
+  for(const [issue,id,detail] of cases){
+    const guide=buildHelpGuide(issue);
+    assert.equal(guide.steps[0].id,'outlook-offline-queue',issue);
+    assert.equal(guide.steps[1].id,id,issue);
+    assert.ok(JSON.stringify(guide.steps).includes(detail),issue);
+    assert.match(JSON.stringify(guide.steps[0]),/may send automatically/i);
+    assert.match(JSON.stringify(guide.steps[2]),/Sent Items.*Outbox|Outbox.*Sent Items/i);
+    assert.ok(guide.sources.some(s=>s.url===SOURCES.outlookOffline.url));
+    if(id!=='outlook-offline-classic')assert.doesNotMatch(JSON.stringify(guide.steps[1]),/Send \/ Receive → Work Offline/);
+  }
+});
+
+test('Outlook offline guidance does not claim web, Mac, network failures, or quota bounces',()=>{
+  for(const issue of [
+    'Outlook on the web says it is offline',
+    'Outlook for Mac says disconnected',
+    'Outlook disconnected because my Wi-Fi stopped working',
+    'Outlook says my mailbox is full',
+    'A fake Outlook warning says Working Offline',
+  ])assert.notEqual(buildHelpGuide(issue).steps[0].id,'outlook-offline-queue',issue);
+});
+
+test('correcting Outlook Working Offline to Disconnected clears completed checks',()=>{
+  const prior=recordHelpOutcome(createHelpState('Classic Outlook says Working Offline on Windows 11'),'done');
+  const next=updateHelpState(prior,{issue:'Classic Outlook says Disconnected on Windows 11'});
+  assert.equal(next.guide.steps[1].id,'outlook-offline-disconnected');
+  assert.deepEqual(next.outcomes,{});
+  const draft=helpDraftRequest(prior,next.context.issue);
+  assert.deepEqual(draft.attemptedSteps,[]);
+  assert.doesNotMatch(draft.summary,/Checks:/);
+});

@@ -61,6 +61,7 @@ export const SOURCES = Object.freeze({
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
+  outlookOffline:{label:'Microsoft Outlook for Windows offline and connection options',url:'https://support.microsoft.com/en-us/outlook/getstarted/how-to-work-offline-in-outlook-for-windows'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
@@ -237,6 +238,15 @@ function malwareSteps(c){
   const scan=isWindows(c)?step('scan','Check with your installed security app',['Open Windows Security from Start, then Virus & threat protection.','Check protection updates, then choose Scan options → Full scan. If another security product manages protection, use its own scan instead.','Review the completed result and quarantine recommendations. Record the detection name for INTA.'],'A completed scan gives you an actual security result. A pop-up’s claim is not that result.',['defender']):step('scan','Use the security guidance for your device',[c.os==='macos'?'Update macOS, review unexpected Applications and Safari extensions, and restart after saving your work.':isMobile(c)?'Tell INTA the phone or tablet model and which app was installed. Use its own app store and system update controls; Windows scanners do not run on this device.':'Choose your operating system above so we do not send you Windows-only tools.','If you installed a suspicious app or gave someone access, ask INTA to review the device and keep the exact app name.'],'You have an appropriate next step for the affected device.',['safariPopups','scam']);
   return [scan,step('review','Check whether the original symptom has stopped',['Return to the task that was interrupted without reopening the suspicious link.','Note any new warning, unexpected extension or repeated redirect.','If the problem persists, send INTA the symptoms and completed steps using the buttons below.'],'The unwanted behavior no longer returns during ordinary use, or INTA receives a useful starting point.',['chromeCleanup','scam'])];
 }
+function outlookOfflineMode(c){
+  const issue=c.issue.toLowerCase();
+  if(c.category!=='email'||!['windows11','windows10','unknown'].includes(c.os)||!/\boutlook\b/u.test(issue)
+    ||!/\b(?:work(?:ing)? offline|offline|disconnected|trying to connect)\b/u.test(issue)
+    ||/\b(?:outlook\.com|outlook (?:for mac|on the web|web)|webmail|browser|macos|iphone|android|fake|scam|phishing|mailbox (?:is )?full|quota|bounce\w*|calendar|time zone)\b/u.test(issue))return '';
+  if(/\bnew outlook\b/u.test(issue))return 'new';
+  if(/\b(?:disconnected|trying to connect)\b/u.test(issue))return 'disconnected';
+  return /\bclassic outlook\b/u.test(issue)&&/\bwork(?:ing)? offline\b/u.test(issue)?'classic':'identify';
+}
 export function buildHelpGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
@@ -274,6 +284,42 @@ export function buildHelpGuide(input={}){
   }else if(c.category==='wifi'){
     base.questions=['os'];base.title='Find where the connection stops.';base.firstActions=['Check one other device on the same Wi-Fi.','Read the router or modem’s status lights.','Tell us whether one device or every device is affected.'];
     base.steps=[step('wifi-scope','Compare two devices',['On the affected device, try two familiar websites.','Try the same sites on another device using the same Wi-Fi, with mobile data off for the comparison.','If only one website fails, note that name; it may be a site issue.'],'One-device trouble points toward that device; multiple devices suggest the router or service.',['wifi']),step('wifi-radio','Check the affected device',[isWindows(c)?'Open Settings → Network & internet. Make sure Airplane mode is off and Wi-Fi is on.':'Open the device’s network settings. Make sure Wi-Fi is enabled and airplane mode is off.','Choose the network you recognize and check its connection status.','Move closer to the router for a quick signal comparison.'],'The device joins the intended network with a usable signal.',['wifi']),step('wifi-router','Check the shared connection',['Check the cables between modem, router and wall connection.','If all devices are affected, check your provider’s outage page using mobile data.','If the provider reports no outage, follow your router’s normal restart instructions when others are ready. A restart interrupts connected calls; avoid the factory-reset button.'],'Devices reconnect after the router finishes starting, or an outage is confirmed.',['wifi']),step('wifi-next','Run the appropriate guided check',[c.os==='windows11'?'Open the Get Help app and search for the Network and Internet troubleshooter.':c.os==='windows10'?'Open Settings → Network & Internet → Status → Network troubleshooter.':'Use the device or router manufacturer’s connection guide, or ask INTA for the exact next step.','Record the result and whether a wired connection works if you can test one.','Send those details to INTA if the issue continues.'],'You have a specific failed connection stage, not just “the internet is broken.”',['wifi'])];
+  }else if(outlookOfflineMode(c)){
+    const mode=outlookOfflineMode(c),sources=['outlookOffline','outlook'];
+    const classicToggle='In classic Outlook, use Send / Receive → Work Offline only if Work Offline is highlighted or the status explicitly says Working Offline. The control applies to every account in classic Outlook.';
+    const follow={
+      classic:step('outlook-offline-classic','Check the selected Work Offline control',[
+        classicToggle,
+        'Once you’re ready for pending mail to send and the internet is working, select it once. Wait for Working Offline to disappear; do not keep toggling it.',
+      ],'Classic Outlook leaves its intentional offline mode, or you can report the remaining connection status.',sources),
+      disconnected:step('outlook-offline-disconnected','Compare the same mailbox in webmail',[
+        'If Outlook says Disconnected or Trying to connect, check a familiar website and open the same mailbox in webmail through your provider’s official address.',
+        'If webmail also fails, report that instead of changing Outlook settings. If only the Outlook app is disconnected, tell support the exact status; do not remove the account or recreate its profile.',
+      ],'You know whether the mailbox itself works outside the disconnected app.',sources),
+      new:step('outlook-offline-new','Check the connection, not the offline cache setting',[
+        'New Outlook saves local copies so you can work when disconnected. Changing Settings → General → Offline does not reconnect it.',
+        'After reviewing pending mail, check the internet and open the same mailbox in webmail from the provider’s official site. New Outlook syncs when the connection returns.',
+      ],'The app reconnects, or you can say whether the same mailbox works in the browser.',sources),
+      identify:step('outlook-offline-identify','Which Outlook are you using?',[
+        'Check whether this is classic Outlook, new Outlook for Windows, or Outlook in your browser. Write down the exact status shown in the app.',
+        'If classic Outlook explicitly says Working Offline, review the queued messages before touching its offline control. If it says Disconnected or you are using new Outlook, compare the same mailbox in webmail instead.',
+      ],'You have the app edition and exact connection status without changing it by guesswork.',sources),
+    };
+    base.questions=['os','app'];
+    base.title='Check why Outlook is offline.';
+    base.intro='Classic Outlook can be deliberately offline. A disconnected session or the new Outlook cache is different.';
+    base.firstActions=['Review pending messages before reconnecting.','Note the exact status and which Outlook you use.','Check whether the same mailbox works in webmail.'];
+    base.steps=[
+      step('outlook-offline-queue','Review the Outbox before reconnecting',[
+        'Keep the existing Outbox items and drafts. Messages already queued may send automatically when Outlook reconnects.',
+        'If a queued message is not ready or you are not sure it should go out, pause before reconnecting and ask IT for help. Do not press Send again or create another copy to test it.',
+      ],'You know what might send once Outlook is back online, without adding a duplicate.',sources),
+      follow[mode],
+      step('outlook-offline-verify','Verify the original message without sending it again',[
+        'After reconnecting, check the same message in Outbox and Sent Items. If it appears in Sent Items, do not send it again; that does not by itself prove the recipient read it.',
+        'If it stays in Outbox, report the Outlook edition, status and whether webmail worked. Keep drafts and account settings intact while you get help.',
+      ],'You know whether the original message left the Outbox or still needs support.',sources),
+    ];
   }else if(c.category==='email'){
     base.questions=['os','app'];base.title='Separate the account from the app.';base.firstActions=['Keep the exact error message.','Try the provider’s official webmail site.','Do not send INTA your password or recovery codes.'];
     base.steps=[step('email-web','Check webmail first',['Open your email provider’s official website from your own bookmark or typed address.','Check whether you can sign in and see recent mail.','If webmail fails too, record that error; changing the desktop app may not help.'],'You know whether the account works independently of the app.',['outlook']),step('email-quota','Check storage and stuck mail',['Check mailbox and cloud-storage limits in the provider’s account settings.','Look in Outbox for a stuck large attachment. Save its contents before removing or changing it.','Try a small message to an address you own, if you want to test sending.'],'The mailbox has space and a small test can send and arrive.',['outlook','outlookWeb']),step('email-sync','Check the app connection',['In classic Outlook, check whether the status says Working Offline; the Send/Receive tab’s Work Offline control toggles that mode.','In new Outlook, use View → Sync when that option is available for your account. Other providers may use different controls.','If you recently changed the account password, sign in through the app’s official account prompt. Keep the password private.'],'The app reconnects and new messages appear.',['outlook']),step('email-handoff','Keep the account data safe',['If problems remain, record the app name, device and exact error.','Do not remove an account or delete its profile before checking that local mail and drafts are backed up.','Message INTA with the results of the webmail and app checks.'],'INTA can narrow the next step without risking locally stored messages.',['outlook'])];
@@ -299,7 +345,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|')+(outlookOfflineMode(c)?'|outlook-offline-'+outlookOfflineMode(c):'');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -342,5 +388,7 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const guide=buildHelpGuide(context);
+  const next=changed||guide.key!==state.guide.key?{context,guide,index:0,outcomes:{},resolved:false}:{...state,context,guide};
+  return helpRequestContext(next,intent);
 }
