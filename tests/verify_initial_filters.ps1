@@ -18,11 +18,51 @@ $input = Part '_search.TextChanged +=' 'Resize += (_, _) => SizeRail();'
 $late = Part 'if (!IsDisposed' '};'
 $open = Part 'private void Open(MaintenanceView id, bool user)' 'private void ShowTools('
 $display = Part 'var choices = MaintenanceCatalog.Filter(' '_actions.SuspendLayout();'
+$storageSource = [IO.File]::ReadAllText((Join-Path $root 'desktop/INTA.Desktop/StorageWindow.cs'))
+$scan = $storageSource.IndexOf('private async Task Scan()', [StringComparison]::Ordinal)
+if ($scan -lt 0) { throw 'Missing Storage Scan method' }
+$numbers = $storageSource.IndexOf('int days =', $scan, [StringComparison]::Ordinal)
+if ($numbers -lt 0) { throw 'Missing Storage numeric capture' }
+$afterNumbers = $storageSource.IndexOf('bool includeAllocation =', $numbers, [StringComparison]::Ordinal)
+if ($afterNumbers -le $numbers) { throw 'Missing end of Storage numeric capture' }
+$storageCapture = $storageSource.Substring($numbers, $afterNumbers - $numbers)
 $code = @"
 #nullable enable
 $taxonomy
 namespace INTA.Desktop {
 $catalog
+public static class StorageNumberProof {
+    sealed class Numeric { public decimal Value { get; init; } }
+
+    static (int Days, int Limit) Capture(decimal daysValue, decimal limitValue) {
+        var _days = new Numeric { Value = daysValue };
+        var _limit = new Numeric { Value = limitValue };
+        $storageCapture
+        return (days, limit);
+    }
+
+    public static string Run() {
+        int total = 0;
+        foreach (string name in new[] { "en-US", "de-DE", "fr-FR" }) {
+            var culture = System.Globalization.CultureInfo.GetCultureInfo(name);
+            foreach (decimal input in new[] { 1m, 6.49m, 6.5m, 6.51m, 7.9m, 3649.5m, 3650m }) {
+                Check(input, Capture(input, 100000m).Days, "F0", culture);
+            }
+            foreach (decimal input in new[] { 1m, 998.5m, 999.49m, 999.5m, 999999.5m, 1000000m }) {
+                Check(input, Capture(7m, input).Limit, "N0", culture);
+            }
+        }
+        return total + "/" + total + " passed: stored decimals match displayed Storage days and limits.";
+
+        void Check(decimal input, int captured, string format, System.Globalization.CultureInfo culture) {
+            string shown = input.ToString(format, culture);
+            string used = captured.ToString(format, culture);
+            if (!String.Equals(shown, used, StringComparison.Ordinal))
+                throw new Exception("Storage " + format + " (" + culture.Name + "): displayed " + shown + ", captured " + used);
+            total++;
+        }
+    }
+}
 public sealed class FilterProof {
     sealed class Box {
         string text = "";
@@ -115,3 +155,4 @@ public sealed class FilterProof {
 "@
 Add-Type -TypeDefinition $code -CompilerOptions '/warnaserror+'
 [INTA.Desktop.FilterProof]::Run()
+[INTA.Desktop.StorageNumberProof]::Run()
