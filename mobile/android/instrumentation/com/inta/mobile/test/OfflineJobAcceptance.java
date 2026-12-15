@@ -1,6 +1,7 @@
 package com.inta.mobile.test;
 
 import android.app.Activity;
+import android.app.Application;
 import android.app.Instrumentation;
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.content.ClipData;
@@ -560,10 +561,10 @@ public final class OfflineJobAcceptance extends Instrumentation {
     private void verifyUpgrade(Activity job) {
         String a = "Upgrade fixture A", b = "Upgrade fixture B";
         switch (stage) {
-            case "upgrade-create-a": selectUpgradeJob(job, a, true); return;
-            case "upgrade-create-b": selectUpgradeJob(job, b, true); return;
-            case "upgrade-select-a": selectUpgradeJob(job, a, false); return;
-            case "upgrade-return": selectUpgradeJob(job, "Repair job", false); return;
+            case "upgrade-create-a": selectVerifiedUpgradeJob(job, a, true); return;
+            case "upgrade-create-b": selectVerifiedUpgradeJob(job, b, true); return;
+            case "upgrade-select-a": selectVerifiedUpgradeJob(job, a, false); return;
+            case "upgrade-return": selectVerifiedUpgradeJob(job, "Repair job", false); return;
             default: break;
         }
         boolean second = stage.endsWith("-b");
@@ -641,6 +642,10 @@ public final class OfflineJobAcceptance extends Instrumentation {
     }
 
     private void selectUpgradeJob(Activity job, String name, boolean create) {
+        selectUpgradeJob(job, name, create, null);
+    }
+
+    private void selectUpgradeJob(Activity job, String name, boolean create, UpgradeSelectionObserver observer) {
         Activity list = openFrom(job, "Switch or create job", "com.inta.mobile.JobsActivity");
         if (create) {
             runOnMainSync(() -> ((EditText) byDescription(list.getWindow().getDecorView(), "New job name")).setText(name));
@@ -651,6 +656,148 @@ public final class OfflineJobAcceptance extends Instrumentation {
         long deadline = SystemClock.elapsedRealtime() + 5000;
         while (!list.isFinishing() && !list.isDestroyed() && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(50);
         require(list.isFinishing() || list.isDestroyed(), "upgrade job selection did not finish");
+        if (observer != null) observer.confirm(deadline);
+    }
+
+    private void selectVerifiedUpgradeJob(Activity original, String name, boolean create) {
+        UpgradeSelectionObserver observer = new UpgradeSelectionObserver(original, name, create);
+        Application app = original.getApplication();
+        app.registerActivityLifecycleCallbacks(observer);
+        try {
+            selectUpgradeJob(original, name, create, observer);
+        } finally {
+            app.unregisterActivityLifecycleCallbacks(observer);
+        }
+    }
+
+    private static final class FixtureSelection {
+        final String id;
+        final java.util.Map<String, String> names;
+
+        FixtureSelection(String id, java.util.Map<String, String> names) {
+            this.id = id;
+            this.names = names;
+        }
+
+        String uniqueId(String title) {
+            String found = null;
+            for (var item : names.entrySet()) {
+                if (!title.equals(item.getValue())) continue;
+                require(found == null, "duplicate synthetic upgrade fixture title");
+                found = item.getKey();
+            }
+            return found;
+        }
+
+        boolean confirms(FixtureSelection before, String title, boolean create, FixtureSelection resumed) {
+            if (id == null || !id.equals(uniqueId(title)) || !id.equals(resumed.id)
+                    || !names.equals(resumed.names)) return false;
+            if ("Repair job".equals(title) && !"original".equals(id)) return false;
+            if (!create) return id.equals(before.uniqueId(title)) && names.equals(before.names);
+            return !before.names.containsKey(id) && before.uniqueId(title) == null
+                    && names.size() == before.names.size() + 1 && names.entrySet().containsAll(before.names.entrySet());
+        }
+    }
+
+    private static FixtureSelection fixtureSelection(Object book) throws ReflectiveOperationException {
+        var current = book.getClass().getDeclaredField("current");
+        var jobs = book.getClass().getDeclaredField("jobs");
+        current.setAccessible(true);
+        jobs.setAccessible(true);
+        Object rows = jobs.get(book);
+        require(rows instanceof java.util.Map<?, ?>, "invalid synthetic upgrade fixture index");
+        var names = new java.util.LinkedHashMap<String, String>();
+        for (var item : ((java.util.Map<?, ?>) rows).entrySet()) {
+            require(item.getKey() instanceof String && item.getValue() instanceof String,
+                    "invalid synthetic upgrade fixture identity");
+            names.put((String) item.getKey(), (String) item.getValue());
+        }
+        String id = (String) current.get(book);
+        require(id != null && names.containsKey(id), "missing selected synthetic fixture identity");
+        return new FixtureSelection(id, names);
+    }
+
+    private final class UpgradeSelectionObserver implements Application.ActivityLifecycleCallbacks {
+        private final Activity original;
+        private final String name;
+        private final boolean create;
+        private final FixtureSelection before;
+        private final AtomicReference<Activity> resumed = new AtomicReference<>();
+
+        UpgradeSelectionObserver(Activity original, String name, boolean create) {
+            this.original = original;
+            this.name = name;
+            this.create = create;
+            before = savedSelection(false);
+            String first = before.uniqueId("Upgrade fixture A");
+            String second = before.uniqueId("Upgrade fixture B");
+            boolean hasOriginal = "original".equals(before.uniqueId("Repair job"));
+            boolean expected = create && "Upgrade fixture A".equals(name)
+                    ? before.names.size() == 1 && "original".equals(before.id)
+                    : create && "Upgrade fixture B".equals(name)
+                    ? before.names.size() == 2 && before.id.equals(first) && second == null
+                    : !create && before.names.size() == 3 && first != null && second != null
+                    && ("Upgrade fixture A".equals(name) && before.id.equals(second)
+                            || "Repair job".equals(name) && before.id.equals(first));
+            require(hasOriginal && expected, "unexpected pre-selection synthetic upgrade fixture");
+        }
+
+        private FixtureSelection savedSelection(boolean requireIndex) {
+            var root = getTargetContext().getNoBackupFilesDir().toPath();
+            require(!requireIndex || Files.isRegularFile(root.resolve("job-book.v1")),
+                    "synthetic upgrade fixture index missing after selection");
+            try {
+                var type = getTargetContext().getClassLoader().loadClass("com.inta.mobile.JobBook");
+                var read = type.getDeclaredMethod("read", java.nio.file.Path.class);
+                read.setAccessible(true);
+                return fixtureSelection(read.invoke(null, root));
+            } catch (ReflectiveOperationException invalid) {
+                throw new AssertionError("could not read the synthetic upgrade fixture selection");
+            }
+        }
+
+        void confirm(long deadline) {
+            while (SystemClock.elapsedRealtime() < deadline) {
+                Activity next = resumed.get();
+                if (next != null) {
+                    AtomicReference<FixtureSelection> observed = new AtomicReference<>();
+                    runOnMainSync(() -> {
+                        if (resumed.get() != next || next.isFinishing() || next.isDestroyed()
+                                || !next.hasWindowFocus()) return;
+                        try {
+                            var book = next.getClass().getDeclaredField("book");
+                            var title = next.getClass().getDeclaredField("jobTitle");
+                            book.setAccessible(true);
+                            title.setAccessible(true);
+                            TextView view = (TextView) title.get(next);
+                            Object loaded = book.get(next);
+                            if (loaded != null && view != null && view.isShown() && name.contentEquals(view.getText()))
+                                observed.set(fixtureSelection(loaded));
+                        } catch (ReflectiveOperationException incompatible) {
+                            throw new AssertionError("could not observe the resumed synthetic job");
+                        }
+                    });
+                    if (observed.get() != null) {
+                        require(savedSelection(true).confirms(before, name, create, observed.get()) && resumed.get() == next,
+                                "saved and resumed upgrade fixture IDs did not match");
+                        return;
+                    }
+                }
+                SystemClock.sleep(50);
+            }
+            throw new AssertionError("a fresh JobActivity did not resume with the selected synthetic fixture");
+        }
+
+        @Override public void onActivityResumed(Activity activity) {
+            if (activity != original && activity.getClass() == original.getClass()) resumed.set(activity);
+        }
+
+        @Override public void onActivityPaused(Activity activity) { resumed.compareAndSet(activity, null); }
+        @Override public void onActivityCreated(Activity activity, Bundle state) { }
+        @Override public void onActivityStarted(Activity activity) { }
+        @Override public void onActivityStopped(Activity activity) { }
+        @Override public void onActivitySaveInstanceState(Activity activity, Bundle state) { }
+        @Override public void onActivityDestroyed(Activity activity) { resumed.compareAndSet(activity, null); }
     }
 
     private static final String BILLING_WARNING = "Unverified time was excluded. Review billable minutes.";
