@@ -4181,6 +4181,22 @@ html:has(.nav-backdrop[open]) { overflow: hidden; }
     if (compact) return `<section class="home-knowledge"><h2>Knowledge desk</h2><nav aria-label="Knowledge desk references">${knowledgeResources.map(resource => knowledgeLink(resource, `${icon(resource.icon)}<span>${esc(resource.title)}</span>`)).join('')}</nav></section>`;
     return `<div class="knowledge-list" role="list">${knowledgeResources.map(resource => `<article class="knowledge-row" role="listitem"><span class="reference-icon">${icon(resource.icon)}</span><div><h2>${knowledgeLink(resource, esc(resource.title))}</h2><p>${esc(resource.body)}</p></div>${knowledgeLink(resource, `${esc(resource.label)} ${icon(resource.href ? 'arrow' : 'external')}`, 'row-action')}</article>`).join('')}</div>`;
   }
+  // A desk title and its action share the same URL. Keep only the link kind
+  // for this history entry; fresh visits and unsupported browsers start normally.
+  const knowledgeServiceLinks = new WeakMap();
+  let backFromService = false;
+  window.navigation?.addEventListener?.('navigate', event => {
+    const entry = window.navigation.currentEntry;
+    backFromService = !!entry && event.isTrusted && event.hashChange && location.hash === '#services'
+      && event.navigationType === 'traverse' && event.destination.index === entry.index - 1;
+    if (!entry || location.hash !== '#knowledge' || event.navigationType !== 'push') return;
+    // A different departure (including the sidebar) replaces this forward path.
+    knowledgeServiceLinks.delete(entry);
+    const link = event.sourceElement?.closest('.knowledge-row a[href="#services"]');
+    if (event.isTrusted && event.hashChange && event.userInitiated && link && app.contains(link)) {
+      knowledgeServiceLinks.set(entry, link.matches('.row-action') ? 'a.row-action' : 'h2 a');
+    }
+  });
   function knowledgePage() {
     return heading('INTA field guide', 'Knowledge desk', 'Decision paths, methods, standards, and templates for repeatable service work.') + knowledgeDesk() + `<section class="document-section"><h2>From service work to shared guidance</h2><ol class="process-list"><li><strong>Choose the path.</strong> Start at the decision desk and name the problem you need to solve.</li><li><strong>Follow the method.</strong> Use the relevant playbook, primary references, and a measured next step.</li><li><strong>Verify the result.</strong> Reproduce the original task and record the outcome in a private service ticket.</li><li><strong>Improve the guide.</strong> Share the reusable lesson with a source and a clear verification.</li></ol></section>`;
   }
@@ -5457,12 +5473,17 @@ html:has(.nav-backdrop[open]) { overflow: hidden; }
     const selectedAnswer = route.quickId && document.getElementById(`quick-${route.quickId}`);
     const onlineTarget = route.name === 'online' && onlineByTool.has(route.params.get('tool'))
       && document.getElementById(`online-service-${route.params.get('tool')}`);
+    const deskKind = route.raw === 'knowledge' && backFromService && knowledgeServiceLinks.get(window.navigation?.currentEntry);
+    const deskTarget = deskKind && app.querySelector(`.knowledge-row ${deskKind}[href="#services"]`);
     const libraryBackTarget = ['tools', 'saved'].includes(route.name) && lastRoute.startsWith('tool/')
       && libraryDetailReturn?.href === '#' + route.raw
       && document.querySelector(`[data-library-detail="${CSS.escape(libraryDetailReturn.id)}"]`);
     if (libraryBackTarget) {
       libraryBackTarget.focus({ preventScroll: true });
       libraryBackTarget.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    } else if (deskTarget) {
+      deskTarget.focus({ preventScroll: true });
+      deskTarget.scrollIntoView({ block: 'center', behavior: 'instant' });
     } else if (onlineTarget) {
       onlineTarget.scrollIntoView({ block: 'start', behavior: 'instant' });
       onlineTarget.querySelector('h3[tabindex]')?.focus({ preventScroll: true });

@@ -140,6 +140,48 @@ def check(page):
     closed(menu)
 
 
+def check_knowledge_return(page, html):
+    """The desk title and action link to the same page, but Back must distinguish them."""
+    desk = html.as_uri() + "#knowledge"
+    links = page.locator('.knowledge-row a[href="#services"]')
+    main = page.locator("#main")
+    page.goto(desk)
+    expect(links).to_have_count(2)
+    for touch in (False, True):
+        start = {"width": 390, "height": 844} if touch else {"width": 1280, "height": 800}
+        for index, following in enumerate(("Browse service areas", "Decision desk")):
+            page.set_viewport_size(start)
+            expect(main).to_be_focused()
+            entries = page.evaluate("history.length")
+            link = links.nth(index)
+            if touch:
+                link.tap()
+                page.set_viewport_size({"width": 640, "height": 320})
+            else:
+                link.press("Enter")
+            for _ in range(2):
+                page.wait_for_url(html.as_uri() + "#services")
+                expect(links).to_have_count(0)
+                page.go_back()
+                page.wait_for_url(desk)
+                expect(links).to_have_count(2)
+                assert page.evaluate("history.length") == entries + 1
+                assert link.evaluate("""a => {
+                    const r = a.getBoundingClientRect();
+                    return a === document.activeElement && a.contains(
+                        document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+                }"""), (touch, index, "Back lost the visible Knowledge link")
+                page.keyboard.press("Tab")
+                expect(page.locator(".knowledge-row a:focus")).to_have_text(following)
+                page.go_forward()
+            page.wait_for_url(html.as_uri() + "#services")
+            expect(links).to_have_count(0)
+            page.goto(desk)  # A new desk entry, not a return.
+            expect(links).to_have_count(2)
+            expect(main).to_be_focused()
+            assert page.evaluate("history.length") == entries + 2
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--html", type=Path, default=Path("site/index.html"))
@@ -156,6 +198,7 @@ def main():
                     if req.url.startswith(("https://", "http://")) else None)
             page.goto(args.html.resolve().as_uri() + "#home")
             check(page)
+            check_knowledge_return(page, args.html.resolve())
             assert not errors, errors
             assert not requests, requests
         finally:
