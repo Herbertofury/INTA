@@ -161,7 +161,7 @@ public final class JobActivity extends Activity {
                 .setNegativeButton("Keep working", null).setPositiveButton("Finish job", (dialog, which) -> finishJob()).show();
         });
         billing = card(body);
-        label(billing, "Invoice draft", 22, WHITE, true);
+        heading(billing, "Invoice draft", 22);
         label(billing, "Uses recorded time unless you override it. Nothing is sent or charged.", 14, MUTED, false);
         billingTimeWarning = label(billing, "Unverified time was excluded. Review billable minutes.", 14, ACCENT, true);
         billingTimeWarning.setVisibility(View.GONE);

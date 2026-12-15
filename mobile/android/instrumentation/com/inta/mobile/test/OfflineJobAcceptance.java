@@ -136,6 +136,18 @@ public final class OfflineJobAcceptance extends Instrumentation {
             } else if ("invoice".equals(stage)) {
                 find(activity, "Completed. Review recorded time before billing.", false);
                 find(activity, "Save invoice draft", true);
+                if (android.os.Build.VERSION.SDK_INT >= 28) {
+                    TextView view = find(activity, "Invoice draft", false);
+                    runOnMainSync(() -> {
+                        AccessibilityNodeInfo node = view.createAccessibilityNodeInfo();
+                        require(view.isShown() && view.isAttachedToWindow() && node != null
+                                && node.getText() != null && "Invoice draft".contentEquals(node.getText())
+                                && node.isImportantForAccessibility() && node.isEnabled()
+                                && !node.isClickable() && !node.isFocusable() && node.isHeading(),
+                                "Invoice draft is not a plain native heading");
+                    });
+                    evidence = "Native Invoice draft heading verified.\n";
+                }
                 long frozen=seconds(activity);
                 runOnMainSync(() -> {
                     View root=activity.getWindow().getDecorView();
