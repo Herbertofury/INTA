@@ -61,6 +61,8 @@ export const SOURCES = Object.freeze({
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
+  outlookPersonalStorage:{label:'Outlook.com mailbox and Microsoft cloud limits',url:'https://support.microsoft.com/en-us/outlook/storage-limits-in-outlook-com'},
+  outlookWorkStorage:{label:'Microsoft work or school mailbox limits',url:'https://support.microsoft.com/en-us/outlook/mailbox-storage-limits-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
@@ -136,6 +138,39 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+// The Outlook desktop app can open personal, work and third-party mailboxes.
+function mailQuota(issue){
+  const s=issue.toLowerCase().replaceAll('’',"'");
+  const cloud=/\bmicrosoft unified storage (?:is )?full\b/u.test(s);
+  const quota=/\bmailbox (?:is )?full\b|\bmailbox(?: storage)? quota (?:is |was )?(?:exceeded|reached)\b|\bmailbox.{0,22}over quota\b/u.test(s);
+  if(!cloud&&!quota)return '';
+  if(/\brecipient\b|\b(?:their|destination) mailbox\b/u.test(s))return 'recipient';
+  if(cloud)return 'cloud';
+  if(/\bwork (?:outlook|mailbox|account|email)\b|\bschool (?:outlook|mailbox|account|email)\b|\bexchange online\b/u.test(s))return 'work';
+  if(/\boutlook\.com\b|\bhotmail\b/u.test(s))return 'personal';
+  return 'provider';
+}
+function quotaHelp(base,kind){
+  const recipient=kind==='recipient', cloud=kind==='cloud';
+  const source=kind==='work'?'outlookWorkStorage':cloud||kind==='personal'?'outlookPersonalStorage':null;
+  const links=source?[source]:[];
+  base.questions=['os','app'];
+  base.title=recipient?'Check whose mailbox is full.':cloud?'Check your Microsoft cloud storage.':'Check the affected mailbox’s storage.';
+  base.firstActions=[recipient?'Read the delivery error and confirm it names the recipient.':'Open your provider’s official webmail from a trusted bookmark and choose the affected account.','Note the exact warning without including email addresses or private message text.','Keep your messages and account settings unchanged while you verify the limit.'];
+  const account=cloud||kind==='personal'
+    ?['For personal Outlook.com, open Settings → Account → Storage to check email storage. Check Microsoft cloud usage separately using the official guide below.','Either limit can stop Outlook.com mail. Moving a file to OneDrive is not a fix for a full Microsoft cloud quota.']
+    :kind==='work'
+      ?['Use the work or school webmail for the affected mailbox or ask your IT admin to check the quota.','For a shared mailbox, give IT its name through your approved support channel; don’t remove messages or change retention yourself.']
+      :['Look for storage or quota in the affected provider’s webmail. Do not assume that the app name tells you which provider holds the mail.','A full computer disk and a full mailbox are different. Freeing local disk space does not change a provider quota.'];
+  base.steps=recipient?[
+    step('mail-quota-recipient','Confirm the delivery error names the recipient',[base.firstActions[0],'If it does, ask the recipient through another known channel to check their mailbox, then resend once they confirm it works. Save your original message.','If it names your account instead, edit the issue above to describe your own mailbox.'],'You know which mailbox needs attention; no local account changes are needed.'),
+  ]:[
+    step(cloud?'mail-quota-cloud':'mail-quota-account',cloud?'Check the cloud and mailbox limits separately':'Check the affected mailbox limit',[base.firstActions[0],...account],'You can identify which meter is over its limit, or who can check it.',links),
+    step('mail-quota-protect','Keep important mail before making changes',['Review what uses the space without deleting anything. If your organization manages the mailbox, ask IT about approved retention and cleanup.','Before any removal, verify a separate readable copy of important mail and attachments. Leave the account profile and local drafts in place.'],'Important mail stays recoverable while you choose the next step.',links),
+    step('mail-quota-delivery','Verify delivery after space is available',['Once the affected quota is below the limit, send a short test to an address you control and confirm a reply can arrive.','Ask senders to resend messages that bounced while the mailbox was full; do not assume those messages will arrive automatically.'],'A new message can go out and a reply can arrive.',links),
+  ];
+  base.tools=source?[SOURCES[source]]:[];
+}
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
@@ -144,7 +179,7 @@ export function inferCategory(text='',part=''){
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
-  if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
+  if(mailQuota(s)||/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
   if(/monitor|display|screen|graphics|\bgpu\b/u.test(s))return 'display';
   if(/\bpsu\b|power supply|won.t (?:turn|power|start)|no power|battery/u.test(s))return 'power';
@@ -274,6 +309,8 @@ export function buildHelpGuide(input={}){
   }else if(c.category==='wifi'){
     base.questions=['os'];base.title='Find where the connection stops.';base.firstActions=['Check one other device on the same Wi-Fi.','Read the router or modem’s status lights.','Tell us whether one device or every device is affected.'];
     base.steps=[step('wifi-scope','Compare two devices',['On the affected device, try two familiar websites.','Try the same sites on another device using the same Wi-Fi, with mobile data off for the comparison.','If only one website fails, note that name; it may be a site issue.'],'One-device trouble points toward that device; multiple devices suggest the router or service.',['wifi']),step('wifi-radio','Check the affected device',[isWindows(c)?'Open Settings → Network & internet. Make sure Airplane mode is off and Wi-Fi is on.':'Open the device’s network settings. Make sure Wi-Fi is enabled and airplane mode is off.','Choose the network you recognize and check its connection status.','Move closer to the router for a quick signal comparison.'],'The device joins the intended network with a usable signal.',['wifi']),step('wifi-router','Check the shared connection',['Check the cables between modem, router and wall connection.','If all devices are affected, check your provider’s outage page using mobile data.','If the provider reports no outage, follow your router’s normal restart instructions when others are ready. A restart interrupts connected calls; avoid the factory-reset button.'],'Devices reconnect after the router finishes starting, or an outage is confirmed.',['wifi']),step('wifi-next','Run the appropriate guided check',[c.os==='windows11'?'Open the Get Help app and search for the Network and Internet troubleshooter.':c.os==='windows10'?'Open Settings → Network & Internet → Status → Network troubleshooter.':'Use the device or router manufacturer’s connection guide, or ask INTA for the exact next step.','Record the result and whether a wired connection works if you can test one.','Send those details to INTA if the issue continues.'],'You have a specific failed connection stage, not just “the internet is broken.”',['wifi'])];
+  }else if(c.category==='email'&&mailQuota(c.issue)){
+    quotaHelp(base,mailQuota(c.issue));
   }else if(c.category==='email'){
     base.questions=['os','app'];base.title='Separate the account from the app.';base.firstActions=['Keep the exact error message.','Try the provider’s official webmail site.','Do not send INTA your password or recovery codes.'];
     base.steps=[step('email-web','Check webmail first',['Open your email provider’s official website from your own bookmark or typed address.','Check whether you can sign in and see recent mail.','If webmail fails too, record that error; changing the desktop app may not help.'],'You know whether the account works independently of the app.',['outlook']),step('email-quota','Check storage and stuck mail',['Check mailbox and cloud-storage limits in the provider’s account settings.','Look in Outbox for a stuck large attachment. Save its contents before removing or changing it.','Try a small message to an address you own, if you want to test sending.'],'The mailbox has space and a small test can send and arrive.',['outlook','outlookWeb']),step('email-sync','Check the app connection',['In classic Outlook, check whether the status says Working Offline; the Send/Receive tab’s Work Offline control toggles that mode.','In new Outlook, use View → Sync when that option is available for your account. Other providers may use different controls.','If you recently changed the account password, sign in through the app’s official account prompt. Keep the password private.'],'The app reconnects and new messages appear.',['outlook']),step('email-handoff','Keep the account data safe',['If problems remain, record the app name, device and exact error.','Do not remove an account or delete its profile before checking that local mail and drafts are backed up.','Message INTA with the results of the webmail and app checks.'],'INTA can narrow the next step without risking locally stored messages.',['outlook'])];
@@ -300,6 +337,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(c.category==='email')base.key+='|'+mailQuota(c.issue);
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -342,5 +380,5 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  return helpRequestContext(changed||(category==='email'&&mailQuota(issue)!==mailQuota(prior.issue))?createHelpState(context):{...state,context},intent);
 }
