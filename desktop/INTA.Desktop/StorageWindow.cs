@@ -115,7 +115,9 @@ internal sealed class StorageWindow : Form
         if (!_scan.Enabled) return;
         string folder = _folder.Text.Trim();
         if (folder.Length == 0) { InputsChanged(this, EventArgs.Empty); return; }
-        int days = (int)_days.Value, limit = (int)_limit.Value;
+        // NumericUpDown displays decimal values with zero places; match its midpoint rounding.
+        int days = (int)decimal.Round(_days.Value, 0, MidpointRounding.AwayFromZero);
+        int limit = (int)decimal.Round(_limit.Value, 0, MidpointRounding.AwayFromZero);
         bool includeAllocation = _allocation.Checked;
         SetControls(false);
         _cancel.Enabled = true;
