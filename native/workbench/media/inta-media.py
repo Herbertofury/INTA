@@ -398,7 +398,8 @@ def main():
         if source:
             def check():
                 entry = verify_iso(Path(source), image_digest(Path(source)))
-                return f"SHA-256 matched. Boot entries: {', '.join(entry['bootEntries'])}."
+                return (f"SHA-256 matched. Boot entries found: {', '.join(entry['bootEntries'])}. "
+                        "This check did not boot the image.")
             run("Checking ISO", check)
 
     def rufus():
