@@ -202,3 +202,104 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('explicit mailbox-full reports open account quota checks, not app repair or disk cleanup',()=>{
+  for(const [issue,id,source] of [
+    ['Mailbox full','mail-quota-account',null],
+    ['My Outlook.com mailbox is full','mail-quota-account','outlookPersonalStorage'],
+    ['Work Outlook mailbox full','mail-quota-account','outlookWorkStorage'],
+    ['Microsoft Unified Storage is full','mail-quota-cloud','outlookPersonalStorage'],
+    ['Gmail mailbox full','mail-quota-account',null],
+    ['The recipient’s mailbox is full','mail-quota-recipient',null],
+  ]){
+    const g=buildHelpGuide(issue);
+    assert.equal(g.category,'email',issue);
+    assert.equal(g.steps[0].id,id,issue);
+    assert.equal(g.tools[0]?.url,source?SOURCES[source].url:undefined,issue);
+    assert.ok(g.steps.every(s=>!s.instructions.join(' ').match(/empty (?:your |the )?(?:trash|deleted items)|reset outlook/i)),issue);
+  }
+});
+test('unrelated disk, general Outlook, oversized attachments and suspicious quota alerts stay on their own routes',()=>{
+  for(const [issue,id] of [
+    ['My disk storage is full','storage-space'],['Outlook keeps going offline','email-web'],
+    ['Outlook says attachment is too large','email-web'],['Fake pop-up says Outlook mailbox full','close-warning'],
+  ])assert.equal(buildHelpGuide(issue).steps[0].id,id,issue);
+});
+test('moving between general mail, own mailbox, and a recipient bounce clears only stale quota checks',()=>{
+  const generic=recordHelpOutcome(createHelpState('Outlook cannot receive email'),'done');
+  const context=helpDraftRequest(generic,'Outlook.com mailbox full');
+  assert.deepEqual(context.attemptedSteps,[]);
+  const personal=recordHelpOutcome(updateHelpState(generic,{issue:'Outlook.com mailbox full'}),'done');
+  assert.equal(helpDraftRequest(personal,'My Outlook.com mailbox is full').attemptedSteps.length,1);
+  const work=helpDraftRequest(personal,'Work Outlook mailbox full');
+  assert.deepEqual(work.attemptedSteps,[]);
+  assert.deepEqual(helpDraftRequest(personal,'Recipient mailbox full').attemptedSteps,[]);
+  assert.deepEqual(helpDraftRequest(personal,'Outlook cannot receive email').attemptedSteps,[]);
+});
+
+test('website sign-in loops use a scoped comparison before changing browser data',()=>{
+  for(const [issue,source] of [
+    ['A website keeps asking me to sign in on Chrome','chromeCookies'],
+    ['Microsoft Edge sends me back to the login page after logging in','edgeCookies'],
+    ['Website login loop after I enter my password','chromeCookies'],
+  ]){
+    const guide=buildHelpGuide(issue);
+    assert.equal(guide.steps[0].id,'web-sign-in-address',issue);
+    assert.equal(guide.steps.length,3);
+    const copy=JSON.stringify(guide.steps);
+    assert.match(copy,/Save any unsent work/);
+    assert.match(copy,/same official address in another browser/);
+    assert.match(copy,/do not clear all browsing data/i);
+    assert.ok(guide.sources.some(s=>s.url===SOURCES[source].url));
+  }
+});
+
+test('website sign-in routing does not absorb Windows, network, or suspicious login reports',()=>{
+  for(const issue of [
+    'Windows 11 sends me back to the login screen after logging in',
+    'Fake website keeps asking me to sign in on Chrome',
+    'Website login loop on Edge with a certificate warning',
+    'Website login loop on Chrome because Wi-Fi keeps disconnecting',
+    'My password is wrong on a website in Chrome',
+  ])assert.notEqual(buildHelpGuide(issue).steps[0].id,'web-sign-in-address',issue);
+});
+
+test('changing from a website sign-in loop to generic browser slowness drops stale checks',()=>{
+  const prior=recordHelpOutcome(createHelpState('Chrome website login loop'),'done');
+  assert.equal(Object.keys(prior.outcomes).length,1);
+  assert.deepEqual(updateHelpState(prior,{issue:'Chrome is slow when opening a website'}).outcomes,{});
+});
+
+test('browser safety downloads distinguish security warnings from file transfer failures',()=>{
+  for(const [issue,source] of [
+    ['Chrome says Dangerous download blocked','chromeDownloadSafety'],
+    ['Edge blocked an unsafe download','edgeDownloadSafety'],
+    ['Microsoft Edge says this download is not commonly downloaded','edgeDownloadSafety'],
+    ['Chrome blocked the download','chromeDownloadSafety'],
+  ]){
+    const guide=buildHelpGuide(issue);
+    assert.equal(guide.steps[0].id,'browser-download-warning',issue);
+    assert.equal(guide.steps.length,3);
+    assert.match(JSON.stringify(guide.steps),/Do not override the warning/);
+    assert.match(JSON.stringify(guide.steps),/publisher’s official site/);
+    assert.match(JSON.stringify(guide.steps),/already opened or ran/);
+    assert.ok(guide.sources.some(s=>s.url===SOURCES[source].url));
+  }
+});
+
+test('browser safety downloads leave Windows launch blocks, transfer failures and scams separate',()=>{
+  for(const issue of [
+    'Windows protected your PC after I opened the downloaded installer',
+    'Chrome download failed with a network error',
+    'Chrome download blocked because the disk is full',
+    'Edge blocked the download because the folder says insufficient permissions',
+    'A pop-up says download blocked and tells me to call support on Chrome',
+    'Chrome blocks the download from a website with a certificate warning',
+  ])assert.notEqual(buildHelpGuide(issue).steps[0].id,'browser-download-warning',issue);
+});
+
+test('browser safety downloads do not retain checks after switching to generic trouble',()=>{
+  const prior=recordHelpOutcome(createHelpState('Chrome dangerous download blocked'),'done');
+  assert.equal(Object.keys(prior.outcomes).length,1);
+  assert.deepEqual(updateHelpState(prior,{issue:'Chrome takes a long time to open'}).outcomes,{});
+});
