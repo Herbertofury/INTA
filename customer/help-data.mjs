@@ -63,6 +63,8 @@ export const SOURCES = Object.freeze({
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
+  windowsTextSize:{label:'Microsoft: change text size in Windows',url:'https://support.microsoft.com/en-us/windows/experience/change-the-size-of-text-in-windows'},
+  windowsDisplayScale:{label:'Microsoft: change Windows display scale and resolution',url:'https://support.microsoft.com/en-au/windows/hardware/display-graphics/change-your-screen-resolution-and-layout-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
   memory:{label:'Intel memory form factor and compatibility guide',url:'https://www.intel.com/content/www/us/en/gaming/resources/how-much-ram-gaming.html'},
@@ -136,6 +138,16 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function displaySizeMode(issue){
+  const s=issue.toLowerCase();
+  if(/\b(?:no signal|black screen|blank screen|hdr|washed out|magnifier|zoom|single app|one app|chrome|firefox|safari|browser|website|outlook|excel|word|pdf|usb-c|display connection)\b/u.test(s))return '';
+  if(/\b(?:display scal(?:e|ing)|dpi scaling|screen scaling)\b|\b(?:everything|icons and apps|apps and icons|desktop icons) (?:is |are |looks? )?(?:too (?:small|large|big)|tiny|huge)\b/u.test(s))return 'scale';
+  if(/\b(?:text|font|letters) (?:size )?(?:is |are |looks? )?(?:too (?:small|large|big)|tiny|huge)\b|\b(?:increase|decrease|change) (?:windows )?text size\b/u.test(s))return 'text';
+  return '';
+}
+function displaySizeRoute(c){
+  return c.category==='display'&&(isWindows(c)||c.os==='unknown')?displaySizeMode(c.issue):'';
+}
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
@@ -146,7 +158,7 @@ export function inferCategory(text='',part=''){
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
-  if(/monitor|display|screen|graphics|\bgpu\b/u.test(s))return 'display';
+  if(displaySizeMode(s)||/monitor|display|screen|graphics|\bgpu\b/u.test(s))return 'display';
   if(/\bpsu\b|power supply|won.t (?:turn|power|start)|no power|battery/u.test(s))return 'power';
   if(/\bssd\b|\bhdd\b|storage|hard.?drive|disk|files/u.test(s))return 'storage';
   if(/cpu|processor|motherboard|case|cooling|fan|upgrade|build|hardware/u.test(s))return 'hardware';
@@ -282,6 +294,19 @@ export function buildHelpGuide(input={}){
     const loss=/missing|lost|delete|recover|click|grind|encrypt|ransom/u.test(c.issue.toLowerCase());
     base.questions=['os'];base.title=loss?'Protect the files before trying repairs.':'Let’s check your storage.';base.firstActions=['Tell us which drive or files are affected.','Check whether you have a separate working backup.','If files are missing or the drive is noisy, stop adding data to that drive.'];
     base.steps=loss?[step('storage-preserve','Preserve the affected drive',['Do not install recovery software or save recovered files onto the affected drive.','If a drive is grinding, stop using it and power it down. Tell INTA about repeated clicking or other new sounds.','Avoid formatting, initializing or running repair commands before a recovery plan is agreed.'],'The drive stays available for an informed recovery attempt.',['drive']),step('storage-backup','Check independent copies',['Look for a separate backup, cloud recycle bin or version history using another device if available.','Record file names and the approximate time they disappeared.','Keep the original drive unchanged while you check the copies.'],'You may locate a safe copy without writing to the affected drive.',['drive']),step('storage-handoff','Ask INTA for a recovery plan',['Describe the drive model if known, the symptom and any damage.','Tell us whether the missing files have another copy.','Use Message INTA below before further repairs when the files are valuable.'],'The next action can prioritize the files’ value and the drive’s condition.',['drive'])]:[step('storage-space','Check available space',[isWindows(c)?'Open Settings → System → Storage to see which drive is nearly full.':'Open the device’s storage settings and check the affected drive.','Record the available space and the categories using it.','Before deleting anything, check your backup and identify what the files are.'],'You can distinguish low free space from a drive that is not detected.',['performance']),step('storage-review','Choose what to keep',['Move unique files only after confirming a separate backup.','Review cleanup choices individually; Downloads and Recycle Bin can contain files you still need.','If a drive vanishes or reports errors, stop cleanup and ask INTA to check its health.'],'Space is available without sacrificing wanted files.',['performance','drive']),step('storage-upgrade','Plan compatible storage',['Tell INTA the computer or motherboard model and your current drive type.','A SATA drive and an NVMe drive require different connections; the virtual PC’s selection does not prove your real computer supports either.','Include the capacity and what you use the computer for in your request.'],'A real compatibility and migration plan can be prepared.',['drive'])];
+  }else if(displaySizeRoute(c)){
+    const mode=displaySizeRoute(c),windows=isWindows(c),textOnly=mode==='text';
+    const source=textOnly?'windowsTextSize':'windowsDisplayScale';
+    base.questions=['os'];
+    base.title=textOnly?'Change the text, not the whole screen.':'Make the affected Windows display easier to read.';
+    base.firstActions=['Compare Windows Settings and another app. If only one app looks wrong, use that app’s own display or zoom controls.','Confirm whether it is only the letters or also icons, menus and apps.','Write down the current setting before changing one thing.'];
+    const textMenu=c.os==='windows10'?'Settings → Ease of Access → Display → Make text bigger':'Settings → Accessibility → Text size';
+    const scaleMenu=c.os==='windows10'?'Scale and layout → Change the size of text, apps, and other items':'Scale & layout → Scale';
+    base.steps=!windows?[step('display-confirm-windows-size','Confirm which Windows version you use',['Choose Windows 10 or Windows 11 above if this is a Windows PC.','If only one app or web page looks too small, check its own zoom rather than changing the whole display.'],'The next step names a control on the affected device.',[source])]
+      :textOnly?[step('display-text-size','Adjust text without resizing apps',['Open '+textMenu+'.','Note your starting position. Adjust one amount and select Apply; this resizes only text, not the whole interface.'],'Windows text is legible without enlarging every icon and app.',[source])]
+      :[step('display-scale-monitor','Identify which display looks too small',['Open Settings → System → Display. If more than one screen is connected, use Identify and select the affected display.','Note its current Scale and Display resolution before changing either. Keep intentional accessibility settings as your baseline.'],'You’re changing the intended display, not the working one.',[source]),step('display-scale-size','Change scale, not resolution',['Under '+scaleMenu+', select a standard size and check how it looks. Use a size that is comfortable for you.','Make items larger without lowering the resolution. If the screen is blurry everywhere, compare the selected resolution with the one marked Recommended before changing it.'],'The right screen is readable without sacrificing sharpness.',[source])];
+    if(windows)base.steps.push(step('display-size-recheck','Try the same work again',['Check the same text and a second app. If the change did not help, restore the setting you noted.','If only one app still looks wrong, tell INTA which one. Include the Windows version and whether the issue follows one monitor.'],'You have a readable setting or know what still looks wrong.',[source]));
+    base.tools=[SOURCES[source]];
   }else if(c.category==='display'){
     base.questions=['os'];base.title='Follow the picture from PC to monitor.';base.firstActions=['Check the monitor’s power and input selection.','Check both ends of the display cable.','Tell us whether the monitor says No signal or stays completely dark.'];
     base.steps=[step('display-input','Check the screen and input',['Use the monitor’s own menu to select the cable you connected: HDMI, DisplayPort or another labeled input.','Check its power light and plug connections.','If the PC has a separate graphics card, note which display port the cable uses.'],'The monitor shows its own menu and listens to the intended connection.',['display']),step('display-cable','Compare one part at a time',['Try a known-working cable or another monitor if you have one.','If using a laptop, disconnect an external display and check its built-in screen.','Note whether the computer makes normal startup sounds or shows keyboard lights.'],'The comparison narrows the issue to the screen, cable, output or computer.',['display']),step('display-wake','Check the display output',[isWindows(c)?'Press Windows + Ctrl + Shift + B once to restart the graphics driver; a beep or flicker may follow.':'Choose your operating system above for device-specific guidance.','If the screen remains blank, send INTA what you observed and any recent driver or hardware change.','Avoid repeatedly forcing shutdowns when work may still be running.'],'The picture returns or INTA has the results of the cable and output checks.',['display'])];
@@ -300,6 +325,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(displaySizeRoute(c))base.key+='|display-size-'+displaySizeRoute(c);
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -342,5 +368,6 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const revisedDisplaySize=displaySizeRoute(context)!==displaySizeRoute(prior);
+  return helpRequestContext(changed||revisedDisplaySize?createHelpState(context):{...state,context},intent);
 }
