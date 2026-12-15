@@ -117,7 +117,7 @@ public final class JobActivity extends Activity {
         brand.addView(mark, markSize);
         label(brand, "INTA MOBILE  /  OFFLINE PREVIEW", 12, ACCENT, true);
         body.addView(brand);
-        jobTitle = label(body, "Repair job", 33, WHITE, true);
+        jobTitle = heading(body, "Repair job", 33);
         label(body, "Track work here while the serviced PC restarts.", 15, MUTED, false);
         optics.addAppearanceButton(body);
         selectJob = button(body, "Switch or create job", this::openJobs);
@@ -131,14 +131,14 @@ public final class JobActivity extends Activity {
             save(state.phase == JobTimer.Phase.RUNNING ? state.pause(now, boot) : state.start(now, boot));
         });
         LinearLayout timelineCard = card(body);
-        label(timelineCard, "PC status", 21, WHITE, true);
+        heading(timelineCard, "PC status", 21);
         label(timelineCard, JobTimeline.CONNECTION, 14, ACCENT, true);
         timelineSummary = label(timelineCard, "Opening local timeline…", 15, WHITE, false);
         timelineTime = label(timelineCard, "", 13, MUTED, false);
         timelineRecord = button(timelineCard, "Record PC status", this::chooseTimelineStatus);
         timelineHistory = button(timelineCard, "View PC status history", this::showTimeline);
         LinearLayout checklist = card(body);
-        label(checklist, "Technician checklist", 21, WHITE, true);
+        heading(checklist, "Technician checklist", 21);
         progress = label(checklist, "0 of 6 complete", 14, MUTED, false);
         for (int index = 0; index < STEPS.length; index++) {
             final int step = index;
@@ -672,6 +672,11 @@ public final class JobActivity extends Activity {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.topMargin = dp(14);
         parent.addView(view, params);
+        return view;
+    }
+    private TextView heading(LinearLayout parent, String text, int sp) {
+        TextView view = label(parent, text, sp, WHITE, true);
+        if (Build.VERSION.SDK_INT >= 28) view.setAccessibilityHeading(true);
         return view;
     }
     private TextView label(LinearLayout parent, String text, int sp, int color, boolean bold) {

@@ -58,6 +58,10 @@ public final class OfflineJobAcceptance extends Instrumentation {
             } else if ("timeline-record".equals(stage)) {
                 find(activity, "Offline · No live connection to the PC", false);
                 find(activity, "No PC status recorded for this job.", false);
+                if (android.os.Build.VERSION.SDK_INT >= 28) {
+                    verifyJobHeadings(activity);
+                    evidence = "Native job headings verified: 3 headings, 2 plain labels.\n";
+                }
                 press(activity, "Record PC status");
                 tapOption("Waiting for the PC");
                 find(activity, "Last recorded on this phone: Waiting for the PC", false);
@@ -743,6 +747,24 @@ public final class OfflineJobAcceptance extends Instrumentation {
             // A checkbox toggles before dispatching an optional click listener.
             // The queue assertions verify the durable selection instead.
             require(view instanceof CheckBox || handled, "click not handled: " + label);
+        });
+    }
+
+    private void verifyJobHeadings(Activity activity) {
+        String[] labels = {"Repair job", "PC status", "Technician checklist",
+                "Offline · No live connection to the PC", "0 of 6 complete"};
+        runOnMainSync(() -> {
+            View root = activity.getWindow().getDecorView();
+            for (int index = 0; index < labels.length; index++) {
+                String label = labels[index];
+                TextView view = search(root, label, false);
+                require(view != null && view.isAttachedToWindow(), "missing attached native text: " + label);
+                AccessibilityNodeInfo node = view.createAccessibilityNodeInfo();
+                require(node != null && node.getText() != null && label.contentEquals(node.getText())
+                        && node.isImportantForAccessibility() && node.isEnabled()
+                        && !node.isClickable() && !node.isFocusable()
+                        && node.isHeading() == (index < 3), "unexpected heading semantics: " + label);
+            }
         });
     }
 
