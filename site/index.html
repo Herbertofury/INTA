@@ -1609,6 +1609,10 @@ html:has(.nav-backdrop[open]) { overflow: hidden; }
 .mission-check input:focus-visible + .mission-tick { outline:2px solid var(--focus); outline-offset:3px; }
 .mission-check input:checked + .mission-tick { color:var(--mission-green); border-color:var(--mission-green); background:color-mix(in srgb,var(--mission-green) 15%,var(--surface)); }
 .mission-tick svg { width:16px; height:16px; }
+/* Forced colors can paint a transparent glyph. Hide only the unchecked mark. */
+@media (forced-colors: active) {
+  .mission-check input:not(:checked) + .mission-tick svg { visibility:hidden; }
+}
 .mission-task-detail { color:var(--muted); margin:0 0 8px 28px; font-size:.84rem; max-width:90ch; }
 .mission-shortcuts { display:flex; gap:5px; flex-wrap:wrap; margin-left:28px; }
 .mission-shortcuts > .button { min-height:36px; font-size:.75rem; }
