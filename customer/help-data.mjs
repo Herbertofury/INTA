@@ -64,6 +64,7 @@ export const SOURCES = Object.freeze({
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
+  googleDriveSync:{label:'Google: Fix problems in Drive for desktop',url:'https://support.google.com/drive/answer/2565956'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
   memory:{label:'Intel memory form factor and compatibility guide',url:'https://www.intel.com/content/www/us/en/gaming/resources/how-much-ram-gaming.html'},
   processor:{label:'Intel processor upgrade compatibility',url:'https://www.intel.com/content/www/us/en/support/articles/000005682/processors.html'},
@@ -136,6 +137,14 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function googleDriveSyncIssue(value){
+  const text=clean(value).toLowerCase();
+  if(!/\b(?:google drive|drive for desktop)\b/u.test(text)||/\b(?:onedrive|dropbox|icloud)\b/u.test(text))return false;
+  if(/\b(?:drive|disk).{0,18}\b(?:click\w*|grind\w*)\b/u.test(text))return false;
+  if(!/\b(?:desktop|computer|local|windows|mac|file explorer|finder)\b/u.test(text)
+    && /\b(?:browser|website|chrome|safari|drive\.google\.com)\b/u.test(text))return false;
+  return /\b(?:sync\w*|lost (?:&|and) found|can.t upload|cannot upload)\b/u.test(text);
+}
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
@@ -143,6 +152,7 @@ export function inferCategory(text='',part=''){
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
+  if(googleDriveSyncIssue(s))return 'storage';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
@@ -240,7 +250,19 @@ function malwareSteps(c){
 export function buildHelpGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
-  if(c.category==='popup'||c.category==='malware'){
+  const driveSync=c.category==='storage'&&(isWindows(c)||c.os==='macos'||c.os==='unknown')&&googleDriveSyncIssue(c.issue);
+  if(driveSync){
+    base.questions=['os'];
+    base.title='Protect changes that Google Drive hasn’t synced.';
+    base.intro='These steps are for Drive for desktop on Windows or Mac. A file you can see on the computer may not have its latest changes in Drive on the web.';
+    base.firstActions=['Keep the Drive account connected.','Check the same file in Drive on the web.','Keep a verified copy of unsynced work outside the synced folder before changing anything.'];
+    base.steps=[
+      step('drive-sync-compare','Check which copy has the latest changes',['Check the account shown in Drive for desktop. Open Drive on the web using the same Google account.','Compare the exact file and folder, including the shared drive if it applies. Check whether the web copy has the latest change, not just the same name.','Check the Drive for desktop icon for pending activity or an exact sync error. Leave both copies untouched while you compare.'],'You know which copy has your latest edits, or you have a specific sync error to investigate.',['googleDriveSync']),
+      step('drive-sync-preserve','Copy unsynced work somewhere safe',['Save your work first. If Drive reports that files went to Lost & Found, use the section for your operating system in Google’s guide below to locate them.','Copy locally readable files with unsynced changes to an approved location outside every synced folder. Do not move the originals. Then open the copy and confirm it has the latest changes.','For a Google Docs, Sheets, or Slides shortcut, copying the shortcut does not back up its contents. Check the document on the web; if you cannot protect the latest version, stop before changing the sync setup.'],'Your latest work is confirmed on the web or in a separate, readable copy.',['googleDriveSync']),
+      step('drive-sync-error','Use the sync error to choose the next check',['If Drive says there is not enough space, distinguish free space on the computer from the Google account’s storage. For a permissions error on a shared file, ask the owner to verify access.','Do not disconnect the account, clear Drive data, or reinstall while the latest version is unverified. Disconnecting can remove Drive’s Lost & Found folder.','After addressing the issue, open the same file in Drive on the web and confirm it has the expected latest changes. If it still fails, note the exact error.'],'The latest version is confirmed on the web, or you have the exact error and a protected copy for follow-up.',['googleDriveSync']),
+    ];
+    base.escalation='If the latest version is still missing on the web, tell INTA whether it opens locally and provide the exact sync error. Leave out passwords and private file contents.';
+  }else if(c.category==='popup'||c.category==='malware'){
     base.title=c.popup==='remote'?'Let’s secure the computer first.':c.category==='malware'?'Check suspicious software.':'Let’s stop those unwanted alerts.';
     base.intro='A website notification can look alarming without proving an infection. The kind of alert decides the next step.';
     base.questions=['os','browser','popup'];
@@ -300,6 +322,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(driveSync)base.key+='|google-drive-sync';
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -342,5 +365,6 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const rebuilt=createHelpState(context);
+  return helpRequestContext(changed||rebuilt.guide.key!==state.guide.key?rebuilt:{...state,context},intent);
 }
