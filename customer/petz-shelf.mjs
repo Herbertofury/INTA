@@ -218,16 +218,17 @@ export function mountPetzShelf({move, show, setLayer, stop, getCanvas}) {
   }
 
   minimize.addEventListener('click', () => {
-    if (show(false)) { restore.hidden = false; restore.focus({preventScroll: true}); }
+    if (show(false)) { focusTitle = false; restore.hidden = false; restore.focus({preventScroll: true}); }
   }, options);
   restore.addEventListener('click', () => {
-    if (show(true)) focusTitle = true;
+    focusTitle = Boolean(show(true) && enhanced && enabled);
   }, options);
   close.addEventListener('click', stop, options);
   maximize.addEventListener('click', maximizeShelf, options);
   titleBar.addEventListener('dblclick', maximizeShelf, options);
   style.addEventListener('click', () => {
     if (!shelf) return;
+    focusTitle = false;
     if (enhanced) {
       if (layout) enhancedRect = normalRect ?? effectiveRect();
     } else classicRect = shelf;
@@ -298,7 +299,7 @@ export function mountPetzShelf({move, show, setLayer, stop, getCanvas}) {
     },
     setEnabled(value) {
       enabled = value;
-      if (!enabled) dismissTip();
+      if (!enabled) { focusTitle = false; dismissTip(); }
       syncLayer();
       invalidate();
     },
