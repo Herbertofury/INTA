@@ -91,6 +91,102 @@ A["Windows"] --> B["PowerShell"]
         self.assertTrue(any('unlinked' in x for x in result['errors']))
         self.assertTrue(any('missing Wiki page' in x for x in result['errors']))
 
+    def test_clickable_wiki_icons_are_audited_like_markdown_links(self):
+        page = {
+            'wiki/Home.md': """<a href="https://github.com/Herbertofury/INTA/wiki/Missing"><img alt="tool"></a>
+<A CLASS='tool' HREF='https://github.com/Herbertofury/INTA/wiki/Tools#absent'>Bad section</A>
+<a href="Tools#tools">Working relative section</a>
+<a href="https://github.com/Herbertofury/INTA/wiki-archive">Outside the wiki</a>
+<a href="https://example.com/?id=1&amp;utm_source=ref">Tracking parameter</a>
+<a href="http://example.com/download">Non-HTTPS tool</a>
+<a href="https://[invalid/download">Malformed URL</a>
+[Working markdown](Tools)
+""",
+            'wiki/Tools.md': '# Tools\n',
+        }
+        result = audit.inspect(page, {}, [])
+        self.assertEqual(result['inlineLinks'], 1)
+        self.assertEqual(result['htmlLinks'], 7)
+        self.assertEqual(result['errors'], [
+            'Home: missing Wiki page Missing',
+            'Home: missing anchor Tools#absent',
+            'Home: tracking destination https://example.com/?id=1&utm_source=ref',
+            'Home: non-HTTPS destination http://example.com/download',
+            'Home: malformed destination https://[invalid/download',
+        ])
+
+    def test_non_clickable_html_and_examples_are_not_audited_as_links(self):
+        text = """<!-- <a href="Missing-comment">Example</a> -->
+`<a href="Missing-inline">Example</a>`
+~~~html
+<a href="Missing-fenced">Example</a>
+~~~
+<a id="local"></a>
+<img src="Missing-image">
+<a href="#local">Working local anchor</a>
+"""
+        result = audit.inspect({'wiki/Home.md': text}, {}, [])
+        self.assertEqual(result['htmlLinks'], 1)
+        self.assertEqual(result['errors'], [])
+
+    def test_inline_command_heading_resolves_without_scanning_code_as_a_link(self):
+        guide = (
+            "## Check the `Get-Printer` command\n"
+            "## Check the `Get-Printer` command\n"
+            "A literal `[not a route](Missing-Example)` is not a destination.\n"
+            "```text\n## Hidden sample heading\n```\n"
+        )
+        cases = {
+            "wiki/Home.md": (
+                "[First](Guide#check-the-get-printer-command)\n"
+                "[Second](Guide#check-the-get-printer-command-1)\n"
+            ),
+            "wiki/Guide.md": guide,
+        }
+        result = audit.inspect(cases, {}, [])
+        self.assertEqual(result["errors"], [])
+        self.assertEqual(result["inlineLinks"], 2)
+        cases["wiki/Home.md"] += "[Missing](Guide#hidden-sample-heading)\n"
+        self.assertEqual(audit.inspect(cases, {}, [])["errors"], [
+            "Home: missing anchor Guide#hidden-sample-heading",
+        ])
+
+    def test_link_titles_do_not_change_checked_wiki_destinations(self):
+        handoff = audit.WIKI + '/Handoff#sign-off'
+        pages = {
+            'wiki/Home.md': (
+                f"[Quoted]({handoff} 'See sign-off')\n"
+                f'[Double-quoted]({handoff}\t"Close ) after review")\n'
+                f"[Parenthesized]({handoff} (See sign-off))\n"
+                f'[Angle](<{handoff}> "See sign-off")\n'
+                '[Nested](https://example.com/docs_(a_(b)) "Review")\n'
+                r'[Escaped](https://example.com/docs\(v2\) "Review")' '\n'
+                '[Ref][guide]\n[guide]: https://example.com/guide "Read it"\n'
+            ),
+            'wiki/Handoff.md': '# Sign off\n',
+        }
+        self.assertEqual(audit.destinations(pages['wiki/Home.md']), [
+            handoff, handoff, handoff, handoff, 'https://example.com/docs_(a_(b))',
+            'https://example.com/docs(v2)', 'https://example.com/guide',
+        ])
+        self.assertEqual(audit.inspect(pages, {}, [])['errors'], [])
+
+    def test_wiki_checker_still_reports_real_faults_on_titled_links(self):
+        pages = {
+            'wiki/Home.md': (
+                f"[Missing page]({audit.WIKI}/Missing 'Readable title')\n"
+                f"[Missing anchor](<{audit.WIKI}/Handoff#missing> (Readable title))\n"
+                '[Tracked](https://example.com/path?utm_source=old "Readable ( title")\n'
+                '[Plain text](Missing not-a-title)\n'
+            ),
+            'wiki/Handoff.md': '# Sign off\n',
+        }
+        self.assertEqual(audit.inspect(pages, {}, [])['errors'], [
+            'Home: missing Wiki page Missing',
+            'Home: missing anchor Handoff#missing',
+            'Home: tracking destination https://example.com/path?utm_source=old',
+        ])
+
     def test_sidebar_exposes_every_scenario_and_tool_category_without_expansion(self):
         output = build.build_outputs()
         sidebar = brand_markup.strip_icons(output['wiki/_Sidebar.md'])
