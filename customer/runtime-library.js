@@ -93,8 +93,25 @@ export function mountScreensaverLibrary(dialog) {
     }catch{standalone.focus();}
   });
   document.addEventListener('fullscreenchange',()=>{fullscreen.textContent=document.fullscreenElement===stage?'Exit full screen':'Full screen';});
-  dialog.addEventListener('close',stop);
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
-  window.addEventListener('pagehide',stop);
+  let restoreOnReturn=false;
+  function stopAndClear(){restoreOnReturn=false;stop();}
+  dialog.addEventListener('close',stopAndClear);
+  document.addEventListener('focusin',()=>{restoreOnReturn=false;});
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden){
+      if(stage.hidden)return;
+      const hadFocus=dialog.open&&stage.contains(document.activeElement);
+      stop();
+      restoreOnReturn=hadFocus;
+      return;
+    }
+    const restore=restoreOnReturn;
+    restoreOnReturn=false;
+    if(restore&&dialog.open&&document.activeElement===document.body&&
+      !Array.from(document.querySelectorAll('dialog[open]')).some(other=>other!==dialog)){
+      (previousLaunch?.isConnected?previousLaunch:search).focus();
+    }
+  });
+  window.addEventListener('pagehide',stopAndClear);
   render();
 }
