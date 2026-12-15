@@ -62,6 +62,7 @@ export const SOURCES = Object.freeze({
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
+  excelCsvText:{label:'Microsoft: keep leading zeros and long IDs as text',url:'https://support.microsoft.com/en-us/excel/keeping-leading-zeros-and-large-numbers'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
@@ -136,6 +137,10 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function excelConvertedCsv(issue){
+  return /\bexcel\b/iu.test(issue)&&/\bcsv\b/iu.test(issue)&&
+    /\b(?:leading (?:zeros|zeroes)|scientific notation|15[ -]+digits?|long (?:ids|identifiers)|rounded (?:ids|identifiers))\b/iu.test(issue);
+}
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
@@ -150,7 +155,7 @@ export function inferCategory(text='',part=''){
   if(/\bpsu\b|power supply|won.t (?:turn|power|start)|no power|battery/u.test(s))return 'power';
   if(/\bssd\b|\bhdd\b|storage|hard.?drive|disk|files/u.test(s))return 'storage';
   if(/cpu|processor|motherboard|case|cooling|fan|upgrade|build|hardware/u.test(s))return 'hardware';
-  if(/slow|freez|crash|update|windows|laptop|computer|boot|software|\bapp\b/u.test(s))return 'performance';
+  if(excelConvertedCsv(s)||/slow|freez|crash|update|windows|laptop|computer|boot|software|\bapp\b/u.test(s))return 'performance';
   return 'other';
 }
 export function normalizeHelpContext(input={}){
@@ -289,6 +294,18 @@ export function buildHelpGuide(input={}){
     const damage=/smoke|spark|burning|swollen|liquid|spill/u.test(c.issue.toLowerCase());
     base.questions=['model'];base.title=damage?'Stop using the damaged equipment.':'Check the power path.';base.firstActions=damage?['Stop using the affected equipment.','Disconnect external power only if you can do so safely.','Tell INTA about the smell, spill, swelling or damage.']:['Check the outlet, power strip and cable.','Look for charging or power lights.','Note any beep or flashing-light pattern.'];
     base.steps=damage?[step('power-damage','Leave damaged parts alone',['Do not keep trying to start equipment that is smoking, sparking, swollen or liquid-damaged.','Do not open a power supply or puncture a battery.','Keep clear of an active electrical hazard and seek local emergency assistance if there is fire or immediate danger.'],'The damaged equipment is out of use while the situation is assessed.'),step('power-record','Describe the event',['Tell INTA the device model, what happened and whether it was connected to power.','Keep valuable files in mind; tell us if they have a separate backup.','Use the request controls below to arrange an assessment.'],'INTA can plan an appropriate hardware and data check.')]:[step('power-cable','Check external power',['Check that the cable or correct-rated charger is fully seated and the power strip is switched on.','Try an outlet you know works, if it is safe and accessible.','For a desktop, check the external power-supply switch; do not open the supply.'],'Power reaches the device or a particular outlet, adapter or cable is suspect.'),step('power-signs','Read the startup clues',['Press the normal power button once and observe lights, fans, beeps and the screen.','Record the exact beep or flashing pattern and the computer model.','If it sounds as though it starts but the screen is blank, use the Monitor & graphics guide.'],'You distinguish no power from a computer starting without a picture.',['display']),step('power-request','Match the replacement correctly',['Send INTA the computer model and the label from its charger or power supply, without serial numbers you do not need to share.','Connector shape alone does not establish electrical compatibility.','Ask for a checked replacement or diagnostic visit before purchasing parts.'],'The requested part can be checked against the real computer.')];
+  }else if(c.category==='performance'&&excelConvertedCsv(c.issue)){
+    base.title='Keep the original CSV and reimport the IDs as text.';
+    base.intro='Excel can interpret identifiers as numbers when opening a CSV. Leading zeros or digits past the first 15 can be lost during that conversion.';
+    base.questions=['os','app'];
+    base.firstActions=['Do not save over the original CSV.','Check an untouched copy in a plain-text editor to see whether the original characters are still there.','If they are, import the ID column as Text before loading.'];
+    const importPath=isWindows(c)?'In a new desktop Excel workbook, use Data → From Text/CSV if available.':'If your Excel version offers Data → From Text/CSV, use it in a new workbook. If it is missing in your version or on the web or mobile, keep the CSV unedited and ask for a desktop import option.';
+    base.steps=[
+      step('excel-csv-original','Check the original CSV before saving',[base.firstActions[0],'Open a copy in a plain-text editor and compare a known identifier with what Excel displayed. Keep the file private; don’t upload it to a converter.','If the original already contains the shortened value, find an untouched export, prior version or backup before proceeding.'],'You know whether the original still contains the full values.',['excelCsvText']),
+      step('excel-csv-import','Import identifiers as Text before loading',[importPath,'Confirm the delimiter and choose Do not detect data types if offered. In Transform Data, verify the identifier columns are Text before loading.','If an automatic Changed Type step already converted the IDs, go back to the unchanged CSV and remove or replace that conversion before applying Text. Do not change a rounded value to Text and assume it is fixed.'],'Identifier columns preserve their original characters instead of being treated as numbers.',['excelCsvText']),
+      step('excel-csv-verify','Compare the imported IDs and save a separate workbook',['Compare a leading-zero ID and a long ID with the original CSV, including every digit. Changing formatting now cannot recover digits that were already lost.','Save the verified result under a separate .xlsx filename. Keep the unchanged CSV as the source; if the original digits are missing, get them from the source system or backup, not by guessing.'],'The saved workbook retains exact IDs and the original CSV stays untouched.',['excelCsvText']),
+    ];
+    base.tools=[SOURCES.excelCsvText];
   }else if(c.category==='memory'||c.category==='performance'||c.category==='hardware'){
     base.questions=c.category==='performance'?['os','model','app']:['os','model'];base.title=c.category==='memory'?'Find out whether memory is the bottleneck.':c.category==='hardware'?'Choose parts that fit the real computer.':'Let’s find what is slowing things down.';
     base.firstActions=['Save your work and note when the problem happens.','Check which resource is busy during the slowdown.','Tell us the computer model and any recent changes.'];
@@ -300,6 +317,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(c.category==='performance'&&excelConvertedCsv(c.issue))base.key+='|excel-csv-text';
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -342,5 +360,5 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  return helpRequestContext(changed||(category==='performance'&&excelConvertedCsv(issue)!==excelConvertedCsv(prior.issue))?createHelpState(context):{...state,context},intent);
 }
