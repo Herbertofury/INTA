@@ -128,6 +128,11 @@ OFFER_PLATFORM_LABELS = {
 }
 
 
+def tested_builds(bindings):
+    """Identity shared by the full CLI, new-offer and public coverage gates."""
+    return {(item["platform"], item["version"], item["artifactSha256"]) for item in bindings.values()}
+
+
 def new_offer_gaps(report, base_catalog, catalog):
     """Do not expand the legacy catalog beyond complete verified control."""
     original = catalog_ids(base_catalog)
@@ -138,8 +143,7 @@ def new_offer_gaps(report, base_catalog, catalog):
             continue
         # Production claims must not combine tests from different editions,
         # platforms or artifact builds into a single tool-wide release claim.
-        fingerprints = {(entry["platform"], entry["version"], entry["artifactSha256"])
-                        for entry in row.get("bindings", {}).values()}
+        fingerprints = tested_builds(row.get("bindings", {}))
         if row["status"] != "ready":
             result[tool_id] = row["status"]
         elif len(fingerprints) != 1:
@@ -168,8 +172,7 @@ def public_portal_coverage(catalog, ledger):
                             if key in proof}
             if not proof:
                 record[name]["state"] = "not-verified"
-        fingerprints = {(value["platform"], value["version"], value["artifactSha256"])
-                        for value in row["bindings"].values()}
+        fingerprints = tested_builds(row["bindings"])
         platform = next(iter(fingerprints))[0] if len(fingerprints) == 1 else None
         labels = next(tool.get("platforms", []) for tool in catalog if tool["id"] == tool_id)
         full = row["status"] == "ready" and bool(labels) and all(
@@ -213,8 +216,16 @@ def main(argv=None):
     if tool:
         row = report["tools"].get(tool, {"status": "unknown-tool", "tested": []})
         bindings = row.get("bindings", {})
+        rejection = None
         if args.require_full:
-            ready = row["status"] == "ready" and all(item["platform"] == args.platform for item in bindings.values())
+            builds = tested_builds(bindings)
+            if row["status"] != "ready":
+                rejection = row["status"]
+            elif len(builds) != 1:
+                rejection = "mixed-tested-builds"
+            elif next(iter(builds))[0] != args.platform:
+                rejection = "tested-platform-mismatch"
+            ready = rejection is None
         else:
             item = bindings.get(args.require_operation[1])
             if item is None and args.preview:
@@ -222,9 +233,12 @@ def main(argv=None):
             ready = bool(item and (item["platform"], item["version"], item["artifactSha256"])
                          == (args.platform, args.version, args.artifact_sha256))
         if args.json:
-            print(json.dumps({"tool": tool, "accepted": ready, **row}))
+            payload = {"tool": tool, "accepted": ready, **row}
+            if rejection is not None:
+                payload["rejectionReason"] = rejection
+            print(json.dumps(payload))
         elif not ready:
-            print(f"{tool}: requested control is not verified ({row['status']})", file=sys.stderr)
+            print(f"{tool}: requested control is not verified ({rejection or row['status']})", file=sys.stderr)
         return 0 if ready else 1
     payload = report if args.json else {"toolCount": report["toolCount"], "summary": report["summary"]}
     print(json.dumps(payload, sort_keys=True))

@@ -1,6 +1,10 @@
 import importlib.util
 from datetime import datetime, timezone
 import pathlib
+import json
+import subprocess
+import sys
+import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -80,6 +84,51 @@ class Coverage(unittest.TestCase):
                              {"fake-tool": "unverified-advertised-platform"})
         self.catalog[0]["platforms"] = ["Windows", "Windows 11"]
         self.assertEqual(control.new_offer_gaps(report, before, self.catalog), {})
+
+    def test_full_cli_gate_requires_one_artifact_without_losing_operation_evidence(self):
+        self.tool["requiredOperations"].append("check")
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            catalog = root / "catalog.json"
+            coverage = root / "coverage.json"
+            catalog.write_text(json.dumps(self.catalog), encoding="utf-8")
+            def invoke(*args, machine=True):
+                coverage.write_text(json.dumps(self.ledger), encoding="utf-8")
+                argv = [sys.executable, str(ROOT / "scripts/check-tool-cli.py"),
+                        "--catalog", str(catalog), "--coverage", str(coverage),
+                        "--platform", "windows-x64", *args]
+                if machine:
+                    argv.append("--json")
+                result = subprocess.run(argv, capture_output=True, text=True, check=False)
+                return result, json.loads(result.stdout) if machine else None
+
+            for overrides, reason in (
+                ({}, None),
+                ({"artifactSha256": "b" * 64}, "mixed-tested-builds"),
+                ({"version": "2.0"}, "mixed-tested-builds"),
+                ({"platform": "linux-x64"}, "mixed-tested-builds"),
+                ({"platform": "windows-arm64"}, "mixed-tested-builds"),
+            ):
+                with self.subTest(overrides=overrides):
+                    self.tool["operations"]["check"] = dict(self.operation, **overrides)
+                    result, data = invoke("--require-full", "fake-tool")
+                    self.assertEqual(result.returncode, int(reason is not None))
+                    self.assertEqual(data["accepted"], reason is None)
+                    self.assertEqual(data.get("rejectionReason"), reason)
+                    if reason:
+                        human, _ = invoke("--require-full", "fake-tool", machine=False)
+                        self.assertEqual(human.returncode, 1)
+                        self.assertIn(reason, human.stderr)
+                    single, operation = invoke("--require-operation", "fake-tool", "inventory",
+                                               "--version", "1.2.3", "--artifact-sha256", "a" * 64)
+                    self.assertEqual(single.returncode, 0)
+                    self.assertTrue(operation["accepted"])
+
+            for operation in self.tool["operations"].values():
+                operation["platform"] = "windows-arm64"
+            wrong_platform, data = invoke("--require-full", "fake-tool")
+            self.assertEqual(wrong_platform.returncode, 1)
+            self.assertEqual(data["rejectionReason"], "tested-platform-mismatch")
 
     def test_portal_projection_does_not_ship_install_or_job_data(self):
         self.operation.update(state="tested-preview", expiresAt="2030-03-04T00:00:00Z",

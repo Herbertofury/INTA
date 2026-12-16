@@ -25,8 +25,8 @@ repetition of a possibly completed mutation.
 
 ```sh
 python3 scripts/check-tool-cli.py --json
-python3 scripts/check-tool-cli.py --require-full TOOL_ID --platform windows
-python3 scripts/check-tool-cli.py --require-operation TOOL_ID OPERATION_ID --platform windows \
+python3 scripts/check-tool-cli.py --require-full TOOL_ID --platform windows-x64
+python3 scripts/check-tool-cli.py --require-operation TOOL_ID OPERATION_ID --platform windows-x64 \
   --version REVIEWED_VERSION --artifact-sha256 REVIEWED_SHA256
 ```
 
@@ -37,6 +37,10 @@ hardware support. A `candidate` is not runtime verification; a `tested` record
 requires primary documentation, exact version, artifact SHA-256 and actual
 runtime evidence. The `complete` scope claim is set only after every relevant
 feature has been reviewed; one qualified operation does not imply parity.
+The full gate requires all required operations to have proof for one platform,
+version and artifact SHA-256. It rejects mixed builds even when each individual
+operation has valid evidence. Use the exact-operation check when reviewing one
+operation on its own pinned artifact.
 
 The first candidate harness is a read-only native Power Plans inventory through
 the pinned <a href="https://herbertofury.github.io/INTA/" title="Open INTA official download or service page" aria-label="Open INTA official download or service page" data-inta-brand="app-inta"><img src="https://raw.githubusercontent.com/Herbertofury/INTA/main/assets/brand-icons/70ad9f0981b05341142b.png" alt="INTA official page" width="18" height="18" valign="middle" /></a> [INTA](https://herbertofury.github.io/INTA/) agent and documented [Windows](https://www.microsoft.com/windows) power APIs:
