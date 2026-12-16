@@ -4,7 +4,7 @@ on:
     branches: [main]
     # Publication must match the current main commit, including source-only changes.
   pull_request:
-    paths: ['data/**', 'assets/**', 'portal/**', 'site/**', 'customer/**', 'native/inta-companion-core/**', 'scripts/build-customer.mjs', 'scripts/customer-dev-server.mjs', 'drizzle/**', '.openai/hosting.json', 'package.json', '.github/workflows/customer-site.yml', 'wiki/**', 'docs/**', 'scripts/build-hub.py', 'scripts/refresh-news.py', 'scripts/brand*', 'scripts/online_tools.py', 'scripts/refresh-brand-icons.py', 'scripts/refresh-inta-brand.py', 'scripts/wiki*', 'scripts/check-wiki.py', 'scripts/check-online-runtime.py', 'scripts/check-tool-cli.py', 'scripts/*knowledge*', 'tests/**', 'AGENTS.md', 'CONTRIBUTING.md', 'README.md', 'native/workbench/desktop/inta.ico', '.github/workflows/hub.yml', '.github/workflows/knowledge-health.yml']
+    paths: ['data/**', 'assets/**', 'portal/**', 'site/**', 'customer/**', 'native/inta-companion-core/**', 'scripts/build-customer.mjs', 'scripts/customer-dev-server.mjs', 'drizzle/**', '.openai/hosting.json', 'package.json', '.github/workflows/customer-site.yml', 'wiki/**', 'docs/**', 'scripts/build-hub.py', 'scripts/refresh-news.py', 'scripts/brand*', 'scripts/online_tools.py', 'scripts/refresh-brand-icons.py', 'scripts/refresh-inta-brand.py', 'scripts/wiki*', 'scripts/check-wiki.py', 'scripts/check-online-runtime.py', 'scripts/check-tool-cli.py', 'scripts/install-hub-chromium.sh', 'scripts/*knowledge*', 'tests/**', 'AGENTS.md', 'CONTRIBUTING.md', 'README.md', 'native/workbench/desktop/inta.ico', '.github/workflows/hub.yml', '.github/workflows/knowledge-health.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -57,7 +57,7 @@ jobs:
       - name: Verify desktop, mobile and offline online-tool workflows
         run: |
           python3 -m pip install --disable-pip-version-check playwright==1.62.0
-          python3 -m playwright install --with-deps chromium
+          bash scripts/install-hub-chromium.sh
           python3 scripts/check-online-runtime.py --html site/index.html --output reports/online-runtime
           python3 tests/browser_product_releases.py --html site/index.html --proof-dir reports/online-runtime
           python3 tests/browser_hub_navigation.py --html site/index.html
