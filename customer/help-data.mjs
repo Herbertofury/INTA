@@ -64,6 +64,7 @@ export const SOURCES = Object.freeze({
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
+  bitlocker:{label:'Microsoft: Find your BitLocker recovery key',url:'https://support.microsoft.com/en-us/windows/security/encryption/find-your-bitlocker-recovery-key'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
   memory:{label:'Intel memory form factor and compatibility guide',url:'https://www.intel.com/content/www/us/en/gaming/resources/how-much-ram-gaming.html'},
   processor:{label:'Intel processor upgrade compatibility',url:'https://www.intel.com/content/www/us/en/support/articles/000005682/processors.html'},
@@ -136,10 +137,22 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function bitlockerRecovery(issue){
+  return /\bbitlocker\b/iu.test(issue) && /\brecovery (?:key|screen)\b/iu.test(issue)
+    && !/\b(?:browser|website|webpage|scam|fake|ransomware)\b/iu.test(issue);
+}
+function cleanHelpIssue(value){
+  // Keep a full key out of guided-help text and its support handoff. An
+  // eight-character key ID is only a label; do not treat it as the secret.
+  return clean(value,LIMIT+64)
+    .replace(/(?<!\d)(?:\d{48}|(?:\d{6}[-‑– \t]){7}\d{6})(?!\d)/gu,'[recovery key removed]')
+    .slice(0,LIMIT);
+}
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
   if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
+  if(bitlockerRecovery(s))return 'storage';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
@@ -156,13 +169,14 @@ export function inferCategory(text='',part=''){
 export function normalizeHelpContext(input={}){
   const x=typeof input==='string'?{issue:input}:input&&typeof input==='object'?input:{};
   const part=clean(typeof x.part==='object'?x.part?.label||x.part?.name||x.part?.id:x.part||x.component,120);
-  const issue=clean(x.issue||x.message||x.description||(part?`I need help with ${part}.`:''));
+  const issue=cleanHelpIssue(x.issue||x.message||x.description||(part?`I need help with ${part}.`:''));
   const raw=issue.toLowerCase();
   const aliases={windows:'performance',software:'performance','data-recovery':'storage',ram:'memory',cpu:'hardware',gpu:'display',psu:'power',monitor:'display',network:'wifi',security:'malware'};
   const explicit=aliases[x.category]||x.category;
   let category=HELP_CATEGORIES.some(c=>c.id===explicit)?explicit:inferCategory(issue,part||clean(x.app));
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(raw))category='power';
   else if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(raw))category='storage';
+  else if(bitlockerRecovery(raw))category='storage';
   if(['hardware','performance'].includes(category)&&part){const partId=part.toLowerCase(),specific={ram:'memory',memory:'memory',storage:'storage',gpu:'display',monitor:'display',power:'power',psu:'power'}[partId]||inferCategory('',part);if(['memory','storage','display','power'].includes(specific))category=specific;}
   const suppliedModel=clean(x.model,160),mention=category==='printer'?printerMention(issue):null;
   const knownPrinter=identifyPrinter(suppliedModel||mention?.model||(mention?.ambiguous?'':issue));
@@ -279,9 +293,23 @@ export function buildHelpGuide(input={}){
     base.steps=[step('email-web','Check webmail first',['Open your email provider’s official website from your own bookmark or typed address.','Check whether you can sign in and see recent mail.','If webmail fails too, record that error; changing the desktop app may not help.'],'You know whether the account works independently of the app.',['outlook']),step('email-quota','Check storage and stuck mail',['Check mailbox and cloud-storage limits in the provider’s account settings.','Look in Outbox for a stuck large attachment. Save its contents before removing or changing it.','Try a small message to an address you own, if you want to test sending.'],'The mailbox has space and a small test can send and arrive.',['outlook','outlookWeb']),step('email-sync','Check the app connection',['In classic Outlook, check whether the status says Working Offline; the Send/Receive tab’s Work Offline control toggles that mode.','In new Outlook, use View → Sync when that option is available for your account. Other providers may use different controls.','If you recently changed the account password, sign in through the app’s official account prompt. Keep the password private.'],'The app reconnects and new messages appear.',['outlook']),step('email-handoff','Keep the account data safe',['If problems remain, record the app name, device and exact error.','Do not remove an account or delete its profile before checking that local mail and drafts are backed up.','Message INTA with the results of the webmail and app checks.'],'INTA can narrow the next step without risking locally stored messages.',['outlook'])];
     base.tools=[{...SOURCES.outlook,detail:'Steps are separated for new and classic Outlook.'}];
   }else if(c.category==='storage'){
-    const loss=/missing|lost|delete|recover|click|grind|encrypt|ransom/u.test(c.issue.toLowerCase());
-    base.questions=['os'];base.title=loss?'Protect the files before trying repairs.':'Let’s check your storage.';base.firstActions=['Tell us which drive or files are affected.','Check whether you have a separate working backup.','If files are missing or the drive is noisy, stop adding data to that drive.'];
-    base.steps=loss?[step('storage-preserve','Preserve the affected drive',['Do not install recovery software or save recovered files onto the affected drive.','If a drive is grinding, stop using it and power it down. Tell INTA about repeated clicking or other new sounds.','Avoid formatting, initializing or running repair commands before a recovery plan is agreed.'],'The drive stays available for an informed recovery attempt.',['drive']),step('storage-backup','Check independent copies',['Look for a separate backup, cloud recycle bin or version history using another device if available.','Record file names and the approximate time they disappeared.','Keep the original drive unchanged while you check the copies.'],'You may locate a safe copy without writing to the affected drive.',['drive']),step('storage-handoff','Ask INTA for a recovery plan',['Describe the drive model if known, the symptom and any damage.','Tell us whether the missing files have another copy.','Use Message INTA below before further repairs when the files are valuable.'],'The next action can prioritize the files’ value and the drive’s condition.',['drive'])]:[step('storage-space','Check available space',[isWindows(c)?'Open Settings → System → Storage to see which drive is nearly full.':'Open the device’s storage settings and check the affected drive.','Record the available space and the categories using it.','Before deleting anything, check your backup and identify what the files are.'],'You can distinguish low free space from a drive that is not detected.',['performance']),step('storage-review','Choose what to keep',['Move unique files only after confirming a separate backup.','Review cleanup choices individually; Downloads and Recycle Bin can contain files you still need.','If a drive vanishes or reports errors, stop cleanup and ask INTA to check its health.'],'Space is available without sacrificing wanted files.',['performance','drive']),step('storage-upgrade','Plan compatible storage',['Tell INTA the computer or motherboard model and your current drive type.','A SATA drive and an NVMe drive require different connections; the virtual PC’s selection does not prove your real computer supports either.','Include the capacity and what you use the computer for in your request.'],'A real compatibility and migration plan can be prepared.',['drive'])];
+    if(bitlockerRecovery(c.issue)){
+      base.variant='bitlocker-recovery';
+      base.questions=['os'];
+      base.title='Find the matching BitLocker recovery key.';
+      base.intro='BitLocker is asking for the key to an encrypted drive. The key ID identifies the correct key; the 48-digit key itself unlocks the drive.';
+      base.firstActions=['Keep the recovery screen open and note the first eight characters of its key ID.','Find the matching key through Microsoft’s official recovery instructions or your organization’s IT.','Keep the 48-digit key private. Do not put it in a support request.'];
+      base.steps=[
+        step('bitlocker-id','Note the recovery key ID',['Read the first eight characters of the recovery key ID on the BitLocker screen. This is not the 48-digit key.','Note whether this happened at startup or while opening an external or secondary drive.','Use only the recovery screen on your own device. Do not send the full key, your password or recovery codes to anyone.'],'You have the ID to match, without sharing the key.',['bitlocker']),
+        step('bitlocker-find','Find the key from a trusted device',['For a personal device, follow the Microsoft support link to the account that set up the device. Use the account hint on the recovery screen if it appears.','For a work or school device, use your organization’s approved account route or contact its IT team. A key may also have been saved as a printout or file.','Match the key ID before entering the matching 48-digit key on Windows’ own recovery screen.'],'You have the matching key or know which account or IT team to check.',['bitlocker']),
+        step('bitlocker-protect','If the matching key is missing',['Check the account of the person who set up the device, or ask your organization’s IT before trying changes. Microsoft Support cannot recreate a lost key.','Do not reset, format or reinstall while needed files may be on the encrypted drive. Changes to firmware or security settings are not substitutes for the key.','Tell INTA you reached BitLocker recovery and whether you found a matching ID. Leave the full key out of the request.'],'Needed files stay protected while you check the remaining recovery options.',['bitlocker']),
+      ];
+      base.escalation='Share only the prompt, the device, and whether you found the matching key ID. Do not include the full key.';
+    }else{
+      const loss=/missing|lost|delete|recover|click|grind|encrypt|ransom/u.test(c.issue.toLowerCase());
+      base.questions=['os'];base.title=loss?'Protect the files before trying repairs.':'Let’s check your storage.';base.firstActions=['Tell us which drive or files are affected.','Check whether you have a separate working backup.','If files are missing or the drive is noisy, stop adding data to that drive.'];
+      base.steps=loss?[step('storage-preserve','Preserve the affected drive',['Do not install recovery software or save recovered files onto the affected drive.','If a drive is grinding, stop using it and power it down. Tell INTA about repeated clicking or other new sounds.','Avoid formatting, initializing or running repair commands before a recovery plan is agreed.'],'The drive stays available for an informed recovery attempt.',['drive']),step('storage-backup','Check independent copies',['Look for a separate backup, cloud recycle bin or version history using another device if available.','Record file names and the approximate time they disappeared.','Keep the original drive unchanged while you check the copies.'],'You may locate a safe copy without writing to the affected drive.',['drive']),step('storage-handoff','Ask INTA for a recovery plan',['Describe the drive model if known, the symptom and any damage.','Tell us whether the missing files have another copy.','Use Message INTA below before further repairs when the files are valuable.'],'The next action can prioritize the files’ value and the drive’s condition.',['drive'])]:[step('storage-space','Check available space',[isWindows(c)?'Open Settings → System → Storage to see which drive is nearly full.':'Open the device’s storage settings and check the affected drive.','Record the available space and the categories using it.','Before deleting anything, check your backup and identify what the files are.'],'You can distinguish low free space from a drive that is not detected.',['performance']),step('storage-review','Choose what to keep',['Move unique files only after confirming a separate backup.','Review cleanup choices individually; Downloads and Recycle Bin can contain files you still need.','If a drive vanishes or reports errors, stop cleanup and ask INTA to check its health.'],'Space is available without sacrificing wanted files.',['performance','drive']),step('storage-upgrade','Plan compatible storage',['Tell INTA the computer or motherboard model and your current drive type.','A SATA drive and an NVMe drive require different connections; the virtual PC’s selection does not prove your real computer supports either.','Include the capacity and what you use the computer for in your request.'],'A real compatibility and migration plan can be prepared.',['drive'])];
+    }
   }else if(c.category==='display'){
     base.questions=['os'];base.title='Follow the picture from PC to monitor.';base.firstActions=['Check the monitor’s power and input selection.','Check both ends of the display cable.','Tell us whether the monitor says No signal or stays completely dark.'];
     base.steps=[step('display-input','Check the screen and input',['Use the monitor’s own menu to select the cable you connected: HDMI, DisplayPort or another labeled input.','Check its power light and plug connections.','If the PC has a separate graphics card, note which display port the cable uses.'],'The monitor shows its own menu and listens to the intended connection.',['display']),step('display-cable','Compare one part at a time',['Try a known-working cable or another monitor if you have one.','If using a laptop, disconnect an external display and check its built-in screen.','Note whether the computer makes normal startup sounds or shows keyboard lights.'],'The comparison narrows the issue to the screen, cable, output or computer.',['display']),step('display-wake','Check the display output',[isWindows(c)?'Press Windows + Ctrl + Shift + B once to restart the graphics driver; a beep or flicker may follow.':'Choose your operating system above for device-specific guidance.','If the screen remains blank, send INTA what you observed and any recent driver or hardware change.','Avoid repeatedly forcing shutdowns when work may still be running.'],'The picture returns or INTA has the results of the cable and output checks.',['display'])];
@@ -300,6 +328,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(base.variant)base.key+='|'+base.variant;
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -328,7 +357,7 @@ export function helpRequestContext(state,intent='message'){
 }
 /** A visitor can contact INTA before pressing Find my next step again. */
 export function helpDraftRequest(state,draft,intent='message'){
-  const issue=clean(draft);
+  const issue=cleanHelpIssue(draft);
   if(issue===state.context.issue)return helpRequestContext(state,intent);
   const inferred=normalizeHelpContext({issue}),prior=state.context;
   const category=inferred.category==='other'?prior.category:inferred.category;
@@ -340,7 +369,8 @@ export function helpDraftRequest(state,draft,intent='message'){
   const model=changedCategory||ambiguousPrinter?inferred.model:inferred.model||prior.model;
   const os=inferred.os==='unknown'?prior.os:inferred.os;
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
-  const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
+  const changedStorageRoute=category==='storage'&&bitlockerRecovery(issue)!==bitlockerRecovery(prior.issue);
+  const changed=changedCategory||changedStorageRoute||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
   return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
 }

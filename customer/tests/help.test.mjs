@@ -202,3 +202,43 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('BitLocker recovery identifies the key ID and directs the owner to their official account',()=>{
+  for(const issue of ['BitLocker recovery screen after a Windows update','My USB drive asks for a BitLocker recovery key','BitLocker asks for a recovery key after BIOS update']){
+    const guide=buildHelpGuide(issue);
+    assert.equal(guide.steps[0].id,'bitlocker-id',issue);
+    assert.match(guide.steps[0].instructions.join(' '),/first eight.*key ID/is);
+    assert.match(guide.steps[1].instructions.join(' '),/work or school.*IT/is);
+    assert.match(guide.steps[2].instructions.join(' '),/do not reset/i);
+    assert.ok(guide.sources.some(x=>safeHelpURL(x.url)?.includes('find-your-bitlocker-recovery-key')),issue);
+  }
+  for(const issue of ['How do I turn on BitLocker?', 'My browser pop-up says to send a BitLocker recovery key','A fake virus alert asks for a BitLocker recovery key','Burning smell when the BitLocker recovery screen appears']){
+    assert.notEqual(buildHelpGuide(issue).steps[0].id,'bitlocker-id',issue);
+  }
+});
+
+test('BitLocker guide and unsent support draft never carry a pasted full key in the issue',()=>{
+  const groups=Array.from({length:8},(_,i)=>String(i+1).repeat(6));
+  for(const key of [groups.join('-'),groups.join(' '),groups.join('')]){
+    const issue='BitLocker recovery key on startup, ID 12345678, pasted '+key;
+    const state=createHelpState(issue);
+    assert.ok(state.context.issue.includes('12345678'));
+    assert.ok(!state.context.issue.includes(key));
+    assert.match(state.context.issue,/key removed/i);
+    assert.ok(!helpRequestContext(state).summary.includes(key));
+    assert.ok(!helpDraftRequest(createHelpState('BitLocker recovery screen'),issue).summary.includes(key));
+  }
+});
+
+test('correcting a BitLocker symptom clears its completed checks before support handoff',()=>{
+  const state=recordHelpOutcome(createHelpState('BitLocker recovery screen'),'done');
+  const same=updateHelpState(state,{issue:'Drive asks for a BitLocker recovery key'});
+  assert.equal(same.index,1);
+  assert.deepEqual(same.outcomes,state.outcomes);
+  const low='My hard drive is nearly full';
+  assert.deepEqual(helpDraftRequest(same,low).attemptedSteps,[]);
+  const changed=updateHelpState(same,{issue:low});
+  assert.equal(changed.guide.steps[0].id,'storage-space');
+  assert.equal(changed.index,0);
+  assert.deepEqual(changed.outcomes,{});
+});
