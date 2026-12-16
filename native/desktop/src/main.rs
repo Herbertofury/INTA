@@ -154,6 +154,21 @@ fn diagnostic_title(schema: &Value) -> &str {
         .unwrap_or("Diagnostic result")
 }
 
+fn diagnostic_catalog_rows(value: &Value) -> Option<&[Value]> {
+    let rows = value.get("operations")?.as_array()?;
+    rows.iter()
+        .all(|row| {
+            row.pointer("/inputSchema/required")
+                .and_then(Value::as_array)
+                .is_some_and(|required| {
+                    required.iter().all(|name| {
+                        name.as_str().is_some_and(|name| !name.trim().is_empty())
+                    })
+                })
+        })
+        .then_some(rows.as_slice())
+}
+
 impl Desktop {
     fn new(cc: &eframe::CreationContext<'_>, bridge: Bridge, view: View) -> Self {
         appearance::native_fonts(&cc.egui_ctx);
@@ -214,8 +229,8 @@ impl Desktop {
             match m {
                 Message::Discovery(r) => match r {
                     Ok(v) => {
-                        let rows = v.get("operations").and_then(Value::as_array);
-                        self.operations = rows.cloned().unwrap_or_default();
+                        let rows = diagnostic_catalog_rows(&v);
+                        self.operations = rows.map(|rows| rows.to_vec()).unwrap_or_default();
                         self.discovery_error = match rows {
                             None => "The local diagnostic catalog has an unexpected format.".into(),
                             Some(rows) if rows.is_empty() => {
@@ -675,6 +690,40 @@ mod tests {
             assert!(
                 View::parse(&words.into_iter().map(str::to_owned).collect::<Vec<_>>()).is_none()
             );
+        }
+    }
+
+    #[test]
+    fn diagnostic_catalog_requires_explicit_input_metadata() {
+        use serde_json::json;
+
+        let empty = json!({"operations": []});
+        assert!(diagnostic_catalog_rows(&empty).is_some_and(|rows| rows.is_empty()));
+
+        let valid = json!({"operations": [
+            {"inputSchema": {"required": []}},
+            {"inputSchema": {"required": ["field", "other"]}}
+        ]});
+        assert_eq!(
+            diagnostic_catalog_rows(&valid),
+            valid["operations"].as_array().map(Vec::as_slice)
+        );
+        for malformed in [
+            json!({}),
+            json!({"operations": {}}),
+            json!({"operations": [null]}),
+            json!({"operations": [{"inputSchema": {}}]}),
+            json!({"operations": [{"inputSchema": {"required": null}}]}),
+            json!({"operations": [{"inputSchema": {"required": "field"}}]}),
+            json!({"operations": [{"inputSchema": {"required": {}}}]}),
+            json!({"operations": [{"inputSchema": {"required": [false]}}]}),
+            json!({"operations": [{"inputSchema": {"required": [" "]}}]}),
+            json!({"operations": [
+                {"inputSchema": {"required": []}},
+                {"inputSchema": {"required": ["field", null]}}
+            ]}),
+        ] {
+            assert!(diagnostic_catalog_rows(&malformed).is_none());
         }
     }
 
