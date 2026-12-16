@@ -202,3 +202,40 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('paper-size mismatch checks the tray, the job, and one test page without replacing a driver',()=>{
+  for(const issue of [
+    'My HP OfficeJet Pro 9015e shows Paper Size Mismatch on Windows 11',
+    'Paper Mismatch',
+    'My Brother printer asks me to load A4 even though I loaded Letter',
+  ]){
+    const guide=buildHelpGuide(issue);
+    assert.deepEqual(guide.steps.map(s=>s.id),['printer-paper-loaded','printer-paper-job','printer-paper-test'],issue);
+    const wording=JSON.stringify(guide.steps);
+    assert.match(wording,/Letter and A4/);
+    assert.match(wording,/Scale|scaling/i);
+    assert.match(wording,/shared printer/i);
+    assert.match(wording,/one-page/);
+    assert.doesNotMatch(wording,/reinstall|clear the queue/i);
+  }
+  const hp=buildHelpGuide('HP OfficeJet Pro 9015e Paper Mismatch');
+  assert.equal(hp.printer.match.id,'hp-9015e');
+  assert.ok(hp.sources.some(s=>s.url===SOURCES.hpPaperMismatch.url));
+});
+
+test('paper-size mismatch does not absorb jams, offline printers or document layout questions',()=>{
+  for(const issue of [
+    'My printer says Paper Mismatch but I can see a paper jam',
+    'My Brother printer is offline',
+    'Printer says out of paper',
+    'Word has the wrong paper size in my document',
+  ])assert.notEqual(buildHelpGuide(issue).steps[0].id,'printer-paper-loaded',issue);
+});
+
+test('changing a paper-size complaint to an offline report drops stale checks',()=>{
+  const prior=recordHelpOutcome(createHelpState('My HP 9015e has a Paper Mismatch on Windows 11'),'done');
+  assert.equal(Object.keys(prior.outcomes).length,1);
+  const next=helpDraftRequest(prior,'My HP 9015e is offline on Windows 11');
+  assert.deepEqual(next.attemptedSteps,[]);
+  assert.doesNotMatch(next.summary,/Checks:/);
+});

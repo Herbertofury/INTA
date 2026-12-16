@@ -56,6 +56,8 @@ export const SOURCES = Object.freeze({
   adwInstall:{label:'AdwCleaner Windows download instructions',url:'https://help.malwarebytes.com/hc/en-us/articles/31589247387163-Download-and-install-AdwCleaner-on-a-Windows-device'},
   malwarebytes:{label:'Malwarebytes official download page',url:'https://www.malwarebytes.com/mwb-download'},
   bitdefender:{label:'Bitdefender Antivirus Free official page',url:'https://www.bitdefender.com/en-us/consumer/free-antivirus'},
+  hpPaperMismatch:{label:'HP paper-size and source settings',url:'https://support.hp.com/in-en/document/ish_2041502-1777828-16'},
+  brotherPaperMismatch:{label:'Brother paper-size example: MFC-J5855DW',url:'https://support.brother.com/g/b/faqend.aspx?c=us&faqid=faq00002481_035&lang=en&prod=mfcj5855dw_us_as'},
   printerWindows:{label:'Microsoft printer connection and printing help',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-printer-connection-and-printing-problems-in-windows'},
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
@@ -136,13 +138,18 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function printerPaperMismatch(issue){
+  return !/\b(?:jam\w*|offline|not connected|won.t connect|out of paper)\b/iu.test(issue)
+    && (/\bpaper(?: size)? mismatch\b/iu.test(issue)||/\bwrong paper size\b/iu.test(issue)&&/\b(?:print\w*|tray)\b/iu.test(issue)
+      || /\b(?:print\w*|tray)\b/iu.test(issue)&&/\b(?:load|insert|expects?|asks? for|asks? me to load)\s+(?:a4|letter|legal)\b/iu.test(issue)&&/\b(?:loaded|already|even though|instead)\b/iu.test(issue));
+}
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
   if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
-  if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
+  if(printerPaperMismatch(s)||/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
@@ -240,6 +247,7 @@ function malwareSteps(c){
 export function buildHelpGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
+  const paperMismatch=c.category==='printer'&&printerPaperMismatch(c.issue);
   if(c.category==='popup'||c.category==='malware'){
     base.title=c.popup==='remote'?'Let’s secure the computer first.':c.category==='malware'?'Check suspicious software.':'Let’s stop those unwanted alerts.';
     base.intro='A website notification can look alarming without proving an infection. The kind of alert decides the next step.';
@@ -260,6 +268,34 @@ export function buildHelpGuide(input={}){
       {...SOURCES.malwarebytes,detail:'Official Windows download page. A trial or paid protection offer may appear; review the edition before accepting.'},
       {...SOURCES.bitdefender,detail:'Optional Windows antivirus. Check its current terms; do not run competing real-time antivirus products together.'},
     ];
+  }else if(paperMismatch){
+    const printer=resolvePrinter(c.model,c.os,c.issue);
+    base.printer=printer;
+    const sources=printer.manufacturers.length===1&&printer.manufacturers[0].id==='hp'?['hpPaperMismatch']
+      :printer.manufacturers.length===1&&printer.manufacturers[0].id==='brother'?['brotherPaperMismatch']
+      :['hpPaperMismatch','brotherPaperMismatch'];
+    base.questions=['model','os'];
+    base.title='Match the paper in the tray to this print job.';
+    base.intro='The printer, document and print dialog can each expect a different paper size. The model guides below are examples; use your own model’s menu labels.';
+    base.firstActions=['Read the size and tray the printer is asking for.','Compare the loaded paper and the tray’s settings.','Match the print job before sending one test page.'];
+    base.steps=[
+      step('printer-paper-loaded','Compare the requested size with the loaded tray',[
+        'Read the printer message for the expected paper size, type, and tray. Check the label on the actual paper: Letter and A4 are not the same.',
+        'Compare the loaded tray with the size and type shown on the printer’s screen. Seat the paper and guides normally; do not force a tray.',
+        'On a shared printer, ask before changing its default tray or paper settings. A one-job change is safer than a shared default change.',
+      ],'The paper and the printer’s tray settings agree, or you know what is mismatched.',sources),
+      step('printer-paper-job','Match the document and print dialog for this job',[
+        'In the original app, check Page Setup or the document’s paper size, then open Print and select the exact physical printer.',
+        'In the print dialog or printer preferences, set the paper size, type and source to the tray that actually holds the intended paper. If the document truly needs another size, load the supported paper or adjust the layout deliberately.',
+        'Check print preview for cut-off text. Scaling can change how content fits, but it does not make Letter and A4 interchangeable.',
+      ],'The page layout, job settings and selected tray match.',sources),
+      step('printer-paper-test','Print one page and check the result',[
+        'If the original job is still paused, review that job first to avoid printing twice; leave other people’s jobs alone.',
+        'Send a one-page test only if needed, then check that it prints from the intended tray with nothing clipped.',
+        'If the warning stays, send INTA the exact model, requested size and tray, actual loaded size, and the app you printed from.',
+      ],'One page prints from the expected tray with no size warning, or support has the exact mismatch.',sources),
+    ];
+    base.tools=printer.match?[{label:`${printer.match.model} — official product support`,url:printer.match.url,detail:'Model reference; do the paper and job checks above first.'}]:printer.manufacturers.map(m=>({label:`${m.label} — official model lookup`,url:m.url,detail:'Match the model on the printer label for its tray settings.'}));
   }else if(c.category==='printer'){
     const printer=resolvePrinter(c.model,c.os,c.issue);base.printer=printer;base.questions=['model','os','connection'];
     base.title=printer.match?`Let’s help your ${printer.match.model}.`:'Let’s get that printer working.';
@@ -299,7 +335,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|')+(paperMismatch?'|printer-paper-size':'');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -342,5 +378,7 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const guide=buildHelpGuide(context);
+  const next=changed||guide.key!==state.guide.key?{context,guide,index:0,outcomes:{},resolved:false}:{...state,context,guide};
+  return helpRequestContext(next,intent);
 }
