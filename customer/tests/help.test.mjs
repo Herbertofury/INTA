@@ -202,3 +202,26 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('external mouse symptoms reach a dedicated guide before generic PC symptoms',()=>{
+  for(const issue of ['My mouse stopped working on Windows 11','My wireless mouse battery dies','USB mouse cursor is stuck on screen','My trackball keeps disconnecting']){
+    assert.equal(createHelpState(issue).guide.category,'external-mouse',issue);
+  }
+});
+test('external mouse guidance compares one app, one connection and one known-good device',()=>{
+  const guide=buildHelpGuide({issue:'My USB mouse stopped working',os:'windows11'});
+  assert.equal(guide.firstActions.length,3);
+  assert.deepEqual(guide.steps.map(s=>s.id),['mouse-scope','mouse-connection','mouse-cross-check']);
+  assert.match(guide.steps[0].instructions.join(' '),/another app/);
+  assert.match(guide.steps[1].instructions.join(' '),/USB port.*battery.*Bluetooth/i);
+  assert.match(guide.steps[2].instructions.join(' '),/known-working mouse/);
+  assert.deepEqual(guide.tools,[]);
+  assert.equal(guide.sources[0].url,'https://support.microsoft.com/en-us/windows/hardware/input-devices/mouse-and-keyboard-problems-in-windows');
+  assert.deepEqual(buildHelpGuide({category:'external-mouse',os:'macos'}).sources,[]);
+});
+test('external mouse routing does not displace hazards, printing, touchpad or display issues',()=>{
+  assert.equal(inferCategory('My wireless mouse battery is swollen'),'power');
+  assert.equal(inferCategory('The printer does not print when I click with the mouse'),'printer');
+  assert.notEqual(inferCategory('My laptop touchpad and mouse pointer are frozen'),'external-mouse');
+  assert.equal(inferCategory('My monitor is black but the mouse works'),'display');
+});

@@ -8,6 +8,7 @@ export const HELP_CATEGORIES = Object.freeze([
   {id:'performance', label:'Slow PC & software', service:'windows'},
   {id:'memory', label:'Memory / RAM', service:'hardware'},
   {id:'storage', label:'Files & storage', service:'data-recovery'},
+  {id:'external-mouse', label:'Mouse & trackball', service:'hardware'},
   {id:'display', label:'Monitor & graphics', service:'hardware'},
   {id:'power', label:'Power & startup', service:'hardware'},
   {id:'hardware', label:'Parts & upgrades', service:'hardware'},
@@ -63,6 +64,7 @@ export const SOURCES = Object.freeze({
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
+  mouseWindows:{label:'Microsoft mouse and keyboard troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/input-devices/mouse-and-keyboard-problems-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
   memory:{label:'Intel memory form factor and compatibility guide',url:'https://www.intel.com/content/www/us/en/gaming/resources/how-much-ram-gaming.html'},
@@ -145,6 +147,7 @@ export function inferCategory(text='',part=''){
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
+  if(!/\b(?:touchpad|trackpad|clickpad)\b/u.test(s)&&/\b(?:mouse|trackball)\b.{0,75}\b(?:stuck|stops?|stopped|not responding|unresponsive|(?:isn.t|doesn.t|not) working|(?:doesn.t|won.t|can.t|cannot) (?:work|click|move|connect|pair|turn on)|keeps? disconnecting|battery (?:dies|drains)|freez\w*|lag\w*|double.click\w*)\b/u.test(s))return 'external-mouse';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
   if(/monitor|display|screen|graphics|\bgpu\b/u.test(s))return 'display';
   if(/\bpsu\b|power supply|won.t (?:turn|power|start)|no power|battery/u.test(s))return 'power';
@@ -289,6 +292,28 @@ export function buildHelpGuide(input={}){
     const damage=/smoke|spark|burning|swollen|liquid|spill/u.test(c.issue.toLowerCase());
     base.questions=['model'];base.title=damage?'Stop using the damaged equipment.':'Check the power path.';base.firstActions=damage?['Stop using the affected equipment.','Disconnect external power only if you can do so safely.','Tell INTA about the smell, spill, swelling or damage.']:['Check the outlet, power strip and cable.','Look for charging or power lights.','Note any beep or flashing-light pattern.'];
     base.steps=damage?[step('power-damage','Leave damaged parts alone',['Do not keep trying to start equipment that is smoking, sparking, swollen or liquid-damaged.','Do not open a power supply or puncture a battery.','Keep clear of an active electrical hazard and seek local emergency assistance if there is fire or immediate danger.'],'The damaged equipment is out of use while the situation is assessed.'),step('power-record','Describe the event',['Tell INTA the device model, what happened and whether it was connected to power.','Keep valuable files in mind; tell us if they have a separate backup.','Use the request controls below to arrange an assessment.'],'INTA can plan an appropriate hardware and data check.')]:[step('power-cable','Check external power',['Check that the cable or correct-rated charger is fully seated and the power strip is switched on.','Try an outlet you know works, if it is safe and accessible.','For a desktop, check the external power-supply switch; do not open the supply.'],'Power reaches the device or a particular outlet, adapter or cable is suspect.'),step('power-signs','Read the startup clues',['Press the normal power button once and observe lights, fans, beeps and the screen.','Record the exact beep or flashing pattern and the computer model.','If it sounds as though it starts but the screen is blank, use the Monitor & graphics guide.'],'You distinguish no power from a computer starting without a picture.',['display']),step('power-request','Match the replacement correctly',['Send INTA the computer model and the label from its charger or power supply, without serial numbers you do not need to share.','Connector shape alone does not establish electrical compatibility.','Ask for a checked replacement or diagnostic visit before purchasing parts.'],'The requested part can be checked against the real computer.')];
+  }else if(c.category==='external-mouse'){
+    const sources=isWindows(c)?['mouseWindows']:[];
+    base.questions=['os','model'];
+    base.title='Find out why the mouse stopped working.';
+    base.firstActions=['Try moving and clicking in more than one app.','Check the cable, receiver or battery, depending on the mouse.','Compare with a known-working mouse if you have one.'];
+    base.steps=[
+      step('mouse-scope','Check whether it happens outside one app',[
+        'If the keyboard or built-in touchpad still works, use it to save your work and switch to another app.',
+        'Test pointer movement and a harmless click, such as selecting a menu. If only one app fails, note which app and what you were doing.',
+        'If the keyboard and pointer both stop responding, the whole computer may be frozen. Note what was open instead of assuming the mouse broke.',
+      ],'You know whether the issue follows one app, the mouse, or the entire computer.'),
+      step('mouse-connection','Check the connection your mouse uses',[
+        'For a wired mouse or a mouse with a USB receiver, plug it directly into another USB port on the computer rather than through a hub.',
+        'For a battery-powered mouse, check its power switch and charge or replace the battery as appropriate.',
+        'For Bluetooth, check whether the mouse is listed as connected. Keep another way to control the computer before changing the pairing.',
+      ],'The pointer responds reliably, or the issue persists after checking the connection.',sources),
+      step('mouse-cross-check','Compare one device at a time',[
+        'If available, test a known-working mouse on this computer. Then test the affected mouse on a compatible computer you are allowed to use.',
+        'If the issue follows the mouse, record its model and connection type. If both mice fail on the original computer, tell INTA which ports or connection types you tried.',
+        'For clicking problems, note whether a single click goes missing or produces two clicks, and whether that happens in more than one app.',
+      ],'The comparison gives you a next step without guessing which part to replace.',sources),
+    ];
   }else if(c.category==='memory'||c.category==='performance'||c.category==='hardware'){
     base.questions=c.category==='performance'?['os','model','app']:['os','model'];base.title=c.category==='memory'?'Find out whether memory is the bottleneck.':c.category==='hardware'?'Choose parts that fit the real computer.':'Let’s find what is slowing things down.';
     base.firstActions=['Save your work and note when the problem happens.','Check which resource is busy during the slowdown.','Tell us the computer model and any recent changes.'];
