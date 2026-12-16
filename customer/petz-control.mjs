@@ -118,6 +118,10 @@ launch.addEventListener('click', async event => {
     session.stop();
     return;
   }
+  if (['2', '3', '4', 'oddballz'].includes(edition?.toLowerCase())) {
+    tell('That Petz edition is not available on this page.');
+    return;
+  }
   let returnFocus = edition !== '5' && event.detail === 0 && document.activeElement === launch;
   const focusScope = returnFocus ? new AbortController() : null;
   if (focusScope) {
