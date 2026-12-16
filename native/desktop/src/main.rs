@@ -214,9 +214,23 @@ impl Desktop {
             match m {
                 Message::Discovery(r) => match r {
                     Ok(v) => {
-                        self.operations = v["operations"].as_array().cloned().unwrap_or_default()
+                        let rows = v.get("operations").and_then(Value::as_array);
+                        self.operations = rows.cloned().unwrap_or_default();
+                        self.discovery_error = match rows {
+                            None => "The local diagnostic catalog has an unexpected format.".into(),
+                            Some(rows) if rows.is_empty() => {
+                                "No local diagnostic operations were returned.".into()
+                            }
+                            Some(_) => String::new(),
+                        };
                     }
-                    Err(e) => self.discovery_error = e,
+                    Err(e) => {
+                        self.discovery_error = if e.trim().is_empty() {
+                            "Local diagnostic operations are unavailable.".into()
+                        } else {
+                            e
+                        };
+                    }
                 },
                 Message::Report(title, result, forge) => {
                     if forge
@@ -318,6 +332,11 @@ impl Desktop {
         Self::heading(ui, "Diagnostics");
         if !self.discovery_error.is_empty() {
             ui.label(&self.discovery_error);
+            return;
+        }
+        if self.operations.is_empty() {
+            ui.label("Loading local diagnostic operations…");
+            return;
         }
         egui::ScrollArea::vertical().show(ui, |ui| {
             let old = self.operation.clone();
