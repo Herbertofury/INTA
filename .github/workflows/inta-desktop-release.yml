@@ -65,6 +65,11 @@ jobs:
           native/release/verify-workspace.ps1 -Executable (Join-Path $copy 'base/inta-desktop.exe')
           native/workbench/desktop/verify-maintenance-ui.ps1 -Executable (Join-Path $copy 'base/inta-desktop.exe')
           $package = Join-Path $out 'INTA-Desktop-x64.msi'
+          $programs = [Environment]::GetFolderPath([Environment+SpecialFolder]::Programs, [Environment+SpecialFolderOption]::DoNotVerify)
+          if ([string]::IsNullOrWhiteSpace($programs)) { throw 'The runner has no current-user Programs folder.' }
+          if (Test-Path -LiteralPath (Join-Path $programs 'INTA Desktop.lnk')) {
+            throw 'The installed fixture requires a fresh Start menu shortcut.'
+          }
           $install = Start-Process msiexec.exe -WindowStyle Hidden -ArgumentList "/i `"$package`" /qn /norestart" -PassThru -Wait
           if ($install.ExitCode) { throw "MSI install failed: $($install.ExitCode)" }
           try {
@@ -72,7 +77,7 @@ jobs:
             $env:INTA_DATA_DIR = Join-Path $env:RUNNER_TEMP 'inta-installed-case-fixture'
             $result = & (Join-Path $app 'inta.exe') capabilities | ConvertFrom-Json
             if (!$result.ok) { throw 'Installed capability discovery failed' }
-            native/release/verify-installed-workspace.ps1 -InstallRoot $app -VerifiedPortableRoot $copy
+            native/release/verify-installed-workspace.ps1 -InstallRoot $app -VerifiedPortableRoot $copy -VerifyStartMenuShortcut
             native/workbench/desktop/verify-maintenance-ui.ps1 -Executable (Join-Path $app 'INTA Desktop.exe')
           } finally {
             $uninstall = Start-Process msiexec.exe -WindowStyle Hidden -ArgumentList "/x `"$package`" /qn /norestart" -PassThru -Wait
