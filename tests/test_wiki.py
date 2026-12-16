@@ -1,7 +1,9 @@
 import copy
 import importlib.util
 import json
+import os
 import re
+import tempfile
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -20,6 +22,61 @@ links = module('wiki_links.py')
 audit = module('check-wiki.py')
 build = module('build-hub.py')
 brand_markup = module('brand_markdown.py')
+
+
+class WikiAuditReportOutput(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.payload = json.dumps(dict.fromkeys(audit.REPORT_COUNTS, 0) | {"errors": []})
+
+    def test_can_create_and_refresh_complete_report(self):
+        path = self.root / "reports" / "wiki.json"
+        audit.write_report(path, self.payload)
+        self.assertEqual(path.read_text(), self.payload)
+        modified = json.dumps(json.loads(self.payload) | {"errors": ["sample finding"]})
+        audit.write_report(path, modified)
+        self.assertEqual(path.read_text(), modified)
+        self.assertEqual(list(path.parent.iterdir()), [path])
+
+    def test_unrelated_json_and_markdown_are_unchanged(self):
+        for name, data in (("catalog.json", b'{"products": []}'), ("Home.md", b"# Home")):
+            path = self.root / name
+            path.write_bytes(data)
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "different file"):
+                audit.write_report(path, self.payload)
+            self.assertEqual(path.read_bytes(), data)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX link fixture")
+    def test_linked_reports_and_targets_are_unchanged(self):
+        target = self.root / "source.json"
+        target.write_text(self.payload)
+        symlink, hardlink, dangling = [self.root / name for name in ("symlink", "hardlink", "dangling")]
+        symlink.symlink_to(target)
+        os.link(target, hardlink)
+        missing = self.root / "missing.json"
+        dangling.symlink_to(missing)
+        for path in (symlink, hardlink, dangling):
+            with self.subTest(path=path.name), self.assertRaisesRegex(ValueError, "unlinked"):
+                audit.write_report(path, self.payload + " ")
+        self.assertEqual(target.read_text(), self.payload)
+        self.assertFalse(missing.exists())
+        self.assertTrue(symlink.is_symlink() and dangling.is_symlink())
+
+    def test_new_report_does_not_replace_a_concurrent_file(self):
+        path = self.root / "report.json"
+        actual_link = os.link
+
+        def competing_write(source, destination):
+            destination.write_text("Other writer")
+            actual_link(source, destination)
+
+        with patch.object(audit.os, "link", side_effect=competing_write):
+            with self.assertRaises(FileExistsError):
+                audit.write_report(path, self.payload)
+        self.assertEqual(path.read_text(), "Other writer")
+        self.assertEqual(list(self.root.iterdir()), [path])
 
 
 class LinkedKnowledge(unittest.TestCase):

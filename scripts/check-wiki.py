@@ -5,6 +5,9 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
+import stat
+import tempfile
 from pathlib import Path
 import re
 import unicodedata
@@ -126,19 +129,68 @@ def inspect(pages, registry, jobs):
             "mermaidDiagrams": count_diagrams, "playbooks": len(jobs), "errors": errors}
 
 
+REPORT_COUNTS = ("wikiFiles", "wikiPages", "registeredNames", "inlineLinks", "mermaidDiagrams", "playbooks")
+
+
+def wiki_report_shape(value):
+    """Recognize reports emitted by this checker, not arbitrary JSON."""
+    return (isinstance(value, dict) and set(value) == {*REPORT_COUNTS, "errors"}
+            and all(type(value[key]) is int and value[key] >= 0 for key in REPORT_COUNTS)
+            and isinstance(value["errors"], list) and all(isinstance(e, str) for e in value["errors"]))
+
+
+def write_report(path, payload):
+    """Create a report or refresh one written by the Wiki checker."""
+    try:
+        previous = path.lstat()
+    except FileNotFoundError:
+        previous = None
+    if previous is not None:
+        if not stat.S_ISREG(previous.st_mode) or previous.st_nlink != 1:
+            raise ValueError("report destination must be a regular, unlinked file")
+        try:
+            prior_report = json.loads(path.read_text(encoding="utf-8"))
+        except (UnicodeError, ValueError):
+            raise ValueError("report destination already contains a different file") from None
+        if not wiki_report_shape(prior_report):
+            raise ValueError("report destination already contains a different file")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                         prefix=f".{path.name}.", suffix=".tmp", delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(payload)
+        if previous is None:
+            # A concurrent writer may have created the name since lstat.
+            os.link(temporary, path)
+        else:
+            current = path.lstat()
+            if (not os.path.samestat(previous, current) or previous.st_mtime_ns != current.st_mtime_ns
+                    or previous.st_size != current.st_size or current.st_nlink != 1):
+                raise ValueError("report destination changed; choose a new report path")
+            temporary.replace(path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--report", type=Path)
+    parser.add_argument("--report", type=Path, help="Create a JSON report or refresh an existing Wiki audit report")
     args = parser.parse_args()
     build = load_module("build-hub.py")
     tools, jobs = build.records(ROOT / "data/tools.json", "tools"), build.records(ROOT / "data/jobs.json", "jobs")
     registry = links.build_registry(tools, jobs)
     pages = {str(path.relative_to(ROOT)): path.read_text(encoding="utf-8") for path in sorted((ROOT / "wiki").glob("*.md"))}
     result = inspect(pages, registry, jobs)
+    payload = json.dumps(result, indent=2)
     if args.report:
-        args.report.parent.mkdir(parents=True, exist_ok=True)
-        args.report.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps(result, indent=2))
+        try:
+            write_report(args.report, payload + "\n")
+        except (OSError, ValueError) as error:
+            parser.error(f"cannot write Wiki report: {error}")
+    print(payload)
     raise SystemExit(bool(result["errors"]))
 
 
