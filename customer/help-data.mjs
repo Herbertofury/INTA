@@ -2,13 +2,16 @@
 export const HELP_REVIEWED = '2026-11-30';
 export const HELP_CATEGORIES = Object.freeze([
   {id:'popup', label:'Pop-ups & fake warnings', service:'malware'},
-  {id:'printer', label:'Printer & scanner', service:'printer'},
+  {id:'printer', label:'Printer & print queue', service:'printer'},
+  {id:'scanner', label:'Scan a document', service:'printer'},
   {id:'wifi', label:'Wi-Fi & internet', service:'wifi'},
   {id:'email', label:'Email', service:'email'},
   {id:'performance', label:'Slow PC & software', service:'windows'},
+  {id:'touchpad', label:'Laptop touchpad', service:'hardware'},
   {id:'memory', label:'Memory / RAM', service:'hardware'},
   {id:'storage', label:'Files & storage', service:'data-recovery'},
   {id:'display', label:'Monitor & graphics', service:'hardware'},
+  {id:'camera', label:'Webcam & video', service:'hardware'},
   {id:'power', label:'Power & startup', service:'hardware'},
   {id:'hardware', label:'Parts & upgrades', service:'hardware'},
   {id:'malware', label:'Suspicious software', service:'malware'},
@@ -56,13 +59,16 @@ export const SOURCES = Object.freeze({
   adwInstall:{label:'AdwCleaner Windows download instructions',url:'https://help.malwarebytes.com/hc/en-us/articles/31589247387163-Download-and-install-AdwCleaner-on-a-Windows-device'},
   malwarebytes:{label:'Malwarebytes official download page',url:'https://www.malwarebytes.com/mwb-download'},
   bitdefender:{label:'Bitdefender Antivirus Free official page',url:'https://www.bitdefender.com/en-us/consumer/free-antivirus'},
+  touchpadWindows:{label:'Microsoft touchpad troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/input-devices/fix-touchpad-problems-in-windows'},
   printerWindows:{label:'Microsoft printer connection and printing help',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-printer-connection-and-printing-problems-in-windows'},
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
+  windowsScan:{label:'Microsoft scanner setup and Windows Scan',url:'https://support.microsoft.com/en-us/windows/hardware/printer/install-and-use-a-scanner-in-windows'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
+  windowsCamera:{label:'Microsoft camera troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/camera/camera-doesn-t-work-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
   memory:{label:'Intel memory form factor and compatibility guide',url:'https://www.intel.com/content/www/us/en/gaming/resources/how-much-ram-gaming.html'},
@@ -142,10 +148,13 @@ export function inferCategory(text='',part=''){
   if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
+  if(!/\b(?:safety|security|antivirus|network|ip|virus|barcode) scanner\b/u.test(s)&&(/\b(?:document|flatbed|sheet[ -]fed) scanner\b|\bscan (?:a |my |the )?(?:document|photo|picture)\b|\bscanner\b.{0,30}\b(?:not detected|not found|missing|not working|isn.t working|won.t scan|offline)\b/u.test(s)||/^\s*scanner\s*$/u.test(s)||/\bprint(?:s|ing)? (?:fine|works|working).{0,35}\bscan\w*\b/u.test(s)))return 'scanner';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
+  if(/\b(?:touch[ -]?pad|track[ -]?pad)\b/u.test(s))return 'touchpad';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
+  if(/\bweb[ -]?cam\b|\b(?:built[ -]in|usb|laptop|windows|teams|zoom|meet) camera\b|\bcamera\b.{0,34}\b(?:not working|not detected|not found|black|blocked|unavailable|won.t work)\b/u.test(s))return 'camera';
   if(/monitor|display|screen|graphics|\bgpu\b/u.test(s))return 'display';
   if(/\bpsu\b|power supply|won.t (?:turn|power|start)|no power|battery/u.test(s))return 'power';
   if(/\bssd\b|\bhdd\b|storage|hard.?drive|disk|files/u.test(s))return 'storage';
@@ -271,6 +280,29 @@ export function buildHelpGuide(input={}){
       step('printer-driver','Use the exact model’s official software',[printer.match?`Open the verified ${printer.match.model} page below.`:'Use the manufacturer lookup below and match every character of the model on the printer label.',c.os==='unknown'?'Select the operating-system version of the computer that will use the printer.':`On that page, select ${osLabel(c)} and its exact version. Do not trust automatic detection if you are browsing on another device.`,'Choose the recommended driver or setup package only when the vendor lists it for that model and OS. Follow its connection timing; a driver cannot fix a paper jam.'],'The matching vendor setup completes and a small test document prints. If the OS is not listed, ask INTA about a supported alternative.',['printerWindows','printerMac'])];
     base.tools=printer.match?[{label:`${printer.match.model} — official drivers & downloads`,url:printer.match.url,detail:printer.note}]:printer.manufacturers.map(m=>({label:`${m.label} — official model lookup`,url:m.url,detail:'Enter your exact model, then choose the operating system. This is a lookup page, not an installer.'}));
     base.escalation='Still offline or no matching driver? Send the full model, device, connection type, exact error and completed checks to INTA.';
+  }else if(c.category==='scanner'){
+    const windows=isWindows(c),settings=c.os==='windows11'?'Settings → Bluetooth & devices → Printers & scanners':'Settings → Devices → Printers & scanners';
+    const sources=windows?['windowsScan']:[];
+    base.questions=['os','model','connection'];
+    base.title='Check scanning separately from printing.';
+    base.intro='An all-in-one may still print even when the computer cannot see its scanner. Leave the working print queue alone.';
+    base.firstActions=['Check power and the scanner’s connection.','See whether the computer recognizes the scanner, not just the printer.','Try scanning a plain test sheet and open the saved file.'];
+    base.steps=[
+      step('scanner-connection','Check the scanner and its connection',[
+        'Turn the scanner on and read any display or indicator error. A working copy or print function does not prove the computer can scan.',
+        'Connect a USB scanner directly if possible. For a network scanner, confirm both devices are on the intended network, not a guest network.',
+      ],'The scanner is ready and uses the intended connection.',sources),
+      step('scanner-detect','Confirm the scanner is detected',windows?[
+        `Open ${settings} and select the exact device. For an all-in-one, ${c.os==='windows11'?'look for Scanner settings.':'choose Manage and open the device list. Look for an entry that starts with Scanner:.'}`,
+        'If the scanner is missing, follow Microsoft’s scanner setup or the exact model’s official scanning support. A print-only driver may not provide scanning. Leave a working print queue and shared settings alone.',
+      ]:['Open the device’s scan settings or its manufacturer’s scan app and look for the exact scanner.','If the device is missing, use the model’s official scanning support for this operating system. Leave a working print queue alone.'],'You know whether the computer recognizes the scan function.',sources),
+      step('scanner-test','Scan and open a plain test sheet',[
+        windows?'Open Windows Scan if installed, or use the scanner maker’s approved scan app. Microsoft’s guide links to the Store if Windows Scan is missing. Ask IT before installing on a managed PC.':'Open the scanner maker’s approved app or your device’s built-in scanner app, if available.',
+        'Select the exact scanner and choose flatbed or document feeder to match where you placed a plain test sheet. Do not use a private document for the test.',
+        'Save a local test image or document, then open it and check it is readable and complete. If the scanner works in one app only, record both app names.',
+      ],'An actual file opens from the expected scanner, or you have the exact failure for support.',sources),
+    ];
+    base.escalation='Tell INTA the full model, connection, scan app and exact error. Say whether printing works. Do not attach a private scan.';
   }else if(c.category==='wifi'){
     base.questions=['os'];base.title='Find where the connection stops.';base.firstActions=['Check one other device on the same Wi-Fi.','Read the router or modem’s status lights.','Tell us whether one device or every device is affected.'];
     base.steps=[step('wifi-scope','Compare two devices',['On the affected device, try two familiar websites.','Try the same sites on another device using the same Wi-Fi, with mobile data off for the comparison.','If only one website fails, note that name; it may be a site issue.'],'One-device trouble points toward that device; multiple devices suggest the router or service.',['wifi']),step('wifi-radio','Check the affected device',[isWindows(c)?'Open Settings → Network & internet. Make sure Airplane mode is off and Wi-Fi is on.':'Open the device’s network settings. Make sure Wi-Fi is enabled and airplane mode is off.','Choose the network you recognize and check its connection status.','Move closer to the router for a quick signal comparison.'],'The device joins the intended network with a usable signal.',['wifi']),step('wifi-router','Check the shared connection',['Check the cables between modem, router and wall connection.','If all devices are affected, check your provider’s outage page using mobile data.','If the provider reports no outage, follow your router’s normal restart instructions when others are ready. A restart interrupts connected calls; avoid the factory-reset button.'],'Devices reconnect after the router finishes starting, or an outage is confirmed.',['wifi']),step('wifi-next','Run the appropriate guided check',[c.os==='windows11'?'Open the Get Help app and search for the Network and Internet troubleshooter.':c.os==='windows10'?'Open Settings → Network & Internet → Status → Network troubleshooter.':'Use the device or router manufacturer’s connection guide, or ask INTA for the exact next step.','Record the result and whether a wired connection works if you can test one.','Send those details to INTA if the issue continues.'],'You have a specific failed connection stage, not just “the internet is broken.”',['wifi'])];
@@ -282,6 +314,23 @@ export function buildHelpGuide(input={}){
     const loss=/missing|lost|delete|recover|click|grind|encrypt|ransom/u.test(c.issue.toLowerCase());
     base.questions=['os'];base.title=loss?'Protect the files before trying repairs.':'Let’s check your storage.';base.firstActions=['Tell us which drive or files are affected.','Check whether you have a separate working backup.','If files are missing or the drive is noisy, stop adding data to that drive.'];
     base.steps=loss?[step('storage-preserve','Preserve the affected drive',['Do not install recovery software or save recovered files onto the affected drive.','If a drive is grinding, stop using it and power it down. Tell INTA about repeated clicking or other new sounds.','Avoid formatting, initializing or running repair commands before a recovery plan is agreed.'],'The drive stays available for an informed recovery attempt.',['drive']),step('storage-backup','Check independent copies',['Look for a separate backup, cloud recycle bin or version history using another device if available.','Record file names and the approximate time they disappeared.','Keep the original drive unchanged while you check the copies.'],'You may locate a safe copy without writing to the affected drive.',['drive']),step('storage-handoff','Ask INTA for a recovery plan',['Describe the drive model if known, the symptom and any damage.','Tell us whether the missing files have another copy.','Use Message INTA below before further repairs when the files are valuable.'],'The next action can prioritize the files’ value and the drive’s condition.',['drive'])]:[step('storage-space','Check available space',[isWindows(c)?'Open Settings → System → Storage to see which drive is nearly full.':'Open the device’s storage settings and check the affected drive.','Record the available space and the categories using it.','Before deleting anything, check your backup and identify what the files are.'],'You can distinguish low free space from a drive that is not detected.',['performance']),step('storage-review','Choose what to keep',['Move unique files only after confirming a separate backup.','Review cleanup choices individually; Downloads and Recycle Bin can contain files you still need.','If a drive vanishes or reports errors, stop cleanup and ask INTA to check its health.'],'Space is available without sacrificing wanted files.',['performance','drive']),step('storage-upgrade','Plan compatible storage',['Tell INTA the computer or motherboard model and your current drive type.','A SATA drive and an NVMe drive require different connections; the virtual PC’s selection does not prove your real computer supports either.','Include the capacity and what you use the computer for in your request.'],'A real compatibility and migration plan can be prepared.',['drive'])];
+  }else if(c.category==='camera'){
+    const windows=isWindows(c),privacy=c.os==='windows11'?'Settings → Privacy & security → Camera':'Settings → Privacy → Camera';
+    const sources=windows?['windowsCamera']:[];
+    base.questions=['os','model','app'];
+    base.title='Find where the webcam stops working.';
+    base.intro='Check the camera outside the meeting before changing permissions or drivers.';
+    base.firstActions=['Check the webcam’s privacy shutter or camera switch.','Try a local camera preview, without joining a call.','Compare that preview with the app where video fails.'];
+    base.steps=[
+      step('camera-physical','Check the shutter and connection',['Open the shutter only when you intend to use the webcam. Check whether your device has a physical camera switch or labeled camera key.','If it is a USB webcam, reconnect it directly to the computer and try another USB port if available.','Close other apps or browser tabs that are already using the webcam.'],'The camera is uncovered and connected, and another app is not holding it open.',sources),
+      step('camera-preview','Try a local camera preview',[windows?'Open Start, search for Camera, and open the built-in Camera app. You do not need to take a picture or record.':'Open a built-in or already trusted camera app on this device if available. You do not need to take a picture or record.','If you see video, the camera works in at least one app. Move on to the app where it fails.','If the local preview also fails, note the exact error. On a managed device, ask IT before changing camera access or installing anything.'],'You know whether video fails in one app or in the local preview too.',sources),
+      step('camera-app','Check the app that cannot use the webcam',[
+        'In the app’s video settings, select the same camera that worked in the local preview. If you use a browser, check the permission for the exact trusted meeting site, not every site.',
+        windows?`On Windows, check ${privacy}. If you intend to allow access on a personal device, check Camera access and Let apps access your camera. Desktop browsers and desktop apps also use Let desktop apps access your camera, which is not a per-app switch.`:'Check the affected app’s camera permission using your device’s settings. Give access only where you intend to use video.',
+        'If access is greyed out or managed by work or school, contact your administrator. Test the app’s preview again before joining a call.',
+      ],'The affected app shows the expected camera preview, or you have the camera and app errors for support.',sources),
+    ];
+    base.escalation='Tell INTA which camera and app you used, whether the local preview worked, and the exact error. No photos, recordings or meeting links are needed.';
   }else if(c.category==='display'){
     base.questions=['os'];base.title='Follow the picture from PC to monitor.';base.firstActions=['Check the monitor’s power and input selection.','Check both ends of the display cable.','Tell us whether the monitor says No signal or stays completely dark.'];
     base.steps=[step('display-input','Check the screen and input',['Use the monitor’s own menu to select the cable you connected: HDMI, DisplayPort or another labeled input.','Check its power light and plug connections.','If the PC has a separate graphics card, note which display port the cable uses.'],'The monitor shows its own menu and listens to the intended connection.',['display']),step('display-cable','Compare one part at a time',['Try a known-working cable or another monitor if you have one.','If using a laptop, disconnect an external display and check its built-in screen.','Note whether the computer makes normal startup sounds or shows keyboard lights.'],'The comparison narrows the issue to the screen, cable, output or computer.',['display']),step('display-wake','Check the display output',[isWindows(c)?'Press Windows + Ctrl + Shift + B once to restart the graphics driver; a beep or flicker may follow.':'Choose your operating system above for device-specific guidance.','If the screen remains blank, send INTA what you observed and any recent driver or hardware change.','Avoid repeatedly forcing shutdowns when work may still be running.'],'The picture returns or INTA has the results of the cable and output checks.',['display'])];
@@ -289,6 +338,29 @@ export function buildHelpGuide(input={}){
     const damage=/smoke|spark|burning|swollen|liquid|spill/u.test(c.issue.toLowerCase());
     base.questions=['model'];base.title=damage?'Stop using the damaged equipment.':'Check the power path.';base.firstActions=damage?['Stop using the affected equipment.','Disconnect external power only if you can do so safely.','Tell INTA about the smell, spill, swelling or damage.']:['Check the outlet, power strip and cable.','Look for charging or power lights.','Note any beep or flashing-light pattern.'];
     base.steps=damage?[step('power-damage','Leave damaged parts alone',['Do not keep trying to start equipment that is smoking, sparking, swollen or liquid-damaged.','Do not open a power supply or puncture a battery.','Keep clear of an active electrical hazard and seek local emergency assistance if there is fire or immediate danger.'],'The damaged equipment is out of use while the situation is assessed.'),step('power-record','Describe the event',['Tell INTA the device model, what happened and whether it was connected to power.','Keep valuable files in mind; tell us if they have a separate backup.','Use the request controls below to arrange an assessment.'],'INTA can plan an appropriate hardware and data check.')]:[step('power-cable','Check external power',['Check that the cable or correct-rated charger is fully seated and the power strip is switched on.','Try an outlet you know works, if it is safe and accessible.','For a desktop, check the external power-supply switch; do not open the supply.'],'Power reaches the device or a particular outlet, adapter or cable is suspect.'),step('power-signs','Read the startup clues',['Press the normal power button once and observe lights, fans, beeps and the screen.','Record the exact beep or flashing pattern and the computer model.','If it sounds as though it starts but the screen is blank, use the Monitor & graphics guide.'],'You distinguish no power from a computer starting without a picture.',['display']),step('power-request','Match the replacement correctly',['Send INTA the computer model and the label from its charger or power supply, without serial numbers you do not need to share.','Connector shape alone does not establish electrical compatibility.','Ask for a checked replacement or diagnostic visit before purchasing parts.'],'The requested part can be checked against the real computer.')];
+  }else if(c.category==='touchpad'){
+    const windows=isWindows(c),settings=c.os==='windows11'?'Settings → Bluetooth & devices → Touchpad':'Settings → Devices → Touchpad';
+    base.questions=['os','model'];
+    base.title='Check the touchpad without relying on it.';
+    base.intro='First work out whether the laptop is responding and whether the built-in touchpad is turned off.';
+    base.firstActions=['Check whether the keyboard still responds.','Use a spare USB mouse if one is available.','Check the touchpad toggle before changing drivers.'];
+    base.steps=[
+      step('touchpad-input','Check the keyboard and another pointer',[
+        windows?'Press Ctrl + Alt + Delete. If the Windows security screen opens, press Esc to return. If the keyboard and a connected mouse both fail to respond, stop here and report that Windows may be frozen.':'Check whether the laptop responds to a familiar key or a trusted external mouse. If neither responds, tell support the whole laptop may be frozen.',
+        'If a spare USB mouse works, use it as an alternative while you check the touchpad. Note whether the touchpad works when the mouse or its USB receiver is unplugged.',
+        'If the laptop has a key marked with a touchpad symbol, check the model’s manual for the exact toggle. Do not guess at a function-key combination.',
+      ],'You know whether the input problem is limited to the touchpad.'),
+      step('touchpad-setting','Check whether the touchpad is enabled',windows?[
+        `Open ${settings}. Without a mouse, press the Windows key, type Touchpad settings, and press Enter if that result is shown.`,
+        'Press Tab to move to the labeled Touchpad switch and Space to turn it on if it is off. If you want both pointers available, look for Leave touchpad on when a mouse is connected.',
+        'If the setting is missing or the touchpad still does not respond, note that before moving on.',
+      ]:['Open the device’s built-in pointing-device settings or the manufacturer’s support guide.','Look for a touchpad or trackpad setting and check whether it changes when an external mouse is connected.','Do not install driver software from a third-party download site.'],'The touchpad is enabled and moves the pointer, or you can report a missing setting or persistent failure.',windows?['touchpadWindows']:[]),
+      step('touchpad-driver','Use the model’s official support if it still fails',windows?[
+        'Keep an alternative pointer or keyboard navigation available. Check Windows Update for an applicable touchpad driver only after checking the toggle. On a managed laptop, ask IT first.',
+        'If the touchpad stopped working just after an update or is not listed, give INTA the exact model and recent change before removing a driver.',
+      ]:['Give support the exact model and whether an external mouse works.','Use only the laptop manufacturer’s support for that device.'],'The original touchpad moves and clicks again, or support has the evidence needed to investigate.',windows?['touchpadWindows']:[]),
+    ];
+    base.escalation='Tell INTA the laptop model, whether the keyboard and a USB mouse worked, whether the Touchpad setting was listed, and any recent update.';
   }else if(c.category==='memory'||c.category==='performance'||c.category==='hardware'){
     base.questions=c.category==='performance'?['os','model','app']:['os','model'];base.title=c.category==='memory'?'Find out whether memory is the bottleneck.':c.category==='hardware'?'Choose parts that fit the real computer.':'Let’s find what is slowing things down.';
     base.firstActions=['Save your work and note when the problem happens.','Check which resource is busy during the slowdown.','Tell us the computer model and any recent changes.'];

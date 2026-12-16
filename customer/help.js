@@ -39,7 +39,19 @@ export function mountHelp(container,{onRequest=()=>{},onSpeak=()=>{},onResolved=
   const contact=()=>`<div class="help-contact" aria-label="Contact INTA about this problem"><div><strong>A person is always within reach.</strong><span>Keep your details and the steps you tried.</span></div><button type="button" class="help-message" data-help-action="message" title="Prepare a message to INTA with this issue and your completed checks">Message INTA</button><button type="button" class="help-schedule" data-help-action="schedule" title="Request a preferred time for INTA to help; the time is not booked until confirmed">Request a time</button></div>`;
   function fields(){
     const c=state.context,questions=state.guide.questions;
-    return `<div class="help-details">${questions.includes('model')?`<label class="help-field help-model-field">${c.category==='printer'?'Exact printer model':'Computer / part model'}<input name="helpModel" data-help-detail="model" maxlength="160" value="${esc(c.model)}" placeholder="${c.category==='printer'?'For example: Brother HL-L2350DW':'From the device label, if known'}"${c.category==='printer'?' list="help-printer-models"':''} autocomplete="off"><small>${c.category==='printer'?'Include the letters after the number. A similar model may use a different driver.':'The virtual PC does not detect your actual hardware.'}</small></label>`:''}${questions.includes('os')?`<label class="help-field">Device with the problem<select name="helpOS" data-help-detail="os">${options(HELP_OS,c.os)}</select></label>`:''}${questions.includes('browser')?`<label class="help-field">Browser<select name="helpBrowser" data-help-detail="browser">${options(HELP_BROWSERS,c.browser)}</select></label>`:''}${questions.includes('popup')?`<label class="help-field">What happened?<select name="helpPopup" data-help-detail="popup">${options(POPUP_TYPES,c.popup)}</select></label>`:''}${questions.includes('connection')?`<label class="help-field">Printer connection<select name="helpConnection" data-help-detail="connection">${options([{id:'unknown',label:'Not sure yet'},{id:'wifi',label:'Wi-Fi'},{id:'usb',label:'USB cable'},{id:'ethernet',label:'Ethernet network cable'}],c.connection)}</select></label>`:''}${questions.includes('app')?`<label class="help-field">App name<input name="helpApp" data-help-detail="app" maxlength="100" value="${esc(c.app)}" placeholder="For example: Outlook, Gmail" autocomplete="off"></label>`:''}</div>${c.category==='printer'?`<datalist id="help-printer-models">${PRINTERS.map(p=>`<option value="${esc(p.model)}"></option>`).join('')}</datalist>`:''}`;
+    const modelLabel={
+      printer:'Exact printer model',
+      scanner:'Exact scanner or all-in-one model',
+      camera:'Webcam or computer model',
+      touchpad:'Laptop model',
+    }[c.category]||'Computer / part model';
+    const modelTip={
+      printer:'Include the letters after the number. A similar model may use a different driver.',
+      scanner:'Use the full model from the scanner or all-in-one label.',
+      camera:'Use the webcam model for a USB camera or the computer model for a built-in one.',
+      touchpad:'Use the full model from the laptop label.',
+    }[c.category]||'The virtual PC does not detect your actual hardware.';
+    return `<div class="help-details">${questions.includes('model')?`<label class="help-field help-model-field">${modelLabel}<input name="helpModel" data-help-detail="model" maxlength="160" value="${esc(c.model)}" placeholder="${c.category==='printer'?'For example: Brother HL-L2350DW':'From the device label, if known'}"${c.category==='printer'?' list="help-printer-models"':''} autocomplete="off"><small>${modelTip}</small></label>`:''}${questions.includes('os')?`<label class="help-field">Device with the problem<select name="helpOS" data-help-detail="os">${options(HELP_OS,c.os)}</select></label>`:''}${questions.includes('browser')?`<label class="help-field">Browser<select name="helpBrowser" data-help-detail="browser">${options(HELP_BROWSERS,c.browser)}</select></label>`:''}${questions.includes('popup')?`<label class="help-field">What happened?<select name="helpPopup" data-help-detail="popup">${options(POPUP_TYPES,c.popup)}</select></label>`:''}${questions.includes('connection')?`<label class="help-field">${c.category==='scanner'?'Scanner connection':'Printer connection'}<select name="helpConnection" data-help-detail="connection">${options([{id:'unknown',label:'Not sure yet'},{id:'wifi',label:'Wi-Fi'},{id:'usb',label:'USB cable'},{id:'ethernet',label:'Ethernet network cable'}],c.connection)}</select></label>`:''}${questions.includes('app')?`<label class="help-field">${c.category==='camera'?'Video call app or site':'App name'}<input name="helpApp" data-help-detail="app" maxlength="100" value="${esc(c.app)}" placeholder="${c.category==='camera'?'For example: Teams or Zoom':'For example: Outlook, Gmail'}" autocomplete="off"></label>`:''}</div>${c.category==='printer'?`<datalist id="help-printer-models">${PRINTERS.map(p=>`<option value="${esc(p.model)}"></option>`).join('')}</datalist>`:''}`;
   }
   function guideHTML(){
     const g=state.guide,c=state.context,current=g.steps[state.index];
@@ -79,7 +91,12 @@ export function mountHelp(container,{onRequest=()=>{},onSpeak=()=>{},onResolved=
       ${started?guideHTML():`<div class="help-welcome"><div class="help-welcome-glyph" aria-hidden="true">?</div><div><h3>No technical vocabulary needed.</h3><p>Tell me what you see, or choose a topic. I’ll give you a manageable next step, the official links and a way to bring INTA in whenever you need.</p><p class="help-boundary">Your description stays in this tab until you choose to include it in a service request.</p></div></div>`}`;
     enhanceChoice(q(container,'[name=helpOS]'),markedOptions(HELP_OS,DEVICE_MARKS),{label:'Device with the problem'});
     enhanceChoice(q(container,'[name=helpBrowser]'),markedOptions(HELP_BROWSERS,BROWSER_MARKS),{label:'Browser'});
-    enhanceChoice(q(container,'[name=helpApp]'),APP_CHOICES,{label:'App name',placeholder:'Search apps or enter another name',allowCustom:true});
+    const videoHelp=state.context.category==='camera';
+    enhanceChoice(q(container,'[name=helpApp]'),APP_CHOICES,{
+      label:videoHelp?'Video call app or site':'App name',
+      placeholder:videoHelp?'For example: Teams or Zoom':'Search apps or enter another name',
+      allowCustom:true,
+    });
     const showTip=mountInlineGuidance(q(container,'.help-issue-tip'),{read:()=>({
       issue:q(container,'[name=helpIssue]')?.value??draftIssue,os:q(container,'[name=helpOS]')?.value,app:q(container,'[name=helpApp]')?.value,browser:q(container,'[name=helpBrowser]')?.value
     })});
