@@ -202,3 +202,47 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('blank printed sheets lead with a printer-side page, then isolate the document',()=>{
+  const guide=buildHelpGuide('My HP 9015e prints blank pages');
+  assert.equal(guide.steps[0].id,'printer-blank-test');
+  assert.deepEqual(guide.steps.map(step=>step.id),['printer-blank-test','printer-blank-device','printer-blank-document']);
+  assert.match(guide.steps[0].instructions.join(' '),/control panel/i);
+  assert.match(guide.steps[1].instructions.join(' '),/only if.*manual/i);
+  assert.match(guide.steps[2].instructions.join(' '),/preview.*one short document/is);
+  assert.ok(JSON.stringify(guide.sources).includes('ish_10457651-10457723-16'));
+  for(const issue of ['My Epson ET-2850 is printing blank sheets','Blank pages come out of the printer','Printer spits out blank paper','Printer only prints extra blank pages at the end']){
+    const other=buildHelpGuide(issue);
+    assert.equal(other.steps[0].id,'printer-blank-test',issue);
+    assert.ok(!JSON.stringify(other.sources).includes('ish_10457651-10457723-16'),issue);
+  }
+});
+
+test('blank printer screens, current jams and error states do not become blank-sheet cases',()=>{
+  for(const issue of ['Printer screen is blank','Printer says Offline and used to print blank pages','Printer paper jam after printing blank pages','Printer says paper size mismatch and prints blank pages','My printer makes no sound and no pages come out','The print preview has blank pages']){
+    assert.notEqual(buildHelpGuide(issue).steps[0].id,'printer-blank-test',issue);
+  }
+  assert.equal(buildHelpGuide('My smoking printer prints blank pages').steps[0].id,'power-damage');
+});
+
+test('switching from blank pages to a connection issue clears old checks without dropping model',()=>{
+  const original=createHelpState('My HP 9015e prints blank pages');
+  const checked=recordHelpOutcome(original,'done');
+  const same=updateHelpState(checked,{issue:'HP 9015e is printing blank sheets'});
+  assert.deepEqual(same.outcomes,checked.outcomes);
+  assert.equal(same.index,1);
+  assert.equal(helpDraftRequest(checked,'HP 9015e is printing blank sheets').attemptedSteps.length,1);
+  const draft=helpDraftRequest(checked,'My HP 9015e is offline');
+  assert.equal(draft.model,'HP OfficeJet Pro 9015e');
+  assert.deepEqual(draft.attemptedSteps,[]);
+  assert.doesNotMatch(draft.summary,/Checks:/);
+  const normal=recordHelpOutcome(createHelpState('My HP 9015e is offline'),'done');
+  assert.deepEqual(helpDraftRequest(normal,'My HP 9015e prints blank pages').attemptedSteps,[]);
+
+  const changed=updateHelpState(same,{issue:'My HP 9015e is offline'});
+  assert.equal(changed.guide.steps[0].id,'printer-ready');
+  assert.equal(changed.guide.printer.match.id,'hp-9015e');
+  assert.equal(changed.index,0);
+  assert.deepEqual(changed.outcomes,{});
+  assert.doesNotMatch(helpRequestContext(changed).summary||JSON.stringify(helpRequestContext(changed)),/printer-blank|print a page at the printer/i);
+});
