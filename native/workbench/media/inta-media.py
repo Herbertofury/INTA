@@ -388,7 +388,8 @@ def main():
         def confirm(device):
             summary = (f"{device['model']}   |   {device['capacity'] / 2**30:.1f} GiB   |   USB\n"
                        f"Disk {device['disk']}, partition 1 at {device['root']}\n{device['id']}\n\n"
-                       f"Install or replace {Path(source).name} on this device?")
+                       f"Source ISO (quoted path): {source!r}\n\n"
+                       "Install or replace this ISO on this device?")
             if messagebox.askokcancel("Confirm Ventoy USB", summary, default="cancel"):
                 run("Copying and reading back the ISO", copy_to_ventoy, Path(source), Path(target), device["id"])
         run("Identifying the USB disk", selected_volume, Path(target), completed=confirm)
