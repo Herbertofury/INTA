@@ -177,14 +177,54 @@ until [[ "$(guest 5 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' ||
   (( SECONDS < deadline )) || fail 'boot deadline elapsed; no API 26 evidence'
   sleep 2
 done
-[[ "$(readlink -e "/proc/$owned_pid/exe")" == "$headless" ]] || fail 'owned boot used an unexpected emulator backend'
-devices=$(client 10 devices | tr -d '\r')
+require_backend() {
+  [[ "$(readlink -e "/proc/$owned_pid/exe")" == "$headless" ]] || fail 'owned boot used an unexpected emulator backend'
+}
+budgeted_read() {
+  local limit=$1 transport=$2 left=$((deadline - SECONDS - 5))
+  shift 2
+  # Reserve the private client's existing five-second TERM-to-KILL allowance.
+  (( left > 0 )) || return 124
+  if (( limit > left )); then limit=$left; fi
+  "$transport" "$limit" "$@"
+}
+read_once() {
+  local stage=$1 output status=0
+  shift
+  output=$(budgeted_read "$@" 2>&1) || status=$?
+  (( status == 0 )) || fail "$stage failed (exit $status)"
+  printf '%s' "${output//$'\r'/}"
+}
+require_backend
+devices=$(read_once 'post-boot private ADB device list' 10 client devices)
 [[ "$devices" == $'List of devices attached\nemulator-5584\tdevice' ]] || fail 'unexpected ADB devices or state'
-[[ "$(guest 8 emu avd name | tr -d '\r')" == $'inta-test-api26\nOK' ]] || fail 'wrong AVD'
-[[ "$(guest 8 shell getprop ro.kernel.qemu | tr -d '\r')" == 1 &&
-   "$(guest 8 shell getprop ro.build.version.sdk | tr -d '\r')" == 26 &&
-   "$(guest 8 shell getprop ro.product.cpu.abi | tr -d '\r')" == x86_64 ]] || fail 'wrong guest type, SDK or ABI'
-installed=$(guest 12 shell pm list packages com.inta.mobile | tr -d '\r')
+avd_name=$(read_once 'owned AVD name read' 8 guest emu avd name)
+[[ "$avd_name" == $'inta-test-api26\nOK' ]] || fail 'wrong AVD'
+qemu_flag=$(read_once 'guest emulator flag read' 8 guest shell getprop ro.kernel.qemu)
+guest_sdk=$(read_once 'guest SDK read' 8 guest shell getprop ro.build.version.sdk)
+guest_abi=$(read_once 'guest ABI read' 8 guest shell getprop ro.product.cpu.abi)
+[[ "$qemu_flag" == 1 && "$guest_sdk" == 26 && "$guest_abi" == x86_64 ]] || fail 'wrong guest type, SDK or ABI'
+
+# boot_completed is not proof that package Binder replies. Poll read-only
+# on the verified guest, without extending the original boot deadline.
+pm_ready=no pm_last='not attempted'
+while (( SECONDS + 5 < deadline )); do
+  require_backend
+  pm_status=0
+  pm_health=$(budgeted_read 12 guest shell 'service check package && pm path android' 2>&1) || pm_status=$?
+  if (( pm_status != 0 )); then
+    pm_last="exit $pm_status"
+  elif [[ "${pm_health//$'\r'/}" == $'Service package: found\npackage:/system/framework/framework-res.apk' ]]; then
+    pm_ready=yes
+    break
+  else
+    pm_last='unexpected reply'
+  fi
+  if (( SECONDS + 5 < deadline )); then sleep 1; fi
+done
+[[ "$pm_ready" == yes ]] || fail "PackageManager readiness exhausted boot budget ($pm_last)"
+require_backend
+installed=$(read_once 'fresh package list' 12 guest shell pm list packages com.inta.mobile)
 [[ -z "$installed" ]] || fail 'INTA package already present on guest'
 printf 'Verified disposable guest: SDK 26, ABI x86_64\n'
 install_ci() {
