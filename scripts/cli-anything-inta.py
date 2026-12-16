@@ -229,6 +229,7 @@ def storage_preview(path, expected_sha, folder, days, entry_limit):
     n = report["entriesScanned"]
     if (n > entry_limit or report["filesScanned"] + report["specialEntriesSkipped"] + report["depthLimitedDirectories"] > n
             or report["olderFiles"] > report["filesScanned"] or report["olderLogicalBytes"] > report["logicalBytes"]
+            or (report["olderFiles"] == report["filesScanned"] and report["olderLogicalBytes"] != report["logicalBytes"])
             or (report["filesScanned"] == 0 and report["logicalBytes"] != 0)
             or (report["olderFiles"] == 0 and report["olderLogicalBytes"] != 0)
             or report["readErrors"] > n + 1
