@@ -144,7 +144,7 @@ public final class JobActivity extends Activity {
         timelineHistory = button(timelineCard, "View PC status history", this::showTimeline);
         LinearLayout checklist = card(body);
         heading(checklist, "Technician checklist", 21);
-        progress = label(checklist, "0 of 6 complete", 14, MUTED, false);
+        progress = label(checklist, "Opening local checklist…", 14, MUTED, false);
         for (int index = 0; index < STEPS.length; index++) {
             final int step = index;
             CheckBox box = new CheckBox(this);
@@ -479,7 +479,8 @@ public final class JobActivity extends Activity {
             checks[index].setChecked((steps & (1 << index)) != 0);
         }
         updating = false;
-        progress.setText(Integer.bitCount(steps) + " of " + STEPS.length + " complete");
+        progress.setText(loaded ? Integer.bitCount(steps) + " of " + STEPS.length + " complete"
+                : failed ? "Checklist unavailable. Progress could not be read." : "Opening local checklist…");
         timer.setText(running ? "Pause timer" : finished ? "Job complete" : "Start timer");
         if (state != null) showClock();
         detail.setText(failed ? "Job could not be read or saved. No time update confirmed."
