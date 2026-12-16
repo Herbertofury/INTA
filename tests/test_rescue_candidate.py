@@ -2,12 +2,15 @@ import copy
 import hashlib
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 import zipfile
 from pathlib import Path
+from unittest.mock import mock_open, patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -259,8 +262,71 @@ class RescueInputCompatibility(unittest.TestCase):
             with self.assertRaises(ValueError):
                 CANDIDATE.iso_build_recipe(value)
 
+
+class RescueCandidateWorkflow(unittest.TestCase):
+    def setUp(self):
+        self.workflow = (ROOT / ".github/workflows/rescue-candidate.yml").read_text()
+        self.selector, jobs = self.workflow.split("  select:\n", 1)[1].split("  publish:\n", 1)
+        self.publisher, self.proof = jobs.split("  retest:\n", 1)
+
+    def test_selector_requires_explicit_exact_manual_intent(self):
+        self.assertIn("default: no-action", self.workflow)
+        self.assertIn("    paths: ['.github/rescue-candidate.json']", self.workflow)
+        self.assertIn("if: github.ref == 'refs/heads/main'", self.selector)
+        self.assertIn("permissions: {}", self.selector)
+        body = textwrap.dedent(self.selector.split("        run: |\n", 1)[1])
+        for event, intent, expected in (
+            ("workflow_dispatch", "proof-only", "proof-only"),
+            ("workflow_dispatch", "publish", "publish"),
+            ("push", "", "publish"),
+            ("push", "proof-only", "publish"),  # Existing reviewed-config trigger, never a proof.
+            ("workflow_dispatch", "", ""),
+            ("workflow_dispatch", "no-action", ""),
+            ("workflow_dispatch", "PUBLISH", ""),
+            ("workflow_dispatch", "Proof-only", ""),
+            ("workflow_dispatch", "unknown", ""),
+            ("workflow_dispatch", "publish\nproof-only", ""),
+            ("schedule", "proof-only", ""),
+            ("pull_request", "publish", ""),
+        ):
+            with self.subTest(event=event, intent=intent):
+                env = {"EVENT": event, "INTENT": intent, "GITHUB_OUTPUT": "unused-fixture"}
+                stream = mock_open()
+                with patch.dict(os.environ, env, clear=True), patch("builtins.open", stream):
+                    exec(compile(body, "<workflow selector fixture>", "exec"), {})
+                if expected:
+                    stream.assert_called_once_with("unused-fixture", "a")
+                    actual = "".join(call.args[0] for call in stream.return_value.write.call_args_list)
+                    self.assertEqual(actual, f"action={expected}\n")
+                else:
+                    stream.assert_not_called()
+
+    def test_proof_job_cannot_publish_and_matches_receipt_contract(self):
+        self.assertIn("needs: select", self.proof)
+        self.assertIn("needs.select.outputs.action == 'proof-only'", self.proof)
+        self.assertIn("github.event_name == 'workflow_dispatch'", self.proof)
+        self.assertIn("github.run_attempt == '1'", self.proof)
+        self.assertIn("permissions:\n      contents: read\n      actions: read", self.proof)
+        self.assertIn('test "$GITHUB_WORKFLOW_SHA" = "$GITHUB_SHA"', self.proof)
+        self.assertIn('test "$(git rev-parse HEAD)" = "$GITHUB_SHA"', self.proof)
+        self.assertIn('rescue-candidate.yml@refs/heads/main"', self.proof)
+        steps = [line.removeprefix("      - name: ") for line in self.proof.splitlines()
+                 if line.startswith("      - name: ")]
+        self.assertEqual(steps, list(CANDIDATE.BOOT_STEPS))
+        self.assertNotIn("contents: write", self.proof)
+        self.assertNotIn("gh release", self.proof)
+        self.assertNotIn("always()", self.proof)
+        self.assertEqual(self.proof.count("uses: actions/upload-artifact@"), 1)
+        receipt = self.proof.split("          name: inta-candidate-verification\n", 1)[1]
+        members = [line.split(" }}/", 1)[1] for line in receipt.splitlines() if "runner.temp" in line]
+        self.assertCountEqual(members, ["inta-diagnostics/bios-serial.log", "inta-diagnostics/uefi-serial.log",
+                                        "inta-candidate-proof/run.json", "inta-candidate-proof/artifact.json",
+                                        "inta-candidate-proof/jobs.json"])
+        self.assertIn("if-no-files-found: error", receipt)
+
     def test_publication_workflow_reuses_proof_and_rebuilds_media_before_release(self):
-        workflow = (ROOT / ".github/workflows/rescue-candidate.yml").read_text()
+        workflow = self.publisher
+        self.assertIn("needs.select.outputs.action == 'publish'", workflow)
         sequence = [
             "Verify original build and authoritative firmware proof",
             "Validate current source and Media Creator",
@@ -268,6 +334,7 @@ class RescueInputCompatibility(unittest.TestCase):
             "Verify original candidate checksums and exact ISO identity",
             "Rebuild and verify the current portable Media Creator",
             "Package hostable release assets and prove complete ISO reconstruction",
+            "Require an exact reviewed scanner in the verified ISO",
             "Publish the verified prepared release with exact provenance",
         ]
         positions = [workflow.index("- name: " + name) for name in sequence]
