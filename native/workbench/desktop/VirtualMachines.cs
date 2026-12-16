@@ -77,7 +77,9 @@ namespace Inta.Desktop
                 catch (Exception e) { Note("Rescue library unavailable. " + e.GetBaseException().Message); }
             }
             if (rustConsoleAvailable || repairLabAvailable) RustLabDetails();
-            Status(ready ? "Virtual machine runtime ready." : "Virtual machine runtime unavailable. Review the runtime status.");
+            Status(ready ? "Virtual machine runtime ready."
+                : pendingIso != null ? "VM runtime not ready; ISO not previewed. Review Runtime status, then select the ISO again."
+                : "Virtual machine runtime unavailable. Review the runtime status.");
             if (pendingIso != null) { string iso = pendingIso; pendingIso = null; if (ready) PreviewGuest(iso, false); }
         }
         private void RustLabDetails()
