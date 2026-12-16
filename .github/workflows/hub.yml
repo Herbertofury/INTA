@@ -51,7 +51,7 @@ jobs:
           node --check portal/threat-catalog.js
           node --check portal/cyber-survivors.js
           node --check portal/training-audio.js
-          node --test tests/rogue_game.test.cjs tests/test_packet_duel.cjs tests/cyber_survivors.test.cjs
+          node --test tests/rogue_game.test.cjs tests/test_packet_duel.cjs tests/cyber_survivors.test.cjs tests/test_training_audio.cjs
           python3 scripts/check-wiki.py
           python3 scripts/check-knowledge.py --output reports/knowledge-health.json
       - name: Verify desktop, mobile and offline online-tool workflows
