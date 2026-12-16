@@ -55,11 +55,10 @@ def singleton(scope, pattern, detail):
 
 def exact_routines(src):
     on_create, = members(src, r"^    @Override protected void onCreate\(Bundle \w+\) \{")
-    a = singleton(on_create, r"^        for \(int index = 0; index < STEPS\.length; index\+\+\) \{",
-                  "onCreate checkbox row")
+    a = singleton(on_create, r"^        progress = label\(checklist,", "onCreate checklist progress")
     b = singleton(on_create, r"^        complete = button\(checklist,", "onCreate checklist end")
     if not a < b:
-        raise ValueError("Checkbox row comes after the checklist end")
+        raise ValueError("Checklist progress comes after the checklist end")
     return {
         "CHECKLIST": on_create[a:b].rstrip(),
         "WRITE": members(src, r"^    private static boolean write\(JobStore local, JobTimer value\) \{")[0],
@@ -192,7 +191,8 @@ public final class InertChecklist {
     final Queue DISK=new Queue(),ui=new Queue();
     final Object tick=new Object();
     final JobStore store=new JobStore();
-    final TextView clock=new TextView(),detail=new TextView(),complete=new TextView(),timer=new TextView(),billingTimeWarning=new TextView(),progress=new TextView();
+    final TextView clock=new TextView(),detail=new TextView(),complete=new TextView(),timer=new TextView(),billingTimeWarning=new TextView();
+    TextView progress;
     final CheckBox[] checks=new CheckBox[6];
     int boot=7,billingLoads;
     boolean pending,failed,updating,billingLoaded,billingPending,visible=true,destroyed;
@@ -250,7 +250,34 @@ public final class InertChecklist {
         require(store.attempts==7&&state.steps==24&&!notice(),"stale callback changed disposed UI");
         System.out.println("PASS checklist feedback: 7 explicit writes, 2 modeled polite warnings, no extra writes or callbacks.");
     }
-    public static void main(String[] args){new InertChecklist().checkControls();}
+    void checkProgressAvailability(){
+        state=null;
+        open();
+        String loading=progress.text;
+        require(!timer.enabled&&!complete.enabled,"loading enabled a job action");
+        for(CheckBox box:checks)require(!box.enabled,"loading enabled a checklist action");
+        failed=true;render();
+        String unavailable=progress.text;
+        require(!timer.enabled&&!complete.enabled&&GENERIC.equals(detail.text)&&!notice(),"read failure changed controls/details");
+        for(CheckBox box:checks)require(!box.enabled,"read failure enabled a checklist action");
+        require("Opening local checklist…".equals(loading)
+                &&"Checklist unavailable. Progress could not be read.".equals(unavailable),
+                "unknown progress was reported as a count: "+loading+" / "+unavailable);
+        require(store.attempts==0&&DISK.list.isEmpty()&&ui.list.isEmpty(),"render enqueued a write");
+
+        state=JobTimer.empty();failed=false;render();
+        require("0 of 6 complete".equals(progress.text)&&timer.enabled&&complete.enabled,"true zero changed");
+        state=state.check(0,true).check(1,true);store.saved=state;render();
+        require("2 of 6 complete".equals(progress.text),"existing count was hidden");
+        checks[3].setChecked(true);endOne(false,0);
+        require("2 of 6 complete".equals(progress.text)&&notice()&&store.saved.steps==3
+                &&checks[0].checked&&checks[1].checked&&!checks[3].checked,"failed write lost the confirmed count or local warning");
+        System.out.println("PASS checklist progress: loading and unavailable are not zero; real zero and previous confirmed count preserved.");
+    }
+    public static void main(String[] args){
+        new InertChecklist().checkControls();
+        new InertChecklist().checkProgressAvailability();
+    }
 }
 '''
 
