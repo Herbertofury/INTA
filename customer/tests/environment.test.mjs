@@ -78,8 +78,29 @@ test('back, forward and new navigation preserve each tab independently and drop 
   assert.equal(activeBrowserTab(session).history.at(-1), 'inta://notifications');
   session = closeBrowserTab(session, 1);
   assert.equal(session.active, second); assert.equal(session.tabs.length, 1);
+  const visits = session.visits;
+  assert.equal(closeBrowserTab(session, 1), session);
   session = closeBrowserTab(session, second);
   assert.equal(session.tabs.length, 1); assert.deepEqual(activeBrowserTab(session).history, ['inta://home']);
+  assert.deepEqual(session.visits, visits);
+});
+
+test('revisiting the current virtual address keeps Back and Forward intact', () => {
+  const home = createBrowserSession();
+  const repeatedHome = navigateBrowser(home, '  HOME  ').session;
+  assert.deepEqual(activeBrowserTab(repeatedHome), activeBrowserTab(home));
+  assert.deepEqual(repeatedHome.visits, ['inta://home']);
+
+  let session = navigateBrowser(home, 'inta://help').session;
+  session = navigateBrowser(session, 'inta://printer').session;
+  const backed = browserHistoryStep(session, -1);
+  const repeated = navigateBrowser(backed, ' INTA://HELP ').session;
+  assert.deepEqual(activeBrowserTab(repeated), activeBrowserTab(backed));
+  assert.deepEqual(repeated.visits, ['inta://help', 'inta://printer']);
+  assert.equal(activeBrowserTab(browserHistoryStep(repeated, 1)).index, 2);
+
+  const branch = navigateBrowser(repeated, 'inta://settings').session;
+  assert.deepEqual(activeBrowserTab(branch).history, ['inta://home', 'inta://help', 'inta://settings']);
 });
 
 test('tabs, navigation, history and stored bookmarks remain bounded and reject unsafe input', () => {
