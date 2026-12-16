@@ -45,8 +45,12 @@ def inspect(tool, timeout=15, opener=urlopen):
             result["resolvedUrl"] = response.geturl()
             if repo:
                 release = json.load(response)
+                if not isinstance(release, dict):
+                    raise ValueError("GitHub latest-release response is not an object.")
                 if release.get("draft") or release.get("prerelease"):
                     result.update(status="review-required", detail="The returned release is not a stable public release.")
+                elif not isinstance(release.get("tag_name"), str) or not release["tag_name"].strip():
+                    raise ValueError("GitHub latest-release response has no version tag.")
                 else:
                     result.update(status="release-observed", version=release.get("tag_name"),
                                   publishedAt=release.get("published_at"), releaseUrl=release.get("html_url"),
