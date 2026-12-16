@@ -135,7 +135,8 @@ namespace Inta.Desktop
                 Action(pageActions, "Refresh", RefreshPage);
                 var events = Json.Array(await core.Read(new[] { "history" }, token)).ToList();
                 if (token.IsCancellationRequested) return;
-                count.Text = events.Count + (events.Count == 1 ? " event" : " events");
+                count.Text = events.Count == 500 ? "Latest 500 events" :
+                    events.Count + (events.Count == 1 ? " event" : " events");
                 if (events.Count == 0) Message("No recorded activity", "Completed operations appear here when the core records them.");
                 else { RenderReport("Local operation history", events); AddExport("activity", events); }
                 Status("Local activity loaded.");
