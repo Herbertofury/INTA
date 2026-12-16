@@ -32,7 +32,8 @@ namespace Inta.Desktop
             Action(detailActions, "Open console window\u2026", delegate {
                 string text = "Start an offline Rust rescue guest in a separate console?\n\n" +
                     (image == null ? "No source image is attached. The guest receives a blank 256 MiB temporary working disk." : "Read-only source image\n" + image) +
-                    "\n\nThe shell has root privileges in the guest. Writes to the optional base go to its disposable private disk copy.";
+                    "\n\nThe shell has root privileges in the guest. Writes to the optional base go to its disposable private disk copy." +
+                    "\n\nOn normal exit, the temporary working disk is discarded. Files left there are not saved.";
                 if (MessageBox.Show(window, text, "Open Rust rescue guest", MessageBoxButton.OKCancel, MessageBoxImage.Question,
                         MessageBoxResult.Cancel) == MessageBoxResult.OK) OpenRustConsole(image);
             });
