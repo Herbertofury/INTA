@@ -38,9 +38,11 @@ export function navigateBrowser(session, address) {
   if (destination.kind === 'invalid') return { session, destination };
   const tab = activeBrowserTab(session);
   if (!tab) return { session: createBrowserSession(), destination };
+  const visits = [destination.address, ...session.visits.filter(item => item !== destination.address)].slice(0, 40);
+  if (tab.history[tab.index] === destination.address) return { destination, session: { ...session, visits } };
   const history = [...tab.history.slice(0, tab.index + 1), destination.address].slice(-30);
   const next = { ...tab, history, index: history.length - 1 };
-  return { destination, session: { ...session, tabs: session.tabs.map(item => item.id === tab.id ? next : item), visits: [destination.address, ...session.visits.filter(item => item !== destination.address)].slice(0, 40) } };
+  return { destination, session: { ...session, tabs: session.tabs.map(item => item.id === tab.id ? next : item), visits } };
 }
 
 export function browserHistoryStep(session, direction) {
