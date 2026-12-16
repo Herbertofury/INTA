@@ -44,6 +44,20 @@ var deep = MaintenanceCatalog.Get(MaintenanceView.DeepCleanup);
 Require(MaintenanceCatalog.MatchesReference(deep, "disk usage", false), "Real cross-link can match search");
 Require(!MaintenanceCatalog.MatchesReference(deep, "uninstall", false), "Nonmatching cross-link hides");
 Require(!MaintenanceCatalog.MatchesReference(deep, "", true), "Cross-links are not recommendations");
+const string previewName = "Folder usage preview";
+foreach (var reference in new[] { deep, MaintenanceCatalog.Get(MaintenanceView.LargeFileCleanup) })
+{
+    Require(MaintenanceCatalog.MatchesReference(reference, previewName, false)
+        && MaintenanceCatalog.MatchesReference(reference, " PREVIEW  folder ", false),
+        "Search can find the existing read-only reference by its destination tool name");
+    Require(MaintenanceCatalog.Filter(reference.Id, previewName, false).Length == 0
+        && !MaintenanceCatalog.MatchesReference(reference, previewName, true),
+        "The reference remains separate from category tools and recommendations");
+    Require(!MaintenanceCatalog.MatchesReference(reference, "Favorite Tweaks", false),
+        "A reference does not match tools from unrelated categories");
+}
+Require(!MaintenanceCatalog.MatchesReference(MaintenanceCatalog.Get(MaintenanceView.DuplicateCleanup), previewName, false),
+    "Search does not create a reference where the catalog defines none");
 
 await VerifyStorageReceiptFields();
 

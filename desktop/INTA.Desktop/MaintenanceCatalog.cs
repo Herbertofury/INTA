@@ -92,7 +92,11 @@ internal static class MaintenanceCatalog
     }
 
     internal static bool MatchesReference(MaintenanceDestination destination, string query, bool recommendedOnly)
-        => !recommendedOnly && destination.Related is { } related &&
-            MaintenanceTaxonomy.Matches(MaintenanceTaxonomy.Terms(query), Get(related).Name, "reference disk usage folders");
+    {
+        if (recommendedOnly || destination.Related is not { } related) return false;
+        var terms = MaintenanceTaxonomy.Terms(query);
+        return MaintenanceTaxonomy.Matches(terms, Get(related).Name, "reference disk usage folders")
+            || Operations.Any(operation => operation.Home == related && MaintenanceTaxonomy.Matches(terms, operation.Name));
+    }
 
 }
