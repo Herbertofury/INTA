@@ -175,6 +175,40 @@ class DownloadTests(unittest.TestCase):
                 self.assertEqual(self.invoke("--list", code=2, origin=self.root)["reason"],
                                  "release-pins-inconsistent")
 
+    def test_consistent_schema_and_unambiguous_preview_metadata_required(self):
+        self.creator_fixture()
+        catalog = (ROOT / CATALOG).read_text(encoding="utf-8")
+        baseline = (ROOT / ANDROID).read_text(encoding="utf-8")
+        original_schema = '"schemaVersion": 1'
+        android_digest = json.loads(baseline)["apkSha256"]
+
+        cases = [
+            ("boolean schema", CATALOG, catalog.replace(original_schema, '"schemaVersion": true')),
+            ("decimal schema", CATALOG, catalog.replace(original_schema, '"schemaVersion": 1.0')),
+            ("duplicate schema", CATALOG, catalog.replace(original_schema, original_schema + ", " + original_schema)),
+            ("duplicate file", CATALOG, catalog.replace(f'"file": "{MSI}"', f'"file": "{MSI}", "file": "{MSI}"')),
+            ("duplicate Android digest", ANDROID, baseline.replace(
+                f'"apkSha256": "{android_digest}"',
+                f'"apkSha256": "{android_digest}", "apkSha256": "{android_digest}"')),
+            ("not JSON", ANDROID, baseline.replace('"minSdk": 26', '"minSdk": NaN')),
+        ]
+        for case, relative, invalid in cases:
+            with self.subTest(case=case):
+                current = catalog if relative == CATALOG else baseline
+                self.assertNotEqual(invalid, current)
+                for path, value in ((CATALOG, catalog), (ANDROID, baseline)):
+                    (self.root / path).write_text(invalid if path == relative else value, encoding="utf-8")
+                for args in (("--list",), (APK,), (MSI,)):
+                    result = self.invoke(*args, code=2, origin=self.root)
+                    self.assertEqual(result, {"status": "refused", "reason": "release-pins-inconsistent"})
+                if relative == CATALOG:
+                    for args in (("--creator", RECOVERY, CREATOR), ("--recovery", RECOVERY, RECOVERY_ISO)):
+                        result = self.invoke(*args, code=2, origin=self.root)
+                        self.assertEqual(result, {"status": "refused", "reason": "release-pins-inconsistent"})
+        (self.root / CATALOG).write_text(catalog, encoding="utf-8")
+        (self.root / ANDROID).write_text(baseline, encoding="utf-8")
+        self.assertEqual(self.invoke("--list", code=0, origin=self.root)["status"], "listed")
+
     def creator_fixture(self):
         self.fixture()
         (self.root / GUIDE).parent.mkdir()

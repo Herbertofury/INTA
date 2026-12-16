@@ -48,23 +48,37 @@ CREATOR_PINS = {
 }
 
 
-def recovery_references():
-    """Catalog and guide references can veto a pin, never supply its hash."""
+def read_release_json(relative):
+    """Refuse metadata with ambiguous fields or invalid JSON constants."""
     def unique_fields(pairs):
         obj = dict(pairs)
         if len(obj) != len(pairs):
             raise ValueError("Duplicate release field")
         return obj
 
-    catalog = json.loads((ROOT / "data/product-releases.json").read_text(encoding="utf-8"),
-                         object_pairs_hook=unique_fields)
+    def invalid_constant(value):
+        raise ValueError(f"Invalid JSON constant: {value}")
+
+    return json.loads((ROOT / relative).read_text(encoding="utf-8"),
+                      object_pairs_hook=unique_fields, parse_constant=invalid_constant)
+
+
+def release_catalog():
+    catalog = read_release_json("data/product-releases.json")
+    if type(catalog["schemaVersion"]) is not int or catalog["schemaVersion"] != 1:
+        raise ValueError("Unsupported product release schema")
+    return catalog
+
+
+def recovery_references():
+    """Catalog and guide references can veto a pin, never supply its hash."""
+    catalog = release_catalog()
     recovery, = [p for p in catalog["products"] if p["id"] == "rescue"]
     guide = (ROOT / "docs/rescue.md").read_text(encoding="utf-8")
     # The standalone utility is linked only from the guide, not a separate Hub card.
     card, instructions = guide.split("<!-- INTA:PRODUCT-RELEASES:END -->")
     tags = re.compile(re.escape(RELEASES) + r"/tag/(rescue-(?:media|recovery)-[^)\s]+)\)")
-    if (type(catalog["schemaVersion"]) is not int or catalog["schemaVersion"] != 1
-            or recovery["tag"] != RECOVERY_TAG or recovery["channel"] != "stable"
+    if (recovery["tag"] != RECOVERY_TAG or recovery["channel"] != "stable"
             or set(tags.findall(card)) != {RECOVERY_TAG}):
         raise ValueError("Recovery release references changed")
     return recovery, card, set(tags.findall(instructions))
@@ -97,8 +111,8 @@ def approved_recovery():
 
 def approved_downloads():
     """Bind the reviewed file sizes and hashes to the exact Hub download cards."""
-    catalog = json.loads((ROOT / "data/product-releases.json").read_text(encoding="utf-8"))
-    android = json.loads((ROOT / "mobile/android/upgrade-baseline.json").read_text(encoding="utf-8"))
+    catalog = release_catalog()
+    android = read_release_json("mobile/android/upgrade-baseline.json")
     # Refresh from each tag's SHA256SUMS and independently compare the uploaded
     # assets before moving these pins. Android already owns its upgrade hash.
     pins = {
@@ -110,7 +124,7 @@ def approved_downloads():
             "INTA-Mobile-Android.apk": (115_265, android["apkSha256"]),
         }),
     }
-    if (catalog["schemaVersion"] != 1 or android["tag"] != pins["mobile"][0]
+    if (android["tag"] != pins["mobile"][0]
             or android["package"] != "com.inta.mobile" or android["tag"] != "mobile-" + android["versionName"]):
         raise ValueError("Release baseline changed")
     result = {}
