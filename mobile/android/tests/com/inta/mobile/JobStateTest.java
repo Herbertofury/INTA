@@ -139,6 +139,45 @@ public final class JobStateTest {
             "review is bound to identity even for byte-identical reports");
         JobBook.choose(root, JobBook.ORIGINAL);
         must(report.equals(JobHandoff.reviewedExport(root, approval, labels)), "reading a review changed the source job");
+        verifyHandoffPrecision(dir, labels);
         System.out.println("Offline job, repair draft, invoice calculation, handoff and atomic storage acceptance passed.");
+    }
+
+    private static void verifyHandoffPrecision(Path dir, String[] labels) throws IOException {
+        Path root = Files.createDirectory(dir.resolve("service-review-precision"));
+        JobTimer fractional = new JobTimer(720, 0, -1, 7, JobTimer.Phase.COMPLETE, false);
+        InvoiceDraft exact = InvoiceDraft.prepare(fractional, "95.00", "", InvoiceDraft.Profile.RESIDENTIAL);
+        InvoiceDraft zero = InvoiceDraft.prepare(fractional, "95.00", "0", InvoiceDraft.Profile.RESIDENTIAL);
+        Path timer = root.resolve("offline-job.v2"), billing = root.resolve("offline-invoice-draft.v1");
+        new JobStore(timer).write(fractional);
+        exact.save(billing);
+        byte[] timerBytes = Files.readAllBytes(timer), invoiceBytes = Files.readAllBytes(billing);
+        JobBook book = JobBook.read(root);
+        String shown = JobHandoff.review(book, fractional, exact, labels);
+        must(shown.contains("Recorded time: 00:00:00.720") && shown.contains("Billable time: Recorded time")
+                && shown.contains("Draft subtotal: 0.02"), "auto-billed handoff must show its fractional time");
+        var savedKey = JobHandoff.reviewKey(book.current, shown);
+        must(shown.equals(JobHandoff.reviewedExport(root, savedKey, labels)), "fractional export differed from the review");
+        var olderKey = JobHandoff.reviewKey(book.current, shown.replace("00:00:00.720", "00:00:00"));
+        must(JobHandoff.reviewedExport(root, olderKey, labels) == null, "old review fingerprint approved changed bytes");
+        must(java.util.Arrays.equals(timerBytes, Files.readAllBytes(timer))
+                && java.util.Arrays.equals(invoiceBytes, Files.readAllBytes(billing)), "review changed saved precision inputs");
+
+        zero.save(billing);
+        String override = JobHandoff.review(book, fractional, zero, labels);
+        must(!override.contains("00:00:00.") && override.contains("Recorded time: 00:00:00")
+                && override.contains("Billable minutes: 0") && override.contains("Draft subtotal: 0.00"),
+                "manual override has independent billing precision");
+        must(override.equals(JobHandoff.reviewedExport(root, JobHandoff.reviewKey(book.current, override), labels)),
+                "manual override review ceased to export exactly");
+        JobTimer whole = new JobTimer(1000, 0, -1, 7, JobTimer.Phase.COMPLETE, false);
+        InvoiceDraft wholeInvoice = InvoiceDraft.prepare(whole, "95.00", "", InvoiceDraft.Profile.RESIDENTIAL);
+        must(!JobHandoff.review(book, whole, wholeInvoice, labels).contains("00:00:01.")
+                && JobHandoff.review(book, whole, wholeInvoice, labels).contains("Recorded time: 00:00:01"),
+                "whole seconds need no added precision");
+        String unbilled = JobHandoff.review(book, fractional, null, labels);
+        must(!unbilled.contains("00:00:00.") && unbilled.contains("Recorded time: 00:00:00")
+                && !unbilled.contains("Draft subtotal:"), "unbilled report changed time display or inferred charges");
+        System.out.println("Handoff precision: fractional review matched export; prior-format approval refused; unchanged saved bytes.");
     }
 }
