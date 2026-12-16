@@ -45,6 +45,8 @@ Require(MaintenanceCatalog.MatchesReference(deep, "disk usage", false), "Real cr
 Require(!MaintenanceCatalog.MatchesReference(deep, "uninstall", false), "Nonmatching cross-link hides");
 Require(!MaintenanceCatalog.MatchesReference(deep, "", true), "Cross-links are not recommendations");
 
+await VerifyStorageReceiptFields();
+
 var root = Path.Combine(Path.GetTempPath(), "inta-navigation-proof-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(root);
 try
@@ -78,6 +80,50 @@ finally { Directory.Delete(root, recursive: true); }
 Console.WriteLine("PASS: nine exact routes; five unique native operations; scoped search and recommendations; honest unsupported paths; portable restoration and unsafe-state fallback.");
 
 static void Require(bool value, string message) { if (!value) throw new InvalidOperationException(message); }
+
+static async Task VerifyStorageReceiptFields()
+{
+    var empty = new FolderSnapshot(
+        SchemaVersion: 1, ResultType: "storage-preview", ObservedAt: DateTimeOffset.UnixEpoch,
+        MinimumAgeDays: 7, EntryLimit: 5, EntriesScanned: 0, FilesScanned: 0, LogicalBytes: 0,
+        OlderFiles: 0, OlderLogicalBytes: 0, SpecialEntriesSkipped: 0, ReadErrors: 0,
+        DepthLimitedDirectories: 0, EntryLimitReached: false, Partial: false, Allocation: null);
+    var web = JsonSerializerOptions.Web;
+    var omittedAllocation = JsonSerializer.SerializeToNode(empty, web)!.AsObject();
+    omittedAllocation.Remove("allocation");
+    Require(FolderSnapshot.Parse(omittedAllocation.ToJsonString(), 7, 5, false) == empty
+        && FolderSnapshot.Parse(JsonSerializer.Serialize(empty, web), 7, 5, false) == empty,
+        "A complete empty receipt allows omitted or null allocation");
+    var partial = empty with { ReadErrors = 1, Partial = true };
+    Require(FolderSnapshot.Parse(JsonSerializer.Serialize(partial, web), 7, 5, false) == partial,
+        "Explicit partial coverage round-trips unchanged");
+    var allocation = new AllocationSummary().Finish(false);
+    var measured = empty with { Allocation = allocation };
+    Require(FolderSnapshot.Parse(JsonSerializer.Serialize(measured, web), 7, 5, true) == measured,
+        "Explicit allocation still round-trips when requested");
+
+    foreach (string field in new[] {
+        "schemaVersion", "resultType", "observedAt", "minimumAgeDays", "entryLimit", "entriesScanned",
+        "filesScanned", "logicalBytes", "olderFiles", "olderLogicalBytes", "specialEntriesSkipped",
+        "readErrors", "depthLimitedDirectories", "entryLimitReached", "partial"
+    })
+    {
+        var incomplete = omittedAllocation.DeepClone().AsObject();
+        Require(incomplete.Remove(field), "Typed receipt did not emit " + field);
+        try
+        {
+            FolderSnapshot.Parse(incomplete.ToJsonString(), 7, 5, false);
+            throw new InvalidOperationException("Receipt silently defaulted " + field);
+        }
+        catch (Exception error) when (error is JsonException or InvalidDataException) { }
+    }
+    var preview = new StoragePreviewState();
+    const string bare = """{"schemaVersion":1,"resultType":"storage-preview","minimumAgeDays":7,"entryLimit":5}""";
+    await preview.ScanAsync(_ => FolderSnapshot.Parse(bare, 7, 5, false));
+    Require(preview.Result is null && preview.Status == "Could not preview the selected local folder.",
+        "A receipt with missing evidence cannot report a complete zero scan");
+    Console.WriteLine("PASS: synthetic Storage receipts reject omitted required fields and preserve valid empty, partial and allocation receipts.");
+}
 
 static async Task VerifyStorage(string folder)
 {
