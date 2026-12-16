@@ -12,7 +12,12 @@ function Get-InstalledWorkspacePaths([string]$Installed, [string]$Verified) {
     if (Test-Path -LiteralPath (Join-Path $root 'inta-portable.marker')) {
         throw 'The installed Workbench fixture may not be a portable copy.'
     }
-    foreach ($relative in @('INTA Desktop.exe', 'base/inta-desktop.exe')) {
+    # The MSI and portable ZIP share these root files outside the base manifest.
+    # Only the ZIP receives the portable marker after MSI assembly.
+    foreach ($relative in @(
+        'INTA Desktop.exe', 'inta.exe', 'INTA Verify.exe', 'channel.cer', 'devsync.py',
+        'base/inta-desktop.exe'
+    )) {
         $actual = Get-FileHash -LiteralPath (Join-Path $root $relative) -Algorithm SHA256
         $expected = Get-FileHash -LiteralPath (Join-Path $portable $relative) -Algorithm SHA256
         if ($actual.Hash -cne $expected.Hash) { throw "Installed $relative did not match the independently verified package." }
@@ -90,6 +95,7 @@ if (-not [string]::Equals([IO.Path]::GetFullPath($InstallRoot), [IO.Path]::GetFu
     throw 'The fixture must be the configured per-user MSI install path.'
 }
 $paths = Get-InstalledWorkspacePaths $InstallRoot $VerifiedPortableRoot
+'Verified installed launchers, verifier, channel certificate, development worker and Workbench against the portable fixture.'
 $pointer = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'INTA/desktop-development/active.txt'
 if ((Test-Path -LiteralPath $pointer) -or (Test-Path -LiteralPath $paths.NavigationMarker)) {
     throw 'The runner is not a fresh installed fixture; a revision pointer or navigation marker already exists.'
