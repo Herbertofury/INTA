@@ -190,7 +190,8 @@ public final class OfflineJobAcceptance extends Instrumentation {
                     evidence = "Native Service handoff heading verified.\n";
                 }
                 verifyHandoff(activity);
-                evidence += "Handoff review warned for unsaved invoice edits; export matched the unedited review bytes.\n";
+                evidence += "Handoff review warned for unsaved invoice edits; export matched the unedited review bytes.\n"
+                        + "Native service handoff result exposes a polite live region.\n";
             } else if ("start".equals(stage)) {
                 find(activity, "Paused on this phone.", false);
                 TextView billing=find(activity,"Invoice draft",false);
@@ -403,6 +404,14 @@ public final class OfflineJobAcceptance extends Instrumentation {
             find(activity, "Unsaved preview · Draft subtotal US$10.00", false);
         });
         require(seconds(activity) == recorded, "export altered the source timer");
+        TextView status = find(activity, "Reviewed handoff saved.", false);
+        runOnMainSync(() -> {
+            AccessibilityNodeInfo node = status.createAccessibilityNodeInfo();
+            require(status.isAttachedToWindow() && node != null
+                    && status.getAccessibilityLiveRegion() == View.ACCESSIBILITY_LIVE_REGION_POLITE
+                    && node.getLiveRegion() == View.ACCESSIBILITY_LIVE_REGION_POLITE,
+                    "service handoff result is not a polite native live region");
+        });
     }
 
     private void verifyTextExport(Activity activity, String button, String completed,

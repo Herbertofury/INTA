@@ -194,6 +194,7 @@ public final class JobActivity extends Activity {
         heading(handoffCard, "Service handoff", 22);
         handoff = button(handoffCard, "Review handoff export", this::reviewHandoff);
         handoffStatus = label(handoffCard, HANDOFF_INCOMPLETE, 14, MUTED, false);
+        handoffStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         button(body, "Draft a repair plan", () -> startActivity(new Intent(this, RepairDraftActivity.class)));
         button(body, "Receive PC diagnostics", () -> startActivity(new Intent(this, DiagnosticHandoffActivity.class)));
         label(body, "Job records stay on this phone. An export goes to the location you choose.", 13, MUTED, false);
