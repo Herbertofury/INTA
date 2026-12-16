@@ -8,10 +8,26 @@ import importlib.util
 import json
 from pathlib import Path
 import sys
+from tempfile import NamedTemporaryFile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from knowledge_health import knowledge_report
+
+
+def write_report(output: Path, report: dict):
+    """Replace the output only once the new report is complete and closed."""
+    output.parent.mkdir(parents=True, exist_ok=True)
+    pending = None
+    try:
+        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=output.parent,
+                                prefix=".knowledge-report-", delete=False) as stream:
+            pending = Path(stream.name)
+            stream.write(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
+        pending.replace(output)
+    finally:
+        if pending is not None:
+            pending.unlink(missing_ok=True)
 
 
 def main():
@@ -37,8 +53,11 @@ def main():
         print(f"Knowledge check failed: {error}", file=sys.stderr)
         return 1
     if args.output:
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        try:
+            write_report(args.output, report)
+        except OSError as error:
+            print(f"Could not write knowledge report: {error}", file=sys.stderr)
+            return 1
     counts = report["counts"]
     print(f"Knowledge organization passed: {counts['serviceAreas']} service areas, {counts['jobs']} jobs, "
           f"{counts['tools']} tools, {counts['fieldNotes']} specific fixes, {counts['researchItems']} research tasks.")
