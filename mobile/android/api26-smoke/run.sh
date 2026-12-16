@@ -103,15 +103,30 @@ serial=emulator-5584
 printf 'no\n' | timeout --kill-after=5 30 "$(dirname "$sdk")/avdmanager" create avd -n "$avd" -k "$image"
 unset ANDROID_SERIAL ADB_SERVER_SOCKET ANDROID_ADB_SERVER_ADDRESS
 export ANDROID_ADB_SERVER_PORT=15037
-endpoint="tcp:127.0.0.1:$ANDROID_ADB_SERVER_PORT"
+# ADB's listener allowlist spells IPv4 loopback "localhost".
+endpoint="tcp:localhost:$ANDROID_ADB_SERVER_PORT"
 timeout --kill-after=5 10 "$adb" version
 timeout --kill-after=5 10 "$tools/aapt2" version
-"$adb" -L "$endpoint" server nodaemon >"$scratch/adb.log" 2>&1 &
+(ulimit -c 0; exec "$adb" -L "$endpoint" server nodaemon) >"$scratch/adb.log" 2>&1 &
 adb_pid=$!
+report_adb_start_failure() {
+  local status=0 reason='unclassified child error'
+  wait "$adb_pid" || status=$?
+  adb_pid=
+  if grep -Fq 'listening on specified hostname currently unsupported' "$scratch/adb.log"; then
+    reason='listener hostname unsupported'
+  elif grep -Fiq 'address already in use' "$scratch/adb.log"; then
+    reason='listener address already in use'
+  elif grep -Fiq 'permission denied' "$scratch/adb.log"; then
+    reason='listener permission denied'
+  fi
+  # Print only a fixed category and numeric status, never the child log.
+  fail "private ADB exited before readiness (status $status; $reason)"
+}
 # Do not query an existing listener. Require the socket to belong to this child.
 deadline=$((SECONDS + 10))
 while :; do
-  kill -0 "$adb_pid" 2>/dev/null || fail 'private ADB could not start'
+  kill -0 "$adb_pid" 2>/dev/null || report_adb_start_failure
   listener=$(ss -Hlnpt "sport = :$ANDROID_ADB_SERVER_PORT")
   [[ "$listener" == *"pid=$adb_pid,"* ]] && break
   (( SECONDS < deadline )) || fail 'private ADB listener did not become ready'
