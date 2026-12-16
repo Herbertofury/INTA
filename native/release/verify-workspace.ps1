@@ -66,6 +66,19 @@ try {
     $search.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('7-Zip')
     $null = Wait-For { Named 'Review installation for 7-Zip' } 'installation review'
     $null = Wait-For { Named 'Review launch for 7-Zip' } 'launch review'
+    $catalogRow = Wait-For {
+        $results = Named 'Workspace results'
+        if ($null -ne $results -and $results.Current.ControlType -eq [Windows.Automation.ControlType]::List) {
+            $rows = @($results.FindAll($scope,$condition::new([Windows.Automation.AutomationElement]::NameProperty,'7-Zip')) |
+                Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::ListItem })
+            if ($rows.Count -gt 1) { throw 'The 7-Zip catalog result is ambiguous.' }
+            if ($rows.Count -eq 1) { $rows[0] }
+        }
+    } 'the 7-Zip catalog result row'
+    $expectedResultHelp = 'Tool  ' + [char]0x00B7 + '  Productivity'
+    $actualResultHelp = $catalogRow.Current.HelpText
+    if ($actualResultHelp -cne $expectedResultHelp) { throw 'The 7-Zip catalog result HelpText did not match its visible category.' }
+    'Verified 7-Zip catalog row HelpText without invoking its actions.'
     foreach ($name in @('Appearance Studio','Open offline hub','Scenarios','Local AI','Managed toolbox','Rescue media')) {
         if (!(Named $name)) { throw "Missing workspace feature: $name" }
     }
