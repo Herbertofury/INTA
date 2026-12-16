@@ -46,6 +46,24 @@ def choose_task(page, identity):
       ?.dataset.onlineWorkflow === identity''', arg=identity)
 
 
+def check_task_shortcuts(page, workflow):
+    identity = workflow['id']
+    kit = page.locator('[data-online-workflow]')
+    check(kit.count() == 1 and kit.get_attribute('data-online-workflow') == identity,
+          f'{identity}: expected one active workflow')
+    shortcuts = kit.locator('[data-online-inspect]').evaluate_all(
+        "(nodes) => nodes.map(node => [node.localName, node.dataset.onlineInspect, node.getAttribute('href')])")
+    expected = set(workflow['toolIds'])
+    check(len(shortcuts) == len(workflow['toolIds']) and {tool for _, tool, _ in shortcuts} == expected,
+          f'{identity}: expected one access/sharing shortcut per task tool')
+    for tag, tool, href in shortcuts:
+        check(tag == 'a' and href and href.startswith('#'),
+              f'{identity}: {tool} shortcut must be an internal link')
+        route, _, params = href[1:].partition('?')
+        check(route == 'online' and parse_qs(params, keep_blank_values=True).get('tool') == [tool],
+              f'{identity}: {tool} shortcut must target its own online directory entry')
+
+
 def benchmark(page, path):
     page.goto(path.resolve().as_uri() + '#online')
     page.wait_for_selector('[data-online-tool]')
@@ -215,8 +233,7 @@ def main():
             choose_task(page, workflow['id'])
             check(set(ids(page)) == set(workflow['toolIds']), workflow['id'] + ' task set')
             check(query(page).get('scope') == ['task'], 'Task filter was lost')
-            check(page.locator('[data-online-inspect]').count() == len(workflow['toolIds']),
-                  'Each task tool needs an access/sharing route')
+            check_task_shortcuts(page, workflow)
         report['checks'].append(f"All {len(source['workflows'])} task scopes and sharing shortcuts")
         page.locator('#online-search').fill('no-service-with-this-name-91874')
         check(not ids(page), 'Impossible query must not show unrelated tools')
