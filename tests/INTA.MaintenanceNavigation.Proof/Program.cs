@@ -102,6 +102,42 @@ static async Task VerifyStorageReceiptFields()
     Require(FolderSnapshot.Parse(JsonSerializer.Serialize(measured, web), 7, 5, true) == measured,
         "Explicit allocation still round-trips when requested");
 
+    Require(FolderSnapshot.Parse(JsonSerializer.Serialize(measured, web), 7, 5, true)
+            .Summary().StartsWith("Preview complete:"),
+        "Measured zero still counts as complete");
+    var partialAllocation = new AllocationSummary();
+    partialAllocation.Unavailable();
+    var partiallyMeasured = empty with { Allocation = partialAllocation.Finish(false) };
+    var parsedPartial = FolderSnapshot.Parse(JsonSerializer.Serialize(partiallyMeasured, web), 7, 5, true);
+    Require(parsedPartial == partiallyMeasured
+        && parsedPartial.Summary().Contains("Disk allocation could not be fully measured."),
+        "A legitimate partial allocation receipt preserves its exact coverage and explanation");
+
+    var measuredNode = JsonSerializer.SerializeToNode(measured, web)!.AsObject();
+    foreach (string field in new[] {
+        "observedAllocationBytes", "identifiedFiles", "repeatedPathnames", "unavailablePathnames",
+        "conflictingIdentities", "filesWithUnseenAliases", "allocationWithUnseenAliases",
+        "partial", "reclaimableSpaceInferred"
+    })
+    {
+        var incomplete = measuredNode.DeepClone().AsObject();
+        Require(incomplete["allocation"]!.AsObject().Remove(field), "Typed allocation receipt did not emit " + field);
+        RefuseIncompleteAllocation(incomplete.ToJsonString(), field);
+    }
+    var bareAllocation = measuredNode.DeepClone().AsObject();
+    bareAllocation["allocation"] = new System.Text.Json.Nodes.JsonObject();
+    RefuseIncompleteAllocation(bareAllocation.ToJsonString(), "all allocation fields");
+
+    void RefuseIncompleteAllocation(string json, string omission)
+    {
+        try
+        {
+            FolderSnapshot.Parse(json, 7, 5, true);
+            throw new InvalidOperationException("Receipt silently defaulted " + omission);
+        }
+        catch (JsonException) { }
+    }
+
     foreach (string field in new[] {
         "schemaVersion", "resultType", "observedAt", "minimumAgeDays", "entryLimit", "entriesScanned",
         "filesScanned", "logicalBytes", "olderFiles", "olderLogicalBytes", "specialEntriesSkipped",
