@@ -247,6 +247,25 @@ namespace Inta.Desktop
             search.IsEnabled = !locked; maintenanceSearch.IsEnabled = !locked; maintenanceRecommended.IsEnabled = !locked;
             Find<System.Windows.Controls.Button>("Clear").IsEnabled = !locked;
         }
+        private static string EndpointProtectionCoverage(Dictionary<string, object> report)
+        {
+            if (report == null || !Object.Equals(Json.Get(report, "schemaVersion"), 1) ||
+                (Json.Get(report, "kind") as string) != "security") return null;
+            var observations = Json.Get(report, "observations") as IList;
+            if (observations == null) return null;
+            bool observed = false, unavailable = false;
+            foreach (object item in observations)
+            {
+                var row = item as Dictionary<string, object>;
+                string status = row == null ? null : Json.Get(row, "status") as string;
+                if (status == "observed") observed = true;
+                else if (status == "unavailable") unavailable = true;
+                else return null;
+            }
+            if (!unavailable) return null;
+            return observed ? "some protection observations unavailable." : "no protection observations available.";
+        }
+
         private async void RunOperation(string title, string[] args, bool setting, Action<object> completed = null)
         {
             Cancel(ref detailRequest); detailRequest = new CancellationTokenSource();
@@ -262,7 +281,10 @@ namespace Inta.Desktop
                 RenderReport(title, result);
                 AddExport(args[0], result); AddBack();
                 var map = result as Dictionary<string, object>;
-                Status(map != null && Json.Text(map, "status") == "stopped" ? title + " stopped. Review the stage observations." : title + " completed.");
+                string coverage = args.Length == 2 && args[0] == "inspect" && args[1] == "security"
+                    ? EndpointProtectionCoverage(map) : null;
+                Status(map != null && Json.Text(map, "status") == "stopped" ? title + " stopped. Review the stage observations." :
+                    coverage == null ? title + " completed." : title + ": " + coverage);
                 if (completed != null) completed(result);
             } catch (OperationCanceledException) { }
             catch (Exception e) {
