@@ -29,6 +29,13 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 1' INT TERM
+# Host-only failure phases on fictional scratch; no Android tooling is involved.
+host_sources="$root/../src/com/inta/mobile"
+mkdir -- "$scratch/job-store-host-classes"
+timeout --kill-after=5 20 javac --release 11 -Xlint:all -Werror -d "$scratch/job-store-host-classes" \
+  "$host_sources/JobTimer.java" "$host_sources/JobStore.java" "$root/JobStorePublishTest.java"
+timeout --kill-after=5 10 java -cp "$scratch/job-store-host-classes" com.inta.mobile.JobStorePublishTest \
+  "$scratch/job-store-host-data"
 export ANDROID_AVD_HOME="$scratch/avd" ANDROID_USER_HOME="$scratch/user"
 mkdir -- "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME" "$scratch/classes" "$scratch/dex" "$scratch/catalog-sdk"
 sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
