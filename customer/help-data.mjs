@@ -6,6 +6,7 @@ export const HELP_CATEGORIES = Object.freeze([
   {id:'wifi', label:'Wi-Fi & internet', service:'wifi'},
   {id:'email', label:'Email', service:'email'},
   {id:'performance', label:'Slow PC & software', service:'windows'},
+  {id:'touchpad', label:'Laptop touchpad', service:'hardware'},
   {id:'memory', label:'Memory / RAM', service:'hardware'},
   {id:'storage', label:'Files & storage', service:'data-recovery'},
   {id:'display', label:'Monitor & graphics', service:'hardware'},
@@ -56,6 +57,7 @@ export const SOURCES = Object.freeze({
   adwInstall:{label:'AdwCleaner Windows download instructions',url:'https://help.malwarebytes.com/hc/en-us/articles/31589247387163-Download-and-install-AdwCleaner-on-a-Windows-device'},
   malwarebytes:{label:'Malwarebytes official download page',url:'https://www.malwarebytes.com/mwb-download'},
   bitdefender:{label:'Bitdefender Antivirus Free official page',url:'https://www.bitdefender.com/en-us/consumer/free-antivirus'},
+  touchpadWindows:{label:'Microsoft touchpad troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/input-devices/fix-touchpad-problems-in-windows'},
   printerWindows:{label:'Microsoft printer connection and printing help',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-printer-connection-and-printing-problems-in-windows'},
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
@@ -145,6 +147,7 @@ export function inferCategory(text='',part=''){
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
+  if(/\b(?:touch[ -]?pad|track[ -]?pad)\b/u.test(s))return 'touchpad';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
   if(/monitor|display|screen|graphics|\bgpu\b/u.test(s))return 'display';
   if(/\bpsu\b|power supply|won.t (?:turn|power|start)|no power|battery/u.test(s))return 'power';
@@ -289,6 +292,29 @@ export function buildHelpGuide(input={}){
     const damage=/smoke|spark|burning|swollen|liquid|spill/u.test(c.issue.toLowerCase());
     base.questions=['model'];base.title=damage?'Stop using the damaged equipment.':'Check the power path.';base.firstActions=damage?['Stop using the affected equipment.','Disconnect external power only if you can do so safely.','Tell INTA about the smell, spill, swelling or damage.']:['Check the outlet, power strip and cable.','Look for charging or power lights.','Note any beep or flashing-light pattern.'];
     base.steps=damage?[step('power-damage','Leave damaged parts alone',['Do not keep trying to start equipment that is smoking, sparking, swollen or liquid-damaged.','Do not open a power supply or puncture a battery.','Keep clear of an active electrical hazard and seek local emergency assistance if there is fire or immediate danger.'],'The damaged equipment is out of use while the situation is assessed.'),step('power-record','Describe the event',['Tell INTA the device model, what happened and whether it was connected to power.','Keep valuable files in mind; tell us if they have a separate backup.','Use the request controls below to arrange an assessment.'],'INTA can plan an appropriate hardware and data check.')]:[step('power-cable','Check external power',['Check that the cable or correct-rated charger is fully seated and the power strip is switched on.','Try an outlet you know works, if it is safe and accessible.','For a desktop, check the external power-supply switch; do not open the supply.'],'Power reaches the device or a particular outlet, adapter or cable is suspect.'),step('power-signs','Read the startup clues',['Press the normal power button once and observe lights, fans, beeps and the screen.','Record the exact beep or flashing pattern and the computer model.','If it sounds as though it starts but the screen is blank, use the Monitor & graphics guide.'],'You distinguish no power from a computer starting without a picture.',['display']),step('power-request','Match the replacement correctly',['Send INTA the computer model and the label from its charger or power supply, without serial numbers you do not need to share.','Connector shape alone does not establish electrical compatibility.','Ask for a checked replacement or diagnostic visit before purchasing parts.'],'The requested part can be checked against the real computer.')];
+  }else if(c.category==='touchpad'){
+    const windows=isWindows(c),settings=c.os==='windows11'?'Settings → Bluetooth & devices → Touchpad':'Settings → Devices → Touchpad';
+    base.questions=['os','model'];
+    base.title='Check the touchpad without relying on it.';
+    base.intro='First work out whether the laptop is responding and whether the built-in touchpad is turned off.';
+    base.firstActions=['Check whether the keyboard still responds.','Use a spare USB mouse if one is available.','Check the touchpad toggle before changing drivers.'];
+    base.steps=[
+      step('touchpad-input','Check the keyboard and another pointer',[
+        windows?'Press Ctrl + Alt + Delete. If the Windows security screen opens, press Esc to return. If the keyboard and a connected mouse both fail to respond, stop here and report that Windows may be frozen.':'Check whether the laptop responds to a familiar key or a trusted external mouse. If neither responds, tell support the whole laptop may be frozen.',
+        'If a spare USB mouse works, use it as an alternative while you check the touchpad. Note whether the touchpad works when the mouse or its USB receiver is unplugged.',
+        'If the laptop has a key marked with a touchpad symbol, check the model’s manual for the exact toggle. Do not guess at a function-key combination.',
+      ],'You know whether the input problem is limited to the touchpad.'),
+      step('touchpad-setting','Check whether the touchpad is enabled',windows?[
+        `Open ${settings}. Without a mouse, press the Windows key, type Touchpad settings, and press Enter if that result is shown.`,
+        'Press Tab to move to the labeled Touchpad switch and Space to turn it on if it is off. If you want both pointers available, look for Leave touchpad on when a mouse is connected.',
+        'If the setting is missing or the touchpad still does not respond, note that before moving on.',
+      ]:['Open the device’s built-in pointing-device settings or the manufacturer’s support guide.','Look for a touchpad or trackpad setting and check whether it changes when an external mouse is connected.','Do not install driver software from a third-party download site.'],'The touchpad is enabled and moves the pointer, or you can report a missing setting or persistent failure.',windows?['touchpadWindows']:[]),
+      step('touchpad-driver','Use the model’s official support if it still fails',windows?[
+        'Keep an alternative pointer or keyboard navigation available. Check Windows Update for an applicable touchpad driver only after checking the toggle. On a managed laptop, ask IT first.',
+        'If the touchpad stopped working just after an update or is not listed, give INTA the exact model and recent change before removing a driver.',
+      ]:['Give support the exact model and whether an external mouse works.','Use only the laptop manufacturer’s support for that device.'],'The original touchpad moves and clicks again, or support has the evidence needed to investigate.',windows?['touchpadWindows']:[]),
+    ];
+    base.escalation='Tell INTA the laptop model, whether the keyboard and a USB mouse worked, whether the Touchpad setting was listed, and any recent update.';
   }else if(c.category==='memory'||c.category==='performance'||c.category==='hardware'){
     base.questions=c.category==='performance'?['os','model','app']:['os','model'];base.title=c.category==='memory'?'Find out whether memory is the bottleneck.':c.category==='hardware'?'Choose parts that fit the real computer.':'Let’s find what is slowing things down.';
     base.firstActions=['Save your work and note when the problem happens.','Check which resource is busy during the slowdown.','Tell us the computer model and any recent changes.'];

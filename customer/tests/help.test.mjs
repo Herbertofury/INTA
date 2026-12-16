@@ -10,6 +10,39 @@ test('exact printer model matching preserves suffixes and rejects ambiguous or c
   assert.equal(identifyPrinter('HP 9015e')?.id,'hp-9015e');
   for(const model of ['HP 9015','HP 9015es','Epson ET-2850U','Epson ET-28500','Canon HL-L2350DW','HL-L2350D','Canon TR8620','HP 6055','HL-L2350DW and ET-2850'])assert.equal(identifyPrinter(model),null,model);
 });
+test('touchpad help starts without a mouse and uses the correct Windows settings path',()=>{
+  for(const [version,path] of [['11','Bluetooth & devices'],['10','Devices']]){
+    const guide=buildHelpGuide(`My Windows ${version} laptop touchpad stopped working`);
+    assert.equal(guide.category,'touchpad');
+    assert.equal(guide.service,'hardware');
+    assert.equal(guide.firstActions.length,3);
+    assert.deepEqual(guide.steps.map(s=>s.id),['touchpad-input','touchpad-setting','touchpad-driver']);
+    assert.ok(guide.steps[0].instructions.some(s=>s.includes('Ctrl + Alt + Delete')));
+    assert.ok(guide.steps[1].instructions.some(s=>s.includes(`Settings → ${path} → Touchpad`)));
+    assert.ok(guide.steps[1].instructions.some(s=>s.includes('Space')));
+    assert.ok(guide.sources.some(s=>s.url===SOURCES.touchpadWindows.url));
+  }
+});
+
+test('touchpad help does not confuse physical damage, touchscreens or Mac settings',()=>{
+  assert.equal(inferCategory('I spilled water on my trackpad'),'power');
+  assert.equal(inferCategory('My touchscreen is black'),'display');
+  assert.equal(inferCategory('My laptop touchpad cursor will not move'),'touchpad');
+  for(const issue of ['My MacBook trackpad is not responding','My trackpad does not work']){
+    const guide=buildHelpGuide(issue);
+    assert.equal(guide.category,'touchpad');
+    assert.doesNotMatch(JSON.stringify(guide),/Windows Update|Device Manager|Bluetooth & devices/);
+    assert.equal(guide.sources.length,0);
+  }
+});
+
+test('an unsent support request drops touchpad checks when the problem changes',()=>{
+  const state=recordHelpOutcome(createHelpState('Windows 11 touchpad is not working'),'done');
+  assert.equal(helpDraftRequest(state,'Windows 11 trackpad still not working').attemptedSteps.length,1);
+  assert.deepEqual(helpDraftRequest(state,'My monitor says no signal').attemptedSteps,[]);
+  assert.deepEqual(updateHelpState(state,{os:'macos'}).outcomes,{});
+});
+
 test('unknown printer routes only to official lookups and never guesses a direct file',()=>{
   const known=resolvePrinter('Brother HL-L2350DW','windows11');assert.equal(known.kind,'verified-model-page');assert.equal(known.os,'windows11');assert.match(known.url,/downloadtop/);assert.match(known.note,/exact operating-system/);
   const unknown=resolvePrinter('Brother HL-L2405W','macos');assert.equal(unknown.match,null);assert.equal(unknown.url,null);assert.equal(unknown.kind,'manufacturer-lookup');assert.deepEqual(unknown.manufacturers.map(m=>m.id),['brother']);
