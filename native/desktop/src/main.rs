@@ -525,8 +525,10 @@ impl Desktop {
                     .text("Interface scale"),
             );
             ui.checkbox(&mut self.appearance.reduced_motion, "Reduce motion");
-            if self.system_reduced || self.system_contrast {
-                ui.label("Windows accessibility preferences are active.");
+            if let Some(notice) =
+                windows_accessibility_notice(self.system_contrast, self.system_reduced)
+            {
+                ui.label(notice);
             }
             ui.horizontal_wrapped(|ui| {
                 if ui.button("Restore defaults").clicked() {
@@ -627,9 +629,33 @@ impl eframe::App for Desktop {
         }
     }
 }
+fn windows_accessibility_notice(high_contrast: bool, reduced_motion: bool) -> Option<&'static str> {
+    match (high_contrast, reduced_motion) {
+        (true, true) => Some("Windows keeps high contrast on and motion reduced."),
+        (true, false) => Some("Windows keeps high contrast on."),
+        (false, true) => Some("Windows keeps motion reduced."),
+        (false, false) => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn windows_accessibility_notice_names_only_active_preferences() {
+        for ((contrast, motion), expected) in [
+            ((false, false), None),
+            ((true, false), Some("Windows keeps high contrast on.")),
+            ((false, true), Some("Windows keeps motion reduced.")),
+            (
+                (true, true),
+                Some("Windows keeps high contrast on and motion reduced."),
+            ),
+        ] {
+            assert_eq!(windows_accessibility_notice(contrast, motion), expected);
+        }
+    }
+
     #[test]
     fn entry_points() {
         for (word, expected) in [
