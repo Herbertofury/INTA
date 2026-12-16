@@ -7,6 +7,7 @@ on:
       - 'assets/inta-brand/**'
       - 'desktop/**'
       - 'tests/test_desktop_release_transaction.py'
+      - 'tests/verify_desktop_report_formatters.ps1'
       - 'tests/test_rescue_devices.py'
       - 'tests/INTA.WorkbenchMaintenance.Proof/**'
       - 'tests/INTA.WorkbenchFirewallReview.Proof/**'
@@ -83,3 +84,6 @@ jobs:
             $uninstall = Start-Process msiexec.exe -WindowStyle Hidden -ArgumentList "/x `"$package`" /qn /norestart" -PassThru -Wait
             if ($uninstall.ExitCode) { throw "MSI uninstall failed: $($uninstall.ExitCode)" }
           }
+      - name: Verify diagnostic report formatters without launching Workbench
+        shell: powershell
+        run: ./tests/verify_desktop_report_formatters.ps1

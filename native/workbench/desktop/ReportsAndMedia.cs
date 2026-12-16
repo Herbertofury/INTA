@@ -38,8 +38,9 @@ namespace Inta.Desktop
                 try {
                     bool json = dialog.FilterIndex == 1;
                     string target = dialog.FileName;
+                    bool inspection = String.Equals(kind, "inspect", StringComparison.Ordinal);
                     await Task.Run(delegate {
-                        string content = handoff ? Handoff(title, report) : json ? Json.Serializer().Serialize(report) : PlainReport(report, 0);
+                        string content = handoff ? Handoff(title, report, inspection) : json ? Json.Serializer().Serialize(report) : PlainReport(report, 0, inspection);
                         string temp = Path.Combine(Path.GetDirectoryName(target), ".inta-" + Guid.NewGuid().ToString("N") + ".tmp");
                         try {
                             File.WriteAllText(temp, content + Environment.NewLine, new UTF8Encoding(false));
@@ -51,7 +52,7 @@ namespace Inta.Desktop
                 } catch (Exception e) { Status("Report export failed. " + e.GetBaseException().Message); }
                 finally { activeExports--; }
         }
-        private static string Handoff(string title, object report)
+        private static string Handoff(string title, object report, bool inspection)
         {
             var document = new StringBuilder();
             document.AppendLine("# INTA technician handoff").AppendLine();
@@ -66,17 +67,24 @@ namespace Inta.Desktop
                 document.AppendLine();
             }
             document.AppendLine("## Recorded findings").AppendLine();
-            foreach (string line in PlainReport(report, 0).Replace("\r", "").Split('\n')) document.Append("    ").AppendLine(line);
+            foreach (string line in PlainReport(report, 0, inspection).Replace("\r", "").Split('\n')) document.Append("    ").AppendLine(line);
             document.AppendLine().AppendLine("## Acceptance check").AppendLine();
             document.AppendLine("Record the original symptom, the agreed success check, and its result in the approved private service record.");
             return document.ToString();
         }
-        private static string PlainReport(object result, int level)
+        private static string PlainReport(object result, int level, bool inspection = false)
         {
             string pad = new String(' ', level * 2);
             var map = result as Dictionary<string, object>;
             if (map != null) return String.Join(Environment.NewLine, map.Select(p =>
-                pad + Label(p.Key) + (p.Value is IDictionary || p.Value is IList ? Environment.NewLine + PlainReport(p.Value, level + 1) : "  " + Convert.ToString(p.Value))));
+            {
+                string header = pad + Label(p.Key);
+                var items = p.Value as IList;
+                if (inspection && p.Key == "observations" && items != null && items.Count == 0 &&
+                    Object.Equals(Json.Get(map, "schemaVersion"), 1))
+                    return header + Environment.NewLine + pad + "  None reported.";
+                return header + (p.Value is IDictionary || p.Value is IList ? Environment.NewLine + PlainReport(p.Value, level + 1) : "  " + Convert.ToString(p.Value));
+            }));
             var list = result as IList;
             if (list != null) return String.Join(Environment.NewLine + Environment.NewLine, list.Cast<object>().Select(p => PlainReport(p, level)));
             return pad + Convert.ToString(result);
