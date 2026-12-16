@@ -144,7 +144,28 @@ if [[ -c /dev/kvm && -r /dev/kvm && -w /dev/kvm ]] && timeout --kill-after=5 10 
 else
   export ANDROID_I_WANT_MY_TCG=yes
 fi
-timeout --kill-after=5 10 "$emulator" -version
+# The bare version command selects the GUI backend, which this job never boots.
+# Read the installed tool revision and validate the exact SDK headless ELF.
+emulator_home=$(realpath -e -- "$ANDROID_HOME/emulator")
+emu_revision=$(awk -F= '
+  $1 == "Pkg.Revision" { n++; version=$2 }
+  END { if (n != 1 || version !~ /^[0-9]+([.][0-9]+)*$/) exit 1; print version }
+' "$emulator_home/source.properties") || fail 'installed SDK emulator revision unavailable'
+printf 'Installed SDK emulator package revision: %s\n' "$emu_revision"
+headless="$emulator_home/qemu/linux-x86_64/qemu-system-x86_64-headless"
+loader=/lib64/ld-linux-x86-64.so.2
+[[ -x "$headless" && "$(realpath -e -- "$headless")" == "$headless" && -x "$loader" ]] \
+  || fail 'expected SDK x86_64 headless backend or host loader missing'
+elf_header=$(LC_ALL=C readelf -hW "$headless") || fail 'cannot inspect SDK headless ELF'
+[[ "$elf_header" =~ Class:[[:blank:]]+ELF64 && "$elf_header" =~ Machine:[[:blank:]]+Advanced[[:blank:]]Micro[[:blank:]]Devices[[:blank:]]X86-64 ]] \
+  || fail 'SDK headless backend is not an x86_64 ELF'
+elf_segments=$(LC_ALL=C readelf -lW "$headless") || fail 'cannot inspect SDK headless interpreter'
+[[ "$elf_segments" == *"[Requesting program interpreter: $loader]"* ]] \
+  || fail 'unexpected SDK headless ELF interpreter'
+headless_digest=$(sha256sum <"$headless") || fail 'cannot hash SDK headless ELF'
+headless_digest=${headless_digest%% *}
+[[ "$headless_digest" =~ ^[0-9a-f]{64}$ ]] || fail 'invalid SDK headless ELF digest'
+printf 'SDK x86_64 headless ELF SHA-256: %s\n' "$headless_digest"
 printf 'API 26 emulator acceleration: %s; boot limit: %ss\n' "$mode" "$boot_seconds"
 "$emulator" -avd "$avd" -port 5584 -accel "$mode" -no-window -no-audio -no-snapshot -no-boot-anim \
   -camera-back none -camera-front none -gpu swiftshader >"$scratch/emulator.log" 2>&1 &
@@ -156,6 +177,7 @@ until [[ "$(guest 5 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' ||
   (( SECONDS < deadline )) || fail 'boot deadline elapsed; no API 26 evidence'
   sleep 2
 done
+[[ "$(readlink -e "/proc/$owned_pid/exe")" == "$headless" ]] || fail 'owned boot used an unexpected emulator backend'
 devices=$(client 10 devices | tr -d '\r')
 [[ "$devices" == $'List of devices attached\nemulator-5584\tdevice' ]] || fail 'unexpected ADB devices or state'
 [[ "$(guest 8 emu avd name | tr -d '\r')" == $'inta-test-api26\nOK' ]] || fail 'wrong AVD'
