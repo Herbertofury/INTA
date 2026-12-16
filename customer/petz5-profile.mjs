@@ -117,7 +117,7 @@ export async function managePetz5Files() {
       try {
         await importPet(directory, file);
         await render();
-        status.textContent = `${file.name} is ready for Petz 5.`;
+        status.textContent = `${file.name} was copied to this browser's Petz 5 profile.`;
       } catch (error) {
         status.textContent = error.message;
       } finally {
