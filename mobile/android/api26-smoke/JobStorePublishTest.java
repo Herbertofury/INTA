@@ -42,6 +42,19 @@ public final class JobStorePublishTest {
         require(Arrays.equals(unrelated, Files.readAllBytes(sibling)), "retry changed an unrelated file");
         requireOnlyFixtures(root, target, sibling);
         System.out.println("INTA_ANDROID_HOST_PARTIAL_WRITER_OK");
+        requireClearedChecklistStaysOff(root.resolve("synthetic-checklist"));
+    }
+
+    private static void requireClearedChecklistStaysOff(Path file) throws IOException {
+        JobStore store = new JobStore(file);
+        store.write(JobTimer.empty().check(1, true).check(4, true));
+        JobTimer before = new JobStore(file).read();
+        require(before.steps == ((1 << 1) | (1 << 4)), "previous checklist selections did not persist");
+
+        store.write(before.check(1, false));
+        JobTimer reopened = new JobStore(file).read();
+        require(reopened.steps == (1 << 4), "uncheck did not persist without changing the other selection");
+        System.out.println("INTA_ANDROID_HOST_CHECKLIST_UNCHECK_OK");
     }
 
     private static void requireOnlyFixtures(Path root, Path target, Path sibling) throws IOException {
