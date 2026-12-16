@@ -8,6 +8,7 @@ export const HELP_CATEGORIES = Object.freeze([
   {id:'performance', label:'Slow PC & software', service:'windows'},
   {id:'memory', label:'Memory / RAM', service:'hardware'},
   {id:'storage', label:'Files & storage', service:'data-recovery'},
+  {id:'microphone', label:'Microphone & call input', service:'windows'},
   {id:'display', label:'Monitor & graphics', service:'hardware'},
   {id:'power', label:'Power & startup', service:'hardware'},
   {id:'hardware', label:'Parts & upgrades', service:'hardware'},
@@ -36,6 +37,9 @@ export const POPUP_TYPES = Object.freeze([
   {id:'remote',label:'I let someone connect to the computer'},
 ]);
 export const SOURCES = Object.freeze({
+  windowsMicrophone:{label:'Microsoft microphone troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/drivers/fix-microphone-problems'},
+  macSoundInput:{label:'Apple sound input settings',url:'https://support.apple.com/guide/mac-help/mchlp2567/mac'},
+  macMicPrivacy:{label:'Apple microphone permissions',url:'https://support.apple.com/guide/mac-help/mchla1b1e1fe/mac'},
   chromeNotifications:{label:'Chrome notification settings',url:'https://support.google.com/chrome/answer/3220216'},
   chromeAndroid:{label:'Chrome for Android notification settings',url:'https://support.google.com/chrome/answer/3220216?co=GENIE.Platform%3DAndroid&hl=en'},
   androidNotifications:{label:'Android app notification controls',url:'https://support.google.com/android/answer/9079661'},
@@ -144,6 +148,7 @@ export function inferCategory(text='',part=''){
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
+  if(/\b(?:microphone|mic)\b/u.test(s)&&/not work|not detect|does not detect|can.t detect|no input|no sound|muted|blocked|silent|disabled|stopped|not picking up|not recognized/u.test(s)||/\b(?:nobody|no one|people|others|they|someone) (?:can.t|cannot|can not) hear me\b|\b(?:nobody|no one) can hear me\b/u.test(s))return 'microphone';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
   if(/monitor|display|screen|graphics|\bgpu\b/u.test(s))return 'display';
@@ -282,6 +287,28 @@ export function buildHelpGuide(input={}){
     const loss=/missing|lost|delete|recover|click|grind|encrypt|ransom/u.test(c.issue.toLowerCase());
     base.questions=['os'];base.title=loss?'Protect the files before trying repairs.':'Let’s check your storage.';base.firstActions=['Tell us which drive or files are affected.','Check whether you have a separate working backup.','If files are missing or the drive is noisy, stop adding data to that drive.'];
     base.steps=loss?[step('storage-preserve','Preserve the affected drive',['Do not install recovery software or save recovered files onto the affected drive.','If a drive is grinding, stop using it and power it down. Tell INTA about repeated clicking or other new sounds.','Avoid formatting, initializing or running repair commands before a recovery plan is agreed.'],'The drive stays available for an informed recovery attempt.',['drive']),step('storage-backup','Check independent copies',['Look for a separate backup, cloud recycle bin or version history using another device if available.','Record file names and the approximate time they disappeared.','Keep the original drive unchanged while you check the copies.'],'You may locate a safe copy without writing to the affected drive.',['drive']),step('storage-handoff','Ask INTA for a recovery plan',['Describe the drive model if known, the symptom and any damage.','Tell us whether the missing files have another copy.','Use Message INTA below before further repairs when the files are valuable.'],'The next action can prioritize the files’ value and the drive’s condition.',['drive'])]:[step('storage-space','Check available space',[isWindows(c)?'Open Settings → System → Storage to see which drive is nearly full.':'Open the device’s storage settings and check the affected drive.','Record the available space and the categories using it.','Before deleting anything, check your backup and identify what the files are.'],'You can distinguish low free space from a drive that is not detected.',['performance']),step('storage-review','Choose what to keep',['Move unique files only after confirming a separate backup.','Review cleanup choices individually; Downloads and Recycle Bin can contain files you still need.','If a drive vanishes or reports errors, stop cleanup and ask INTA to check its health.'],'Space is available without sacrificing wanted files.',['performance','drive']),step('storage-upgrade','Plan compatible storage',['Tell INTA the computer or motherboard model and your current drive type.','A SATA drive and an NVMe drive require different connections; the virtual PC’s selection does not prove your real computer supports either.','Include the capacity and what you use the computer for in your request.'],'A real compatibility and migration plan can be prepared.',['drive'])];
+  }else if(c.category==='microphone'){
+    base.questions=['os'];
+    base.title='Check whether the device hears your microphone.';
+    base.intro='If other people cannot hear you, check the audio input rather than your speakers.';
+    base.firstActions=['Check the mic and call mute buttons.','Select the mic and check its input level outside the call.','If that works, check the same mic in the call app.'];
+    const sys=isWindows(c)?'Open Settings → System → Sound → Input. Choose the intended mic. Speak normally and watch the test meter. On Windows 11, open the microphone’s properties and select Start test if available.':c.os==='macos'?'Open System Settings → Sound → Input, select the intended mic and speak normally. Watch the input level change.':'Choose your device above. Look for its sound input settings and check whether the intended microphone is listed and shows a signal.';
+    const privacy=isWindows(c)?'On Windows 11, check Settings → Privacy & security → Microphone. On Windows 10, check Settings → Privacy → Microphone. The desktop-app control applies to a group; only change it if you intend to allow that scope or your administrator approves.':c.os==='macos'?'Open System Settings → Privacy & Security → Microphone. Check access for the trusted call app or browser only.':'Use the device’s microphone privacy settings to review access for the trusted call app.';
+    base.steps=[
+      step('microphone-mute','Check both mute controls',[
+        'Check the headset or microphone’s physical mute switch. In the meeting app, also check the call’s mute button.',
+        'If using a headset, check that it is connected and that the mic is on the intended device, not a disconnected dock or monitor.',
+      ],'The intended microphone is connected and neither mute control is blocking it.',[]),
+      step('microphone-system','Test the selected mic outside the meeting',[
+        sys,'If it is missing or there is no signal, try the built-in mic or a known-good connection where available. Do this before changing access for other apps.',
+      ],'You know whether the device receives input outside the meeting.',isWindows(c)?['windowsMicrophone']:c.os==='macos'?['macSoundInput']:[]),
+      step('microphone-app','If the device hears you, check the call app',[
+        'Open the app’s audio settings and select the same microphone, not just the speaker. Use the app’s local input meter if it has one.',
+        privacy,
+        'For a browser call, check microphone permission only for the trusted meeting site. Do not grant every site access. If settings are managed or locked, ask your administrator.',
+      ],'The app input meter responds, or you can report exactly where the signal stopped.',isWindows(c)?['windowsMicrophone']:c.os==='macos'?['macMicPrivacy']:[]),
+    ];
+    base.escalation='Tell INTA the mic model, app name and whether the system input meter responded. Do not send a recording.';
   }else if(c.category==='display'){
     base.questions=['os'];base.title='Follow the picture from PC to monitor.';base.firstActions=['Check the monitor’s power and input selection.','Check both ends of the display cable.','Tell us whether the monitor says No signal or stays completely dark.'];
     base.steps=[step('display-input','Check the screen and input',['Use the monitor’s own menu to select the cable you connected: HDMI, DisplayPort or another labeled input.','Check its power light and plug connections.','If the PC has a separate graphics card, note which display port the cable uses.'],'The monitor shows its own menu and listens to the intended connection.',['display']),step('display-cable','Compare one part at a time',['Try a known-working cable or another monitor if you have one.','If using a laptop, disconnect an external display and check its built-in screen.','Note whether the computer makes normal startup sounds or shows keyboard lights.'],'The comparison narrows the issue to the screen, cable, output or computer.',['display']),step('display-wake','Check the display output',[isWindows(c)?'Press Windows + Ctrl + Shift + B once to restart the graphics driver; a beep or flicker may follow.':'Choose your operating system above for device-specific guidance.','If the screen remains blank, send INTA what you observed and any recent driver or hardware change.','Avoid repeatedly forcing shutdowns when work may still be running.'],'The picture returns or INTA has the results of the cable and output checks.',['display'])];
