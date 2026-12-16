@@ -317,7 +317,10 @@ namespace Inta.Desktop
                         .Select(d => new Entry { Title = Json.Text(d, "title"), Id = Json.Text(d, "id"), Kind = Json.Text(d, "kind"),
                             Subtitle = String.Join("  \u00b7  ", new[] { Label(Json.Text(d, "kind")), Label(Json.Text(d, "category")) }.Where(s => s.Length > 0)), Data = d }));
                     if (listing.Count == 0) {
-                        Message("No matching records", query.Length == 0 ? "The catalog has no records in this section." : "Clear the search or try a shorter term.");
+                        string advice = query.Length == 0 ? "The catalog has no records in this section." :
+                            required == null ? "Clear the search or try a shorter term." :
+                            "Open Directory to search all record types, or try a shorter term.";
+                        Message("No matching records", advice);
                         Status("Search complete.");
                     }
                 }
