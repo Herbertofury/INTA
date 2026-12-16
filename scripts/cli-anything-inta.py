@@ -17,7 +17,7 @@ STATES = {"ready", "incomplete", "unsupported", "unavailable", "unstable"}
 
 def executable(path, expected_sha, names=frozenset({"inta-agent", "inta-agent.exe"})):
     if (not path.is_absolute() or path.name not in names
-            or path.is_symlink() or not path.is_file() or not re.fullmatch(r"[a-f0-9]{64}", expected_sha)):
+            or path.is_symlink() or not path.is_file() or not re.fullmatch(r"[a-fA-F0-9]{64}", expected_sha)):
         raise ValueError("select the absolute path to an already verified executable")
     remaining = MAX_BACKEND
     digest = hashlib.sha256()
@@ -27,7 +27,7 @@ def executable(path, expected_sha, names=frozenset({"inta-agent", "inta-agent.ex
             if remaining < 0:
                 raise ValueError("executable exceeds configured size bound")
             digest.update(chunk)
-    if digest.hexdigest() != expected_sha:
+    if digest.hexdigest() != expected_sha.lower():
         raise ValueError("executable does not match the approved release pin")
     return path
 
