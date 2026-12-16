@@ -202,3 +202,39 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('webcam guide separates the Windows Camera preview from trusted-app permissions',()=>{
+  const g=buildHelpGuide('My webcam shows a black picture in Teams on Windows 11');
+  assert.equal(g.category,'camera');
+  assert.equal(g.service,'hardware');
+  assert.equal(g.firstActions.length,3);
+  assert.deepEqual(g.steps.map(s=>s.id),['camera-physical','camera-preview','camera-app']);
+  const guide=JSON.stringify(g);
+  assert.match(guide,/Privacy & security → Camera/);
+  assert.match(guide,/Let desktop apps access your camera/);
+  assert.match(guide,/trusted meeting site/);
+  assert.match(guide,/greyed out/);
+  assert.ok(g.sources.some(s=>s.url===SOURCES.windowsCamera.url));
+  assert.match(JSON.stringify(buildHelpGuide('Windows 10 webcam not working')),/Privacy → Camera/);
+});
+
+test('webcam routing respects safety, screens, and non-Windows devices',()=>{
+  assert.equal(inferCategory('Smoke coming from my laptop webcam'),'power');
+  assert.equal(inferCategory('Fake camera warning popup'),'popup');
+  assert.equal(inferCategory('Desktop monitor has no signal'),'display');
+  assert.equal(inferCategory('Missing photos from the camera'),'storage');
+  assert.equal(inferCategory('My Teams webcam has stopped working'),'camera');
+  const g=buildHelpGuide('My MacBook webcam is black');
+  assert.equal(g.category,'camera');
+  assert.equal(g.sources.length,0);
+  assert.doesNotMatch(JSON.stringify(g),/Windows|Privacy & security/);
+});
+
+test('an unsent request keeps webcam checks only for the same guide',()=>{
+  const s=recordHelpOutcome(createHelpState('My webcam is black on Windows 11'),'done');
+  assert.equal(helpDraftRequest(s,'My Windows 11 webcam is still black').attemptedSteps.length,1);
+  const changed=helpDraftRequest(s,'My monitor has no signal');
+  assert.equal(changed.category,'display');
+  assert.deepEqual(changed.attemptedSteps,[]);
+  assert.deepEqual(updateHelpState(s,{os:'macos'}).outcomes,{});
+});
