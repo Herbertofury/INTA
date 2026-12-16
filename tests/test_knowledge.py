@@ -113,6 +113,26 @@ class OrganizedKnowledge(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'completed research needs a result'):
             self.validate()
 
+    def test_research_priorities_are_integers_not_json_booleans_or_floats(self):
+        item = self.queue['items'][0]
+        for value in (True, False, 2.0, '2', None, [], 0, 4):
+            item['priority'] = value
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'job-review: research priority'):
+                self.validate()
+        for value in (1, 2, 3):
+            item['priority'] = value
+            self.validate()
+
+    def test_research_sources_are_a_nonempty_list_of_distinct_evidence(self):
+        item = self.queue['items'][0]
+        url = 'https://example.org/docs'
+        for value in (None, [], [url, url], [url, {}], {url: True}, url, [url, 'http://example.org/other']):
+            item['sourceUrls'] = value
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'job-review:.*research starting sources'):
+                self.validate()
+        item['sourceUrls'] = [url, 'https://example.org/docs#alternate-section']
+        self.validate()
+
     def test_freshness_is_complete_and_never_rewrites_source_dates(self):
         before = json.dumps([self.tools, self.jobs, self.notes, self.workspaces, self.access], sort_keys=True)
         report = self.report('2026-12-10')
