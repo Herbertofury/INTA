@@ -55,6 +55,19 @@ public final class OfflineJobAcceptance extends Instrumentation {
             require(getTargetContext().checkSelfPermission("android.permission.INTERNET")
                 == PackageManager.PERMISSION_DENIED, "unexpected network access");
             if ("diagnostic-import".equals(stage)) {
+                if (android.os.Build.VERSION.SDK_INT >= 28) {
+                    TextView title = find(activity, "PC diagnostics handoff", false);
+                    runOnMainSync(() -> {
+                        AccessibilityNodeInfo node = title.createAccessibilityNodeInfo();
+                        require(title.isAttachedToWindow() && title.isShown()
+                                && search(activity.getWindow().getDecorView(), "PC diagnostics handoff", false) == title
+                                && node != null && node.getText() != null
+                                && "PC diagnostics handoff".contentEquals(node.getText())
+                                && node.isImportantForAccessibility() && node.isEnabled()
+                                && !node.isClickable() && !node.isFocusable() && node.isHeading(),
+                                "PC diagnostics handoff title is not a plain native heading");
+                    });
+                }
                 verifyDiagnosticImport(activity);
             } else if ("timeline-record".equals(stage)) {
                 find(activity, "Offline · No live connection to the PC", false);
