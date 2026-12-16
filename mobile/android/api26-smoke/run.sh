@@ -8,6 +8,7 @@ root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
    "$(git -C "$root" rev-parse HEAD)" == "$GITHUB_SHA" ]] || fail 'wrong ordinary PR checkout'
 git -C "$root" log -1 --format='Checkout %H tree %T'
 timeout --kill-after=5 20 python3 -B "$root/test_verify_optics_abi.py"
+timeout --kill-after=5 20 python3 -B "$root/test_manifest_declarations.py"
 : "${ANDROID_HOME:?Official Android SDK required}" "${JAVA_HOME_21_X64:?Runner JDK 21 required}" "${RUNNER_TEMP:?}"
 export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH"
 scratch=$(mktemp -d "$RUNNER_TEMP/inta-api26.XXXXXX")
