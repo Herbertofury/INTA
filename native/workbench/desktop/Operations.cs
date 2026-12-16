@@ -208,8 +208,11 @@ namespace Inta.Desktop
             if (item.Kind == "package")
             {
                 RenderRecord(item, item.Data);
-                Action(detailActions, "Verify package", delegate { RunOperation("Package integrity", Toolbox("verify", item.Id), false); });
-                Action(detailActions, "Run version probe", delegate { RunOperation("Package version probe", Toolbox("probe", item.Id), false); });
+                bool present = ManagedPackageDetail.AddInspectionActions(Json.Get(item.Data, "state"),
+                    (label, callback, enabled) => Action(detailActions, label, callback).IsEnabled = enabled,
+                    delegate { RunOperation("Package integrity", Toolbox("verify", item.Id), false); },
+                    delegate { RunOperation("Package version probe", Toolbox("probe", item.Id), false); });
+                if (!present) Note("Package file unavailable in this toolbox. Choose the correct toolbox or refresh after the file is available.");
                 Status("Managed package metadata loaded.");
             }
         }
