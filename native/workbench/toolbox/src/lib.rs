@@ -371,25 +371,28 @@ pub fn inventory_archive(root: &Path, source: &Path) -> Answer {
         json!({"state":"verified","sizeBytes":actual,"sha256":format!("{:x}",sha.finalize()),"engine":"7zip","engineVersion":pin.version,"exitCode":code,"durationMs":start.elapsed().as_millis()}),
     )
 }
-/// Bounded, on-demand inspection of explicit locations and direct children. Return every candidate for operator selection.
-pub fn discover(anchors: &[PathBuf]) -> Answer {
-    let mut paths = BTreeSet::new();
-    for anchor in anchors.iter().take(64) {
-        if checked_root(anchor).is_err() {
-            continue;
-        }
-        paths.insert(anchor.clone());
-        if let Ok(entries) = fs::read_dir(anchor) {
-            for entry in entries.take(512).flatten() {
-                if entry.file_type().is_ok_and(|t| t.is_dir()) {
-                    paths.insert(entry.path());
-                }
+fn collect_candidates(anchor: &Path, paths: &mut BTreeSet<PathBuf>) -> Result<(), String> {
+    paths.insert(checked_root(anchor)?);
+    for entry in fs::read_dir(anchor).map_err(err)?.take(512).flatten() {
+        if entry.file_type().is_ok_and(|t| t.is_dir()) {
+            // Directory junctions can look like folders. Do not probe for a
+            // marker through one, even if the marker would later be rejected.
+            #[cfg(windows)]
+            if !entry.metadata().is_ok_and(|m| !linked(&m)) {
+                continue;
             }
+            paths.insert(entry.path());
         }
     }
+    Ok(())
+}
+
+fn candidate_markers(paths: BTreeSet<PathBuf>) -> Answer {
     let mut roots = vec![];
     for p in paths {
-        if p.join(MARKER).is_file() && checked_root(&p).is_ok() {
+        if fs::symlink_metadata(p.join(MARKER)).is_ok_and(|m| m.is_file() && !linked(&m))
+            && checked_root(&p).is_ok()
+        {
             if let Ok(m) = marker(&p) {
                 roots.push(json!({"path":p,"toolboxId":m.toolbox_id,"displayName":m.display_name}));
             }
@@ -397,6 +400,39 @@ pub fn discover(anchors: &[PathBuf]) -> Answer {
     }
     Ok(json!({"schemaVersion":1,"roots":roots}))
 }
+
+/// Bounded, on-demand discovery. Unavailable default locations remain optional.
+pub fn discover(anchors: &[PathBuf]) -> Answer {
+    let mut paths = BTreeSet::new();
+    for anchor in anchors.iter().take(64) {
+        let _ = collect_candidates(anchor, &mut paths);
+    }
+    candidate_markers(paths)
+}
+
+/// A requested directory is the entire search scope, not an optional hint.
+pub fn discover_in(anchor: &Path) -> Answer {
+    #[cfg(windows)]
+    {
+        use std::path::Prefix;
+        use windows_sys::Win32::Storage::FileSystem::GetDriveTypeW;
+        let drive = match anchor.components().next() {
+            Some(Component::Prefix(p)) => match p.kind() {
+                Prefix::Disk(drive) if anchor.is_absolute() => drive,
+                _ => return Err("Choose an absolute local toolbox directory".into()),
+            },
+            _ => return Err("Choose an absolute local toolbox directory".into()),
+        };
+        let root = [u16::from(drive), 58, 92, 0];
+        if !matches!(unsafe { GetDriveTypeW(root.as_ptr()) }, 2 | 3) {
+            return Err("Choose a local fixed or removable drive".into());
+        }
+    }
+    let mut paths = BTreeSet::new();
+    collect_candidates(anchor, &mut paths)?;
+    candidate_markers(paths)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
