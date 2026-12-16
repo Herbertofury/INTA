@@ -20,6 +20,8 @@ import android.text.TextWatcher;
 import android.view.View;
 import android.provider.Settings;
 import android.view.WindowInsets;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -57,6 +59,9 @@ public final class JobActivity extends Activity {
     private Button timer, complete;
     private LinearLayout billing;
     private EditText rate, billableMinutes;
+    private InvoiceDraft.FieldError billingError;
+    private String billingErrorInput;
+    private boolean billingErrorOverflow;
     private CheckBox business;
     private TextView billingStatus, billingTimeWarning;
     private Button saveInvoice;
@@ -505,6 +510,15 @@ public final class JobActivity extends Activity {
         // Keep the numeric keyboard, but let InvoiceDraft validate the literal edit.
         // DigitsKeyListener silently turns e.g. a pasted "95,50" into "9550".
         value.setRawInputType(inputType);
+        value.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                if (billingError != null && billingInput(billingError.field) == value) {
+                    info.setContentInvalid(true);
+                    info.setError(billingError.getMessage());
+                }
+            }
+        });
         value.setFilters(new InputFilter[] { (source, start, end, dest, from, to) -> {
             // An empty IME commit or a delete at the field edge does not correct a refused edit.
             if (start == end && from == to) return null;
@@ -608,10 +622,29 @@ public final class JobActivity extends Activity {
         return true;
     }
 
+    private EditText billingInput(InvoiceDraft.Field field) {
+        return field == InvoiceDraft.Field.RATE ? rate : billableMinutes;
+    }
+
+    private boolean billingOverflow(EditText input) {
+        return input == rate ? rateTooLong : minutesTooLong;
+    }
+
+    private void setBillingError(InvoiceDraft.FieldError error) {
+        EditText previous = billingError == null ? null : billingInput(billingError.field);
+        EditText next = error == null ? null : billingInput(error.field);
+        billingError = error;
+        billingErrorInput = next == null ? null : next.getText().toString();
+        billingErrorOverflow = next != null && billingOverflow(next);
+        if (previous != null && previous != next)
+            previous.sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
+        if (next != null) next.sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
+    }
+
     private InvoiceDraft billingDraftFromFields() {
         if (rateTooLong || minutesTooLong)
-            throw new IllegalArgumentException((rateTooLong ? "Rate" : "Minutes")
-                    + " too long. Re-enter up to " + BILLING_FIELD_LIMIT + " characters.");
+            throw new InvoiceDraft.FieldError(rateTooLong ? InvoiceDraft.Field.RATE : InvoiceDraft.Field.MINUTES,
+                    (rateTooLong ? "Rate" : "Minutes") + " too long. Re-enter up to " + BILLING_FIELD_LIMIT + " characters.");
         return InvoiceDraft.prepare(state, rate.getText().toString(), billableMinutes.getText().toString(),
                 business.isChecked() ? InvoiceDraft.Profile.BUSINESS : InvoiceDraft.Profile.RESIDENTIAL);
     }
@@ -619,6 +652,11 @@ public final class JobActivity extends Activity {
     private void refreshBilling() {
         if (billingLoaded && !billingPending && !billingDamaged) invoiceEdited = true;
         if (billingPending || billingDamaged || !billingLoaded || state == null) return;
+        if (billingError != null) {
+            EditText field = billingInput(billingError.field);
+            if (!billingErrorInput.contentEquals(field.getText()) || billingErrorOverflow != billingOverflow(field))
+                setBillingError(null);
+        }
         try {
             billingStatus.setText("Unsaved preview · Draft subtotal US$" + billingDraftFromFields().subtotalDollars());
         } catch (IllegalArgumentException invalid) {
@@ -633,8 +671,10 @@ public final class JobActivity extends Activity {
             draft = billingDraftFromFields();
         } catch (IllegalArgumentException invalid) {
             billingStatus.setText(invalid.getMessage());
+            setBillingError(invalid instanceof InvoiceDraft.FieldError ? (InvoiceDraft.FieldError) invalid : null);
             return;
         }
+        setBillingError(null);
         billingPending = true;
         billingEnabled(false);
         updateHandoff();
