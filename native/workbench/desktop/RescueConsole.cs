@@ -16,7 +16,7 @@ namespace Inta.Desktop
         {
             Cancel(ref detailRequest);
             Message("Rust rescue console", "Open an offline root shell with 2 vCPUs and 2 GiB of memory through Linux/KVM in the prepared Debian WSL2 environment. Windows runs under your current account. The optional base appears as /dev/vdc using a disposable private disk copy. Type exit in the guest to power it off.");
-            Field("Base disk image", image ?? "No additional disk");
+            Field("Base disk image", image ?? "No source image selected");
             Action(detailActions, "Choose raw disk image\u2026", delegate {
                 var file = new OpenFileDialog { Title = "Choose a local raw disk image for the Rust guest", Filter = "Raw disk images (*.img)|*.img",
                     CheckFileExists = true, Multiselect = false, RestoreDirectory = true };
@@ -31,7 +31,7 @@ namespace Inta.Desktop
             if (image != null) Action(detailActions, "Remove base image", delegate { RescueConsole(null); });
             Action(detailActions, "Open console window\u2026", delegate {
                 string text = "Start an offline Rust rescue guest in a separate console?\n\n" +
-                    (image == null ? "No additional disk is attached." : "Read-only source image\n" + image) +
+                    (image == null ? "No source image is attached. The guest receives a blank 256 MiB temporary working disk." : "Read-only source image\n" + image) +
                     "\n\nThe shell has root privileges in the guest. Writes to the optional base go to its disposable private disk copy.";
                 if (MessageBox.Show(window, text, "Open Rust rescue guest", MessageBoxButton.OKCancel, MessageBoxImage.Question,
                         MessageBoxResult.Cancel) == MessageBoxResult.OK) OpenRustConsole(image);
