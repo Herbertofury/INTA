@@ -84,6 +84,10 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 find(activity, "Paused on this phone.", false);
             } else if (stage.startsWith("upgrade-")) {
                 verifyUpgrade(activity);
+                if ("upgrade-select-a".equals(stage) && android.os.Build.VERSION.SDK_INT >= 28) {
+                    require(repairJobsHeadingVerified, "Repair jobs heading assertion did not run");
+                    evidence = "Native Repair jobs title verified as a plain accessibility heading.\n";
+                }
             } else if (stage.startsWith("jobs-")) {
                 verifyJobSwitch(activity);
             } else if ("optics".equals(stage)) {
@@ -728,12 +732,25 @@ public final class OfflineJobAcceptance extends Instrumentation {
         } finally { removeMonitor(monitor); }
     }
 
+    private boolean repairJobsHeadingVerified;
+
     private void selectUpgradeJob(Activity job, String name, boolean create) {
         selectUpgradeJob(job, name, create, null);
     }
 
     private void selectUpgradeJob(Activity job, String name, boolean create, UpgradeSelectionObserver observer) {
         Activity list = openFrom(job, "Switch or create job", "com.inta.mobile.JobsActivity");
+        if ("upgrade-select-a".equals(stage) && android.os.Build.VERSION.SDK_INT >= 28) {
+            TextView title = find(list, "Repair jobs", false);
+            runOnMainSync(() -> {
+                AccessibilityNodeInfo node = title.createAccessibilityNodeInfo();
+                require(title.isAttachedToWindow() && node != null && node.getText() != null
+                        && "Repair jobs".contentEquals(node.getText()) && node.isImportantForAccessibility()
+                        && node.isEnabled() && !node.isClickable() && !node.isFocusable() && node.isHeading(),
+                        "Repair jobs title is not a plain native heading");
+            });
+            repairJobsHeadingVerified = true;
+        }
         if (create) {
             runOnMainSync(() -> ((EditText) byDescription(list.getWindow().getDecorView(), "New job name")).setText(name));
             press(list, "Create job");
