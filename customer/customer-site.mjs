@@ -501,7 +501,28 @@ function renderFormStep(){
 }
 function renderRouteNote(){const live=onlineAvailable();$('#request-submit').textContent=live?'Save request':'Prepare email request';$('#request-route-note').innerHTML=live?'This private preview saves your request to My space. It does not notify a technician. For service, call or email INTA.':`Next, open your email app with this request ready to review. <strong>You choose when to send.</strong> Preparing a draft does not book an appointment.${apiConfig&&!session?.authenticated?` You can also <a href="${esc(session.signInUrl)}" target="_top">sign in</a> to save it to My space.`:''}`;}
 function validateStep(step){const visible=$(`.form-step[data-step="${step}"]`);for(const control of $$('input,select,textarea',visible)){if(control.required&&!String(control.value).trim()&&control.type!=='checkbox'){control.focus();return 'Please fill in the highlighted field.';}if(!control.checkValidity()){control.reportValidity();return 'Please check the highlighted field.';}}
-  const d=formData();if(step===0&&d.message.length<10){$('#request-message').focus();return 'A little more detail helps—please use at least 10 characters.';}if(step===1&&d.contactMethod==='phone'&&!d.phone){$('#request-phone').focus();return 'Please add a phone number for your callback.';}if(step===1&&d.preferredDate&&d.preferredDate<mountainDate()){return 'Choose today or a future date for your request.';}if(step===1&&d.preferredDate&&new Date(d.preferredDate+'T12:00:00Z')>new Date(Date.now()+366*86400000)){return 'Please choose a date within the next year.';}if(step===1&&d.phone&&(!/^[+()\d\s.\-]+$/.test(d.phone)||d.phone.replace(/\D/g,'').length<7)){return 'Please enter a phone number with at least seven digits, or leave it blank for email.';}return '';}
+  const d=formData();
+  if(step===0&&d.message.length<10){$('#request-message').focus();return 'A little more detail helps—please use at least 10 characters.';}
+  if(step!==1)return '';
+  // Native email controls accept a single-label domain; the request API does not.
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(d.email)){
+    $('#request-email').focus();
+    return 'Enter a complete email address, like name@example.com.';
+  }
+  if(d.contactMethod==='phone'&&!d.phone){$('#request-phone').focus();return 'Please add a phone number for your callback.';}
+  if(d.preferredDate&&d.preferredDate<mountainDate()){return 'Choose today or a future date for your request.';}
+  if(d.preferredDate&&new Date(d.preferredDate+'T12:00:00Z')>new Date(Date.now()+366*86400000)){return 'Please choose a date within the next year.';}
+  if(d.phone){
+    // Check the main number separately. Extension digits cannot complete a short number.
+    const number=/^([+()\d\s.-]+)(?:(?:x|ext)\.? *\d+)?$/iu.exec(d.phone)?.[1];
+    if(!number||number.replace(/\D/g,'').length<7){
+      $('#request-phone').focus();
+      return 'Enter at least seven digits before an optional extension, like x42.'+
+        (d.contactMethod==='email'?' You can also leave the phone field blank.':'');
+    }
+  }
+  return '';
+}
 function formError(message){$('#form-error').textContent=message;$('#form-error').hidden=false;}
 $('#request-next').addEventListener('click',()=>{const error=validateStep(formStep);if(error){formError(error);return;}formStep++;renderFormStep();$('.form-step:not([hidden]) input,.form-step:not([hidden]) select,.form-step:not([hidden]) textarea')?.focus({preventScroll:true});});
 $('#request-back').addEventListener('click',()=>{if(formStep>0){companion?.setRequestState?.('edit');formStep--;renderFormStep();}});
