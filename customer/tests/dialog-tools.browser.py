@@ -12,6 +12,47 @@ class Handler(SimpleHTTPRequestHandler):
         pass
 
 
+def check_album_retry(page,url,malformed):
+    """Use only synthetic manifest entries; never open an original photo."""
+    pending=[];blocked=[];errors=[]
+    page.on('pageerror',lambda error:errors.append(str(error)))
+    page.add_init_script("""localStorage.setItem('inta.customer.preferences.v1',JSON.stringify({
+        companion:false,voice:false,sound:false,motion:'off',hints:false,screensavers:false,activityBubbles:false
+    }));""")
+
+    def local_only(route):
+        request=route.request
+        if request.method!='GET' or not request.url.startswith(url):
+            blocked.append(request.method);route.abort();return
+        path=urlsplit(request.url).path
+        if path=='/assets/original/manifest.json':
+            pending.append(path)
+            route.fulfill(status=200,json=malformed if len(pending)==1 else {
+                'images':[{'file':'fixture-a.jpg','displayFile':'fixture-a.jpg','role':'Synthetic first exhibit'}]
+            })
+        elif path=='/assets/original/testimonials.json':
+            route.fulfill(status=200,json={'testimonials':[]})
+        elif path in ('/api/config','/api/activity'):
+            route.fulfill(status=404,json={})
+        elif request.resource_type in ('image','font','media') or path.startswith('/assets/original/'):
+            route.fulfill(status=204)
+        else:
+            route.continue_()
+
+    page.route('**/*',local_only)
+    page.goto(url+'#about')
+    page.get_by_role('button',name='The INTA photo album',exact=True).press('Enter')
+    album=page.locator('#info-dialog')
+    error=album.get_by_text('The photo album couldn’t load. Please try again.',exact=True)
+    expect(error).to_be_visible()
+    assert len(pending)==1
+    album.get_by_role('button',name='Open the album',exact=True).press('Enter')
+    expect(album.get_by_text('Synthetic first exhibit.',exact=True)).to_be_visible()
+    expect(error).to_have_count(0)
+    assert len(pending)==2 and not blocked and not errors,(pending,blocked,errors)
+    print(f'PASS About album: invalid images {type(malformed["images"]).__name__}, explicit Retry fetches once',flush=True)
+
+
 def check_petz_retry(page,url):
     """Exercise the real launcher, but never start a session or load game assets."""
     pending=[];blocked=[];errors=[]
@@ -231,6 +272,9 @@ def main():
     try:
         with sync_playwright() as pw:
             browser=pw.chromium.launch(executable_path=args.browser,headless=True)
+            for malformed in ({'images':[]},{'images':{'length':1}}):
+                with browser.new_context(viewport={'width':1280,'height':900},reduced_motion='reduce',service_workers='block') as album_context:
+                    check_album_retry(album_context.new_page(),f'http://127.0.0.1:{service.server_port}/',malformed)
             ctxt=browser.new_context(viewport={'width':390,'height':844},reduced_motion='reduce',service_workers='block')
             check_petz_retry(ctxt.new_page(),f'http://127.0.0.1:{service.server_port}/')
             ctxt.close()
