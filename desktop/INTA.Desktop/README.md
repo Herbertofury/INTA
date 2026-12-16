@@ -98,6 +98,10 @@ copy on a hosted runner, installs it, checks registration and runs the four nati
 views before uninstalling. The downloadable candidate contains the unsigned MSIX
 and its checksum. Windows requires a trusted publisher signature for deployment.
 
+The standalone WinForms MSIX targets x64 and declares Windows build 19041 as its installation minimum.
+Hosted smoke tests do not verify that minimum.
+This is separate from the unified Desktop 0.2 Preview 1 MSI and portable ZIP.
+
 To rebuild on Windows, use Python 3.11 or later, the Windows SDK 10.0.26100.0
 x64 packaging tools, the extracted preview, and its independently recorded
 executable digest. Choose an unused output path and a four-part package version.
