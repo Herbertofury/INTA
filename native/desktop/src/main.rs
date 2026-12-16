@@ -154,6 +154,12 @@ fn diagnostic_title(schema: &Value) -> &str {
         .unwrap_or("Diagnostic result")
 }
 
+fn replace_diagnostic_input(current: &mut Option<PathBuf>, picked: Option<PathBuf>) {
+    if let Some(path) = picked {
+        *current = Some(path);
+    }
+}
+
 fn diagnostic_catalog_rows(value: &Value) -> Option<&[Value]> {
     let rows = value.get("operations")?.as_array()?;
     rows.iter()
@@ -383,12 +389,16 @@ impl Desktop {
                     .is_some_and(|v| !v.is_empty());
                 if needs {
                     if ui.button("Choose input JSON…").clicked() {
-                        self.operation_input = rfd::FileDialog::new()
+                        let picked = rfd::FileDialog::new()
                             .add_filter("JSON", &["json"])
                             .pick_file();
+                        replace_diagnostic_input(&mut self.operation_input, picked);
                     }
                     if let Some(path) = &self.operation_input {
                         ui.label(path.display().to_string());
+                        if ui.button("Clear input").clicked() {
+                            self.operation_input = None;
+                        }
                     }
                 }
                 let schema = op.clone();
@@ -691,6 +701,25 @@ mod tests {
                 View::parse(&words.into_iter().map(str::to_owned).collect::<Vec<_>>()).is_none()
             );
         }
+    }
+
+    #[test]
+    fn diagnostic_picker_cancel_preserves_current_input() {
+        let mut selected = None;
+        replace_diagnostic_input(&mut selected, None);
+        assert!(selected.is_none());
+
+        let first = PathBuf::from("first.json");
+        replace_diagnostic_input(&mut selected, Some(first.clone()));
+        assert_eq!(selected.as_ref(), Some(&first));
+        replace_diagnostic_input(&mut selected, None);
+        assert_eq!(selected.as_ref(), Some(&first));
+
+        let second = PathBuf::from("second.json");
+        replace_diagnostic_input(&mut selected, Some(second.clone()));
+        assert_eq!(selected.as_ref(), Some(&second));
+        replace_diagnostic_input(&mut selected, None);
+        assert_eq!(selected.as_ref(), Some(&second));
     }
 
     #[test]
