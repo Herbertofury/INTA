@@ -120,8 +120,9 @@ function Close-OwnedInstalledProcess([Diagnostics.Process]$Owned, [switch]$Requi
         }
         $closeRequested = $Owned.CloseMainWindow()
         if ($Owned.WaitForExit(6000)) {
-            if ($RequireSuccessfulClose -and (-not $closeRequested -or $Owned.ExitCode -ne 0)) {
-                throw 'The portable Workbench did not close successfully.'
+            if ($RequireSuccessfulClose) {
+                if (-not $closeRequested) { throw 'The portable Workbench close request returned false; child exit status was not checked.' }
+                if ($Owned.ExitCode -ne 0) { throw 'The portable Workbench close request returned true, but the child exited nonzero.' }
             }
             return
         }
