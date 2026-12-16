@@ -7,6 +7,7 @@ root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 [[ "${GITHUB_REF:-}" =~ ^refs/pull/[0-9]+/merge$ && "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ &&
    "$(git -C "$root" rev-parse HEAD)" == "$GITHUB_SHA" ]] || fail 'wrong ordinary PR checkout'
 git -C "$root" log -1 --format='Checkout %H tree %T'
+timeout --kill-after=5 20 python3 -B "$root/test_verify_optics_abi.py"
 : "${ANDROID_HOME:?Official Android SDK required}" "${JAVA_HOME_21_X64:?Runner JDK 21 required}" "${RUNNER_TEMP:?}"
 export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH"
 scratch=$(mktemp -d "$RUNNER_TEMP/inta-api26.XXXXXX")
@@ -81,6 +82,7 @@ emulator="$ANDROID_HOME/emulator/emulator"
 timeout --kill-after=5 90 rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
 timeout --kill-after=5 180 bash "$root/../build-preview.sh" "$ANDROID_HOME/platforms/android-36/android.jar" "$tools" "$scratch/app"
 sha256sum "$scratch/app/inta-mobile-unsigned.apk"
+timeout --kill-after=5 20 python3 -B "$root/verify_optics_abi.py" "$scratch/app/inta-mobile-unsigned.apk"
 javac --release 11 -Xlint:all -Werror -cp "$jar26" -d "$scratch/classes" "$root/StartupSmoke.java"
 "$tools/d8" --release --min-api 26 --lib "$jar26" --output "$scratch/dex" \
   "$scratch/classes/com/inta/mobile/api26smoke/StartupSmoke.class"
