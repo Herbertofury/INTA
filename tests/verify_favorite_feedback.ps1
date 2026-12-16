@@ -14,6 +14,10 @@ $label = Part 'private readonly Label _feedback' 'private readonly Dictionary<Fa
 $setup = Part '_feedback.Padding =' 'layout.Controls.Add(_feedback'
 $cardPanel = Part 'var panel = new Panel {' 'if (!_highContrast) panel.BackColor'
 $pin = Part 'pin.CheckedChanged +=' 'actions.Controls.Add(pin);'
+$power = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../desktop/INTA.Desktop/PowerWindow.cs'))
+$powerLabel = [regex]::Match($power, '(?m)^    private readonly Label _status = [^\r\n]+;')
+$powerStatus = [regex]::Match($power, '(?m)^    private void SetStatus\(string value\)\s*\{[^{}]*\}')
+if (-not $powerLabel.Success -or -not $powerStatus.Success) { throw 'Missing Power Plans status source' }
 $code = @"
 #nullable enable
 using System;
@@ -36,6 +40,24 @@ public sealed class FeedbackProof {
         public event EventHandler? TextChanged;
         public string Text { get => text; set { if (text != value) { text = value; TextChanged?.Invoke(this, EventArgs.Empty); } } }
     }
+    sealed class PowerStatusProof {
+        $($powerLabel.Value)
+        $($powerStatus.Value)
+        public static string Run() {
+            var proof = new PowerStatusProof();
+            var label = proof._status;
+            var announcements = new List<string>();
+            label.TextChanged += (_, _) => {
+                if (label.LiveSetting == AutomationLiveSetting.Polite) announcements.Add(label.AccessibleName);
+            };
+            foreach (string message in new[] { "Reading", "Reading", "Ready", "Reading", "Unavailable" })
+                proof.SetStatus(message);
+            if (label.Text != "Unavailable" || !announcements.SequenceEqual(new[] { "Reading", "Ready", "Reading", "Unavailable" }))
+                throw new Exception("Power Plans status must emit only changed, current, politely named text");
+            return "PASS: Power Plans status uses current accessible names and no duplicate live transitions.";
+        }
+    }
+    public static string RunPower() => PowerStatusProof.Run();
     sealed class Pin {
         public bool Checked;
         public event EventHandler? CheckedChanged;
@@ -164,3 +186,4 @@ public sealed class FeedbackProof {
 "@
 Add-Type -TypeDefinition $code -CompilerOptions '/warnaserror+'
 [FeedbackProof]::Run()
+[FeedbackProof]::RunPower()
