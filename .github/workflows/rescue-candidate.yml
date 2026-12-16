@@ -268,7 +268,8 @@ jobs:
           import pathlib
           import sys
           e = os.environ
-          download = f"https://github.com/{e['GH_REPO']}/releases/latest"
+          download = (f"https://github.com/{e['GH_REPO']}/releases/tag/"
+                      f"rescue-{e['GITHUB_RUN_ID']}.{e['GITHUB_RUN_ATTEMPT']}")
           brand_icon = f"https://raw.githubusercontent.com/{e['GH_REPO']}/main/assets/brand-icons/70ad9f0981b05341142b.png"
           creator = (f'<a href="{download}"><img src="{brand_icon}" alt="INTA Media Creator" '
                      f'width="18" height="18"></a> [INTA Media Creator]({download})')
@@ -280,15 +281,16 @@ jobs:
               f"under harness source {e['BOOT_PROOF_SOURCE_SHA']} in run "
               f"{e['BOOT_PROOF_RUN_ID']} (proof artifact {e['BOOT_PROOF_ARTIFACT_ID']}). "
               "That immutable proof was revalidated; the image was not rebuilt or rebooted.\n\n"
-              f"The current portable {creator} was rebuilt and tested from "
-              f"{e['GITHUB_SHA']}. It automatically downloads and verifies the complete ISO "
-              "from the release parts. Each part and the reconstructed ISO are verified "
-              "against their SHA256 checksums before the image is made available.\n\n"
-              "This publication also ran the actual download backend against all "
-              "prepared release bytes and verified the original ISO hash. Download "
-              "`INTA-Media-Creator.pyz`, choose **Download / update ISO**, and follow "
-              "`REASSEMBLE.txt` when parts are present. "
-              "SHA256SUMS includes the original ISO digest and each hosted asset.\n")
+              f"The included {creator} was rebuilt from {e['GITHUB_SHA']}. Its download "
+              "backend verified the prepared local files against the original ISO hash.\n\n"
+              "For this exact ISO, use the assets on this release page. The app's "
+              "download buttons can select a different image. "
+              "Cancel the download if a scanner warning appears.\n\n"
+              "Check `inta-rescue-amd64.iso` against this release's `SHA256SUMS`. "
+              "For a split image, check `REASSEMBLE.txt`, `inta-rescue-amd64.iso.parts.json` "
+              "and every listed part against the same checksum file. The combined bytes "
+              "in manifest order must match the full ISO digest. Individual parts are not bootable. "
+              "Keep `SHA256SUMS` beside the complete image.\n")
           PY
           tag="rescue-$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
           gh release create "$tag" "$RUNNER_TEMP"/inta-release/* --target "$GITHUB_SHA" --draft \

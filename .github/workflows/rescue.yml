@@ -116,7 +116,8 @@ jobs:
           source = os.environ["GITHUB_SHA"]
           digest = os.environ["ORIGINAL_ISO_SHA256"]
           repository = os.environ["GH_REPO"]
-          download = f"https://github.com/{repository}/releases/latest"
+          download = (f"https://github.com/{repository}/releases/tag/"
+                      f"rescue-{os.environ['GITHUB_RUN_ID']}.{os.environ['GITHUB_RUN_ATTEMPT']}")
           icon = f"https://raw.githubusercontent.com/{repository}/main/docs/assets/inta-mark.svg"
           creator = (f'<a href="{download}"><img src="{icon}" alt="INTA Media Creator" '
                      f'width="18" height="18"></a> [INTA Media Creator]({download})')
@@ -124,10 +125,14 @@ jobs:
               f"ISO and portable app built from `{source}`. The complete ISO passed offline "
               "BIOS and UEFI desktop and application checks. Prepared release downloads "
               "were reconstructed and checked against the original image checksum.\n\n"
-              f"Use the included {creator} and choose **Download / update ISO**. "
-              "It downloads a normal ISO or automatically assembles numbered pieces, "
-              "verifies the complete image and saves `inta-rescue-amd64.iso`. "
-              "All ISO contents are preserved. Keep `SHA256SUMS` beside the completed image.\n\n"
+              "For this exact ISO, use the assets on this release page. The download buttons "
+              f"in the included {creator} can select a different image. "
+              "Cancel the download if a scanner warning appears.\n\n"
+              "Check `inta-rescue-amd64.iso` against this release's `SHA256SUMS`. "
+              "For a split image, check `REASSEMBLE.txt`, `inta-rescue-amd64.iso.parts.json` "
+              "and every listed part against the same checksum file. The combined bytes "
+              "in manifest order must match the full ISO digest. Individual parts are not bootable. "
+              "Keep `SHA256SUMS` beside the complete image.\n\n"
               f"Original ISO SHA-256: `{digest}`.\n", encoding="utf-8")
           PY
           tag="rescue-${GITHUB_RUN_ID}.${GITHUB_RUN_ATTEMPT}"
