@@ -6,8 +6,18 @@ INTA Desktop opens the technician directory. The original search, tool actions, 
 
 Download the MSI or portable ZIP and SHA256SUMS from the same [Desktop release](https://github.com/Herbertofury/INTA/releases/tag/desktop-0.2-preview.1). Verify the file digest before opening it. Run the MSI under the Windows account that will use Desktop. After installation, open **INTA Desktop** from the Windows Start menu. For the portable app, extract the entire ZIP to a folder and open **INTA Desktop.exe** from that folder.
 
+From the download folder, run the command for the file you downloaded. Compare its SHA-256 with the entry for that filename in `SHA256SUMS`.
+
+**Windows installer (MSI)**
+
 ```powershell
 Get-FileHash -Algorithm SHA256 .\INTA-Desktop-x64.msi
+```
+
+**Portable ZIP**
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\INTA-Desktop-portable-x64.zip
 ```
 
 This preview uses a self-signed INTA Desktop Preview certificate. Windows may display an unknown-publisher or SmartScreen prompt. The package includes its public certificate to verify the manifest and every file in the application payload. The installer does not add a root certificate to Windows.
