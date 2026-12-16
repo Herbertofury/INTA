@@ -1,6 +1,6 @@
 # INTA managed toolbox
 
-The desktop and CLI open a local toolbox by its versioned UUID marker. The managed package set overlays the existing IDs in the [canonical catalog](../data/tools.json). The [deployment pins](pins.json) bind official release URLs, source revisions, archive size, archive SHA-256 and the hash of the one supported executable. Rust compiles these pins into the broker. An editable receipt or HTML index cannot authorize another executable or new arguments.
+The desktop and CLI open a local toolbox by its versioned UUID marker. The managed package set overlays the existing IDs in the [canonical catalog](../../../data/tools.json). The [deployment pins](pins.json) bind official release URLs, source revisions, archive size, archive SHA-256 and the hash of the one supported executable. Rust compiles these pins into the broker. An editable receipt or HTML index cannot authorize another executable or new arguments.
 
 ## Technician use
 
