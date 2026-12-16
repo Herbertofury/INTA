@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Windows.Forms.Automation;
 using INTA.LocalAgent;
 
 namespace INTA.Desktop;
@@ -22,7 +23,7 @@ internal sealed class PowerWindow : Form
 {
     private readonly bool _contrast = SystemInformation.HighContrast;
     private readonly Button _refresh = new() { Text = "&Refresh", AccessibleName = "Refresh power plans", AutoSize = true };
-    private readonly Label _status = new() { AutoSize = true, Text = "Ready to read Windows power plans." };
+    private readonly Label _status = new() { AutoSize = true, LiveSetting = AutomationLiveSetting.Polite, Text = "Ready to read Windows power plans." };
     private readonly DataGridView _grid = new()
     {
         Dock = DockStyle.Fill,
@@ -141,7 +142,7 @@ internal sealed class PowerWindow : Form
 
     private void SetStatus(string value)
     {
-        _status.Text = value;
         _status.AccessibleName = value;
+        _status.Text = value;
     }
 }
