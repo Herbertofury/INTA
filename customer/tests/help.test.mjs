@@ -202,3 +202,27 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('incorrect system clock symptoms have their own path',()=>{
+  for(const issue of ['My Windows clock is wrong','PC date and time keep resetting','The time zone is wrong on my computer','My computer has the wrong date and time']){
+    assert.equal(createHelpState(issue).guide.category,'system-clock',issue);
+  }
+});
+test('clock help separates timestamps, applies no settings, and uses Windows-only navigation',()=>{
+  const g=buildHelpGuide({category:'system-clock',os:'windows11'});
+  assert.equal(g.firstActions.length,3);
+  assert.deepEqual(g.steps.map(s=>s.id),['clock-scope','clock-settings','clock-recheck']);
+  assert.match(g.steps[0].instructions.join(' '),/only one app/);
+  assert.match(g.steps[1].instructions.join(' '),/Set time automatically.*time zone/i);
+  assert.match(g.steps[2].instructions.join(' '),/work or school/);
+  assert.deepEqual(g.tools,[]);
+  assert.equal(g.sources[0].url,'https://support.microsoft.com/en-us/windows/experience/personalization/set-time-date-and-time-zone-settings-in-windows');
+  const mac=buildHelpGuide({category:'system-clock',os:'macos'});
+  assert.deepEqual(mac.sources,[]);
+  assert.doesNotMatch(mac.steps[1].instructions.join(' '),/Start → Settings/);
+});
+test('clock help does not intercept email, suspicious alerts, or general slow-PC issues',()=>{
+  assert.equal(inferCategory('Outlook calendar shows the wrong time zone'),'email');
+  assert.equal(inferCategory('A pop-up says the date and time are wrong'),'popup');
+  assert.equal(inferCategory('My Windows computer is slow all the time'),'performance');
+});

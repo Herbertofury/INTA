@@ -6,6 +6,7 @@ export const HELP_CATEGORIES = Object.freeze([
   {id:'wifi', label:'Wi-Fi & internet', service:'wifi'},
   {id:'email', label:'Email', service:'email'},
   {id:'performance', label:'Slow PC & software', service:'windows'},
+  {id:'system-clock', label:'Wrong date or time', service:'windows'},
   {id:'memory', label:'Memory / RAM', service:'hardware'},
   {id:'storage', label:'Files & storage', service:'data-recovery'},
   {id:'display', label:'Monitor & graphics', service:'hardware'},
@@ -65,6 +66,7 @@ export const SOURCES = Object.freeze({
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
+  windowsClock:{label:'Microsoft date, time and time zone settings',url:'https://support.microsoft.com/en-us/windows/experience/personalization/set-time-date-and-time-zone-settings-in-windows'},
   memory:{label:'Intel memory form factor and compatibility guide',url:'https://www.intel.com/content/www/us/en/gaming/resources/how-much-ram-gaming.html'},
   processor:{label:'Intel processor upgrade compatibility',url:'https://www.intel.com/content/www/us/en/support/articles/000005682/processors.html'},
 });
@@ -145,6 +147,7 @@ export function inferCategory(text='',part=''){
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
+  if(/\b(?:clock|time zone|date and time|system (?:time|date))\b.{0,30}\b(?:wrong|incorrect|off by|reset\w*|drift\w*|fast|slow)\b|\b(?:wrong|incorrect)\s+(?:clock|time zone|date and time|system (?:time|date))\b/u.test(s))return 'system-clock';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
   if(/monitor|display|screen|graphics|\bgpu\b/u.test(s))return 'display';
   if(/\bpsu\b|power supply|won.t (?:turn|power|start)|no power|battery/u.test(s))return 'power';
@@ -278,6 +281,27 @@ export function buildHelpGuide(input={}){
     base.questions=['os','app'];base.title='Separate the account from the app.';base.firstActions=['Keep the exact error message.','Try the provider’s official webmail site.','Do not send INTA your password or recovery codes.'];
     base.steps=[step('email-web','Check webmail first',['Open your email provider’s official website from your own bookmark or typed address.','Check whether you can sign in and see recent mail.','If webmail fails too, record that error; changing the desktop app may not help.'],'You know whether the account works independently of the app.',['outlook']),step('email-quota','Check storage and stuck mail',['Check mailbox and cloud-storage limits in the provider’s account settings.','Look in Outbox for a stuck large attachment. Save its contents before removing or changing it.','Try a small message to an address you own, if you want to test sending.'],'The mailbox has space and a small test can send and arrive.',['outlook','outlookWeb']),step('email-sync','Check the app connection',['In classic Outlook, check whether the status says Working Offline; the Send/Receive tab’s Work Offline control toggles that mode.','In new Outlook, use View → Sync when that option is available for your account. Other providers may use different controls.','If you recently changed the account password, sign in through the app’s official account prompt. Keep the password private.'],'The app reconnects and new messages appear.',['outlook']),step('email-handoff','Keep the account data safe',['If problems remain, record the app name, device and exact error.','Do not remove an account or delete its profile before checking that local mail and drafts are backed up.','Message INTA with the results of the webmail and app checks.'],'INTA can narrow the next step without risking locally stored messages.',['outlook'])];
     base.tools=[{...SOURCES.outlook,detail:'Steps are separated for new and classic Outlook.'}];
+  }else if(c.category==='system-clock'){
+    const sources=isWindows(c)?['windowsClock']:[];
+    base.questions=['os'];
+    base.title='Find out why the clock looks wrong.';
+    base.firstActions=['Compare the device clock with a trusted clock in your current time zone.','Check whether only one app disagrees.','Check the clock and time zone separately.'];
+    base.steps=[
+      step('clock-scope','Compare the device clock with the app',[
+        'Check the time and calendar date shown by the device itself against a trusted clock for your current location.',
+        'If the device is correct and only one app is wrong, check the app or account’s time zone separately. Leave the device settings alone.',
+        'If the device is wrong, note whether it is off by roughly an hour or more, minutes, or an entire date. An hour offset is a clue, not a diagnosis.',
+      ],'You know whether to check the device or just the app.'),
+      step('clock-settings','Check automatic time and the time zone',[
+        isWindows(c)?'Open Start → Settings → Time & language → Date & time. Check whether Set time automatically is on.':'Open your device’s date and time settings and see whether automatic time is enabled.',
+        'Confirm the time zone matches your location. If you recently traveled, check the selected zone before entering a time manually.',
+        'On a managed device, leave locked settings alone. Tell your IT team which setting does not match.',
+      ],'The date, time, and zone agree with a trusted clock, or you know which value is still wrong.',sources),
+      step('clock-recheck','Recheck after a normal restart',[
+        'Save your work, restart normally, and compare the clock again. If it only goes wrong after being fully powered off, report that pattern.',
+        'Tell INTA the amount of the offset, whether the device was online at the time, and whether this is a work or school device. Do not change time servers or open the computer to troubleshoot.',
+      ],'You can confirm the fix or give support enough detail to separate a sync, policy, or hardware issue.'),
+    ];
   }else if(c.category==='storage'){
     const loss=/missing|lost|delete|recover|click|grind|encrypt|ransom/u.test(c.issue.toLowerCase());
     base.questions=['os'];base.title=loss?'Protect the files before trying repairs.':'Let’s check your storage.';base.firstActions=['Tell us which drive or files are affected.','Check whether you have a separate working backup.','If files are missing or the drive is noisy, stop adding data to that drive.'];
