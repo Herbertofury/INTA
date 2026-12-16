@@ -1,34 +1,121 @@
-use anyhow::{Context, Result, bail};
-use rusqlite::{Connection, TransactionBehavior, params};
+use anyhow::{Context, Result, bail, ensure};
+use rusqlite::{Connection, OpenFlags, TransactionBehavior, params};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::{env, fs, path::PathBuf, time::Duration};
+use std::{
+    env, fs,
+    path::{Component, Path, PathBuf},
+    time::Duration,
+};
 
 const TOOLS: &str = include_str!(concat!(env!("OUT_DIR"), "/tools.json"));
 const JOBS: &str = include_str!("../../../../../data/jobs.json");
 const METHODS: &str = include_str!("../../../../../data/methods.json");
 
-pub fn data_dir() -> Result<PathBuf> {
-    if let Some(path) = env::var_os("INTA_DATA_DIR") {
-        let path = PathBuf::from(path);
-        anyhow::ensure!(path.is_absolute(), "INTA_DATA_DIR must be absolute");
-        return Ok(path);
-    }
-    let exe = env::current_exe()?;
-    let base = exe.parent().context("Application directory missing")?;
-    if base.join("inta-portable.marker").is_file() {
-        return Ok(base.join("state"));
-    }
-    Ok(PathBuf::from(
-        env::var_os("LOCALAPPDATA").context("Set INTA_DATA_DIR for this environment")?,
-    )
-    .join("INTA")
-    .join("state"))
+const DATABASE: &str = "technician.sqlite3";
+
+fn state_metadata(path: &Path) -> Result<Option<fs::Metadata>> {
+    let entry = match fs::symlink_metadata(path) {
+        Ok(entry) => entry,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e.into()),
+    };
+    #[cfg(windows)]
+    let redirected = {
+        use std::os::windows::fs::MetadataExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+        entry.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+    };
+    #[cfg(not(windows))]
+    let redirected = entry.file_type().is_symlink();
+    ensure!(!redirected, "Redirected INTA state is not supported");
+    Ok(Some(entry))
 }
+
+fn portable(home: &Path) -> Result<bool> {
+    let Some(marker) = state_metadata(&home.join("inta-portable.marker"))? else {
+        return Ok(false);
+    };
+    ensure!(marker.is_file(), "Invalid INTA portable marker");
+    Ok(true)
+}
+
+fn resolve_state(
+    base: &Path,
+    configured: Option<PathBuf>,
+    local: Option<PathBuf>,
+) -> Result<PathBuf> {
+    // Match the launcher and Workbench when the packaged core is started
+    // directly. Never read, copy or merge another installation's cases.
+    let dir = if let Some(path) = configured {
+        path
+    } else if let Some(home) = base.parent()
+        && base
+            .file_name()
+            .is_some_and(|n| n.eq_ignore_ascii_case("base"))
+        && portable(home)?
+    {
+        home.join("state")
+    } else if portable(base)? {
+        base.join("state")
+    } else {
+        local
+            .context("Set INTA_DATA_DIR for this environment")?
+            .join("INTA")
+            .join("state")
+    };
+    ensure!(
+        dir.is_absolute() && !dir.components().any(|p| p == Component::ParentDir),
+        "INTA_DATA_DIR must be an absolute, normalized directory"
+    );
+    #[cfg(windows)]
+    {
+        use std::path::Prefix;
+        ensure!(
+            matches!(dir.components().next(), Some(Component::Prefix(p))
+                if matches!(p.kind(), Prefix::Disk(_) | Prefix::UNC(_, _)))
+                && !dir
+                    .components()
+                    .skip(1)
+                    .any(|p| p.as_os_str().to_string_lossy().contains(':')),
+            "INTA state requires a regular directory path"
+        );
+    }
+
+    // Check existing ancestors *before* creating any directory. This also
+    // covers a missing descendant of a different verified revision.
+    for parent in dir.ancestors().collect::<Vec<_>>().into_iter().rev() {
+        if let Some(entry) = state_metadata(parent)? {
+            ensure!(entry.is_dir(), "Expected an INTA state directory");
+            ensure!(
+                !(parent.join("manifest.json").try_exists()?
+                    && parent.join("manifest.p7s").try_exists()?),
+                "INTA state must be outside the signed application payload"
+            );
+        }
+    }
+    if let Some(db) = state_metadata(&dir.join(DATABASE))? {
+        ensure!(db.is_file(), "Expected a regular INTA database file");
+    }
+    Ok(dir)
+}
+
+pub fn data_dir() -> Result<PathBuf> {
+    let exe = env::current_exe()?;
+    resolve_state(
+        exe.parent().context("Application directory missing")?,
+        env::var_os("INTA_DATA_DIR").map(PathBuf::from),
+        env::var_os("LOCALAPPDATA").map(PathBuf::from),
+    )
+}
+
 pub fn open() -> Result<Connection> {
     let dir = data_dir()?;
     fs::create_dir_all(&dir)?;
-    let mut c = Connection::open(dir.join("technician.sqlite3"))?;
+    let mut c = Connection::open_with_flags(
+        dir.join(DATABASE),
+        OpenFlags::default() | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+    )?;
     c.busy_timeout(Duration::from_secs(12))?;
     prepare(&mut c)?;
     Ok(c)
@@ -190,6 +277,67 @@ pub fn history(c: &Connection) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn portable_case_state_is_separate_from_profiles_and_other_packages() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let local = root.path().join("installed profile");
+        let expected = local.join("INTA/state");
+        for name in ["portable A", "portable B"] {
+            let home = root.path().join(name);
+            let base = home.join("base");
+            fs::create_dir_all(&base)?;
+            assert_eq!(resolve_state(&base, None, Some(local.clone()))?, expected);
+            fs::write(home.join("inta-portable.marker"), "")?;
+            assert_eq!(
+                resolve_state(&base, None, Some(local.clone()))?,
+                home.join("state")
+            );
+            assert_eq!(resolve_state(&base, None, None)?, home.join("state"));
+            assert_eq!(resolve_state(&home, None, None)?, home.join("state"));
+            let custom = home.join("base-sibling/state");
+            assert_eq!(resolve_state(&base, Some(custom.clone()), None)?, custom);
+            assert!(!home.join("state").exists() && !custom.exists());
+        }
+        assert!(!local.exists());
+        Ok(())
+    }
+
+    #[test]
+    fn invalid_override_never_creates_or_redirects_case_state() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let base = root.path().join("base");
+        let revision = root.path().join("another revision");
+        let fallback = root.path().join("installed");
+        for payload in [&base, &revision] {
+            fs::create_dir(payload)?;
+            fs::write(payload.join("manifest.json"), "{}")?;
+            fs::write(payload.join("manifest.p7s"), "fixture")?;
+        }
+        let reject =
+            |path| assert!(resolve_state(&base, Some(path), Some(fallback.clone())).is_err());
+        reject(PathBuf::from("relative"));
+        reject(PathBuf::new());
+        reject(base.clone());
+        reject(base.join("nested/state"));
+        reject(revision.join("state"));
+        reject(root.path().join("missing/../base/state"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let redirect = root.path().join("alias");
+            symlink(&base, &redirect)?;
+            reject(redirect.join("missing"));
+            let state = root.path().join("state");
+            fs::create_dir(&state)?;
+            symlink(revision.join("manifest.json"), state.join(DATABASE))?;
+            reject(state);
+        }
+        assert!(
+            !fallback.exists() && !base.join("nested").exists() && !revision.join("state").exists()
+        );
+        Ok(())
+    }
+
     #[test]
     fn ingestion_is_idempotent_and_complete() -> Result<()> {
         let mut c = Connection::open_in_memory()?;
