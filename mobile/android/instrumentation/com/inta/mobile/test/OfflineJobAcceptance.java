@@ -292,8 +292,10 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 find(activity, save, true);
                 require(Arrays.equals(original, Files.readAllBytes(file)), "Empty IME edit allowed a stale invoice save");
                 find(activity, warning, false);
+                requireInvoiceFieldError(activity, hourly, minutes, field, warning);
                 require(prior.equals(enterAmount(activity, field, prior, false)), "Literal re-entry failed");
                 find(activity, preview, false);
+                requireInvoiceFieldError(activity, hourly, minutes, null, null);
             }
         }
     }
@@ -332,6 +334,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
                     AtomicReference<TextView> error = new AtomicReference<>();
                     runOnMainSync(() -> error.set(search(activity.getWindow().getDecorView(), message, false)));
                     if (error.get() == null) missingErrors++;
+                    requireInvoiceFieldError(activity, hourly, minutes, "95.50".equals(sample[0]) ? minutes : hourly, message);
                 }
             }
         } finally {
@@ -343,16 +346,50 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 + ", changed saved records=" + changedFile + ", missing validation=" + missingErrors + firstDifference);
         require(Arrays.equals(original, Files.readAllBytes(file)), "Invalid amount overwrote the saved invoice");
         verifyEmptyInvoiceEdits(activity, hourly, minutes, save, file, original);
+        require("95,50".equals(enterAmount(activity, hourly, "95,50", false))
+                && "1.5".equals(enterAmount(activity, minutes, "1.5", false)), "Rejection-order setup changed");
+        var focused = new AtomicReference<View>();
+        runOnMainSync(() -> focused.set(activity.getCurrentFocus()));
+        press(activity, save);
+        requireInvoiceFieldError(activity, hourly, minutes, hourly, "Enter a USD hourly rate, e.g. 95.00.");
+        runOnMainSync(() -> require(focused.get() != null && activity.getCurrentFocus() == focused.get(),
+                "Validation moved input focus"));
+        require("0.5".equals(enterAmount(activity, minutes, "0.5", false)), "Unrelated edit rejected");
+        requireInvoiceFieldError(activity, hourly, minutes, hourly, "Enter a USD hourly rate, e.g. 95.00.");
+        require("95.00".equals(enterAmount(activity, hourly, "95.00", false)), "Rate correction rejected");
+        requireInvoiceFieldError(activity, hourly, minutes, null, null);
+        press(activity, save);
+        requireInvoiceFieldError(activity, hourly, minutes, minutes, "Enter whole billable minutes or leave blank.");
+        require(Arrays.equals(original, Files.readAllBytes(file)), "Ordered validation changed the saved invoice");
         require("95.00".equals(enterAmount(activity, hourly, "95.00", false))
                 && "5".equals(enterAmount(activity, minutes, "5", false)), "Valid correction failed");
         find(activity, "Unsaved preview · Draft subtotal US$7.92", false);
+        requireInvoiceFieldError(activity, hourly, minutes, null, null);
         press(activity, save);
         find(activity, saved, false);
         require(Arrays.equals(original, Files.readAllBytes(file)) && seconds(activity) == frozen,
                 "Valid corrected invoice or recorded time changed");
         return "Clipboard paste and InputConnection: 10 invalid attempts kept literal values and prior bytes; "
                 + "valid decimal preview and corrected Save passed, timer unchanged.\n"
-                + "4 empty IME commits/compositions kept the warning and saved bytes after Save; explicit re-entry restored the preview.\n";
+                + "4 empty IME commits/compositions kept the warning and saved bytes after Save; explicit re-entry restored the preview.\n"
+                + "Invoice Save verified native field error, rejection order, unchanged focus and clearing after correction.\n";
+    }
+
+    private void requireInvoiceFieldError(Activity activity, String hourly, String minutes, String invalid, String message) {
+        runOnMainSync(() -> {
+            View root = activity.getWindow().getDecorView();
+            for (String field : new String[]{hourly, minutes}) {
+                EditText edit = (EditText) byDescription(root, field);
+                require(edit != null && edit.isAttachedToWindow(), "Missing native invoice field");
+                AccessibilityNodeInfo node = edit.createAccessibilityNodeInfo();
+                boolean expected = field.equals(invalid);
+                CharSequence error = node == null ? null : node.getError();
+                require(node != null && node.isEditable() && field.equals(node.getContentDescription())
+                        && node.isContentInvalid() == expected
+                        && (expected ? error != null && message.contentEquals(error) : error == null),
+                        "Unexpected native invoice field error: " + field);
+            }
+        });
     }
 
     private void verifyHandoff(Activity activity) throws Exception {
