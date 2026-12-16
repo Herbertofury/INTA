@@ -11,6 +11,59 @@ class Handler(SimpleHTTPRequestHandler):
     def log_message(self,*args):
         pass
 
+
+def check_petz_retry(page,url):
+    """Exercise the real launcher, but never start a session or load game assets."""
+    pending=[];blocked=[];errors=[]
+    page.on('pageerror',lambda error:errors.append(str(error)))
+    manifest=url+'petz-release.json'
+
+    def offline_petz(route):
+        request=route.request
+        target=urlsplit(request.url)
+        if request.method!='GET' or not request.url.startswith(url) or (
+            '/petz-media/' in target.path or '/petz5-media/' in target.path
+            or target.path.endswith(('petz-session.mjs','petz5-session.mjs'))
+        ):
+            blocked.append(request.url);route.abort()
+        elif request.url==manifest:
+            pending.append(route)
+        else:
+            route.continue_()
+    page.route('**/*',offline_petz)
+
+    for move_focus in (False,True):
+        pending.clear()
+        page.goto(url);page.wait_for_load_state('networkidle')
+        launch=page.locator('#petz-launch')
+        launch.scroll_into_view_if_needed();launch.focus()
+        before_scroll=page.evaluate('scrollY')
+        with page.expect_request(manifest):
+            page.keyboard.press('Enter')
+        expect(launch).to_be_disabled()
+        page.keyboard.press('Enter')
+        if move_focus:
+            elsewhere=page.locator('.site-header .brand')
+            elsewhere.evaluate('node=>node.focus({preventScroll:true})')
+            expect(elsewhere).to_be_focused()
+            elsewhere.evaluate('node=>node.blur()')
+        pending[0].fulfill(status=404,content_type='application/json',body='{}')
+        expect(page.locator('#petz-status')).to_contain_text('temporarily unavailable')
+        expect(launch).to_be_enabled()
+        assert len(pending)==1 and page.evaluate('scrollY')==before_scroll
+        if move_focus:
+            expect(launch).not_to_be_focused()
+        else:
+            expect(launch).to_be_focused()
+            with page.expect_request(manifest):
+                page.keyboard.press('Enter')
+            expect(launch).to_be_disabled()
+            assert len(pending)==2
+            pending[1].fulfill(status=404,content_type='application/json',body='{}')
+            expect(launch).to_be_focused()
+    assert not blocked and not errors,(blocked,errors)
+    print('PASS Petz unavailable: keyboard retry, no duplicate or automatic launch, no focus steal or media',flush=True)
+
 def check(page,url,width,touch):
     errors=[]; io=[]
     page.on('pageerror',lambda e: errors.append(str(e)))
@@ -178,6 +231,9 @@ def main():
     try:
         with sync_playwright() as pw:
             browser=pw.chromium.launch(executable_path=args.browser,headless=True)
+            ctxt=browser.new_context(viewport={'width':390,'height':844},reduced_motion='reduce',service_workers='block')
+            check_petz_retry(ctxt.new_page(),f'http://127.0.0.1:{service.server_port}/')
+            ctxt.close()
             for width,height,touch in [(1440,960,False),(390,844,True)]:
                 ctxt=browser.new_context(viewport={'width':width,'height':height},has_touch=touch,reduced_motion='reduce')
                 page=ctxt.new_page()
