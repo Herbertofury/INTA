@@ -2,7 +2,8 @@
 export const HELP_REVIEWED = '2026-11-30';
 export const HELP_CATEGORIES = Object.freeze([
   {id:'popup', label:'Pop-ups & fake warnings', service:'malware'},
-  {id:'printer', label:'Printer & scanner', service:'printer'},
+  {id:'printer', label:'Printer & print queue', service:'printer'},
+  {id:'scanner', label:'Scan a document', service:'printer'},
   {id:'wifi', label:'Wi-Fi & internet', service:'wifi'},
   {id:'email', label:'Email', service:'email'},
   {id:'performance', label:'Slow PC & software', service:'windows'},
@@ -58,6 +59,7 @@ export const SOURCES = Object.freeze({
   bitdefender:{label:'Bitdefender Antivirus Free official page',url:'https://www.bitdefender.com/en-us/consumer/free-antivirus'},
   printerWindows:{label:'Microsoft printer connection and printing help',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-printer-connection-and-printing-problems-in-windows'},
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
+  windowsScan:{label:'Microsoft scanner setup and Windows Scan',url:'https://support.microsoft.com/en-us/windows/hardware/printer/install-and-use-a-scanner-in-windows'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
@@ -142,6 +144,7 @@ export function inferCategory(text='',part=''){
   if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
+  if(!/\b(?:safety|security|antivirus|network|ip|virus|barcode) scanner\b/u.test(s)&&(/\b(?:document|flatbed|sheet[ -]fed) scanner\b|\bscan (?:a |my |the )?(?:document|photo|picture)\b|\bscanner\b.{0,30}\b(?:not detected|not found|missing|not working|isn.t working|won.t scan|offline)\b/u.test(s)||/^\s*scanner\s*$/u.test(s)||/\bprint(?:s|ing)? (?:fine|works|working).{0,35}\bscan\w*\b/u.test(s)))return 'scanner';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
@@ -271,6 +274,29 @@ export function buildHelpGuide(input={}){
       step('printer-driver','Use the exact model’s official software',[printer.match?`Open the verified ${printer.match.model} page below.`:'Use the manufacturer lookup below and match every character of the model on the printer label.',c.os==='unknown'?'Select the operating-system version of the computer that will use the printer.':`On that page, select ${osLabel(c)} and its exact version. Do not trust automatic detection if you are browsing on another device.`,'Choose the recommended driver or setup package only when the vendor lists it for that model and OS. Follow its connection timing; a driver cannot fix a paper jam.'],'The matching vendor setup completes and a small test document prints. If the OS is not listed, ask INTA about a supported alternative.',['printerWindows','printerMac'])];
     base.tools=printer.match?[{label:`${printer.match.model} — official drivers & downloads`,url:printer.match.url,detail:printer.note}]:printer.manufacturers.map(m=>({label:`${m.label} — official model lookup`,url:m.url,detail:'Enter your exact model, then choose the operating system. This is a lookup page, not an installer.'}));
     base.escalation='Still offline or no matching driver? Send the full model, device, connection type, exact error and completed checks to INTA.';
+  }else if(c.category==='scanner'){
+    const windows=isWindows(c),settings=c.os==='windows11'?'Settings → Bluetooth & devices → Printers & scanners':'Settings → Devices → Printers & scanners';
+    const sources=windows?['windowsScan']:[];
+    base.questions=['os','model','connection'];
+    base.title='Check scanning separately from printing.';
+    base.intro='An all-in-one may still print even when the computer cannot see its scanner. Leave the working print queue alone.';
+    base.firstActions=['Check power and the scanner’s connection.','See whether the computer recognizes the scanner, not just the printer.','Try scanning a plain test sheet and open the saved file.'];
+    base.steps=[
+      step('scanner-connection','Check the scanner and its connection',[
+        'Turn the scanner on and read any display or indicator error. A working copy or print function does not prove the computer can scan.',
+        'Connect a USB scanner directly if possible. For a network scanner, confirm both devices are on the intended network, not a guest network.',
+      ],'The scanner is ready and uses the intended connection.',sources),
+      step('scanner-detect','Confirm the scanner is detected',windows?[
+        `Open ${settings} and select the exact device. For an all-in-one, ${c.os==='windows11'?'look for Scanner settings.':'choose Manage and open the device list. Look for an entry that starts with Scanner:.'}`,
+        'If the scanner is missing, follow Microsoft’s scanner setup or the exact model’s official scanning support. A print-only driver may not provide scanning. Leave a working print queue and shared settings alone.',
+      ]:['Open the device’s scan settings or its manufacturer’s scan app and look for the exact scanner.','If the device is missing, use the model’s official scanning support for this operating system. Leave a working print queue alone.'],'You know whether the computer recognizes the scan function.',sources),
+      step('scanner-test','Scan and open a plain test sheet',[
+        windows?'Open Windows Scan if installed, or use the scanner maker’s approved scan app. Microsoft’s guide links to the Store if Windows Scan is missing. Ask IT before installing on a managed PC.':'Open the scanner maker’s approved app or your device’s built-in scanner app, if available.',
+        'Select the exact scanner and choose flatbed or document feeder to match where you placed a plain test sheet. Do not use a private document for the test.',
+        'Save a local test image or document, then open it and check it is readable and complete. If the scanner works in one app only, record both app names.',
+      ],'An actual file opens from the expected scanner, or you have the exact failure for support.',sources),
+    ];
+    base.escalation='Tell INTA the full model, connection, scan app and exact error. Say whether printing works. Do not attach a private scan.';
   }else if(c.category==='wifi'){
     base.questions=['os'];base.title='Find where the connection stops.';base.firstActions=['Check one other device on the same Wi-Fi.','Read the router or modem’s status lights.','Tell us whether one device or every device is affected.'];
     base.steps=[step('wifi-scope','Compare two devices',['On the affected device, try two familiar websites.','Try the same sites on another device using the same Wi-Fi, with mobile data off for the comparison.','If only one website fails, note that name; it may be a site issue.'],'One-device trouble points toward that device; multiple devices suggest the router or service.',['wifi']),step('wifi-radio','Check the affected device',[isWindows(c)?'Open Settings → Network & internet. Make sure Airplane mode is off and Wi-Fi is on.':'Open the device’s network settings. Make sure Wi-Fi is enabled and airplane mode is off.','Choose the network you recognize and check its connection status.','Move closer to the router for a quick signal comparison.'],'The device joins the intended network with a usable signal.',['wifi']),step('wifi-router','Check the shared connection',['Check the cables between modem, router and wall connection.','If all devices are affected, check your provider’s outage page using mobile data.','If the provider reports no outage, follow your router’s normal restart instructions when others are ready. A restart interrupts connected calls; avoid the factory-reset button.'],'Devices reconnect after the router finishes starting, or an outage is confirmed.',['wifi']),step('wifi-next','Run the appropriate guided check',[c.os==='windows11'?'Open the Get Help app and search for the Network and Internet troubleshooter.':c.os==='windows10'?'Open Settings → Network & Internet → Status → Network troubleshooter.':'Use the device or router manufacturer’s connection guide, or ask INTA for the exact next step.','Record the result and whether a wired connection works if you can test one.','Send those details to INTA if the issue continues.'],'You have a specific failed connection stage, not just “the internet is broken.”',['wifi'])];
