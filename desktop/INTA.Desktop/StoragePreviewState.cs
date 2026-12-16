@@ -1,14 +1,27 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using INTA.LocalAgent;
 
 namespace INTA.Desktop;
 
 internal sealed record FolderSnapshot(
-    int SchemaVersion, string ResultType, DateTimeOffset ObservedAt, int MinimumAgeDays,
-    int EntryLimit, int EntriesScanned, int FilesScanned, long LogicalBytes, int OlderFiles,
-    long OlderLogicalBytes, int SpecialEntriesSkipped, int ReadErrors, int DepthLimitedDirectories,
-    bool EntryLimitReached, bool Partial, AllocationReceipt? Allocation)
+    [property: JsonRequired] int SchemaVersion,
+    [property: JsonRequired] string ResultType,
+    [property: JsonRequired] DateTimeOffset ObservedAt,
+    [property: JsonRequired] int MinimumAgeDays,
+    [property: JsonRequired] int EntryLimit,
+    [property: JsonRequired] int EntriesScanned,
+    [property: JsonRequired] int FilesScanned,
+    [property: JsonRequired] long LogicalBytes,
+    [property: JsonRequired] int OlderFiles,
+    [property: JsonRequired] long OlderLogicalBytes,
+    [property: JsonRequired] int SpecialEntriesSkipped,
+    [property: JsonRequired] int ReadErrors,
+    [property: JsonRequired] int DepthLimitedDirectories,
+    [property: JsonRequired] bool EntryLimitReached,
+    [property: JsonRequired] bool Partial,
+    AllocationReceipt? Allocation)
 {
     internal static FolderSnapshot Read(string folder, int days, int limit, bool allocation, CancellationToken token)
     {
