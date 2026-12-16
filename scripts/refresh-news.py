@@ -318,24 +318,36 @@ def parse_feed(source, data, base):
     if tree.tag == ATOM + "feed":
         atom, nodes = True, tree.iterfind(ATOM + "entry")
     elif tree.tag == "rss":
-        atom, nodes = False, tree.iterfind("channel/item")
+        channels = tree.findall("channel")
+        if len(channels) != 1:
+            raise Unsafe("RSS requires exactly one channel")
+        atom, nodes = False, channels[0].iterfind("item")
     else:
         raise Unsafe("unrecognized feed root")
     seen, items = set(), []
+    saw_entries = usable_metadata = False
     for count, node in enumerate(nodes, 1):
         if count > MAX_SCANNED or len(items) >= MAX_ITEMS:
             break
+        saw_entries = True
         url = safe_url(item_links(node, atom), base, source.hosts, canonical=True)
         title = plain_title(child_text(node, (ATOM + "title",) if atom else ("title",)))
         raw_date = child_text(node, (ATOM + "published", ATOM + "updated") if atom else (
             "pubDate", "{http://purl.org/dc/elements/1.1/}date", "date"))
         date = item_date(raw_date)
-        if not url or not title or not date or url in seen or promotional(source, node, url, title):
+        if not url or not title or not date:
+            continue
+        usable_metadata = True
+        if url in seen or promotional(source, node, url, title):
             continue
         seen.add(url)
         items.append({"id": sha256((source.id + "|" + url).encode()).hexdigest()[:24],
                       "sourceId": source.id, "title": title, "url": url, "date": date,
                       "media": pick_media(source, feed_media(node, atom), url)})
+    # An explicit empty list and valid but intentionally filtered entries are
+    # both successful checks. An entirely unparseable batch is neither.
+    if saw_entries and not usable_metadata:
+        raise Unsafe("feed entries lack usable article metadata")
     return items
 
 REJECT = (Unsafe, URLError, OSError, ET.ParseError, UnicodeError, ValueError)

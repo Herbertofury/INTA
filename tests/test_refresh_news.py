@@ -171,6 +171,56 @@ class NewsRefresh(unittest.TestCase):
             self.assertEqual(obj["items"],[])
             self.assertEqual(states(obj)["broken"]["lastSuccessfulCheckAt"],"2026-11-27T05:00:00Z")
 
+    def test_unusable_feed_does_not_erase_saved_news_or_advance_freshness(self):
+        valid = (b'<rss><channel><item><title>Last good story</title>'
+                 b'<link>https://broken.example/story</link>'
+                 b'<pubDate>Thu, 26 Nov 2026 00:00:00 GMT</pubDate></item></channel></rss>')
+        unusable = {
+            "missing RSS channel": b'<rss/>',
+            "multiple RSS channels": b'<rss><channel/><channel/></rss>',
+            "incomplete RSS items": b'<rss><channel><item><title>Only a title</title></item></channel></rss>',
+            "unusable Atom entries": (b'<feed xmlns="http://www.w3.org/2005/Atom">'
+                                       b'<entry><title>Only a title</title></entry></feed>'),
+        }
+        def run(path, second_feed, hour, only_second=False):
+            def get(url, *args, **kwargs):
+                return (second_feed if url == broken.feed else RSS), url
+            return m.refresh(path, sources=(broken,) if only_second else (source, broken), fetcher=get,
+                             now=dt.datetime(2026, 11, 27, hour, tzinfo=dt.timezone.utc))
+
+        for label, invalid in unusable.items():
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "digest.json"
+                first = run(path, valid, 1)
+                old = path.read_bytes()
+                with self.assertRaisesRegex(m.Unsafe, "previous output left unchanged"):
+                    run(path, invalid, 2, only_second=True)
+                self.assertEqual(path.read_bytes(), old)
+                current = run(path, invalid, 3)
+                states = {row["id"]: row for row in current["sources"]}
+                self.assertEqual(states["broken"]["status"], "unavailable")
+                self.assertEqual(states["broken"]["lastSuccessfulCheckAt"], "2026-11-27T01:00:00Z")
+                self.assertEqual(states["primary"]["lastSuccessfulCheckAt"], "2026-11-27T03:00:00Z")
+                self.assertEqual(current["items"], first["items"])
+                for hour, empty in enumerate((
+                    b'<rss><channel><title>Intentionally empty</title></channel></rss>',
+                    b'<feed xmlns="http://www.w3.org/2005/Atom"><title>Intentionally empty</title></feed>',
+                ), 4):
+                    run(path, valid, 1)
+                    recovered = run(path, empty, hour)
+                    self.assertFalse(any(row["sourceId"] == "broken" for row in recovered["items"]))
+                    self.assertEqual(recovered["sources"][1]["status"], "ok")
+                    self.assertEqual(recovered["sources"][1]["lastSuccessfulCheckAt"],
+                                     f"2026-11-27T0{hour}:00:00Z")
+
+    def test_valid_but_filtered_promotions_are_not_a_feed_failure(self):
+        publisher = source._replace(id="bleeping")
+        only_ad = (b'<rss><channel><item><title>Sponsored offer</title>'
+                   b'<link>https://publisher.example/news/deals/offer</link>'
+                   b'<pubDate>Fri, 27 Nov 2026 00:00:00 GMT</pubDate></item></channel></rss>')
+        get = lambda url, *args, **kwargs: (only_ad, url)
+        self.assertEqual(m.refresh_source(publisher, fetcher=get), ("bleeping", "ok", []))
+
     def test_editorial_seed_is_approved_normalized_and_optional(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "seed.json"
