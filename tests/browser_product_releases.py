@@ -26,7 +26,7 @@ def check_link(container, label, url):
     link.click(trial=True)  # Test actionability without leaving the fixture.
 
 
-def check(page):
+def check(page, mode):
     cover = page.get_by_role("region", name="Download INTA", exact=True)
     expect(cover).to_be_visible()
     root = "https://github.com/Herbertofury/INTA/releases"
@@ -67,8 +67,16 @@ def check(page):
     expect(cover.get_by_text("file downloads need a connection", exact=False)).to_be_visible()
     expect(cover.get_by_role("link", name="Connected release status")).to_have_attribute(
         "href", "https://github.com/Herbertofury/INTA/issues/76")
-    if page.evaluate("document.documentElement.scrollWidth > window.innerWidth + 1"):
-        raise AssertionError("Download cards overflow the viewport")
+    dimensions = page.evaluate("""() => {
+      const documentWidth = document.documentElement.scrollWidth;
+      const viewportWidth = window.innerWidth;
+      return { documentWidth, viewportWidth, overflow: documentWidth > viewportWidth + 1 };
+    }""")
+    if dimensions["overflow"]:
+        raise AssertionError(
+            f"{mode}: Resources document overflow "
+            f"(document {dimensions['documentWidth']}px, viewport {dimensions['viewportWidth']}px)"
+        )
     expect(page.locator(".secondary-nav a", has_text="Install INTA Mobile")).to_have_js_property(
         "href", f"{root}/tag/{expected['mobile'][1]}")
     return cover
@@ -105,7 +113,7 @@ def main():
                     page = context.new_page()
                     page.on("pageerror", lambda error: errors.append(str(error)))
                     page.goto(f"{url}#resources")
-                    cover = check(page)
+                    cover = check(page, mode)
                     if args.proof_dir:
                         args.proof_dir.mkdir(parents=True, exist_ok=True)
                         # After the real viewport checks, fit the whole region in
