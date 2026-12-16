@@ -104,7 +104,10 @@ internal static class Launch {
                     return 2;
             }
 #endif
-            string home = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+            string home = AppDomain.CurrentDomain.BaseDirectory;
+            string trimmedHome = home.TrimEnd('\\');
+            // Keep a volume root absolute: "C:" is relative to that drive's working directory.
+            if (trimmedHome.Length >= Path.GetPathRoot(home).Length) home = trimmedHome;
             string data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"INTA","desktop-development");
             string pointer=Path.Combine(data,"active.txt");
             bool portable=File.Exists(Path.Combine(home,"inta-portable.marker"));
