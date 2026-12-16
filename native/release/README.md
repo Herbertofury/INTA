@@ -1,10 +1,10 @@
 # INTA Desktop for Windows x64
 
-The installer opens the technician directory. The original search, tool actions, playbooks, Windows settings, recovery workflows and case history use the same local state as earlier Workstation installations. Open **Diagnostics** for system inventory and structured operations, **Managed toolbox → CLI Forge** for tested recipes, and **Local AI** to review an offline model’s inspection plan. **Appearance Studio** controls the optical field.
+INTA Desktop opens the technician directory. The original search, tool actions, playbooks, Windows settings, recovery workflows and case history use the same local state as earlier Workstation installations. Open **Diagnostics** for system inventory and structured operations, **Managed toolbox → CLI Forge** for tested recipes, and **Local AI** to review an offline model’s inspection plan. **Appearance Studio** controls the optical field.
 
 ## Install and verify
 
-Download the MSI or portable ZIP and SHA256SUMS from the same [Desktop release](https://github.com/Herbertofury/INTA/releases/tag/desktop-0.2-preview.1). Verify the file digest before opening it. Run the MSI under the Windows account that will use Desktop. The portable archive needs to be extracted in full.
+Download the MSI or portable ZIP and SHA256SUMS from the same [Desktop release](https://github.com/Herbertofury/INTA/releases/tag/desktop-0.2-preview.1). Verify the file digest before opening it. Run the MSI under the Windows account that will use Desktop. After installation, open **INTA Desktop** from the Windows Start menu. For the portable app, extract the entire ZIP to a folder and open **INTA Desktop.exe** from that folder.
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\INTA-Desktop-x64.msi
