@@ -68,6 +68,35 @@ class CreatorCardTests(unittest.TestCase):
                         self.assertEqual(reason, "release-pins-inconsistent")
 
 
+class RecoveryCardTests(unittest.TestCase):
+    def test_channel_conflict_refuses_before_a_local_byte_check(self):
+        main = runpy.run_path(str(ROOT / CHECK))["main"]
+        catalog = json.loads((ROOT / CATALOG).read_text(encoding="utf-8"))
+        guide = (ROOT / GUIDE).read_text(encoding="utf-8")
+        recovery, = [product for product in catalog["products"] if product["id"] == "rescue"]
+        for channel, reason in (("stable", "unreadable-file"),
+                                ("preview", "release-pins-inconsistent")):
+            recovery["channel"] = channel
+            records = {ROOT / CATALOG: json.dumps(catalog), ROOT / GUIDE: guide}
+            check = mock.Mock(return_value="unreadable-file")
+            with (
+                self.subTest(channel=channel),
+                mock.patch.object(Path, "read_text", lambda path, **_: records[path]),
+                mock.patch.dict(main.__globals__, check=check),
+                mock.patch("builtins.print") as output,
+            ):
+                self.assertEqual(main(["--recovery", RECOVERY, RECOVERY_ISO]), 2)
+                output.assert_called_once()
+                self.assertEqual(json.loads(output.call_args.args[0]),
+                                 {"status": "refused", "reason": reason})
+                if channel == "stable":
+                    check.assert_called_once()
+                    path, pin = check.call_args.args
+                    self.assertEqual((path.name, pin["tag"]), (RECOVERY_ISO, RECOVERY))
+                else:
+                    check.assert_not_called()
+
+
 class DownloadTests(unittest.TestCase):
     def setUp(self):
         work = tempfile.TemporaryDirectory()
