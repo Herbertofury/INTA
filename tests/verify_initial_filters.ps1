@@ -18,6 +18,7 @@ $input = Part '_search.TextChanged +=' 'Resize += (_, _) => SizeRail();'
 $late = Part 'if (!IsDisposed' '};'
 $open = Part 'private void Open(MaintenanceView id, bool user)' 'private void ShowTools('
 $display = Part 'var choices = MaintenanceCatalog.Filter(' '_actions.SuspendLayout();'
+$count = Part 'private void ShowCount(' 'private void HideWorkspace('
 $storageSource = [IO.File]::ReadAllText((Join-Path $root 'desktop/INTA.Desktop/StorageWindow.cs'))
 $scan = $storageSource.IndexOf('private async Task Scan()', [StringComparison]::Ordinal)
 if ($scan -lt 0) { throw 'Missing Storage Scan method' }
@@ -78,7 +79,7 @@ public sealed class FilterProof {
         public void Focus() => Focused = true;
         public void ScrollControlIntoView(Box _) {}
     }
-    readonly Box _rail = new(), _title = new(), _scope = new(), _search = new(), _clear = new(), _recommended = new();
+    readonly Box _rail = new(), _title = new(), _scope = new(), _search = new(), _clear = new(), _recommended = new(), _toolCount = new();
     readonly Dictionary<MaintenanceView, Box> _destinations = [];
     readonly Dictionary<MaintenanceView, (string Query, bool Recommended)> _filters = [];
     MaintenanceView? _active;
@@ -94,8 +95,10 @@ public sealed class FilterProof {
     void ShowTools(MaintenanceDestination view) {
         $display
         visible = string.Join(",", choices.Select(c => c.Id)) + (reference ? "Reference" : "");
+        ShowCount(choices.Length, reference, hasHidden: false);
         renders++;
     }
+    $count
     public static string Run() {
         int total = 0;
         List<string> failed = [];
@@ -143,12 +146,32 @@ public sealed class FilterProof {
         early._search.Text = "miss"; early._recommended.Checked = true; early._clear.Press();
         early.Restore(MaintenanceView.DeepCleanup);
         Check(early.visible == "Reference" && !early._clear.Enabled && early._search.Focused && early.renders == 1 && early._filters.Count == 0, "Clear before restore");
+        const string recover = "No tools match. Clear filters to see this category's available paths.";
+        foreach (var view in new[] { MaintenanceView.DuplicateCleanup, MaintenanceView.PrivacyCleanup, MaintenanceView.SystemMaintenance }) {
+            foreach (var (query, rec) in new[] { ("", false), ("zzzz", false), ("", true), ("zzzz", true), ("  ", false) }) {
+                var f = new FilterProof();
+                f.Restore(view);
+                f._search.Text = query;
+                f._recommended.Checked = rec;
+                Check(f.visible == "" && f._toolCount.Text == "No native tool yet" &&
+                      f._clear.Enabled == (rec || query.Length != 0), "no hidden paths: " + view + "/" + query + "/" + rec);
+            }
+        }
+        foreach (var view in new[] { MaintenanceView.DeepCleanup, MaintenanceView.LargeFileCleanup, MaintenanceView.DiskSpaceAnalysis }) {
+            var f = new FilterProof();
+            f.Restore(view);
+            var expected = view == MaintenanceView.DiskSpaceAnalysis ? "1 matching tool" : "1 reference · no native tool";
+            f._search.Text = "zzzz";
+            Check(f._toolCount.Text == recover, "filtered available path: " + view);
+            f._clear.Press();
+            Check(f._toolCount.Text == expected && f._search.Focused, "cleared available path: " + view);
+        }
         foreach (var closed in new[] { new FilterProof { IsDisposed = true }, new FilterProof { Disposing = true } }) {
             closed.Restore(home);
             Check(closed.renders == 0 && !closed._changed, "closed");
         }
         if (failed.Count != 0) throw new Exception(failed.Count + "/" + total + " failed: " + string.Join("; ", failed));
-        return total + "/" + total + " passed: delayed and manual first route, scoped return, Clear, focus, disposal.";
+        return total + "/" + total + " passed: delayed and manual first route, scoped return, Clear, focus, disposal, and empty-category status.";
     }
 }
 }
