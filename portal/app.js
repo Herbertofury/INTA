@@ -1836,18 +1836,37 @@
     }
     if (state.total && state.done === state.total && input.checked) notify('Checklist complete. Record the verified result in your service ticket.');
   }
-  async function copy(value, success) {
+  function copyUsingSelection(value) {
+    const previousFocus = document.activeElement;
+    const textarea = document.createElement('textarea');
+    textarea.value = value;
+    textarea.readOnly = true;
+    textarea.style.position = 'fixed';
+    textarea.style.inset = '0 auto auto 0';
+    textarea.style.opacity = '0';
+    document.body.append(textarea);
     try {
-      if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(value);
-      else {
-        const textarea = document.createElement('textarea');
-        textarea.value = value; textarea.style.position = 'fixed'; textarea.style.opacity = '0';
-        document.body.append(textarea); textarea.select();
-        const copied = document.execCommand('copy'); textarea.remove();
-        if (!copied) throw new Error('Copy unavailable');
-      }
-      notify(success || 'Copied to clipboard.');
-    } catch (_) { notify('Clipboard access is unavailable. Select the text and copy it manually.'); }
+      textarea.focus({ preventScroll: true });
+      textarea.select();
+      return document.execCommand('copy');
+    } catch (_) {
+      return false;
+    } finally {
+      const restoreFocus = document.activeElement === textarea;
+      textarea.remove();
+      if (restoreFocus && previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+    }
+  }
+  async function copy(value, success) {
+    if (navigator.clipboard && window.isSecureContext) {
+      try {
+        await navigator.clipboard.writeText(value);
+        notify(success || 'Copied to clipboard.');
+        return;
+      } catch (_) { /* The browser may still allow copying from a selection. */ }
+    }
+    if (copyUsingSelection(value)) notify(success || 'Copied to clipboard.');
+    else notify('Clipboard access is unavailable. Select the text and copy it manually.');
   }
   function download(filename, content, type = 'text/markdown;charset=utf-8') {
     const blob = new Blob([content], { type });
