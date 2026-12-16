@@ -188,6 +188,7 @@ export function mountPetzShelf({move, show, setLayer, stop, getCanvas}) {
     element.addEventListener('lostpointercapture', end, options);
     element.addEventListener('pointerup', end, options);
     element.addEventListener('keydown', event => {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.getModifierState('AltGraph')) return;
       const direction = Object.hasOwn(arrows, event.key) && arrows[event.key];
       if (!direction || !shelf || normalRect) return;
       event.preventDefault();
