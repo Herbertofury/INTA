@@ -1,0 +1,101 @@
+"""Check Discovery quiz focus in the local static Customer preview."""
+import argparse
+import functools
+import threading
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from playwright.sync_api import expect, sync_playwright
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+def check_discovery_quiz_focus(page, url, width):
+    """Keep the question readable before moving focus to the diagram."""
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+
+    def local_only(route):
+        if route.request.method == 'GET' and route.request.url.startswith(url):
+            route.continue_()
+        else:
+            errors.append(f'{route.request.method} outside the static preview')
+            route.abort()
+
+    page.route('**/*', local_only)
+    page.add_init_script("""localStorage.setItem('inta.customer.preferences.v1',JSON.stringify({
+      companion:false,voice:false,sound:false,characterSounds:false,motion:'off',hints:false,
+      screensavers:false,activityBubbles:false
+    }))""")
+    page.goto(url + '#discover')
+    page.wait_for_load_state('networkidle')
+    question = page.locator('.disc-challenge h4')
+    jump = page.get_by_role('button', name='Select your answer in the cutaway', exact=True)
+
+    def expect_visible_focus(control):
+        expect(control).to_be_focused()
+        assert control.evaluate("""el=>{const r=el.getBoundingClientRect();
+            return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+        }"""), 'Focused Discovery control is off-screen or covered'
+
+    def choose_cutaway():
+        expect_visible_focus(question)
+        page.keyboard.press('Tab')
+        expect_visible_focus(jump)
+        page.keyboard.press('Enter')
+
+    def follow(control):
+        control.evaluate("el=>el.scrollIntoView({block:'center'})")
+        control.press('Enter')
+
+    def part(name):
+        return page.locator(f'[data-disc-action="part"][data-value="{name}"]')
+
+    follow(page.get_by_role('button', name="Let’s try it"))
+    expect(question).to_contain_text('saved a family photo')
+    if width == 320:
+        choose_cutaway()
+    else:
+        expect(jump).to_have_count(0)
+    expect_visible_focus(part('cpu'))
+    page.keyboard.press('Tab')
+    expect(part('ram')).to_be_focused()
+    page.keyboard.press('Tab')
+    expect(part('ssd')).to_be_focused()
+    page.keyboard.press('Enter')
+    expect(page.locator('.disc-challenge-feedback.is-correct')).to_be_visible()
+    if width == 320:
+        follow(page.get_by_role('button', name='Next question'))
+        expect(question).to_contain_text('temporary workspace')
+        choose_cutaway()
+        expect_visible_focus(part('ssd'))
+    assert not errors, errors
+    print(f'PASS {width}px Discovery: keyboard question and cutaway focus', flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--browser', required=True)
+    parser.add_argument('--served-root', type=Path, default=Path(__file__).resolve().parents[1])
+    args = parser.parse_args()
+    service = ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(
+        Handler, directory=str(args.served_root)))
+    threading.Thread(target=service.serve_forever, daemon=True).start()
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=args.browser)
+            for width, height in [(320, 568), (1280, 900)]:
+                with browser.new_context(viewport={'width': width, 'height': height},
+                                         reduced_motion='reduce', service_workers='block') as context:
+                    check_discovery_quiz_focus(
+                        context.new_page(), f'http://127.0.0.1:{service.server_port}/', width)
+            browser.close()
+    finally:
+        service.shutdown()
+        service.server_close()
+
+
+if __name__ == '__main__':
+    main()
