@@ -202,3 +202,44 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('a drive format or initialize prompt starts with preserving existing files',()=>{
+  for(const issue of [
+    'You need to format the disk in drive E: before you can use it',
+    'A popup says I need to format my USB drive',
+    'Windows asks me to initialize my external disk',
+    'My external hard drive shows as RAW in Disk Management',
+    'It says format disk when I connect my SD card',
+  ]){
+    const guide=buildHelpGuide({issue,os:'windows11'});
+    assert.equal(guide.category,'storage',issue);
+    assert.equal(guide.steps[0].id,'storage-format-cancel',issue);
+    assert.match(guide.steps[0].instructions.join(' '),/cancel.*do not format/is);
+    assert.match(guide.steps[0].instructions.join(' '),/clicking or grinding.*stop/is);
+    assert.match(guide.steps[1].instructions.join(' '),/open a few files from that copy/i);
+    assert.ok(guide.sources.some(s=>safeHelpURL(s.url)?.includes('troubleshoot-disk-management')),issue);
+  }
+});
+
+test('format-prompt protection leaves other storage, hardware and browser cases alone',()=>{
+  for(const issue of ['How do I format a new empty USB drive?','My drive is nearly full','I lost files on my external disk',
+    'My web browser wants me to format my external drive','Printer asks for a different paper format','My USB drive cannot copy a 5 GB file']){
+    assert.notEqual(buildHelpGuide(issue).steps[0].id,'storage-format-cancel',issue);
+  }
+  assert.equal(buildHelpGuide('Burning smell when I connect the USB drive that asks to format').steps[0].id,'power-damage');
+});
+
+test('storage format checks survive rewording but do not enter an unrelated unsent draft',()=>{
+  const state=recordHelpOutcome(createHelpState('Windows asks to format my USB drive'),'done');
+  const same=updateHelpState(state,{issue:'Windows wants me to format my USB drive'});
+  assert.equal(same.index,1);
+  assert.deepEqual(same.outcomes,state.outcomes);
+  assert.equal(helpDraftRequest(state,same.context.issue).attemptedSteps.length,1);
+  const draft=helpDraftRequest(state,'My USB drive is nearly full');
+  assert.deepEqual(draft.attemptedSteps,[]);
+  assert.doesNotMatch(draft.summary,/Checks:/);
+  const changed=updateHelpState(same,{issue:'My USB drive is nearly full'});
+  assert.equal(changed.index,0);
+  assert.deepEqual(changed.outcomes,{});
+  assert.equal(changed.guide.steps[0].id,'storage-space');
+});
