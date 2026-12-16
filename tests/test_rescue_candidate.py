@@ -1,8 +1,10 @@
 import copy
 import hashlib
 import importlib.util
+import io
 import json
 import os
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -263,6 +265,97 @@ class RescueInputCompatibility(unittest.TestCase):
                 CANDIDATE.iso_build_recipe(value)
 
 
+class RescueCandidateArchiveStaging(unittest.TestCase):
+    def setUp(self):
+        self.helper = runpy.run_path(str(ROOT / "scripts/stage-rescue-candidate-iso.py"))
+        self.iso = b"synthetic ISO bytes, not a bootable image"
+        self.creator = b"synthetic Creator bytes, not executable"
+        self.iso_sha = hashlib.sha256(self.iso).hexdigest()
+        self.sums = (f"{self.iso_sha}  inta-rescue-amd64.iso\n"
+                     f"{hashlib.sha256(self.creator).hexdigest()}  INTA-Media-Creator.pyz\n").encode()
+        self.members = [("inta-rescue-amd64.iso", self.iso), ("INTA-Media-Creator.pyz", self.creator),
+                        ("SHA256SUMS", self.sums), ("inta-rescue-amd64.packages", b"optional manifest")]
+
+    def archive(self, entries):
+        result = io.BytesIO()
+        with zipfile.ZipFile(result, "w", compression=zipfile.ZIP_DEFLATED) as writer:
+            for name, value in entries:
+                writer.writestr(name, value)
+        return result
+
+    def stage(self, archive, write, archive_sha=None, iso_bytes=None):
+        digest = hashlib.sha256(archive.getvalue()).hexdigest()
+        self.helper["verify_and_copy"](archive, digest if archive_sha is None else archive_sha,
+                                       self.iso_sha, len(self.iso) if iso_bytes is None else iso_bytes, write)
+
+    def test_only_the_exact_iso_is_staged(self):
+        for entries in (self.members, self.members[:-1]):  # Build package list is optional.
+            with self.subTest(count=len(entries)):
+                destination = io.BytesIO()
+                self.stage(self.archive(entries), destination.write)
+                self.assertEqual(destination.getvalue(), self.iso)
+
+    def test_original_archive_digest_is_checked_before_opening_zip(self):
+        with patch.object(zipfile, "ZipFile", side_effect=AssertionError("opened an unverified archive")) as opened:
+            with self.assertRaisesRegex(ValueError, "ZIP SHA-256"):
+                self.stage(io.BytesIO(b"entirely inert non-archive"), lambda _: self.fail("staged bytes"), "0" * 64)
+            opened.assert_not_called()
+
+    def test_wrong_members_and_manifest_references_are_refused_before_staging(self):
+        duplicate = self.members + [self.members[0]]
+        for records, message in (
+            (self.members + [("unexpected.txt", b"harmless extra")], "unexpected"),
+            (self.members[1:], "Missing"),
+            (self.members[:2], "Missing"),
+            (duplicate, "Duplicate"),
+            (self.members[:2] + [("SHA256SUMS", self.sums + b"0" * 64 + b"  other.txt\n")], "checksum record"),
+        ):
+            with self.subTest(message=message):
+                if records == duplicate:
+                    with self.assertWarns(UserWarning):
+                        archive = self.archive(records)
+                else:
+                    archive = self.archive(records)
+                with self.assertRaisesRegex(ValueError, message):
+                    self.stage(archive, lambda _: self.fail("staged bytes"))
+
+    def test_exact_iso_byte_count_and_digest_are_both_required(self):
+        with self.assertRaisesRegex(ValueError, "byte count"):
+            self.stage(self.archive(self.members), lambda _: self.fail("staged bytes"), iso_bytes=len(self.iso) + 1)
+        # Same-length payload, exact original archive identity for that payload,
+        # but different independently selected ISO bytes. An invalid temporary
+        # stream is never moved into the final path by the CLI.
+        wrong = [("inta-rescue-amd64.iso", b"x" * len(self.iso)), *self.members[1:]]
+        with self.assertRaisesRegex(ValueError, "ISO SHA-256"):
+            self.stage(self.archive(wrong), io.BytesIO().write)
+
+    def test_creator_record_is_preserved_without_staging_the_creator(self):
+        entries = [self.members[0], ("INTA-Media-Creator.pyz", b"other harmless bytes"), *self.members[2:]]
+        with self.assertRaisesRegex(ValueError, "Creator SHA-256"):
+            self.stage(self.archive(entries), lambda _: self.fail("staged bytes"))
+
+    def test_copy_streams_more_than_one_chunk(self):
+        self.iso = b"benign" * (self.helper["CHUNK"] // 3)
+        self.iso_sha = hashlib.sha256(self.iso).hexdigest()
+        self.sums = (f"{self.iso_sha}  inta-rescue-amd64.iso\n"
+                     f"{hashlib.sha256(self.creator).hexdigest()}  INTA-Media-Creator.pyz\n").encode()
+        entries = [("inta-rescue-amd64.iso", self.iso), self.members[1], ("SHA256SUMS", self.sums)]
+        destination = io.BytesIO()
+        chunks = []
+        def write(block):
+            chunks.append(len(block))
+            destination.write(block)
+        self.stage(self.archive(entries), write)
+        self.assertGreater(len(chunks), 1)
+        self.assertLessEqual(max(chunks), self.helper["CHUNK"])
+        self.assertEqual(destination.getvalue(), self.iso)
+
+    def test_zip_input_bounds_large_metadata_reads(self):
+        wrapped = self.helper["BoundedZipInput"](io.BytesIO(b"mock archive"))
+        with self.assertRaisesRegex(ValueError, "read limit"):
+            wrapped.read(self.helper["CHUNK"] + 1)
+
+
 class RescueCandidateWorkflow(unittest.TestCase):
     def setUp(self):
         self.workflow = (ROOT / ".github/workflows/rescue-candidate.yml").read_text()
@@ -316,6 +409,9 @@ class RescueCandidateWorkflow(unittest.TestCase):
         self.assertNotIn("contents: write", self.proof)
         self.assertNotIn("gh release", self.proof)
         self.assertNotIn("always()", self.proof)
+        self.assertNotIn("actions/download-artifact@", self.proof)
+        self.assertEqual(self.proof.count('/actions/artifacts/$CANDIDATE_ARTIFACT_ID/zip"'), 1)
+        self.assertIn("python3 scripts/stage-rescue-candidate-iso.py", self.proof)
         self.assertEqual(self.proof.count("uses: actions/upload-artifact@"), 1)
         receipt = self.proof.split("          name: inta-candidate-verification\n", 1)[1]
         members = [line.split(" }}/", 1)[1] for line in receipt.splitlines() if "runner.temp" in line]

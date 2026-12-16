@@ -353,22 +353,16 @@ jobs:
           bash -n scripts/build-iso
           bash -n scripts/smoke-iso
       - name: Retrieve the exact existing candidate
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          artifact-ids: ${{ env.CANDIDATE_ARTIFACT_ID }}
-          merge-multiple: true
-          path: ${{ runner.temp }}/inta-dist
-          github-token: ${{ github.token }}
-          repository: ${{ github.repository }}
-          run-id: ${{ env.CANDIDATE_RUN_ID }}
-      - name: Verify candidate checksums
-        working-directory: ${{ runner.temp }}/inta-dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          test -f inta-rescue-amd64.iso
-          test -f INTA-Media-Creator.pyz
-          sha256sum --check --strict SHA256SUMS
-          printf '%s  inta-rescue-amd64.iso\n' "$ORIGINAL_ISO_SHA256" | sha256sum --check --strict
-          test "$(stat -c %s inta-rescue-amd64.iso)" = "$ORIGINAL_ISO_BYTES"
+          umask 077
+          gh api "repos/$GH_REPO/actions/artifacts/$CANDIDATE_ARTIFACT_ID/zip" > "$RUNNER_TEMP/inta-original-candidate.zip"
+      - name: Verify candidate checksums
+        run: |
+          python3 scripts/stage-rescue-candidate-iso.py "$RUNNER_TEMP/inta-original-candidate.zip" \
+            "$RUNNER_TEMP/inta-dist" "$CANDIDATE_ARCHIVE_SHA256" "$ORIGINAL_ISO_SHA256" "$ORIGINAL_ISO_BYTES"
       - name: Verify BIOS and UEFI boot to XFCE
         run: |
           sudo apt-get update
