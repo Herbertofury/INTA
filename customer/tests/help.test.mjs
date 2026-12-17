@@ -202,3 +202,29 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('File History restores a reviewed copy without turning on backups or overwriting the current file',()=>{
+  const issue='Windows 11 File History for an older copy of my document';
+  const state=createHelpState(issue);
+  assert.equal(state.context.category,'storage');
+  assert.deepEqual(state.guide.steps.map(s=>s.id),['file-history-backup','file-history-preview','file-history-copy']);
+  assert.match(state.guide.steps[2].instructions.join(' '),/Restore to.*separate/s);
+  assert.match(state.guide.steps[0].instructions.join(' '),/cannot recreate/i);
+  assert.equal(state.guide.sources[0].url,SOURCES.fileHistory.url);
+  assert.equal(createHelpState('Windows 11 File History says the drive is unreadable').guide.steps[0].id,'storage-preserve');
+  for(const blocked of ['Windows 11 File History but the drive is clicking','Windows 11 File History for a deleted document in OneDrive','Mac File History for my deleted document','Windows 11 File History but my files were encrypted by ransomware']){
+    assert.ok(!createHelpState(blocked).guide.steps.some(s=>s.id.startsWith('file-history-')),blocked);
+  }
+});
+
+test('Switching between local File History and unrelated storage cases clears stale storage checks',()=>{
+  const history='Windows 11 File History for a deleted document';
+  const ordinary='Windows 11 deleted file';
+  for(const [before,after] of [[history,ordinary],[ordinary,history]]){
+    const solved=recordHelpOutcome(createHelpState(before),'solved');
+    assert.equal(updateHelpState(solved,{issue:after}).resolved,false);
+    assert.deepEqual(helpDraftRequest(solved,after).attemptedSteps,[]);
+  }
+  const solved=recordHelpOutcome(createHelpState(history),'solved');
+  assert.equal(helpDraftRequest(solved,'Windows 11 File History for my deleted document').resolved,true);
+});

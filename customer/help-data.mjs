@@ -36,6 +36,7 @@ export const POPUP_TYPES = Object.freeze([
   {id:'remote',label:'I let someone connect to the computer'},
 ]);
 export const SOURCES = Object.freeze({
+  fileHistory:{label:'Microsoft File History restore instructions',url:'https://support.microsoft.com/en-au/windows/experience/backup-recovery/backup-and-restore-with-file-history'},
   chromeNotifications:{label:'Chrome notification settings',url:'https://support.google.com/chrome/answer/3220216'},
   chromeAndroid:{label:'Chrome for Android notification settings',url:'https://support.google.com/chrome/answer/3220216?co=GENIE.Platform%3DAndroid&hl=en'},
   androidNotifications:{label:'Android app notification controls',url:'https://support.google.com/android/answer/9079661'},
@@ -142,6 +143,7 @@ export function inferCategory(text='',part=''){
   if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
+  if(/\bfile history\b/u.test(s))return 'storage';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
@@ -188,6 +190,15 @@ export function resolvePrinter(value,os='unknown',issue=''){
 const step=(id,title,instructions,expected,sources=[],extra={})=>({id,title,instructions,expected,sources,...extra});
 const sourceLinks=(ids)=>ids.map(id=>SOURCES[id]).filter(Boolean);
 const isWindows=c=>c.os==='windows11'||c.os==='windows10';
+// A File History workflow is for a readable existing backup, not the damaged
+// source drive or a cloud-provider recovery case.
+const blockedFileHistory=/click|grind|ransom|encrypt|onedrive|sharepoint|google drive|dropbox|icloud|not (?:detected|recognized|showing)|disconnect|failing|failed drive|damaged|format|initializ|unreadable|bitlocker/iu;
+const namesFileHistory=issue=>/\bfile history\b/iu.test(issue);
+const storageLoss=issue=>/missing|lost|delete|recover|click|grind|encrypt|ransom/iu.test(issue)
+  || (namesFileHistory(issue)&&blockedFileHistory.test(issue));
+const fileHistoryCase=c=>isWindows(c)&&namesFileHistory(c.issue)
+  && !blockedFileHistory.test(c.issue);
+const storageCase=c=>fileHistoryCase(c)?'file-history':storageLoss(c.issue)?'preserve':'space';
 const isMobile=c=>['mobile','android','ios'].includes(c.os);
 const osLabel=c=>HELP_OS.find(o=>o.id===c.os)?.label||'your device';
 const NOTIFICATION_SETTINGS=Object.freeze({chrome:'chrome://settings/content/notifications',edge:'edge://settings/content/notifications',brave:'brave://settings/content/notifications',opera:'opera://settings/content/notifications'});
@@ -278,8 +289,17 @@ export function buildHelpGuide(input={}){
     base.questions=['os','app'];base.title='Separate the account from the app.';base.firstActions=['Keep the exact error message.','Try the provider’s official webmail site.','Do not send INTA your password or recovery codes.'];
     base.steps=[step('email-web','Check webmail first',['Open your email provider’s official website from your own bookmark or typed address.','Check whether you can sign in and see recent mail.','If webmail fails too, record that error; changing the desktop app may not help.'],'You know whether the account works independently of the app.',['outlook']),step('email-quota','Check storage and stuck mail',['Check mailbox and cloud-storage limits in the provider’s account settings.','Look in Outbox for a stuck large attachment. Save its contents before removing or changing it.','Try a small message to an address you own, if you want to test sending.'],'The mailbox has space and a small test can send and arrive.',['outlook','outlookWeb']),step('email-sync','Check the app connection',['In classic Outlook, check whether the status says Working Offline; the Send/Receive tab’s Work Offline control toggles that mode.','In new Outlook, use View → Sync when that option is available for your account. Other providers may use different controls.','If you recently changed the account password, sign in through the app’s official account prompt. Keep the password private.'],'The app reconnects and new messages appear.',['outlook']),step('email-handoff','Keep the account data safe',['If problems remain, record the app name, device and exact error.','Do not remove an account or delete its profile before checking that local mail and drafts are backed up.','Message INTA with the results of the webmail and app checks.'],'INTA can narrow the next step without risking locally stored messages.',['outlook'])];
     base.tools=[{...SOURCES.outlook,detail:'Steps are separated for new and classic Outlook.'}];
+  }else if(c.category==='storage'&&fileHistoryCase(c)){
+    base.questions=['os'];base.title='Recover a copy from Windows File History.';
+    base.firstActions=['Identify the file and when it was last intact.','Check for an existing backup from before the change.','Preview the older copy before restoring it to a separate location.'];
+    base.steps=[
+      step('file-history-backup','Find an existing File History backup',['Use the backup drive or network location you already recognize. If either drive is failing or unreadable, stop and ask INTA before using it.','If File History was not protecting that folder before the loss, turning it on now cannot recreate an older file.','For a file stored in a cloud service, check that service’s own history instead.'],'You know whether a relevant backup is available without changing backup settings.',['fileHistory']),
+      step('file-history-preview','Preview the dated copy',['In File Explorer, find the actual folder that held the file, not its Library shortcut. Right-click the folder and choose Restore previous versions.','Choose a date before the file changed or disappeared. From the Open menu, choose Open in File History and check the exact file.','If there is no suitable version, stop and tell INTA the folder and approximate date. Do not substitute a whole-PC restore.'],'The version contains the file you need, or you know that this backup has no suitable copy.',['fileHistory']),
+      step('file-history-copy','Restore to a separate location',['Select just the item you verified. In the Restore menu choose Restore to… and use an empty folder on a separate healthy drive.','If that option is unavailable, stop rather than overwriting the current version.','Open the recovered copy and confirm it contains the expected changes before replacing anything.'],'You verified the recovered copy and left the original unchanged.',['fileHistory'])
+    ];
+    base.tools=[{...SOURCES.fileHistory,detail:'Official Windows 10 and 11 instructions for previewing and restoring an existing backup.'}];
   }else if(c.category==='storage'){
-    const loss=/missing|lost|delete|recover|click|grind|encrypt|ransom/u.test(c.issue.toLowerCase());
+    const loss=storageLoss(c.issue);
     base.questions=['os'];base.title=loss?'Protect the files before trying repairs.':'Let’s check your storage.';base.firstActions=['Tell us which drive or files are affected.','Check whether you have a separate working backup.','If files are missing or the drive is noisy, stop adding data to that drive.'];
     base.steps=loss?[step('storage-preserve','Preserve the affected drive',['Do not install recovery software or save recovered files onto the affected drive.','If a drive is grinding, stop using it and power it down. Tell INTA about repeated clicking or other new sounds.','Avoid formatting, initializing or running repair commands before a recovery plan is agreed.'],'The drive stays available for an informed recovery attempt.',['drive']),step('storage-backup','Check independent copies',['Look for a separate backup, cloud recycle bin or version history using another device if available.','Record file names and the approximate time they disappeared.','Keep the original drive unchanged while you check the copies.'],'You may locate a safe copy without writing to the affected drive.',['drive']),step('storage-handoff','Ask INTA for a recovery plan',['Describe the drive model if known, the symptom and any damage.','Tell us whether the missing files have another copy.','Use Message INTA below before further repairs when the files are valuable.'],'The next action can prioritize the files’ value and the drive’s condition.',['drive'])]:[step('storage-space','Check available space',[isWindows(c)?'Open Settings → System → Storage to see which drive is nearly full.':'Open the device’s storage settings and check the affected drive.','Record the available space and the categories using it.','Before deleting anything, check your backup and identify what the files are.'],'You can distinguish low free space from a drive that is not detected.',['performance']),step('storage-review','Choose what to keep',['Move unique files only after confirming a separate backup.','Review cleanup choices individually; Downloads and Recycle Bin can contain files you still need.','If a drive vanishes or reports errors, stop cleanup and ask INTA to check its health.'],'Space is available without sacrificing wanted files.',['performance','drive']),step('storage-upgrade','Plan compatible storage',['Tell INTA the computer or motherboard model and your current drive type.','A SATA drive and an NVMe drive require different connections; the virtual PC’s selection does not prove your real computer supports either.','Include the capacity and what you use the computer for in your request.'],'A real compatibility and migration plan can be prepared.',['drive'])];
   }else if(c.category==='display'){
@@ -299,7 +319,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||'',c.category==='storage'?storageCase(c):''].join('|');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -342,5 +362,6 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const changedStorage=category==='storage'&&storageCase(context)!==storageCase(prior);
+  return helpRequestContext(changed||changedStorage?createHelpState(context):{...state,context},intent);
 }
