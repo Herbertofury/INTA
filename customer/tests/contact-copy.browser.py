@@ -40,7 +40,7 @@ def check_contact_copy(context, url, width):
 
     context.route('**/*', local_only)
     context.route_web_socket('**/*', refuse_socket)
-    context.on('page', opened.append)
+    context.on('page', lambda opening_page: opened.append(opening_page))
     context.add_init_script("""(() => {
       const queue = [];
       Object.defineProperty(navigator, 'clipboard', {configurable: true, value:{
