@@ -202,3 +202,20 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('Windows USB recognition starts by isolating one port, hub and device',()=>{
+  const g=buildHelpGuide('Windows 11 says USB device not recognized');
+  assert.equal(g.steps[0].id,'usb-recognition-scope');
+  assert.match(g.steps[1].instructions.join(' '),/directly.*USB port/u);
+  assert.match(g.steps[2].instructions.join(' '),/Device Manager.*Code 43/u);
+});
+test('USB recognition protects drives and leaves printer or display cases alone',()=>{
+  const g=buildHelpGuide('My USB flash drive is not detected in Windows 11');
+  assert.match(g.steps[0].instructions.join(' '),/format or initialize/u);
+  assert.equal(buildHelpGuide('My USB printer is not detected in Windows 11').steps[0].id,'printer-ready');
+  assert.notEqual(buildHelpGuide('My USB-C monitor is not detected in Windows 11').steps[0].id,'usb-recognition-scope');
+});
+test('an unrelated hardware draft does not inherit USB recognition checks',()=>{
+  const state=recordHelpOutcome(createHelpState('Windows 11 says USB device not recognized'),'done');
+  assert.deepEqual(helpDraftRequest(state,'My motherboard fan is noisy on Windows 11').attemptedSteps,[]);
+});
