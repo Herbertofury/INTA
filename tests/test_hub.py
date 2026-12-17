@@ -351,6 +351,25 @@ process.stdout.write(JSON.stringify(results));
         with self.assertRaisesRegex(ValueError, 'public HTTPS'):
             build.validate_tool_access(access, [{'id': 'sample'}])
 
+    def test_direct_download_label_whitespace_preserves_route_kind_boundary(self):
+        action = {'kind': 'release-page', 'label': '',
+                  'url': 'https://example.invalid/releases', 'evidenceUrl': 'https://example.invalid/',
+                  'checkedAt': '2026-11-26'}
+        access = {'schemaVersion': 1, 'tools': {'sample': {
+            'officialUrl': 'https://example.invalid/', 'primary': action, 'alternates': []}}}
+        for label in ('Direct download', 'Direct  download', 'Direct\tdownload'):
+            with self.subTest(label=label):
+                action['label'] = label
+                with self.assertRaisesRegex(ValueError, 'non-file route'):
+                    build.validate_tool_access(access, [{'id': 'sample'}])
+        for label in ('Choose a release', 'Indirect download guide', 'Direct downloading guide'):
+            with self.subTest(label=label):
+                action['label'] = label
+                build.validate_tool_access(access, [{'id': 'sample'}])
+        action.update(kind='file', label='Direct  download', platform='Windows', format='ZIP',
+                      url='https://example.invalid/fixture.zip')
+        build.validate_tool_access(access, [{'id': 'sample'}])
+
     def test_scenario_acquisition_selects_the_matching_troubleshooter(self):
         entry = {'primary': {'url': 'https://example.com/get-help'}, 'alternates': [
             {'id': 'printer', 'url': 'https://example.com/printer'},

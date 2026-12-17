@@ -324,7 +324,7 @@ def validate_tool_access(access: dict, tools: list[dict]) -> None:
                 raise ValueError(f"{identity}: acquisition review date is required") from None
             if action["kind"] == "file" and not all(action.get(k) for k in ("platform", "format")):
                 raise ValueError(f"{identity}: direct files must identify platform and format")
-            if action["kind"] != "file" and re.search(r"\bdirect download\b", label, re.I):
+            if action["kind"] != "file" and re.search(r"\bdirect\s+download\b", label, re.I):
                 raise ValueError(f"{identity}: a non-file route cannot claim a direct download")
             if "id" in action:
                 action_id = action["id"]
