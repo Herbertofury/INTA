@@ -6,10 +6,11 @@ byte-for-byte intact. The same registry is embedded in the browser build.
 from __future__ import annotations
 
 from functools import lru_cache
+from html import unescape
 import json
 from pathlib import Path
 import re
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
 WIKI = "https://github.com/Herbertofury/INTA/wiki"
@@ -24,6 +25,12 @@ def _records(path: Path, key: str) -> list[dict]:
     return content.get(key, []) if isinstance(content, dict) else content
 
 
+def has_tracking_query(query: str) -> bool:
+    """Check decoded query keys, not arbitrary text in values or fragments."""
+    keys = (key.casefold() for key, _ in parse_qsl(unescape(query), keep_blank_values=True))
+    return any(key.startswith("utm_") or key in {"fbclid", "gclid"} for key in keys)
+
+
 def build_registry(tools: list[dict], jobs: list[dict]) -> list[dict]:
     """Resolve each spelling to one deliberate destination, never a search page."""
     entries: dict[str, dict] = {}
@@ -35,7 +42,7 @@ def build_registry(tools: list[dict], jobs: list[dict]) -> list[dict]:
         parsed = urlparse(url)
         if parsed.scheme != "https" or not parsed.hostname or parsed.username:
             raise ValueError(f"Unsafe registry URL for {name}: {url}")
-        if any(x in parsed.query.lower() for x in ("utm_", "fbclid=", "gclid=")):
+        if has_tracking_query(parsed.query):
             raise ValueError(f"Tracking registry URL for {name}")
         key = name.casefold()
         previous = entries.get(key)

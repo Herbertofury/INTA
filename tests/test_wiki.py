@@ -297,3 +297,26 @@ A["Windows"] --> B["PowerShell"]
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class WikiTrackingChecks(unittest.TestCase):
+    def test_markdown_and_html_links_identify_real_tracking_keys(self):
+        text = (
+            '[encoded](https://example.test/?id=7&%75tm_source=news)\n'
+            '<a href="https://example.test/?id=7&amp;GCLID=abc">publisher</a>\n'
+            '[valid](https://example.test/?q=utm_source+and+gclid%3Dx)\n'
+        )
+        result = audit.inspect({'wiki/Home.md': text}, [], [])
+        tracked = [error for error in result['errors'] if 'tracking destination' in error]
+        self.assertEqual(len(tracked), 2, result['errors'])
+        self.assertTrue(any('%75tm_source' in error for error in tracked))
+        self.assertTrue(any('GCLID=abc' in error for error in tracked))
+
+    def test_registry_rejects_encoded_keys_but_preserves_search_values_and_fragments(self):
+        base = {'id': 'query-test', 'name': 'Unique query fixture'}
+        tools = build.records(ROOT / 'data/tools.json', 'tools')
+        with self.assertRaisesRegex(ValueError, 'Tracking registry URL'):
+            links.build_registry([*tools, dict(base, homepage='https://example.test/?%66bclid=')], [])
+        url = 'https://example.test/?q=utm_campaign#utm_source'
+        result = links.build_registry([*tools, dict(base, homepage=url)], [])
+        self.assertEqual(next(row['url'] for row in result if row['id'] == base['id']), url)

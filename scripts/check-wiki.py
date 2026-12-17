@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from html.parser import HTMLParser
 import importlib.util
 import json
 from pathlib import Path
@@ -42,8 +43,18 @@ def without_code(text):
     return re.sub(r"(`+).*?\1", "", "".join(lines), flags=re.S)
 
 
+class AnchorDestinations(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.links = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            self.links.extend(value for key, value in attrs if key == "href" and value)
+
+
 def destinations(text):
-    """Extract inline destinations without misreading balanced URL parentheses."""
+    """Extract clickable HTML and Markdown destinations, preserving URL parentheses."""
     result, index = [], 0
     while index < len(text):
         if text[index] == "[":
@@ -56,7 +67,10 @@ def destinations(text):
                     continue
         index += 1
     result.extend(re.findall(r"^ {0,3}\[[^\]]+\]:\s*<?([^\s>]+)", text, flags=re.M))
-    return result
+    parser = AnchorDestinations()
+    parser.feed(text)
+    parser.close()
+    return result + parser.links
 
 
 def anchors(text):
@@ -87,7 +101,7 @@ def inspect(pages, registry, jobs):
             if parsed.scheme and parsed.scheme != "https":
                 errors.append(f"{name}: non-HTTPS destination {url}")
                 continue
-            if any(x in parsed.query.lower() for x in ("utm_", "fbclid=", "gclid=")):
+            if links.has_tracking_query(parsed.query):
                 errors.append(f"{name}: tracking destination {url}")
             target = None
             if url.startswith(WIKI):
