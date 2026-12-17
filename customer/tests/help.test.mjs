@@ -202,3 +202,24 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('100 Mbps Windows Ethernet link has a wired comparison, not a generic Wi-Fi checklist',()=>{
+  for(const os of ['Windows 10','Windows 11']){
+    const guide=buildHelpGuide(os+' Ethernet link speed is 100 Mbps instead of gigabit');
+    assert.equal(guide.steps[0].id,'ethernet-speed-read');
+    assert.equal(guide.firstActions.length,3);
+    assert.match(guide.steps[0].instructions.join(' '),/Get-NetAdapter -Physical.*LinkSpeed/);
+    assert.match(guide.steps[1].instructions.join(' '),/known.good.*cable.*gigabit/i);
+    assert.equal(guide.sources.length,2);
+  }
+  for(const issue of ['Windows 11 Wi-Fi link speed is 100 Mbps','Windows 11 Ethernet speed test is 100 Mbps','Mac Ethernet link speed is 100 Mbps','Windows 11 Ethernet link speed is 1000 Mbps']){
+    assert.equal(buildHelpGuide(issue).steps[0].id,'wifi-scope',issue);
+  }
+});
+
+test('switching from link-speed evidence to a generic outage leaves the old checks out of the draft',()=>{
+  const state=recordHelpOutcome(createHelpState('Windows 11 Ethernet link speed is 100 Mbps'),'done');
+  assert.equal(helpDraftRequest(state,'The Windows 11 wired Ethernet link speed is still 100 Mbps.').attemptedSteps.length,1);
+  assert.deepEqual(helpDraftRequest(state,'My Windows 11 Ethernet has no internet.').attemptedSteps,[]);
+  assert.deepEqual(updateHelpState(state,{issue:'My Windows 11 Ethernet has no internet.'}).outcomes,{});
+});
