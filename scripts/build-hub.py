@@ -96,6 +96,8 @@ def validate(tools: list[dict], jobs: list[dict]) -> None:
                 raise ValueError(f"Tracking parameter: {tool['id']}.{field}")
         if not isinstance(tool["platforms"], list) or not isinstance(tool["tags"], list):
             raise ValueError(f"List expected: {tool['id']}")
+        if any(not isinstance(platform, str) or not platform.strip() for platform in tool["platforms"]):
+            raise ValueError(f"{tool['id']}: supported platforms must be nonempty text")
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", tool["reviewedAt"]):
             raise ValueError(f"Invalid review date: {tool['id']}")
     for job in jobs:
