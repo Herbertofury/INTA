@@ -202,3 +202,30 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('missing desktop icons get a reversible Windows visibility check, not a file repair',()=>{
+  for(const os of [10,11]){
+    const state=createHelpState(`My desktop icons disappeared on Windows ${os}`);
+    assert.deepEqual(state.guide.steps.map(s=>s.id),['desktop-icon-scope','desktop-icon-view','desktop-icon-verify']);
+    assert.match(state.guide.steps[1].instructions.join(' '),/View → Show desktop icons.*if it is unchecked/is);
+    assert.match(state.guide.steps[2].instructions.join(' '),/File Explorer.*Desktop.*do not move/is);
+    assert.equal(state.guide.sources[0].url,SOURCES.windowsDesktopIcons.url);
+  }
+  const unknown=createHelpState('My desktop icons are gone');
+  assert.equal(unknown.guide.steps[0].id,'desktop-icon-scope');
+  assert.doesNotMatch(unknown.guide.steps.flatMap(s=>s.instructions).join(' '),/View → Show desktop icons|File Explorer/);
+  for(const issue of ['Windows 11 taskbar and desktop icons disappeared','Windows 11 desktop icons disappeared and the screen is black','Windows 11 desktop icons disappeared after I deleted files','Windows 11 the desktop icons are too big','Mac desktop icons disappeared','My Windows desktop files disappeared']){
+    assert.notEqual(createHelpState(issue).guide.steps[0].id,'desktop-icon-scope',issue);
+  }
+});
+
+test('desktop icon and slow PC evidence do not cross cases',()=>{
+  const icons='Windows 11 desktop icons are missing', slow='Windows 11 is slow';
+  for(const [from,to] of [[icons,slow],[slow,icons]]){
+    const s=recordHelpOutcome(createHelpState(from),'solved');
+    assert.equal(updateHelpState(s,{issue:to}).resolved,false);
+    assert.deepEqual(helpDraftRequest(s,to).attemptedSteps,[]);
+  }
+  const s=recordHelpOutcome(createHelpState(icons),'still');
+  assert.equal(helpDraftRequest(s,'Windows 11 desktop icons disappeared').attemptedSteps.length,1);
+});
