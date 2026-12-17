@@ -270,6 +270,22 @@ namespace Inta.Desktop
             return observed ? "some protection observations unavailable." : "no protection observations available.";
         }
 
+        private static string ApplicationInventoryCoverage(Dictionary<string, object> report)
+        {
+            if (report == null || !Object.Equals(Json.Get(report, "schemaVersion"), 1) ||
+                (Json.Get(report, "kind") as string) != "applications") return null;
+            var observations = Json.Get(report, "observations") as IList;
+            if (observations == null || observations.Count == 0) return null;
+            var summary = observations[0] as Dictionary<string, object>;
+            if (summary == null || (Json.Get(summary, "source") as string) != "Windows uninstall registry") return null;
+            object observed = Json.Get(summary, "registeredApplications"), unread = Json.Get(summary, "entriesUnavailable");
+            if (!(observed is int || observed is long) || !(unread is int || unread is long)) return null;
+            long observedCount = Convert.ToInt64(observed), unreadCount = Convert.ToInt64(unread);
+            if (observedCount < 0 || unreadCount <= 0) return null;
+            return observedCount == 0 ? "no application registrations observed; some entries could not be read."
+                : "partial inventory; some entries could not be read.";
+        }
+
         private async void RunOperation(string title, string[] args, bool setting, Action<object> completed = null)
         {
             Cancel(ref detailRequest); detailRequest = new CancellationTokenSource();
@@ -286,7 +302,9 @@ namespace Inta.Desktop
                 AddExport(args[0], result); AddBack();
                 var map = result as Dictionary<string, object>;
                 string coverage = args.Length == 2 && args[0] == "inspect" && args[1] == "security"
-                    ? EndpointProtectionCoverage(map) : null;
+                    ? EndpointProtectionCoverage(map) :
+                    args.Length == 2 && args[0] == "inspect" && args[1] == "applications"
+                        ? ApplicationInventoryCoverage(map) : null;
                 Status(map != null && Json.Text(map, "status") == "stopped" ? title + " stopped. Review the stage observations." :
                     coverage == null ? title + " completed." : title + ": " + coverage);
                 if (completed != null) completed(result);

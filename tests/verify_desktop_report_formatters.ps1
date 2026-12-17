@@ -38,3 +38,43 @@ if ($plain.Invoke($report, 0, $false).Contains('None reported.') -or
     throw 'The report cue changed an unrelated report mode or modified the input.'
 }
 'Verified both Workbench report formatters in memory without launching the app.'
+
+$applicationCoverage = [Delegate]::CreateDelegate(
+    [Func[Collections.Generic.Dictionary[string,object],string]],
+    $workspace.GetMethod('ApplicationInventoryCoverage', $flags))
+$noneObserved = 'no application registrations observed; some entries could not be read.'
+$partialInventory = 'partial inventory; some entries could not be read.'
+$summary = '{"source":"Windows uninstall registry","registeredApplications":0,"entriesUnavailable":3,"displayLimit":2000}'
+$envelope = '{"schemaVersion":1,"kind":"applications","observations":[' + $summary + ']}'
+$cases = @(
+    ,@($envelope, $noneObserved)
+    ,@($envelope.Replace('"registeredApplications":0', '"registeredApplications":7'), $partialInventory)
+    ,@($envelope.Replace('"entriesUnavailable":3', '"entriesUnavailable":0'), '')
+    ,@($envelope.Replace('"registeredApplications":0', '"registeredApplications":7').Replace('"entriesUnavailable":3', '"entriesUnavailable":0'), '')
+    ,@($envelope.Replace('"registeredApplications":0', '"registeredApplications":2147483648'), $partialInventory)
+    ,@($envelope.Replace('"entriesUnavailable":3', '"entriesUnavailable":2147483648'), $noneObserved)
+    ,@($envelope.Replace('"schemaVersion":1', '"schemaVersion":2'), '')
+    ,@($envelope.Replace('"schemaVersion":1', '"schemaVersion":"1"'), '')
+    ,@($envelope.Replace('"applications"', '"startup"'), '')
+    ,@($envelope.Replace('Windows uninstall registry', 'Other source'), '')
+    ,@($envelope.Replace($summary, 'null'), '')
+    ,@($envelope.Replace($summary, ''), '')
+    ,@($envelope.Replace('"entriesUnavailable":3,', ''), '')
+    ,@($envelope.Replace('"registeredApplications":0,', ''), '')
+    ,@($envelope.Replace('"entriesUnavailable":3', '"entriesUnavailable":true'), '')
+    ,@($envelope.Replace('"registeredApplications":0', '"registeredApplications":"0"'), '')
+    ,@($envelope.Replace('"entriesUnavailable":3', '"entriesUnavailable":-1'), '')
+    ,@($envelope.Replace('"registeredApplications":0', '"registeredApplications":-1'), '')
+)
+$checked = 0
+foreach ($case in $cases) {
+    [Collections.Generic.Dictionary[string,object]]$fixture = $serializer.DeserializeObject($case[0])
+    $before = $serializer.Serialize($fixture)
+    $status = [string]$applicationCoverage.Invoke($fixture)
+    if (-not [string]::Equals($status, $case[1], [StringComparison]::Ordinal) -or
+        -not [string]::Equals($before, $serializer.Serialize($fixture), [StringComparison]::Ordinal)) {
+        throw 'An application inventory status misreported coverage or changed the input.'
+    }
+    $checked++
+}
+"Verified $checked synthetic Workbench application inventory coverage cases without reading the registry."
