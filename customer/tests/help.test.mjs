@@ -202,3 +202,30 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('unexpected PC wake is not a generic slowdown or proof of a failing device',()=>{
+  for(const version of [10,11]){
+    const state=createHelpState(`Windows ${version} wakes itself from sleep`);
+    assert.deepEqual(state.guide.steps.map(s=>s.id),['sleep-wake-verify','sleep-wake-evidence','sleep-wake-compare']);
+    assert.match(state.guide.steps[0].instructions.join(' '),/Start → Power → Sleep/);
+    assert.match(state.guide.steps[1].instructions.join(' '),/powercfg \/lastwake.*no source.*inconclusive/is);
+    assert.equal(state.guide.sources[1].url,SOURCES.windowsWakeEvidence.url);
+  }
+  const unknown=createHelpState('My PC wakes up by itself after sleep');
+  assert.equal(unknown.guide.steps[0].id,'sleep-wake-verify');
+  assert.doesNotMatch(unknown.guide.steps.flatMap(s=>s.instructions).join(' '),/powercfg|Start → Power/);
+  for(const issue of ['Windows 11 will not wake from sleep','Windows 11 wakes from sleep normally','Windows 11 will not go to sleep','Windows 11 turns itself on after shutdown, not sleep','Mac wakes itself from sleep','Windows 11 wakes itself from sleep and smells like burning','Windows 11 screen stays black after sleep','My monitor wakes itself from sleep']){
+    assert.notEqual(createHelpState(issue).guide.steps[0].id,'sleep-wake-verify',issue);
+  }
+});
+
+test('sleep wake evidence cannot follow a different symptom in a request',()=>{
+  const wake='Windows 11 wakes up by itself after sleep', slow='Windows 11 runs slowly';
+  for(const [from,to] of [[wake,slow],[slow,wake]]){
+    const s=recordHelpOutcome(createHelpState(from),'solved');
+    assert.equal(updateHelpState(s,{issue:to}).resolved,false);
+    assert.deepEqual(helpDraftRequest(s,to).attemptedSteps,[]);
+  }
+  const s=recordHelpOutcome(createHelpState(wake),'still');
+  assert.equal(helpDraftRequest(s,'Windows 11 wakes itself from sleep').attemptedSteps.length,1);
+});
