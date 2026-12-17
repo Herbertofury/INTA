@@ -10,11 +10,11 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 from statistics import median
+from tempfile import NamedTemporaryFile
 from urllib.parse import parse_qs, urlsplit
-
-from playwright.sync_api import sync_playwright
 
 
 def check(value, message):
@@ -96,16 +96,22 @@ def benchmark(page, path):
     return result
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--html', type=Path, default=Path('site/index.html'))
-    parser.add_argument('--baseline', type=Path)
-    parser.add_argument('--browser', help='Explicit Chromium executable; defaults to the Playwright installation')
-    parser.add_argument('--output', type=Path, required=True)
-    args = parser.parse_args()
-    args.output.mkdir(parents=True, exist_ok=True)
-    report = {'artifact': str(args.html.resolve()),
-              'sha256': hashlib.sha256(args.html.read_bytes()).hexdigest(), 'checks': []}
+def write_receipt(path, report):
+    # Stage in the same directory so a consumer sees either complete receipt.
+    temp = None
+    try:
+        with NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent,
+                                prefix='.online-runtime-', delete=False) as stream:
+            temp = Path(stream.name)
+            stream.write(json.dumps(report, indent=2) + '\n')
+        os.replace(temp, path)
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
+
+
+def verify_runtime(args, report):
+    from playwright.sync_api import sync_playwright
     import runpy
     mission_test = runpy.run_path(str(Path(__file__).with_name('check-mission-board.py')))['check_mission_board']
     arcade_test = runpy.run_path(str(Path(__file__).with_name('check-training-arcade.py')))['check_training_arcade']
@@ -307,8 +313,29 @@ def main():
         report['externalRequests'] = requests
         report['browser'] = browser.version
         browser.close()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--html', type=Path, default=Path('site/index.html'))
+    parser.add_argument('--baseline', type=Path)
+    parser.add_argument('--browser', help='Explicit Chromium executable; defaults to the Playwright installation')
+    parser.add_argument('--output', type=Path, required=True)
+    args = parser.parse_args()
+    args.output.mkdir(parents=True, exist_ok=True)
+    receipt = args.output / 'online-runtime.json'
+    report = {'artifact': str(args.html.resolve()), 'checks': [], 'status': 'running'}
+    # Invalidate a previous pass even when the candidate HTML has not changed.
+    write_receipt(receipt, report)
+    try:
+        report['sha256'] = hashlib.sha256(args.html.read_bytes()).hexdigest()
+        verify_runtime(args, report)
+    except Exception as error:
+        report.update(status='failed', errorType=type(error).__name__)
+        write_receipt(receipt, report)
+        raise
     report['status'] = 'passed'
-    (args.output / 'online-runtime.json').write_text(json.dumps(report, indent=2) + '\n')
+    write_receipt(receipt, report)
     print(json.dumps(report, indent=2))
 
 
