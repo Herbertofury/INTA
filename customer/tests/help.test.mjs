@@ -202,3 +202,34 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('new scam exposure clears resolved notification checks in an unsent message or time request',()=>{
+  const original=recordHelpOutcome(createHelpState('Windows 11 Chrome notifications are spamming me'),'solved');
+  assert.equal(original.context.popup,'notification');
+  const draft='Windows 11 Chrome notification was a scam and I let the caller connect with AnyDesk';
+  for(const intent of ['message','schedule']){
+    const request=helpDraftRequest(original,draft,intent);
+    assert.equal(request.category,'popup');
+    assert.equal(request.popup,'remote');
+    assert.equal(request.intent,intent);
+    assert.equal(request.resolved,false);
+    assert.deepEqual(request.attemptedSteps,[]);
+    assert.equal(request.os,'windows11');
+    assert.equal(request.browser,'chrome');
+  }
+  const download=helpDraftRequest(original,'Windows 11 Chrome notification was a scam and I ran the downloaded installer');
+  assert.equal(download.popup,'downloaded');
+  assert.deepEqual(download.attemptedSteps,[]);
+});
+test('wording edits do not downgrade exposure or drop checks for the same scam',()=>{
+  const notice=recordHelpOutcome(createHelpState('Windows 11 Chrome notifications are spamming me'),'done');
+  const details=helpDraftRequest(notice,'Windows 11 Chrome notifications still spam the lower corner');
+  assert.equal(details.popup,'notification');
+  assert.equal(details.attemptedSteps.length,1);
+  const denied=helpDraftRequest(notice,'Windows 11 Chrome notification; I did not let the caller connect with AnyDesk');
+  assert.equal(denied.popup,'notification');
+  const remote=recordHelpOutcome(createHelpState('Windows 11 Chrome scam; I gave the caller remote access'),'done');
+  const reword=helpDraftRequest(remote,'Windows 11 Chrome notifications are spamming me too');
+  assert.equal(reword.popup,'remote');
+  assert.equal(reword.attemptedSteps.length,1);
+});

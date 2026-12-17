@@ -326,6 +326,15 @@ export function helpRequestContext(state,intent='message'){
   const summary=[c.issue||`Help with ${state.guide.title}`,c.part?`Selected part: ${c.part}`:'',c.model?`Model: ${c.model}`:'',c.os!=='unknown'?`Device: ${osLabel(c)}`:'',c.browser!=='unknown'?`Browser: ${HELP_BROWSERS.find(b=>b.id===c.browser)?.label}`:'',c.connection!=='unknown'?`Connection: ${c.connection}`:'',c.app?`App: ${c.app}`:'',c.buildSummary?`Virtual build notes (not detected hardware): ${c.buildSummary}`:'',attemptedSteps.length?'Checks:\n'+attemptedSteps.map(x=>`• ${x.title}: ${status[x.outcome]}`).join('\n'):''].filter(Boolean).join('\n');
   return {...c,service:state.guide.service,intent:intent==='schedule'?'schedule':'message',attemptedSteps,resolved:state.resolved,summary};
 }
+// A draft can disclose a more serious exposure before the guide is rerun.
+// Match affirmative events rather than an app name or a mention of remote access.
+function moreSeriousPopupDraft(previous,issue){
+  if(previous==='remote')return previous;
+  const text=issue.toLowerCase();
+  if(/\b(?:i (?:let|allowed) (?:the caller|them|the scammer) (?:to )?(?:connect|take control)|i gave (?:the caller|them|the scammer) remote access|(?:the caller|the scammer) (?:still controls|took control of) (?:my|the) (?:pc|computer|device))\b/u.test(text))return 'remote';
+  if(previous!=='downloaded'&&/\bi (?:ran|opened|installed|downloaded) (?:the |a |their )?(?:downloaded |fake |suspicious )?(?:installer|app|file)\b/u.test(text))return 'downloaded';
+  return previous;
+}
 /** A visitor can contact INTA before pressing Find my next step again. */
 export function helpDraftRequest(state,draft,intent='message'){
   const issue=clean(draft);
@@ -340,7 +349,9 @@ export function helpDraftRequest(state,draft,intent='message'){
   const model=changedCategory||ambiguousPrinter?inferred.model:inferred.model||prior.model;
   const os=inferred.os==='unknown'?prior.os:inferred.os;
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
-  const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
-  const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
+  const securityCase=category==='popup'||category==='malware';
+  const popup=changedCategory?inferred.popup:securityCase?moreSeriousPopupDraft(prior.popup,issue):prior.popup;
+  const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser||popup!==prior.popup;
+  const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:''}:{}),issue,category,model,os,browser,popup});
   return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
 }
