@@ -202,3 +202,24 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('Windows file search symptoms reach a targeted guide',()=>{
+  for(const issue of ['Windows Search can’t find my files','File Explorer search shows no results','Windows 11 file search misses known documents','Windows Search is not finding a file']){
+    assert.equal(createHelpState(issue).guide.category,'file-search',issue);
+  }
+});
+test('file search help confirms the known file before examining the index',()=>{
+  const g=buildHelpGuide({category:'file-search',os:'windows11'});
+  assert.deepEqual(g.steps.map(s=>s.id),['file-search-confirm','file-search-scope','file-search-index']);
+  assert.match(g.steps[0].instructions.join(' '),/see if it opens/i);
+  assert.match(g.steps[1].instructions.join(' '),/exact filename/);
+  assert.match(g.steps[2].instructions.join(' '),/Do not rebuild/);
+  assert.deepEqual(g.tools,[]);
+  assert.equal(g.sources[0].url,'https://support.microsoft.com/en-us/windows/experience/performance-optimization/search-indexing-in-windows');
+  assert.deepEqual(buildHelpGuide({category:'file-search',os:'macos'}).sources,[]);
+});
+test('Windows file search cannot displace data loss or email routing',()=>{
+  assert.equal(inferCategory('I deleted files and Windows Search shows no results'),'storage');
+  assert.equal(inferCategory('Outlook email search shows no results'),'email');
+  assert.notEqual(inferCategory('The File Explorer app is slow to open'),'file-search');
+});

@@ -7,6 +7,7 @@ export const HELP_CATEGORIES = Object.freeze([
   {id:'email', label:'Email', service:'email'},
   {id:'performance', label:'Slow PC & software', service:'windows'},
   {id:'memory', label:'Memory / RAM', service:'hardware'},
+  {id:'file-search', label:'Windows search can’t find a file', service:'windows'},
   {id:'storage', label:'Files & storage', service:'data-recovery'},
   {id:'display', label:'Monitor & graphics', service:'hardware'},
   {id:'power', label:'Power & startup', service:'hardware'},
@@ -64,6 +65,7 @@ export const SOURCES = Object.freeze({
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
+  fileSearch:{label:'Microsoft search indexing in Windows',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/search-indexing-in-windows'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
   memory:{label:'Intel memory form factor and compatibility guide',url:'https://www.intel.com/content/www/us/en/gaming/resources/how-much-ram-gaming.html'},
   processor:{label:'Intel processor upgrade compatibility',url:'https://www.intel.com/content/www/us/en/support/articles/000005682/processors.html'},
@@ -145,6 +147,7 @@ export function inferCategory(text='',part=''){
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
+  if(/\b(?:windows(?:\s+(?:10|11))?(?:\s+file)?\s+search|file explorer(?:.{0,18}\bsearch))\b.{0,60}\b(?:can.t find|cannot find|not finding|no results|no matches|doesn.t find|misses|not showing)\b/u.test(s))return 'file-search';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
   if(/monitor|display|screen|graphics|\bgpu\b/u.test(s))return 'display';
   if(/\bpsu\b|power supply|won.t (?:turn|power|start)|no power|battery/u.test(s))return 'power';
@@ -278,6 +281,24 @@ export function buildHelpGuide(input={}){
     base.questions=['os','app'];base.title='Separate the account from the app.';base.firstActions=['Keep the exact error message.','Try the provider’s official webmail site.','Do not send INTA your password or recovery codes.'];
     base.steps=[step('email-web','Check webmail first',['Open your email provider’s official website from your own bookmark or typed address.','Check whether you can sign in and see recent mail.','If webmail fails too, record that error; changing the desktop app may not help.'],'You know whether the account works independently of the app.',['outlook']),step('email-quota','Check storage and stuck mail',['Check mailbox and cloud-storage limits in the provider’s account settings.','Look in Outbox for a stuck large attachment. Save its contents before removing or changing it.','Try a small message to an address you own, if you want to test sending.'],'The mailbox has space and a small test can send and arrive.',['outlook','outlookWeb']),step('email-sync','Check the app connection',['In classic Outlook, check whether the status says Working Offline; the Send/Receive tab’s Work Offline control toggles that mode.','In new Outlook, use View → Sync when that option is available for your account. Other providers may use different controls.','If you recently changed the account password, sign in through the app’s official account prompt. Keep the password private.'],'The app reconnects and new messages appear.',['outlook']),step('email-handoff','Keep the account data safe',['If problems remain, record the app name, device and exact error.','Do not remove an account or delete its profile before checking that local mail and drafts are backed up.','Message INTA with the results of the webmail and app checks.'],'INTA can narrow the next step without risking locally stored messages.',['outlook'])];
     base.tools=[{...SOURCES.outlook,detail:'Steps are separated for new and classic Outlook.'}];
+  }else if(c.category==='file-search'){
+    base.questions=['os'];
+    base.title='Find out whether it’s the file or the search.';
+    base.firstActions=['Open the folder where you expect the file.','Search that folder for the exact filename.','Check the index only if you can open the file but search misses it.'];
+    base.steps=[
+      step('file-search-confirm','Open the folder before searching',[
+        'Go directly to the folder where you saved the file and see if it opens. If you use cloud storage, confirm the file is in the correct account and folder.',
+        'If the file does not exist where expected, treat it as a file-location or recovery issue, not an index problem. Do not delete or reset anything to make search work.',
+      ],'You know whether a specific file exists for the search test.'),
+      step('file-search-scope','Search the folder for a known filename',[
+        'Use the folder’s search box and enter the exact filename of a file you can open. Remove any date or type filters first.',
+        'Compare that result with the search that failed. If the name works but words inside the file do not, record the file type and which search you used.',
+      ],'You can narrow it down to search scope, filters, or matching the file name versus its contents.'),
+      step('file-search-index','Check which folders Windows indexes',[
+        isWindows(c)?'In Windows Settings, search for indexing options. Check whether the known file’s folder is included.':'If the affected device runs Windows, choose its version above. Otherwise use your device’s own file search settings.',
+        'Do not rebuild or broaden the index as a first step. If search still misses a known file, tell INTA the folder, file type and whether the file opens normally.',
+      ],'You have one known file to reproduce the missing search result.',isWindows(c)?['fileSearch']:[]),
+    ];
   }else if(c.category==='storage'){
     const loss=/missing|lost|delete|recover|click|grind|encrypt|ransom/u.test(c.issue.toLowerCase());
     base.questions=['os'];base.title=loss?'Protect the files before trying repairs.':'Let’s check your storage.';base.firstActions=['Tell us which drive or files are affected.','Check whether you have a separate working backup.','If files are missing or the drive is noisy, stop adding data to that drive.'];
