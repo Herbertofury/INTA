@@ -1,19 +1,25 @@
 # pwsh -NoProfile -File tests/verify_favorite_feedback.ps1
-# Real label setup, card initializer and pin callback; only fake controls and in-memory save results.
-# No WinForms, state directory, Windows Settings or shell operation is compiled.
+# Real label setup, card initializer, pin callback and launch feedback; only fake controls and in-memory results.
+# No WinForms, state directory, Windows Settings or real shell command is compiled.
 $ErrorActionPreference = 'Stop'
 $s = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../desktop/INTA.Desktop/FavoriteTweaksWindow.cs'))
-function Part([string]$from, [string]$to) {
-    $i = $s.IndexOf($from, [StringComparison]::Ordinal)
+function Part([string]$from, [string]$to, [string]$source = $s) {
+    $i = $source.IndexOf($from, [StringComparison]::Ordinal)
     if ($i -lt 0) { throw "Missing start: $from" }
-    $j = $s.IndexOf($to, $i, [StringComparison]::Ordinal)
+    $j = $source.IndexOf($to, $i, [StringComparison]::Ordinal)
     if ($j -le $i) { throw "Missing end: $to" }
-    $s.Substring($i, $j - $i)
+    $source.Substring($i, $j - $i)
 }
 $label = Part 'private readonly Label _feedback' 'private readonly Dictionary<FavoriteTweak'
 $setup = Part '_feedback.Padding =' 'layout.Controls.Add(_feedback'
 $cardPanel = Part 'var panel = new Panel {' 'if (!_highContrast) panel.BackColor'
 $pin = Part 'pin.CheckedChanged +=' 'actions.Controls.Add(pin);'
+$routeActions = Part ('if (isEndTask)' + [char]10 + '        {') 'var pin = new CheckBox'
+$routeResult = Part 'private void OpenRoute(' ([string][char]10 + '}')
+$interop = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../native/desktop/interop/FavoriteTweaks.cs')).Replace([string][char]13, '')
+$routeHelpers = Part 'internal static string SettingsUri' 'internal static string EndTaskStatus' $interop
+$routeConstants = [regex]::Matches($interop, '(?m)^        internal const string (?:EndTaskUnavailable|SettingsAction|EndTaskHelp) = [^\n]+;')
+if ($routeConstants.Count -ne 3) { throw 'Missing Favorite Tweaks route constants' }
 $power = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../desktop/INTA.Desktop/PowerWindow.cs'))
 $powerLabel = [regex]::Match($power, '(?m)^    private readonly Label _status = [^\r\n]+;')
 $powerStatus = [regex]::Match($power, '(?m)^    private void SetStatus\(string value\)\s*\{[^{}]*\}')
@@ -22,6 +28,7 @@ $code = @"
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 public sealed class FeedbackProof {
     enum DockStyle { Fill }
@@ -65,6 +72,8 @@ public sealed class FeedbackProof {
     }
     sealed class FavoriteTweaks {
         public const string BookmarkDescription = "Bookmark note";
+        $($routeConstants.Value -join [char]10)
+        $routeHelpers
         public int Writes;
         public bool Stored;
         public readonly bool[] Pins = new bool[2];
@@ -126,6 +135,82 @@ public sealed class FeedbackProof {
     void AttachPin(int card, Pin pin) {
         $pin
     }
+    sealed class ProcessStartInfo {
+        public string FileName { get; init; } = "";
+        public bool UseShellExecute { get; init; }
+    }
+    sealed class Process : IDisposable {
+        public static string Outcome = "";
+        public static readonly List<ProcessStartInfo> Calls = [];
+        public static int Disposed;
+        public static Process? Start(ProcessStartInfo info) {
+            Calls.Add(info);
+            return Outcome switch {
+                "reused" => null,
+                "win32" => throw new Win32Exception(5),
+                "invalid" => throw new InvalidOperationException("fake launch rejection"),
+                "started" => new Process(),
+                _ => throw new Exception("Unknown fake launch outcome")
+            };
+        }
+        public void Dispose() => Disposed++;
+    }
+    sealed class RouteActions {
+        public readonly List<(string Name, Action Click)> Controls = [];
+    }
+    sealed class RouteProof {
+        readonly FavoriteTweaks _favorites = new();
+        readonly Version _version;
+        $label
+        RouteProof(Version version) {
+            _version = version;
+            $setup
+        }
+        static (string, Action) ActionButton(string name, Action click) => (name, click);
+        RouteActions Register(bool isEndTask) {
+            var actions = new RouteActions();
+            $routeActions
+            return actions;
+        }
+        $routeResult
+        public static string Verify() {
+            int cases = 0;
+            foreach (int build in new[] { 19045, 22621, 26200 }) {
+                var proof = new RouteProof(new Version(10, 0, build));
+                if (proof.Register(false).Controls.Count != 0)
+                    throw new Exception("The unavailable ownership card must not request a route.");
+                var buttons = proof.Register(true).Controls;
+                var expected = build == 19045 ? new[] { "Microsoft guidance" }
+                    : new[] { "Open Windows settings", "Microsoft guidance" };
+                if (!buttons.Select(b => b.Name).SequenceEqual(expected))
+                    throw new Exception("Favorite Tweaks route availability or action name changed.");
+                foreach (var button in buttons)
+                foreach (string outcome in new[] { "started", "reused", "win32", "invalid" }) {
+                    Process.Outcome = outcome;
+                    Process.Calls.Clear();
+                    Process.Disposed = 0;
+                    button.Click();
+                    bool settings = button.Name == "Open Windows settings";
+                    string route = settings ? "ms-settings:developers" : "https://learn.microsoft.com/en-us/windows/advanced-settings/";
+                    string fallback = build >= 26200 ? "Settings > System > Advanced > Taskbar > End Task"
+                        : "Settings > System > For developers > End Task";
+                    string message = outcome is "started" or "reused"
+                        ? (settings ? "Requested Windows Settings. INTA did not change the preference."
+                            : "Requested Microsoft guidance in your browser.")
+                        : (settings ? "Windows Settings did not open. Go to " + fallback + " manually."
+                            : "Microsoft guidance could not open in your browser.");
+                    if (Process.Calls.Count != 1 || Process.Calls[0].FileName != route || !Process.Calls[0].UseShellExecute ||
+                        Process.Disposed != (outcome == "started" ? 1 : 0) || proof._favorites.Writes != 0 ||
+                        proof._feedback.Text != message ||
+                        proof._feedback.AccessibleName != "Favorite Tweaks status: " + message)
+                        throw new Exception("Favorite Tweaks route feedback did not match the fake handoff outcome.");
+                    cases++;
+                }
+            }
+            return "PASS: " + cases + " fake Favorite Tweaks route requests retained routes, failure guidance and honest status.";
+        }
+    }
+    public static string RunRoutes() => RouteProof.Verify();
     public static string Run() {
         var f = new FeedbackProof();
         var label = f._feedback;
@@ -187,3 +272,4 @@ public sealed class FeedbackProof {
 Add-Type -TypeDefinition $code -CompilerOptions '/warnaserror+'
 [FeedbackProof]::Run()
 [FeedbackProof]::RunPower()
+[FeedbackProof]::RunRoutes()
