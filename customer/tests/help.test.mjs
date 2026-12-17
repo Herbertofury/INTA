@@ -202,3 +202,48 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('garbled print has a scoped Windows guide and retains the official model link',()=>{
+  const state=createHelpState('My HP 9015e printer prints gibberish on Windows 11');
+  assert.equal(state.guide.steps[0].id,'printer-garbled-stop');
+  assert.equal(state.guide.steps[1].id,'printer-garbled-compare');
+  assert.match(state.guide.steps[0].instructions.join(' '),/cancel only your/i);
+  assert.match(state.guide.steps[1].instructions.join(' '),/printer’s own.*test page/i);
+  assert.equal(state.guide.tools[0].url,resolvePrinter('HP 9015e','windows11').url);
+  assert.equal(createHelpState('Windows 10 printer outputs random characters').guide.steps[0].id,'printer-garbled-stop');
+  for(const issue of ['Printer prints gibberish on Mac','Windows 11 printer prints blank pages','Windows 11 printer is offline','Windows 11 PDF shows garbled text before printing','Windows 11 printer does not print gibberish; it jams','Windows 11 printer characters look faded']){
+    assert.notEqual(createHelpState(issue).guide.steps[0].id,'printer-garbled-stop',issue);
+  }
+});
+test('garbled print wording retains checks but a different printer symptom drops them',()=>{
+  const typed='HP 9015e printer prints gibberish on Windows 11';
+  const generic='HP 9015e printer is offline on Windows 11';
+  const paraphrased='HP 9015e printer prints garbled text on Windows 11';
+  const special=recordHelpOutcome(createHelpState(typed),'done');
+  assert.ok(special.outcomes['printer-garbled-stop']);
+  assert.deepEqual(updateHelpState(special,{issue:paraphrased}).outcomes,special.outcomes);
+  assert.equal(helpDraftRequest(special,paraphrased).attemptedSteps.length,1);
+  for(const [start,next] of [[special,generic],[recordHelpOutcome(createHelpState(generic),'done'),typed]]){
+    assert.deepEqual(updateHelpState(start,{issue:next}).outcomes,{});
+    assert.deepEqual(helpDraftRequest(start,next).attemptedSteps,[]);
+  }
+});
+
+test('garbled print isolates the printer self-test from the optional Windows queue test',()=>{
+  for(const [version,settings] of [[11,/Bluetooth & devices/],[10,/Manage → Printer properties/]]){
+    const issue=`Windows ${version} printer prints garbled letters`;
+    const guide=buildHelpGuide(issue);
+    assert.equal(guide.steps[0].id,'printer-garbled-stop',issue);
+    const compare=guide.steps.find(s=>s.id==='printer-garbled-compare');
+    const route=guide.steps.find(s=>s.id==='printer-garbled-route');
+    assert.match(compare.instructions.join(' '),/own control panel.*unreadable too, stop here/);
+    assert.doesNotMatch(compare.instructions.join(' '),/Print Test Page/);
+    assert.match(route.instructions.join(' '),/jobs from different apps are garbled.*only if the queue is stable.*Print Test Page/is);
+    assert.match(route.instructions.join(' '),settings);
+    assert.match(route.instructions.join(' '),/stop rather than sending another job/i);
+    assert.ok(guide.sources.some(s=>s.url===SOURCES.printerAppTest.url));
+  }
+  for(const issue of ['Windows 11 printer prints normally but the PDF preview has garbled letters','Windows 11 printer does not print garbled letters; it jams']){
+    assert.notEqual(buildHelpGuide(issue).steps[0].id,'printer-garbled-stop',issue);
+  }
+});
