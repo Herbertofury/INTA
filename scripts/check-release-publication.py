@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 import urllib.request
 
 def require(value, message):
@@ -17,6 +18,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("phase", choices=("freshness", "prepare", "before", "after"))
     args = parser.parse_args()
+    receipt = Path("reports/release-publish.json")
+    if args.phase == "after":
+        # A failed readback must not let callers reuse an earlier success.
+        receipt.unlink(missing_ok=True)
     repository = os.environ["GITHUB_REPOSITORY"]
     source = os.environ["SOURCE_COMMIT"]
     tag = os.environ["RELEASE_TAG"]
@@ -85,9 +90,19 @@ def main():
         require(digest.hexdigest() == expected and size == local.stat().st_size,
                 "Downloaded release bytes differ: " + name)
         report["assets"].append({"name": name, "bytes": size, "sha256": expected, "url": url})
-    Path("reports").mkdir(exist_ok=True)
-    Path("reports/release-publish.json").write_text(json.dumps(report, indent=2) + "\n")
-    print(json.dumps(report, indent=2))
+    receipt.parent.mkdir(exist_ok=True)
+    rendered = json.dumps(report, indent=2)
+    pending_receipt = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=receipt.parent,
+                                         prefix=".release-publish-", delete=False) as stream:
+            pending_receipt = Path(stream.name)
+            stream.write(rendered + "\n")
+        pending_receipt.replace(receipt)
+    finally:
+        if pending_receipt is not None:
+            pending_receipt.unlink(missing_ok=True)
+    print(rendered)
 
 if __name__ == "__main__":
     main()
