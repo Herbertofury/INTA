@@ -487,9 +487,9 @@ def refresh(output, *, sources=SOURCES, page_media=False, seed=None, fetcher=fet
     try:
         with os.fdopen(fd, "wb") as stream:
             stream.write(payload)
-        os.replace(name, output)
         if os.name != "nt":
-            os.chmod(output, 0o644)
+            os.chmod(name, 0o644)
+        os.replace(name, output)
     finally:
         if os.path.exists(name):
             os.unlink(name)

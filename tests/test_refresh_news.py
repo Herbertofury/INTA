@@ -125,6 +125,28 @@ class NewsRefresh(unittest.TestCase):
                 m.refresh(path,sources=(broken,),fetcher=get)
             self.assertEqual(before,path.read_bytes())
 
+    @unittest.skipIf(m.os.name == "nt", "POSIX digest mode")
+    def test_digest_mode_failure_does_not_publish_new_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "digest.json"
+            old = b'{"schemaVersion":1,"items":[],"sources":[]}'
+            path.write_bytes(old)
+            path.chmod(0o600)
+            def get(url, *_args, **_kwargs):
+                return RSS, url
+
+            with patch.object(m.os, "chmod", side_effect=PermissionError("fixture mode failure")):
+                with self.assertRaisesRegex(PermissionError, "fixture mode failure"):
+                    m.refresh(path, sources=(source,), fetcher=get)
+            self.assertEqual(path.read_bytes(), old)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(list(Path(tmp).iterdir()), [path])
+
+            m.refresh(path, sources=(source,), fetcher=get)
+            self.assertNotEqual(path.read_bytes(), old)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o644)
+            self.assertEqual(list(Path(tmp).iterdir()), [path])
+
     def test_feed_freshness_survives_partial_failure_and_recovers(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "digest.json"
