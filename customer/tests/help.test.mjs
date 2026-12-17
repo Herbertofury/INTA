@@ -202,3 +202,32 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('Windows high contrast uses its own controls without changing unrelated accessibility settings',()=>{
+  for(const [version,path] of [[11,/Accessibility → Contrast themes.*None.*Apply/s],[10,/Ease of Access → High contrast.*Turn on high contrast to off/s]]){
+    const state=createHelpState(`Windows ${version} high contrast turned on by accident`);
+    assert.equal(state.context.category,'display');
+    assert.deepEqual(state.guide.steps.map(s=>s.id),['contrast-scope','contrast-setting','contrast-verify']);
+    assert.match(state.guide.steps[1].instructions.join(' '),path);
+    assert.match(state.guide.steps[1].instructions.join(' '),/Only change it if/);
+    assert.match(state.guide.steps[2].instructions.join(' '),/leave the system contrast setting alone/i);
+    assert.equal(state.guide.sources[0].url,SOURCES.windowsContrast.url);
+  }
+  const unknown=createHelpState('High contrast unexpectedly turned on');
+  assert.match(unknown.guide.steps[1].instructions[0],/Choose Windows 11 or Windows 10/);
+  assert.doesNotMatch(unknown.guide.steps[1].instructions.join(' '),/Toggle|Switch Turn on|select Apply/);
+  for(const issue of ['Mac high contrast','Windows 11 monitor says no signal','Windows 11 screen is not in high contrast','Windows 11 display color filters are on']){
+    assert.notEqual(createHelpState(issue).guide.steps[0].id,'contrast-scope',issue);
+  }
+});
+
+test('display checks reset when switching to or from high contrast, not for rewording',()=>{
+  const contrast='Windows 11 high contrast is stuck on', display='Windows 11 display flickers';
+  for(const [from,to] of [[contrast,display],[display,contrast]]){
+    const solved=recordHelpOutcome(createHelpState(from),'solved');
+    assert.equal(updateHelpState(solved,{issue:to}).resolved,false);
+    assert.deepEqual(helpDraftRequest(solved,to).attemptedSteps,[]);
+  }
+  const solved=recordHelpOutcome(createHelpState(contrast),'solved');
+  assert.equal(helpDraftRequest(solved,'Windows 11 high contrast unexpectedly turned on').resolved,true);
+});

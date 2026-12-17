@@ -36,6 +36,7 @@ export const POPUP_TYPES = Object.freeze([
   {id:'remote',label:'I let someone connect to the computer'},
 ]);
 export const SOURCES = Object.freeze({
+  windowsContrast:{label:'Microsoft Windows contrast theme settings',url:'https://support.microsoft.com/en-us/accessibility/windows/change-color-contrast-in-windows'},
   chromeNotifications:{label:'Chrome notification settings',url:'https://support.google.com/chrome/answer/3220216'},
   chromeAndroid:{label:'Chrome for Android notification settings',url:'https://support.google.com/chrome/answer/3220216?co=GENIE.Platform%3DAndroid&hl=en'},
   androidNotifications:{label:'Android app notification controls',url:'https://support.google.com/android/answer/9079661'},
@@ -146,7 +147,7 @@ export function inferCategory(text='',part=''){
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
-  if(/monitor|display|screen|graphics|\bgpu\b/u.test(s))return 'display';
+  if(/monitor|display|screen|graphics|\bgpu\b/u.test(s)||namesContrast(s))return 'display';
   if(/\bpsu\b|power supply|won.t (?:turn|power|start)|no power|battery/u.test(s))return 'power';
   if(/\bssd\b|\bhdd\b|storage|hard.?drive|disk|files/u.test(s))return 'storage';
   if(/cpu|processor|motherboard|case|cooling|fan|upgrade|build|hardware/u.test(s))return 'hardware';
@@ -188,6 +189,11 @@ export function resolvePrinter(value,os='unknown',issue=''){
 const step=(id,title,instructions,expected,sources=[],extra={})=>({id,title,instructions,expected,sources,...extra});
 const sourceLinks=(ids)=>ids.map(id=>SOURCES[id]).filter(Boolean);
 const isWindows=c=>c.os==='windows11'||c.os==='windows10';
+function namesContrast(issue){
+  return /\b(?:high[ -]contrast|contrast theme(?:s)?)\b/iu.test(issue)
+    && !/\b(?:not (?:in |using )?|no )high[ -]contrast\b|\b(?:no signal|black screen|won.t turn on)\b/iu.test(issue);
+}
+const contrastCase=c=>c.category==='display'&&(isWindows(c)||c.os==='unknown')&&namesContrast(c.issue);
 const isMobile=c=>['mobile','android','ios'].includes(c.os);
 const osLabel=c=>HELP_OS.find(o=>o.id===c.os)?.label||'your device';
 const NOTIFICATION_SETTINGS=Object.freeze({chrome:'chrome://settings/content/notifications',edge:'edge://settings/content/notifications',brave:'brave://settings/content/notifications',opera:'opera://settings/content/notifications'});
@@ -282,6 +288,15 @@ export function buildHelpGuide(input={}){
     const loss=/missing|lost|delete|recover|click|grind|encrypt|ransom/u.test(c.issue.toLowerCase());
     base.questions=['os'];base.title=loss?'Protect the files before trying repairs.':'Let’s check your storage.';base.firstActions=['Tell us which drive or files are affected.','Check whether you have a separate working backup.','If files are missing or the drive is noisy, stop adding data to that drive.'];
     base.steps=loss?[step('storage-preserve','Preserve the affected drive',['Do not install recovery software or save recovered files onto the affected drive.','If a drive is grinding, stop using it and power it down. Tell INTA about repeated clicking or other new sounds.','Avoid formatting, initializing or running repair commands before a recovery plan is agreed.'],'The drive stays available for an informed recovery attempt.',['drive']),step('storage-backup','Check independent copies',['Look for a separate backup, cloud recycle bin or version history using another device if available.','Record file names and the approximate time they disappeared.','Keep the original drive unchanged while you check the copies.'],'You may locate a safe copy without writing to the affected drive.',['drive']),step('storage-handoff','Ask INTA for a recovery plan',['Describe the drive model if known, the symptom and any damage.','Tell us whether the missing files have another copy.','Use Message INTA below before further repairs when the files are valuable.'],'The next action can prioritize the files’ value and the drive’s condition.',['drive'])]:[step('storage-space','Check available space',[isWindows(c)?'Open Settings → System → Storage to see which drive is nearly full.':'Open the device’s storage settings and check the affected drive.','Record the available space and the categories using it.','Before deleting anything, check your backup and identify what the files are.'],'You can distinguish low free space from a drive that is not detected.',['performance']),step('storage-review','Choose what to keep',['Move unique files only after confirming a separate backup.','Review cleanup choices individually; Downloads and Recycle Bin can contain files you still need.','If a drive vanishes or reports errors, stop cleanup and ask INTA to check its health.'],'Space is available without sacrificing wanted files.',['performance','drive']),step('storage-upgrade','Plan compatible storage',['Tell INTA the computer or motherboard model and your current drive type.','A SATA drive and an NVMe drive require different connections; the virtual PC’s selection does not prove your real computer supports either.','Include the capacity and what you use the computer for in your request.'],'A real compatibility and migration plan can be prepared.',['drive'])];
+  }else if(contrastCase(c)){
+    base.questions=['os'];base.title='Check the Windows contrast theme.';
+    base.firstActions=['Compare Windows Settings with the app where you noticed the colors.','Check which contrast setting is active without changing it.','Keep any contrast setting you rely on for readability.'];
+    base.steps=[
+      step('contrast-scope','Check where the colors changed',['Compare the Start menu or Windows Settings with two apps. A single app or website can have its own appearance setting.','Contrast themes change how text, links and buttons are drawn. Color filters, dark mode and monitor brightness are separate controls.','If you see no picture at all or the display says No signal, use the display connection checks instead.'],'You know whether to check a Windows-wide theme or the affected app.',['windowsContrast']),
+      step('contrast-setting','Review the contrast setting',c.os==='unknown'?['Choose Windows 11 or Windows 10 above to see the correct controls.','If the affected device is not Windows, use its own appearance settings or ask INTA for device-specific help.']: [c.os==='windows11'?'Open Settings → Accessibility → Contrast themes and note the selected theme.':'Open Settings → Ease of Access → High contrast and note the toggle and theme.','Only change it if the theme was turned on unintentionally and you do not rely on it. '+(c.os==='windows11'?'Choose None and select Apply.':'Switch Turn on high contrast to off.'),'Wait for the colors to redraw, then compare the same two places. If the setting was already off, leave it off and continue to the next check.'],'Windows Settings and other apps return to the expected appearance, or you have confirmed contrast is not the cause.',['windowsContrast']),
+      step('contrast-verify','Keep the setting that works for you',['If changing it made reading harder, reselect your previous contrast theme or turn high contrast back on.','If only one app is affected, leave the system contrast setting alone and review that app’s appearance options.','If it recurs or the setting is managed by work or school, report which displays or apps change and what setting is shown.'],'You keep the appearance you need without changing unrelated accessibility settings.',['windowsContrast'])
+    ];
+    base.tools=[{...SOURCES.windowsContrast,detail:'Official Windows 10 and 11 paths; no extra app or driver needed.'}];
   }else if(c.category==='display'){
     base.questions=['os'];base.title='Follow the picture from PC to monitor.';base.firstActions=['Check the monitor’s power and input selection.','Check both ends of the display cable.','Tell us whether the monitor says No signal or stays completely dark.'];
     base.steps=[step('display-input','Check the screen and input',['Use the monitor’s own menu to select the cable you connected: HDMI, DisplayPort or another labeled input.','Check its power light and plug connections.','If the PC has a separate graphics card, note which display port the cable uses.'],'The monitor shows its own menu and listens to the intended connection.',['display']),step('display-cable','Compare one part at a time',['Try a known-working cable or another monitor if you have one.','If using a laptop, disconnect an external display and check its built-in screen.','Note whether the computer makes normal startup sounds or shows keyboard lights.'],'The comparison narrows the issue to the screen, cable, output or computer.',['display']),step('display-wake','Check the display output',[isWindows(c)?'Press Windows + Ctrl + Shift + B once to restart the graphics driver; a beep or flicker may follow.':'Choose your operating system above for device-specific guidance.','If the screen remains blank, send INTA what you observed and any recent driver or hardware change.','Avoid repeatedly forcing shutdowns when work may still be running.'],'The picture returns or INTA has the results of the cable and output checks.',['display'])];
@@ -299,7 +314,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||'',contrastCase(c)?'contrast':''].join('|');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -342,5 +357,5 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  return helpRequestContext(changed||contrastCase(context)!==contrastCase(prior)?createHelpState(context):{...state,context},intent);
 }
