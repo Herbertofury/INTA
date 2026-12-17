@@ -202,3 +202,22 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('Windows files that open in the wrong app start with a one-file test',()=>{
+  const g=buildHelpGuide('My PDF files open in the wrong app on Windows 11');
+  assert.equal(g.category,'performance');
+  assert.equal(g.steps[0].id,'file-app-scope');
+  assert.match(g.steps[1].instructions.join(' '),/Open with/u);
+  assert.match(g.steps[2].instructions.join(' '),/Default apps.*file extension/u);
+  assert.ok(g.steps[2].sources.includes('windowsDefaultApps'));
+});
+test('Mac file associations use Get Info and keep broken files and web links out of the route',()=>{
+  const g=buildHelpGuide('My photos open in the wrong application on my Mac');
+  assert.match(g.steps[2].instructions.join(' '),/Get Info.*Change All/u);
+  assert.equal(buildHelpGuide('A PDF will not open on Windows 11').steps[0].id,'resource-observe');
+  assert.notEqual(buildHelpGuide('My email links open in the wrong browser').steps[0].id,'file-app-scope');
+});
+test('a draft about a crash does not carry checks from the file association guide',()=>{
+  const state=recordHelpOutcome(createHelpState('My PDF files open in the wrong app on Windows 11'),'done');
+  assert.deepEqual(helpDraftRequest(state,'My game keeps crashing on Windows 11').attemptedSteps,[]);
+});

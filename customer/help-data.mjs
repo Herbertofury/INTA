@@ -62,6 +62,8 @@ export const SOURCES = Object.freeze({
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
+  windowsDefaultApps:{label:'Microsoft Windows default apps by file type',url:'https://support.microsoft.com/en-us/windows/apps/change-default-apps-in-windows'},
+  macFileApps:{label:'Apple: choose which app opens a file',url:'https://support.apple.com/guide/mac-help/mh35597/mac'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
@@ -136,6 +138,12 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function wrongFileAppIssue(issue){
+  const s=issue.toLowerCase();
+  return /\b(?:files?|documents?|pdfs?|photos?|spreadsheets?|pictures?)\b/u.test(s)
+    && /\b(?:wrong (?:default )?(?:app|application|program)|file association|default app for)\b/u.test(s)
+    && !/\b(?:links?|won.t open|can.t open|will not open|corrupt(?:ed)?)\b/u.test(s);
+}
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
@@ -143,6 +151,7 @@ export function inferCategory(text='',part=''){
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
+  if(wrongFileAppIssue(s))return 'performance';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
@@ -289,6 +298,14 @@ export function buildHelpGuide(input={}){
     const damage=/smoke|spark|burning|swollen|liquid|spill/u.test(c.issue.toLowerCase());
     base.questions=['model'];base.title=damage?'Stop using the damaged equipment.':'Check the power path.';base.firstActions=damage?['Stop using the affected equipment.','Disconnect external power only if you can do so safely.','Tell INTA about the smell, spill, swelling or damage.']:['Check the outlet, power strip and cable.','Look for charging or power lights.','Note any beep or flashing-light pattern.'];
     base.steps=damage?[step('power-damage','Leave damaged parts alone',['Do not keep trying to start equipment that is smoking, sparking, swollen or liquid-damaged.','Do not open a power supply or puncture a battery.','Keep clear of an active electrical hazard and seek local emergency assistance if there is fire or immediate danger.'],'The damaged equipment is out of use while the situation is assessed.'),step('power-record','Describe the event',['Tell INTA the device model, what happened and whether it was connected to power.','Keep valuable files in mind; tell us if they have a separate backup.','Use the request controls below to arrange an assessment.'],'INTA can plan an appropriate hardware and data check.')]:[step('power-cable','Check external power',['Check that the cable or correct-rated charger is fully seated and the power strip is switched on.','Try an outlet you know works, if it is safe and accessible.','For a desktop, check the external power-supply switch; do not open the supply.'],'Power reaches the device or a particular outlet, adapter or cable is suspect.'),step('power-signs','Read the startup clues',['Press the normal power button once and observe lights, fans, beeps and the screen.','Record the exact beep or flashing pattern and the computer model.','If it sounds as though it starts but the screen is blank, use the Monitor & graphics guide.'],'You distinguish no power from a computer starting without a picture.',['display']),step('power-request','Match the replacement correctly',['Send INTA the computer model and the label from its charger or power supply, without serial numbers you do not need to share.','Connector shape alone does not establish electrical compatibility.','Ask for a checked replacement or diagnostic visit before purchasing parts.'],'The requested part can be checked against the real computer.')];
+  }else if(c.category==='performance'&&wrongFileAppIssue(c.issue)){
+    base.questions=['os','app'];base.title='Choose which app opens this type of file.';
+    base.firstActions=['Identify the affected file type.','Try the intended app on one familiar file first.','Change the default only for that file type if the one-file test works.'];
+    base.steps=[
+      step('file-app-scope','Check one file and its file type',['Pick a familiar local file, not an unexpected attachment. Note its extension, such as .pdf or .jpg.','Compare it with a second file of the same type. If only one file fails in the intended app, leave the default unchanged and tell INTA the error.'],'You can tell whether the problem is the app selected for that file type, or one file that still will not open.'),
+      step('file-app-once','Try the intended app once',[isWindows(c)?'In File Explorer, right-click the file and choose Open with. Choose an app you already trust and select Just once if the choice appears.':c.os==='macos'?'In Finder, Control-click the file and choose Open With, then pick the intended app.':'Open the intended app first and use its File → Open command for one known file.','If you cannot tell whether an option changes the default, cancel it and open the file from inside the app. Check that it opens correctly before making a permanent change.'],'The test file opens in the intended app without changing other file types.',c.os==='macos'?['macFileApps']:[]),
+      step('file-app-default','Change only the affected file type',isWindows(c)?['Open Settings → Apps → Default apps. Search for the exact file extension, including its dot, and note the current app before choosing the intended one.','Open another file of that same type to verify it. If needed, restore the previous app for that extension. Do not reset all defaults.']:c.os==='macos'?['In Finder, select a file of the affected type and open File → Get Info. Under Open with, note the previous app, choose the intended one, then select Change All for that file type only.','Open another file of the same type to verify it. To undo the change, use the same steps with the previous app.']:['Choose your operating system above for exact Windows or Mac steps.','Keep using the one-file option if you are not sure where this device manages defaults. Tell INTA which extension and app are involved.'],'Files of the intended type open in the right app. Other associations remain unchanged.',isWindows(c)?['windowsDefaultApps']:c.os==='macos'?['macFileApps']:[]),
+    ];
   }else if(c.category==='memory'||c.category==='performance'||c.category==='hardware'){
     base.questions=c.category==='performance'?['os','model','app']:['os','model'];base.title=c.category==='memory'?'Find out whether memory is the bottleneck.':c.category==='hardware'?'Choose parts that fit the real computer.':'Let’s find what is slowing things down.';
     base.firstActions=['Save your work and note when the problem happens.','Check which resource is busy during the slowdown.','Tell us the computer model and any recent changes.'];
@@ -299,7 +316,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,base.steps[0]?.id,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -340,7 +357,8 @@ export function helpDraftRequest(state,draft,intent='message'){
   const model=changedCategory||ambiguousPrinter?inferred.model:inferred.model||prior.model;
   const os=inferred.os==='unknown'?prior.os:inferred.os;
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
-  const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
+  const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser
+    ||category==='performance'&&wrongFileAppIssue(issue)!==wrongFileAppIssue(prior.issue);
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
   return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
 }
