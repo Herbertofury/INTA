@@ -62,6 +62,9 @@ export const SOURCES = Object.freeze({
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
+  windowsSleep:{label:'Microsoft’s Windows sleep instructions',url:'https://support.microsoft.com/en-us/windows/experience/power-battery/shut-down-sleep-or-hibernate-your-pc'},
+  windowsWakeEvidence:{label:'Microsoft’s wake-source command reference',url:'https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/powercfg-command-line-options#lastwake'},
+  windowsDesktopIcons:{label:'Microsoft’s desktop icon settings guide',url:'https://support.microsoft.com/en-us/windows/experience/personalization/customize-the-desktop-icons-in-windows'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
@@ -90,7 +93,7 @@ export const PRINTERS = Object.freeze([
 const LIMIT=1200, clean=(s,n=LIMIT)=>typeof s==='string'?s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/gu,'').trim().slice(0,n):'';
 const enumId=(value,options,fallback='unknown')=>options.some(x=>x.id===value)?value:fallback;
 export function safeHelpURL(url){
-  try {const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&['support.google.com','support.microsoft.com','support.mozilla.org','support.apple.com','support.brave.app','help.opera.com','help.vivaldi.com','www.malwarebytes.com','help.malwarebytes.com','www.bitdefender.com','support.hp.com','support.brother.com','epson.com','support.epson.com','www.usa.canon.com','www.seagate.com','www.intel.com'].includes(u.hostname)?u.href:null;}catch{return null;}
+  try {const u=new URL(url);return u.href===SOURCES.windowsWakeEvidence.url || u.protocol==='https:'&&!u.username&&!u.password&&['support.google.com','support.microsoft.com','support.mozilla.org','support.apple.com','support.brave.app','help.opera.com','help.vivaldi.com','www.malwarebytes.com','help.malwarebytes.com','www.bitdefender.com','support.hp.com','support.brother.com','epson.com','support.epson.com','www.usa.canon.com','www.seagate.com','www.intel.com'].includes(u.hostname)?u.href:null;}catch{return null;}
 }
 const modelWords=value=>clean(value,160).toLowerCase().replace(/[^a-z0-9]+/gu,' ').trim().split(/\s+/u).filter(Boolean);
 const printerBrands=value=>PRINTER_MANUFACTURERS.filter(m=>new RegExp(`\\b${m.id}\\b`,'iu').test(clean(value)));
@@ -136,6 +139,16 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function unexpectedSleepWake(issue){
+  return /\bsleep\b/iu.test(issue)
+    && /\bwak(?:e|es|ing)\b[^.!?]{0,22}\b(?:itself|by itself|on its own|unexpectedly|immediately)\b|\b(?:unexpectedly|immediately)\s+wakes?\b/iu.test(issue)
+    && !/\b(?:monitor|screen|display)\s+wakes?\b/iu.test(issue)
+    && !/\b(?:shutdown|shut ?down|won.t wake|(?:does|can|will) not wake|never wakes?|can.t wake)\b/iu.test(issue);
+}
+function missingDesktopIcons(issue){
+  return /\bdesktop (?:icons|shortcuts)\b[^.!?]{0,28}\b(?:disappeared|vanished|hidden|missing|gone|not showing)\b|\b(?:missing|lost|hidden) desktop (?:icons|shortcuts)\b/iu.test(issue)
+    && !/\b(?:taskbar|black screen|blank screen|screen (?:is |went )?(?:black|blank)|no signal|delet\w*)\b/iu.test(issue);
+}
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
@@ -145,6 +158,7 @@ export function inferCategory(text='',part=''){
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
+  if(unexpectedSleepWake(text)||missingDesktopIcons(text))return 'performance';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
   if(/monitor|display|screen|graphics|\bgpu\b/u.test(s))return 'display';
   if(/\bpsu\b|power supply|won.t (?:turn|power|start)|no power|battery/u.test(s))return 'power';
@@ -188,6 +202,12 @@ export function resolvePrinter(value,os='unknown',issue=''){
 const step=(id,title,instructions,expected,sources=[],extra={})=>({id,title,instructions,expected,sources,...extra});
 const sourceLinks=(ids)=>ids.map(id=>SOURCES[id]).filter(Boolean);
 const isWindows=c=>c.os==='windows11'||c.os==='windows10';
+function windowsHelpCase(c){
+  if(c.category!=='performance'||(!isWindows(c)&&c.os!=='unknown'))return '';
+  const wake=unexpectedSleepWake(c.issue),icons=missingDesktopIcons(c.issue);
+  if(wake===icons)return '';
+  return wake?'sleep-wake':'desktop-icons';
+}
 const isMobile=c=>['mobile','android','ios'].includes(c.os);
 const osLabel=c=>HELP_OS.find(o=>o.id===c.os)?.label||'your device';
 const NOTIFICATION_SETTINGS=Object.freeze({chrome:'chrome://settings/content/notifications',edge:'edge://settings/content/notifications',brave:'brave://settings/content/notifications',opera:'opera://settings/content/notifications'});
@@ -240,7 +260,48 @@ function malwareSteps(c){
 export function buildHelpGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
-  if(c.category==='popup'||c.category==='malware'){
+  const windowsCase=windowsHelpCase(c);
+  if(windowsCase==='desktop-icons'){
+    const windows=isWindows(c);
+    base.title='Find your missing desktop icons.';
+    base.intro='A hidden icon does not mean the file or app is gone.';
+    base.questions=['os'];
+    base.firstActions=['Check whether the taskbar and Start menu still work.','Notice whether all desktop icons are gone or only one.','Keep the desktop files and shortcuts unchanged while you check.'];
+    base.steps=[
+      step('desktop-icon-scope','Check what actually disappeared',[
+        'If the taskbar is also missing or the whole screen is blank, report that separately. The icon setting only affects the icons.',
+        'Check which icons used to be there. If you know actual files were deleted or are missing from a folder, use Files & storage instead.'],
+        'You can separate an icon display problem from a missing file or a blank screen.',windows?['windowsDesktopIcons']:[]),
+      step('desktop-icon-view','Check whether desktop icons are hidden',[
+        windows?'If all icons are hidden, right-click an empty part of the desktop and open View → Show desktop icons. Turn it on only if it is unchecked and you want the icons visible.':'Choose Windows 11 or Windows 10 above for the Windows steps. Other devices use different controls.',
+        'If it was already on, or if only one icon is missing, leave that setting as it is.'],
+        'If visibility was off, the existing icons come back without changing the files.',windows?['windowsDesktopIcons']:[]),
+      step('desktop-icon-verify','Look for the missing item without moving it',[
+        windows?'If the icon is still missing, open File Explorer and choose Desktop in the navigation pane. Note whether the item is listed. Do not move, delete or recreate files to test this.':'Use your device’s file manager to check its desktop folder, if it has one.',
+        windows?'If only a built-in icon such as Recycle Bin is missing, check Settings → Personalization → Themes → Desktop icon settings. That list does not restore personal files.':'Note whether the missing item was a built-in icon, an app shortcut or a personal file.'],
+        'You know whether the item still exists in the desktop folder or needs a separate check.',windows?['windowsDesktopIcons']:[])];
+    base.escalation='If your desktop items are still missing, tell INTA which items are affected, whether the taskbar works and whether the items appear in the desktop folder.';
+  }else if(windowsCase==='sleep-wake'){
+    const windows=isWindows(c);
+    base.title='Find out why the PC wakes on its own.';
+    base.intro='A screen turning off is not proof the computer slept. Check one deliberate sleep attempt before changing anything.';
+    base.questions=['os','model'];
+    base.firstActions=['Save your work and leave the computer on a ventilated surface.','Note whether it wakes without anyone touching it, and how soon.','Keep wake settings, scheduled tasks and drivers unchanged during the check.'];
+    base.steps=[
+      step('sleep-wake-verify','Check whether the PC really wakes from sleep',[
+        windows?'Choose Start → Power → Sleep when no important transfer or update is running. If Sleep is missing, note that and stop this check.':'Choose Windows 11 or Windows 10 above for its sleep check; do not assume the device uses Windows.',
+        'Leave the lid, keyboard and mouse alone. Note whether the computer returns on its own, not just whether the screen goes dark.',
+        'If the computer never appears to sleep, will not respond afterward or restarts instead, report that separately.'], 'You have an observed sleep-and-wake event, or a different symptom to report.',['windowsSleep']),
+      step('sleep-wake-evidence','Read the last recorded wake source',[
+        windows?'Only if it woke by itself after that test, open Command Prompt from Start and type powercfg /lastwake. This reads information and does not change settings.':'After identifying the operating system, use its own wake-history instructions.',
+        'Note the timestamp of the test and the source if the system names one. If it reports no source, an error or an older event, treat that as inconclusive.'],
+        'A reported source is a clue, not proof of a faulty part.',windows?['windowsWakeEvidence']:[]),
+      step('sleep-wake-compare','Send a clear comparison',[
+        'Note whether the wake happened on battery or plugged in and whether a dock or external mouse was connected.',
+        'Tell INTA the exact behavior and any wake-source result. On a managed computer, have IT review any proposed change to wake settings.'],
+        'INTA can investigate the reported conditions without disabling useful wake behavior.',[])];
+    base.escalation='If it keeps waking, report the test time, the device model and whether it was docked. Save your work and shut it down normally before packing it away.';
+  }else if(c.category==='popup'||c.category==='malware'){
     base.title=c.popup==='remote'?'Let’s secure the computer first.':c.category==='malware'?'Check suspicious software.':'Let’s stop those unwanted alerts.';
     base.intro='A website notification can look alarming without proving an infection. The kind of alert decides the next step.';
     base.questions=['os','browser','popup'];
@@ -299,7 +360,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,windowsCase,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -342,5 +403,6 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const changedWindowsCase=windowsHelpCase(context)!==windowsHelpCase(prior);
+  return helpRequestContext(changed||changedWindowsCase?createHelpState(context):{...state,context},intent);
 }
