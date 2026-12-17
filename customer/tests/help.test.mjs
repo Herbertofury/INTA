@@ -202,3 +202,26 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('Windows Update symptoms reach the update guide rather than generic PC help',()=>{
+  for(const issue of ['Windows Update stuck at 60%','Windows 11 update failed','Working on updates, do not turn off your computer','Windows Update says restart required']){
+    assert.equal(createHelpState(issue).guide.category,'windows-update',issue);
+  }
+});
+test('Windows Update instructions separate active installation from a failure back at the desktop',()=>{
+  const guide=buildHelpGuide({issue:'Windows Update stuck on Windows 11',os:'windows11'});
+  assert.equal(guide.firstActions.length,3);
+  assert.deepEqual(guide.steps.map(s=>s.id),['update-state','update-desktop','update-proof']);
+  assert.match(guide.steps[0].instructions.join(' '),/connected to power.*do not force/i);
+  assert.match(guide.steps[1].instructions.join(' '),/only once.*desktop/i);
+  assert.match(guide.steps[2].instructions.join(' '),/Update history.*KB/);
+  assert.deepEqual(guide.tools,[]);
+  assert.equal(guide.sources[0].url,'https://support.microsoft.com/en-us/windows/deployment/updates-lifecycle/troubleshoot-problems-updating-windows');
+});
+test('Windows Update routing preserves hardware and data loss priority',()=>{
+  assert.equal(inferCategory('Windows Update froze and the laptop is smoking'),'power');
+  assert.equal(buildHelpGuide({category:'windows-update',issue:'Windows Update froze and the laptop is smoking'}).steps[0].id,'power-damage');
+  assert.equal(inferCategory('I lost files after Windows Update'),'storage');
+  assert.notEqual(inferCategory('My game update failed on Windows 11'),'windows-update');
+  assert.notEqual(inferCategory('Windows 11 May update made my mouse lag'),'windows-update');
+});
