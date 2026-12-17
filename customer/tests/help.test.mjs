@@ -202,3 +202,23 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('oversized Chrome page gets zoom checks, not cable troubleshooting',()=>{
+  const g=buildHelpGuide('Text is too big on one website in Chrome on Windows 11');
+  assert.equal(g.category,'display');
+  assert.equal(g.steps[0].id,'display-size-scope');
+  assert.match(g.steps[1].instructions.join(' '),/Chrome’s menu.*Zoom/u);
+  assert.ok(g.steps[1].sources.includes('chromeZoom'));
+});
+test('Windows sizing separates text size from whole-display scale and excludes blank screens',()=>{
+  const g=buildHelpGuide('Everything looks too small on my Windows 11 monitor');
+  assert.match(g.steps[2].instructions.join(' '),/Accessibility → Text size.*System → Display/u);
+  assert.equal(buildHelpGuide('My monitor says No signal after changing display scale').steps[0].id,'display-input');
+  assert.equal(buildHelpGuide('My monitor is smoking and display scale changed').steps[0].id,'power-damage');
+});
+test('changing from font size to a blank display removes stale completed scale checks from a draft',()=>{
+  const state=recordHelpOutcome(createHelpState('Text is too small on my Windows 11 screen'),'still');
+  const draft=helpDraftRequest(state,'My Windows 11 monitor has no signal');
+  assert.deepEqual(draft.attemptedSteps,[]);
+  assert.doesNotMatch(draft.summary,/Checks:/u);
+});
