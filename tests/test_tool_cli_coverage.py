@@ -24,6 +24,15 @@ class Coverage(unittest.TestCase):
         self.assertEqual(rows["fake-tool"]["status"], "ready")
         self.assertEqual(rows["unpinned"]["status"], "needs-tool-review")
 
+    def test_explicit_null_record_is_invalid_not_unreviewed(self):
+        self.assertEqual(control.audit(self.catalog, self.ledger)["tools"]["unpinned"]["status"],
+                         "needs-tool-review")
+        self.ledger["tools"]["unpinned"] = None
+        for check in (control.audit, control.public_portal_coverage):
+            with self.subTest(check=check.__name__):
+                with self.assertRaisesRegex(ValueError, "unpinned: invalid reviewed scope"):
+                    check(self.catalog, self.ledger)
+
     def test_partial_is_not_full_even_with_one_tested_operation(self):
         self.tool["scope"] = "partial"
         row = control.audit(self.catalog, self.ledger)["tools"]["fake-tool"]

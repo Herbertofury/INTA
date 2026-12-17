@@ -87,10 +87,10 @@ def audit(catalog, ledger, now=None):
         raise ValueError("coverage refers to a tool that isn't in the catalog")
     rows = {}
     for tool_id in sorted(ids):
-        entry = entries.get(tool_id)
-        if entry is None:
+        if tool_id not in entries:
             rows[tool_id] = {"status": "needs-tool-review", "tested": [], "candidate": [], "missing": []}
             continue
+        entry = entries[tool_id]
         if not isinstance(entry, dict) or entry.get("scope") not in {"partial", "complete"}:
             raise ValueError(f"{tool_id}: invalid reviewed scope")
         required = entry.get("requiredOperations")
