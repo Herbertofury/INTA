@@ -202,3 +202,29 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('printer offline starts by separating printer readiness from one Windows queue',()=>{
+  const guide=buildHelpGuide('My Brother HL-L2350DW printer says offline on Windows 11');
+  assert.equal(guide.steps[0].id,'printer-offline-scope');
+  assert.match(guide.steps[0].instructions.join(' '),/another computer/u);
+  assert.match(guide.steps[1].instructions.join(' '),/same.*network/u);
+  assert.match(guide.steps[2].instructions.join(' '),/Open print queue/u);
+  assert.ok(guide.steps[2].sources.includes('printerOffline'));
+  assert.equal(guide.printer.match.id,'brother-hll2350dw');
+});
+test('older and unknown devices get suitable offline steps without disturbing jam or queue guides',()=>{
+  const win10=buildHelpGuide('My USB printer is offline on Windows 10');
+  assert.match(win10.steps[1].instructions.join(' '),/USB cable/u);
+  assert.match(win10.steps[2].instructions.join(' '),/Use Printer Offline/u);
+  const unknown=buildHelpGuide('The printer is offline');
+  assert.doesNotMatch(unknown.steps[2].instructions.join(' '),/Use Printer Offline/u);
+  for(const issue of ['The printer is offline because of a paper jam','The print job is stuck in the queue']){
+    assert.equal(buildHelpGuide(issue).steps[0].id,'printer-ready',issue);
+  }
+});
+test('changing a same-printer draft from offline to paper jam clears offline checks',()=>{
+  const state=recordHelpOutcome(createHelpState('My Brother HL-L2350DW printer says offline on Windows 11'),'still');
+  const draft=helpDraftRequest(state,'My Brother HL-L2350DW printer has a paper jam on Windows 11');
+  assert.deepEqual(draft.attemptedSteps,[]);
+  assert.doesNotMatch(draft.summary,/Checks:/u);
+});
