@@ -274,7 +274,7 @@ function openActivity(){
     else location.hash='account';
   }));
 }
-function openContact(){companion?.setContext('contact');openInfo('A real person. Right here.',`<p>Tell us what’s happening, ask a question, or just start with “my computer is being weird.” That works too.</p><div class="contact-options"><div class="contact-option"><span aria-hidden="true">☎</span><a href="tel:+17206219202"><b>720-621-9202</b><small>Call INTA Computer Services</small></a><button class="text-button" data-copy="720-621-9202" aria-label="Copy phone number">Copy</button></div><div class="contact-option"><span aria-hidden="true">✉</span><a href="mailto:herb@intacomputerservices.com"><b>herb@intacomputerservices.com</b><small>Email us in your own words</small></a><button class="text-button" data-copy="herb@intacomputerservices.com" aria-label="Copy email address">Copy</button></div></div><p class="field-note">Request help anytime. Responses and visits are arranged personally; this page does not show a live availability status.</p><button class="button primary" id="contact-request">Start a request</button>`,'LET’S TALK');$('#contact-request').addEventListener('click',()=>{hideDialog(infoDialog);openRequest();});}
+function openContact(){companion?.setContext('contact');openInfo('A real person. Right here.',`<p>Tell us what’s happening, ask a question, or just start with “my computer is being weird.” That works too.</p><div class="contact-options"><div class="contact-option"><span aria-hidden="true">☎</span><a href="tel:+17206219202"><b>720-621-9202</b><small>Call INTA Computer Services</small></a><button class="text-button" data-copy="720-621-9202" aria-label="Copy phone number">Copy</button></div><div class="contact-option"><span aria-hidden="true">✉</span><a href="mailto:herb@intacomputerservices.com"><b>herb@intacomputerservices.com</b><small>Email us in your own words</small></a><button class="text-button" data-copy="herb@intacomputerservices.com" aria-label="Copy email address">Copy</button></div></div><div id="contact-copy-fallback" hidden><label for="contact-copy-value">Contact detail to copy</label><textarea id="contact-copy-value" readonly rows="2" aria-describedby="contact-copy-instructions"></textarea><p id="contact-copy-instructions" class="field-note">Select the text and use your device’s Copy command.</p></div><p class="field-note">Request help anytime. Responses and visits are arranged personally; this page does not show a live availability status.</p><button class="button primary" id="contact-request">Start a request</button>`,'LET’S TALK');$('#contact-request').addEventListener('click',()=>{hideDialog(infoDialog);openRequest();});}
 async function openRecentActivity(){
   openInfo('Recent site activity.','<p id="shared-activity-reading" role="status">Checking recent anonymous updates…</p>','AROUND INTA');
   const output=$('#shared-activity-reading'),items=await sharedActivity.recent();
@@ -551,8 +551,23 @@ function showEmailHandoff(data){
 }
 function showSavedReceipt(request){companion?.setRequestState?.('confirm');form.hidden=true;$('.form-progress').hidden=true;$('#request-success').hidden=false;$('#request-title').textContent='One less thing on your mind.';$('#request-success').innerHTML=`<div class="success-mark" aria-hidden="true">✓</div><h3 class="success-title">Your request is saved.</h3><p class="receipt-note">You can find it in My space. This is a request receipt, not a confirmed appointment. This private preview does not send a technician notification; please call or email INTA when you’re ready to arrange service.</p><div class="success-reference"><span>YOUR REFERENCE</span><b>${esc(request.reference)}</b></div><div class="success-actions"><button class="button primary" id="receipt-account">View my requests</button><button class="button secondary" id="receipt-download">Save a copy</button><a class="button secondary" href="${esc(emailRequestURL(request))}">Email INTA</a></div>`;$('#receipt-account').addEventListener('click',()=>{hideDialog(requestDialog);location.hash='account';if(currentView==='account')renderAccount();});$('#receipt-download').addEventListener('click',()=>downloadText(`INTA-${request.reference}.txt`,receiptText(request)));companion?.setContext('success');}
 function downloadText(filename,text){const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'})),link=document.createElement('a');link.href=url;link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-async function copyText(text){try{await navigator.clipboard.writeText(text);toast('Copied.');}catch{openInfo('Copy this when you’re ready.',`<textarea readonly rows="6" aria-label="Text to copy">${esc(text)}</textarea><p class="field-note">Select the text and use your device’s Copy command.</p>`);}}
-document.addEventListener('click',event=>{const button=event.target.closest('[data-copy]');if(button)copyText(button.dataset.copy);});
+let copyAttempt=0;
+async function copyText(text,button){
+  const attempt=++copyAttempt,inInfo=infoDialog.contains(button);
+  const current=()=>attempt===copyAttempt&&button.isConnected&&(!inInfo||(infoDialog.open&&infoDialog.contains(button)));
+  const fallback=inInfo&&button.closest('.contact-option')?$('#contact-copy-fallback'):null;
+  try{await navigator.clipboard.writeText(text);if(current())toast('Copied.');}
+  catch{
+    if(!current())return;
+    if(!fallback){openInfo('Copy this when you’re ready.',`<textarea readonly rows="6" aria-label="Text to copy">${esc(text)}</textarea><p class="field-note">Select the text and use your device’s Copy command.</p>`);return;}
+    const field=$('#contact-copy-value');
+    field.value=text;
+    fallback.hidden=false;
+    if(document.activeElement===button){field.focus();field.select();}
+    else toast('Automatic copying is unavailable. Use the Contact detail to copy field.');
+  }
+}
+document.addEventListener('click',event=>{const button=event.target.closest('[data-copy]');if(button)copyText(button.dataset.copy,button);});
 window.addEventListener('pagehide',()=>{arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();companion?.pause();});
 window.addEventListener('pageshow',event=>{if(event.persisted){syncCompanionLifecycle();if(currentView==='account')renderAccount();}});
 route();
