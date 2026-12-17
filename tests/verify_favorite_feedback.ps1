@@ -2,7 +2,7 @@
 # Real label setup, card initializer, pin callback and launch feedback; only fake controls and in-memory results.
 # No WinForms, state directory, Windows Settings or real shell command is compiled.
 $ErrorActionPreference = 'Stop'
-$s = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../desktop/INTA.Desktop/FavoriteTweaksWindow.cs'))
+$s = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../desktop/INTA.Desktop/FavoriteTweaksWindow.cs')).Replace("`r`n", "`n")
 function Part([string]$from, [string]$to, [string]$source = $s) {
     $i = $source.IndexOf($from, [StringComparison]::Ordinal)
     if ($i -lt 0) { throw "Missing start: $from" }
