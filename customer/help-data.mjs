@@ -59,6 +59,7 @@ export const SOURCES = Object.freeze({
   printerWindows:{label:'Microsoft printer connection and printing help',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-printer-connection-and-printing-problems-in-windows'},
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
+  ethernetWindows:{label:'Microsoft Windows Ethernet troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-ethernet-connection-problems-in-windows'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
@@ -136,6 +137,7 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+const selfAssignedAddress=issue=>/\b169\.254(?:\.\d{1,3}\.\d{1,3})?\b/u.test(issue);
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
@@ -143,6 +145,7 @@ export function inferCategory(text='',part=''){
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
+  if(selfAssignedAddress(s))return 'wifi';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
@@ -271,6 +274,16 @@ export function buildHelpGuide(input={}){
       step('printer-driver','Use the exact model’s official software',[printer.match?`Open the verified ${printer.match.model} page below.`:'Use the manufacturer lookup below and match every character of the model on the printer label.',c.os==='unknown'?'Select the operating-system version of the computer that will use the printer.':`On that page, select ${osLabel(c)} and its exact version. Do not trust automatic detection if you are browsing on another device.`,'Choose the recommended driver or setup package only when the vendor lists it for that model and OS. Follow its connection timing; a driver cannot fix a paper jam.'],'The matching vendor setup completes and a small test document prints. If the OS is not listed, ask INTA about a supported alternative.',['printerWindows','printerMac'])];
     base.tools=printer.match?[{label:`${printer.match.model} — official drivers & downloads`,url:printer.match.url,detail:printer.note}]:printer.manufacturers.map(m=>({label:`${m.label} — official model lookup`,url:m.url,detail:'Enter your exact model, then choose the operating system. This is a lookup page, not an installer.'}));
     base.escalation='Still offline or no matching driver? Send the full model, device, connection type, exact error and completed checks to INTA.';
+  }else if(c.category==='wifi'&&selfAssignedAddress(c.issue)){
+    const wired=/\b(?:wired|ethernet)\b/iu.test(c.issue);
+    base.questions=['os'];base.title='Check why the device did not get a network address.';
+    base.intro='When Windows is set to obtain an address automatically, a 169.254 address can mean that it did not receive one from the network. Check the active connection before assuming the router is broken.';
+    base.firstActions=['Read the address from the adapter actually in use.','Compare another device on the same network.','Keep the existing IP settings until you know what failed.'];
+    base.steps=[
+      step('address-current','Check the active adapter and gateway',isWindows(c)?['Open Command Prompt and run ipconfig. In the active Ethernet or Wi-Fi section, check the IPv4 Address and Default Gateway.','Ignore disconnected, virtual and VPN adapter entries for this check. An address starting with 169.254 and no gateway on the active adapter suggests it did not get its usual network address. Do not paste the full command output in a support request.']:['Choose the device above for its steps. In its network settings, check the active connection’s IPv4 address and whether a gateway or router is listed.','An address that starts with 169.254 may be self-assigned. Do not treat the address of an unused adapter as the active connection.'],'You know whether this clue applies to the connection that actually failed.',[wired?'ethernetWindows':'wifi']),
+      step('address-compare','Compare the same network on another device',wired?['Check that the cable is connected at both ends. If it is safe and in scope, try a known-working Ethernet cable or approved port.','Check a second trusted device on the same network. If it is also affected, note that before changing the first computer.']:['Confirm the intended Wi-Fi network and check a second trusted device on that network. Turn off mobile data only for that comparison if it is safe to do so.','If a wired device is affected, first check both ends of its existing cable. On a managed network, ask before moving to other ports.'],'The comparison helps distinguish one connection from a shared network problem.',[wired?'ethernetWindows':'wifi']),
+      step('address-next','Keep the current settings and share the result',['If several devices cannot get an address, contact the network owner or INTA. If only one is affected, report the connection type, whether the active adapter had a gateway, and the comparison results.','Do not guess a static IP, factory-reset the router, or change managed settings. A gateway being listed is a clue, not proof that the internet works.'],'INTA can investigate address assignment without losing existing network settings.',[wired?'ethernetWindows':'wifi']),
+    ];
   }else if(c.category==='wifi'){
     base.questions=['os'];base.title='Find where the connection stops.';base.firstActions=['Check one other device on the same Wi-Fi.','Read the router or modem’s status lights.','Tell us whether one device or every device is affected.'];
     base.steps=[step('wifi-scope','Compare two devices',['On the affected device, try two familiar websites.','Try the same sites on another device using the same Wi-Fi, with mobile data off for the comparison.','If only one website fails, note that name; it may be a site issue.'],'One-device trouble points toward that device; multiple devices suggest the router or service.',['wifi']),step('wifi-radio','Check the affected device',[isWindows(c)?'Open Settings → Network & internet. Make sure Airplane mode is off and Wi-Fi is on.':'Open the device’s network settings. Make sure Wi-Fi is enabled and airplane mode is off.','Choose the network you recognize and check its connection status.','Move closer to the router for a quick signal comparison.'],'The device joins the intended network with a usable signal.',['wifi']),step('wifi-router','Check the shared connection',['Check the cables between modem, router and wall connection.','If all devices are affected, check your provider’s outage page using mobile data.','If the provider reports no outage, follow your router’s normal restart instructions when others are ready. A restart interrupts connected calls; avoid the factory-reset button.'],'Devices reconnect after the router finishes starting, or an outage is confirmed.',['wifi']),step('wifi-next','Run the appropriate guided check',[c.os==='windows11'?'Open the Get Help app and search for the Network and Internet troubleshooter.':c.os==='windows10'?'Open Settings → Network & Internet → Status → Network troubleshooter.':'Use the device or router manufacturer’s connection guide, or ask INTA for the exact next step.','Record the result and whether a wired connection works if you can test one.','Send those details to INTA if the issue continues.'],'You have a specific failed connection stage, not just “the internet is broken.”',['wifi'])];
@@ -299,7 +312,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,base.steps[0]?.id,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -340,7 +353,8 @@ export function helpDraftRequest(state,draft,intent='message'){
   const model=changedCategory||ambiguousPrinter?inferred.model:inferred.model||prior.model;
   const os=inferred.os==='unknown'?prior.os:inferred.os;
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
-  const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
+  const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser
+    ||category==='wifi'&&selfAssignedAddress(issue)!==selfAssignedAddress(prior.issue);
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
   return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
 }
