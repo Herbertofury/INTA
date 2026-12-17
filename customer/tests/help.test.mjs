@@ -202,3 +202,26 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('Windows display flicker uses a read-only comparison, distinct from blank screens',()=>{
+  for(const os of ['Windows 10','Windows 11']){
+    const guide=buildHelpGuide('My monitor keeps flickering on '+os);
+    assert.equal(guide.steps[0].id,'display-flicker-compare');
+    assert.equal(guide.firstActions.length,3);
+    assert.match(guide.steps[0].instructions.join(' '),/Ctrl \+ Shift \+ Esc/);
+    assert.match(guide.steps[1].instructions.join(' '),/Task Manager.*flickers.*driver.*stays steady.*app/);
+    assert.ok(guide.sources.some(x=>x.url.endsWith('/troubleshoot-screen-flickering-in-windows')));
+  }
+  for(const issue of ['My monitor is flickering on my Mac','My screen flickers','Windows 11 monitor says No signal and flickers','The Windows 11 monitor is blank']){
+    assert.equal(buildHelpGuide(issue).steps[0].id,'display-input',issue);
+  }
+});
+
+test('a changed display symptom drops stale checks from the unsent request',()=>{
+  const original=recordHelpOutcome(createHelpState('Windows 11 monitor is flickering'),'still');
+  const revised=helpDraftRequest(original,'The Windows 11 screen keeps flickering in this app');
+  assert.equal(revised.attemptedSteps.length,1);
+  const changed=helpDraftRequest(original,'The Windows 11 monitor says No signal');
+  assert.deepEqual(changed.attemptedSteps,[]);
+  assert.deepEqual(updateHelpState(original,{issue:'My monitor says No signal'}).outcomes,{});
+});
