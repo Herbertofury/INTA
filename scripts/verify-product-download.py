@@ -48,16 +48,20 @@ CREATOR_PINS = {
 }
 
 
-def recovery_references():
-    """Catalog and guide references can veto a pin, never supply its hash."""
+def read_release_json(relative_path):
     def unique_fields(pairs):
         obj = dict(pairs)
         if len(obj) != len(pairs):
             raise ValueError("Duplicate release field")
         return obj
 
-    catalog = json.loads((ROOT / "data/product-releases.json").read_text(encoding="utf-8"),
-                         object_pairs_hook=unique_fields)
+    return json.loads((ROOT / relative_path).read_text(encoding="utf-8"),
+                      object_pairs_hook=unique_fields)
+
+
+def recovery_references():
+    """Catalog and guide references can veto a pin, never supply its hash."""
+    catalog = read_release_json("data/product-releases.json")
     recovery, = [p for p in catalog["products"] if p["id"] == "rescue"]
     guide = (ROOT / "docs/rescue.md").read_text(encoding="utf-8")
     # The standalone utility is linked only from the guide, not a separate Hub card.
@@ -97,8 +101,8 @@ def approved_recovery():
 
 def approved_downloads():
     """Bind the reviewed file sizes and hashes to the exact Hub download cards."""
-    catalog = json.loads((ROOT / "data/product-releases.json").read_text(encoding="utf-8"))
-    android = json.loads((ROOT / "mobile/android/upgrade-baseline.json").read_text(encoding="utf-8"))
+    catalog = read_release_json("data/product-releases.json")
+    android = read_release_json("mobile/android/upgrade-baseline.json")
     # Refresh from each tag's SHA256SUMS and independently compare the uploaded
     # assets before moving these pins. Android already owns its upgrade hash.
     pins = {
