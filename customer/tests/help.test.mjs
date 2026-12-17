@@ -202,3 +202,67 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('Windows display flicker uses a read-only comparison, distinct from blank screens',()=>{
+  for(const os of ['Windows 10','Windows 11']){
+    const guide=buildHelpGuide('My monitor keeps flickering on '+os);
+    assert.equal(guide.steps[0].id,'display-flicker-compare');
+    assert.equal(guide.firstActions.length,3);
+    assert.match(guide.steps[0].instructions.join(' '),/Ctrl \+ Shift \+ Esc/);
+    assert.match(guide.steps[1].instructions.join(' '),/Task Manager.*flickers.*driver.*stays steady.*app/);
+    assert.ok(guide.sources.some(x=>x.url.endsWith('/troubleshoot-screen-flickering-in-windows')));
+  }
+  for(const issue of ['My monitor is flickering on my Mac','My screen flickers','Windows 11 monitor says No signal and flickers','The Windows 11 monitor is blank']){
+    assert.equal(buildHelpGuide(issue).steps[0].id,'display-input',issue);
+  }
+});
+
+test('a changed display symptom drops stale checks from the unsent request',()=>{
+  const original=recordHelpOutcome(createHelpState('Windows 11 monitor is flickering'),'still');
+  const revised=helpDraftRequest(original,'The Windows 11 screen keeps flickering in this app');
+  assert.equal(revised.attemptedSteps.length,1);
+  const changed=helpDraftRequest(original,'The Windows 11 monitor says No signal');
+  assert.deepEqual(changed.attemptedSteps,[]);
+  assert.deepEqual(updateHelpState(original,{issue:'My monitor says No signal'}).outcomes,{});
+});
+
+test('100 Mbps Windows Ethernet link has a wired comparison, not a generic Wi-Fi checklist',()=>{
+  for(const os of ['Windows 10','Windows 11']){
+    const guide=buildHelpGuide(os+' Ethernet link speed is 100 Mbps instead of gigabit');
+    assert.equal(guide.steps[0].id,'ethernet-speed-read');
+    assert.equal(guide.firstActions.length,3);
+    assert.match(guide.steps[0].instructions.join(' '),/Get-NetAdapter -Physical.*LinkSpeed/);
+    assert.match(guide.steps[1].instructions.join(' '),/known.good.*cable.*gigabit/i);
+    assert.equal(guide.sources.length,2);
+  }
+  for(const issue of ['Windows 11 Wi-Fi link speed is 100 Mbps','Windows 11 Ethernet speed test is 100 Mbps','Mac Ethernet link speed is 100 Mbps','Windows 11 Ethernet link speed is 1000 Mbps']){
+    assert.equal(buildHelpGuide(issue).steps[0].id,'wifi-scope',issue);
+  }
+});
+
+test('switching from link-speed evidence to a generic outage leaves the old checks out of the draft',()=>{
+  const state=recordHelpOutcome(createHelpState('Windows 11 Ethernet link speed is 100 Mbps'),'done');
+  assert.equal(helpDraftRequest(state,'The Windows 11 wired Ethernet link speed is still 100 Mbps.').attemptedSteps.length,1);
+  assert.deepEqual(helpDraftRequest(state,'My Windows 11 Ethernet has no internet.').attemptedSteps,[]);
+  assert.deepEqual(updateHelpState(state,{issue:'My Windows 11 Ethernet has no internet.'}).outcomes,{});
+});
+
+test('both targeted Windows guides isolate checks while same-symptom wording keeps them',()=>{
+  const cases=[
+    ['My Windows 11 monitor keeps flickering','My Windows 11 screen is still flickering','display-flicker-compare'],
+    ['Windows 11 Ethernet link speed is 100 Mbps','Windows 11 Ethernet still negotiates a 100 Mbps link','ethernet-speed-read'],
+  ];
+  for(const [i,[issue,reworded,first]] of cases.entries()){
+    const original=recordHelpOutcome(createHelpState(issue),'done');
+    assert.equal(original.guide.steps[0].id,first);
+    assert.equal(helpDraftRequest(original,reworded).attemptedSteps.length,1);
+    assert.equal(Object.keys(updateHelpState(original,{issue:reworded}).outcomes).length,1);
+    const [next,,nextFirst]=cases[1-i];
+    const switched=updateHelpState(original,{issue:next,category:normalizeHelpContext(next).category});
+    assert.equal(switched.guide.steps[0].id,nextFirst);
+    assert.deepEqual(switched.outcomes,{});
+    const draft=helpDraftRequest(original,next);
+    assert.deepEqual(draft.attemptedSteps,[]);
+    assert.equal(draft.category,switched.context.category);
+  }
+});
