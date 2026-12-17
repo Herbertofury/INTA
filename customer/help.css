@@ -34,6 +34,10 @@
 .help-topics button{padding:6px 10px;border:1px solid var(--line,#cfc4b7);border-radius:5px;min-height:36px;background:transparent;color:inherit;font-size:.875rem}
 .help-topics button:hover,.help-topics button[aria-pressed=true]{background:var(--panel-2,#f0e7dc);border-color:var(--accent,#bd3e1b)}
 .help-topics button[aria-pressed=true]{box-shadow:inset 0 -2px 0 var(--accent,#bd3e1b)}
+/* Forced colors suppresses shadows; keep selection distinct from the focus outline. */
+@media (forced-colors:active){
+  .help-topics button[aria-pressed=true]{text-decoration:underline;text-underline-offset:.2em;text-decoration-thickness:2px}
+}
 .help-notice{padding:9px 11px;border-left:3px solid var(--accent,#bd3e1b);background:var(--panel-2,#f0e7dc);font-size:.875rem;margin:0 0 16px}
 .help-guide-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:15px;border-top:1px solid var(--line,#cfc4b7);padding-top:20px}
 .inta-help h3{font:400 clamp(1.35rem,2.5vw,1.65rem)/1.25 var(--serif,Georgia,serif);letter-spacing:-.02em;margin:0 0 12px}
