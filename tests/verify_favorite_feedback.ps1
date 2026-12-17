@@ -16,6 +16,8 @@ $cardPanel = Part 'var panel = new Panel {' 'if (!_highContrast) panel.BackColor
 $pin = Part 'pin.CheckedChanged +=' 'actions.Controls.Add(pin);'
 $routeActions = Part ('if (isEndTask)' + [char]10 + '        {') 'var pin = new CheckBox'
 $routeResult = Part 'private void OpenRoute(' ([string][char]10 + '}')
+$workbench = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../native/workbench/desktop/FavoriteTweaksView.cs')).Replace([string][char]13, '')
+$workbenchActions = Part 'var settings = FavoriteTweaks.SettingsUri(version);' 'Action(detailActions, LocalFavorites.Pinned(card)' $workbench
 $interop = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../native/desktop/interop/FavoriteTweaks.cs')).Replace([string][char]13, '')
 $routeHelpers = Part 'internal static string SettingsUri' 'internal static string EndTaskStatus' $interop
 $routeConstants = [regex]::Matches($interop, '(?m)^        internal const string (?:EndTaskUnavailable|SettingsAction|EndTaskHelp) = [^\n]+;')
@@ -72,6 +74,7 @@ public sealed class FeedbackProof {
     }
     sealed class FavoriteTweaks {
         public const string BookmarkDescription = "Bookmark note";
+        public static readonly object TaskbarEndTask = new();
         $($routeConstants.Value -join [char]10)
         $routeHelpers
         public int Writes;
@@ -211,6 +214,62 @@ public sealed class FeedbackProof {
         }
     }
     public static string RunRoutes() => RouteProof.Verify();
+    sealed class WorkbenchRouteProof {
+        string status = "";
+        Uri? guidance;
+        void Status(string message) => status = message;
+        void OpenWeb(Uri uri) => guidance = uri;
+        static void Action(RouteActions panel, string name, System.Action click) => panel.Controls.Add((name, click));
+        RouteActions Register(Version version, object card) {
+            var detailActions = new RouteActions();
+            $workbenchActions
+            return detailActions;
+        }
+        public static string Verify() {
+            int cases = 0;
+            const string initial = "Local Windows preference · no automatic change.";
+            const string requested = "Requested Windows Settings. INTA did not change the preference.";
+            foreach (int build in new[] { 19045, 22621, 26200 }) {
+                var proof = new WorkbenchRouteProof();
+                var version = new Version(10, 0, build);
+                if (proof.Register(version, new object()).Controls.Count != 0)
+                    throw new Exception("The unavailable Workbench ownership card offered a route.");
+                var buttons = proof.Register(version, FavoriteTweaks.TaskbarEndTask).Controls;
+                var expected = build == 19045 ? new[] { "Microsoft guidance" }
+                    : new[] { "Open Windows settings", "Microsoft guidance" };
+                if (!buttons.Select(button => button.Name).SequenceEqual(expected))
+                    throw new Exception("Workbench Favorite routes or action labels changed.");
+                proof.Status(initial);
+                Process.Calls.Clear();
+                buttons.Last().Click();
+                if (proof.guidance?.AbsoluteUri != "https://learn.microsoft.com/en-us/windows/advanced-settings/" ||
+                    proof.status != initial || Process.Calls.Count != 0)
+                    throw new Exception("Workbench guidance changed its route or claimed it was opened.");
+                if (build == 19045) continue;
+                foreach (string outcome in new[] { "started", "reused", "win32", "invalid" }) {
+                    proof.Status(initial);
+                    Process.Outcome = outcome;
+                    Process.Calls.Clear();
+                    Exception? rejection = null;
+                    try { buttons[0].Click(); }
+                    catch (Exception error) when (error is Win32Exception or InvalidOperationException) { rejection = error; }
+                    // On failure the unchanged Workspace Action wrapper owns the error label.
+                    bool expectedRejection = outcome switch {
+                        "win32" => rejection is Win32Exception,
+                        "invalid" => rejection is InvalidOperationException,
+                        _ => rejection is null
+                    };
+                    if (Process.Calls.Count != 1 || Process.Calls[0].FileName != "ms-settings:developers" ||
+                        !Process.Calls[0].UseShellExecute || !expectedRejection ||
+                        proof.status != (rejection is null ? requested : initial))
+                        throw new Exception("Workbench Settings handoff reported the wrong status for a fake outcome.");
+                    cases++;
+                }
+            }
+            return "PASS: " + cases + " fake Workbench Settings requests distinguish handoff from opening.";
+        }
+    }
+    public static string RunWorkbenchRoutes() => WorkbenchRouteProof.Verify();
     public static string Run() {
         var f = new FeedbackProof();
         var label = f._feedback;
@@ -273,3 +332,4 @@ Add-Type -TypeDefinition $code -CompilerOptions '/warnaserror+'
 [FeedbackProof]::Run()
 [FeedbackProof]::RunPower()
 [FeedbackProof]::RunRoutes()
+[FeedbackProof]::RunWorkbenchRoutes()
