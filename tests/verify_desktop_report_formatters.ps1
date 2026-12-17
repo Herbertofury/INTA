@@ -78,3 +78,41 @@ foreach ($case in $cases) {
     $checked++
 }
 "Verified $checked synthetic Workbench application inventory coverage cases without reading the registry."
+
+$servicingCoverage = [Delegate]::CreateDelegate(
+    [Func[Collections.Generic.Dictionary[string,object],string]],
+    $workspace.GetMethod('WindowsServicingCoverage', $flags))
+$hotfixHistoryUnavailable = 'hotfix history unavailable; local restart indicators are shown.'
+$indicators = '{"source":"Windows servicing registry","componentServicingRebootPending":false,"windowsUpdateRebootRequired":false,"pendingFileRenames":false}'
+$history = '{"source":"Win32_QuickFixEngineering","status":"unavailable"}'
+$servicingEnvelope = '{"schemaVersion":1,"kind":"updates","observations":[' + $indicators + ',' + $history + ']}'
+$servicingCases = @(
+    ,@($servicingEnvelope, $hotfixHistoryUnavailable)
+    ,@($servicingEnvelope.Replace(':false', ':true'), $hotfixHistoryUnavailable)
+    ,@($servicingEnvelope.Replace('"status":"unavailable"', '"status":"observed","reportedHotfixes":0'), '')
+    ,@($servicingEnvelope.Replace('"status":"unavailable"', '"status":"observed","reportedHotfixes":7'), '')
+    ,@($servicingEnvelope.Replace('"status":"unavailable"', '"status":"unavailable","reportedHotfixes":0'), '')
+    ,@($servicingEnvelope.Replace('"status":"unavailable"', '"status":"Unavailable"'), '')
+    ,@($servicingEnvelope.Replace('"schemaVersion":1', '"schemaVersion":2'), '')
+    ,@($servicingEnvelope.Replace('"schemaVersion":1', '"schemaVersion":"1"'), '')
+    ,@($servicingEnvelope.Replace('"updates"', '"applications"'), '')
+    ,@($servicingEnvelope.Replace('Windows servicing registry', 'Other indicators'), '')
+    ,@($servicingEnvelope.Replace('Win32_QuickFixEngineering', 'Other provider'), '')
+    ,@($servicingEnvelope.Replace($history, 'null'), '')
+    ,@($servicingEnvelope.Replace($history, $history + ',null'), '')
+    ,@($servicingEnvelope.Replace($indicators + ',' + $history, $history + ',' + $indicators), '')
+    ,@($servicingEnvelope.Replace('"pendingFileRenames":false', '"pendingFileRenames":null'), '')
+    ,@($servicingEnvelope.Replace('"pendingFileRenames":false', '"pendingFileRenames":0'), '')
+)
+$servicingChecked = 0
+foreach ($case in $servicingCases) {
+    [Collections.Generic.Dictionary[string,object]]$fixture = $serializer.DeserializeObject($case[0])
+    $before = $serializer.Serialize($fixture)
+    $status = [string]$servicingCoverage.Invoke($fixture)
+    if (-not [string]::Equals($status, $case[1], [StringComparison]::Ordinal) -or
+        -not [string]::Equals($before, $serializer.Serialize($fixture), [StringComparison]::Ordinal)) {
+        throw 'A Windows servicing status misreported coverage or changed the input.'
+    }
+    $servicingChecked++
+}
+"Verified $servicingChecked synthetic Workbench servicing coverage cases without querying Windows."
