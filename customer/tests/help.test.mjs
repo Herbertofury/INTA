@@ -202,3 +202,35 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('oversized email attachments get a draft-safe comparison and provider guidance',()=>{
+  for(const [issue,label] of [
+    ['Outlook says the attachment exceeds the size limit','outlookAttachment'],
+    ['Gmail says the attachment is too large','gmailAttachment'],
+  ]){
+    assert.equal(inferCategory(issue),'email');
+    const guide=buildHelpGuide(issue);
+    assert.equal(guide.steps[0].id,'email-attachment-size');
+    assert.equal(guide.firstActions.length,3);
+    assert.match(guide.steps[0].instructions.join(' '),/keep the original draft/i);
+    assert.match(guide.steps[1].instructions.join(' '),/named recipients/i);
+    assert.ok(guide.sources.some(s=>s.url===SOURCES[label].url));
+  }
+  for(const issue of ['Outlook will not send or receive anything','Gmail says the attachment is blocked','The Outlook mailbox is full'])
+    assert.equal(buildHelpGuide(issue).steps[0].id,'email-web',issue);
+  assert.equal(buildHelpGuide('My web upload has a size limit').category,'other');
+});
+
+test('editing an attachment-size issue retains checks only within the same email workflow',()=>{
+  const state=recordHelpOutcome(createHelpState('Outlook: attachment too large'),'still');
+  const reword=updateHelpState(state,{issue:'Outlook rejected my email because the file is too big'});
+  assert.deepEqual(reword.outcomes,state.outcomes);
+  assert.equal(reword.index,1);
+  const general=updateHelpState(reword,{issue:'Outlook cannot receive messages'});
+  assert.equal(general.guide.steps[0].id,'email-web');
+  assert.deepEqual(general.outcomes,{});
+  assert.equal(general.index,0);
+  const back=updateHelpState(recordHelpOutcome(general,'done'),{issue:'Outlook attachment exceeds maximum size'});
+  assert.deepEqual(back.outcomes,{});
+  assert.equal(back.index,0);
+});

@@ -61,6 +61,8 @@ export const SOURCES = Object.freeze({
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
+  outlookAttachment:{label:'Microsoft: Large Outlook attachments',url:'https://support.microsoft.com/en-us/outlook/reduce-attachment-size-to-send-large-files-with-outlook'},
+  gmailAttachment:{label:'Google: Gmail attachments',url:'https://support.google.com/mail/answer/6584?hl=en'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
@@ -136,6 +138,14 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+function oversizedEmailAttachment(text){
+  const value=text.toLowerCase();
+  if(/\b(?:scam|phishing|suspicious|malware|virus|unsafe|blocked file type)\b/u.test(value))return false;
+  return /\battach(?:ment|ments|ed|ing)?\b/u.test(value)
+    && /\b(?:too (?:large|big)|size limit|maximum (?:file |message |attachment )?size|exceeds?.{0,24}(?:size|limit))\b/u.test(value)
+    || /\b(?:e-?mail|outlook|gmail)\b/u.test(value)
+    && /\b(?:message size limit|message (?:is )?too (?:large|big)|file (?:is )?too (?:large|big)|(?:exceeds?|over) (?:the )?(?:message|email) size)\b/u.test(value);
+}
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
@@ -144,7 +154,7 @@ export function inferCategory(text='',part=''){
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
-  if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
+  if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s)||oversizedEmailAttachment(s))return 'email';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
   if(/monitor|display|screen|graphics|\bgpu\b/u.test(s))return 'display';
   if(/\bpsu\b|power supply|won.t (?:turn|power|start)|no power|battery/u.test(s))return 'power';
@@ -274,6 +284,15 @@ export function buildHelpGuide(input={}){
   }else if(c.category==='wifi'){
     base.questions=['os'];base.title='Find where the connection stops.';base.firstActions=['Check one other device on the same Wi-Fi.','Read the router or modem’s status lights.','Tell us whether one device or every device is affected.'];
     base.steps=[step('wifi-scope','Compare two devices',['On the affected device, try two familiar websites.','Try the same sites on another device using the same Wi-Fi, with mobile data off for the comparison.','If only one website fails, note that name; it may be a site issue.'],'One-device trouble points toward that device; multiple devices suggest the router or service.',['wifi']),step('wifi-radio','Check the affected device',[isWindows(c)?'Open Settings → Network & internet. Make sure Airplane mode is off and Wi-Fi is on.':'Open the device’s network settings. Make sure Wi-Fi is enabled and airplane mode is off.','Choose the network you recognize and check its connection status.','Move closer to the router for a quick signal comparison.'],'The device joins the intended network with a usable signal.',['wifi']),step('wifi-router','Check the shared connection',['Check the cables between modem, router and wall connection.','If all devices are affected, check your provider’s outage page using mobile data.','If the provider reports no outage, follow your router’s normal restart instructions when others are ready. A restart interrupts connected calls; avoid the factory-reset button.'],'Devices reconnect after the router finishes starting, or an outage is confirmed.',['wifi']),step('wifi-next','Run the appropriate guided check',[c.os==='windows11'?'Open the Get Help app and search for the Network and Internet troubleshooter.':c.os==='windows10'?'Open Settings → Network & Internet → Status → Network troubleshooter.':'Use the device or router manufacturer’s connection guide, or ask INTA for the exact next step.','Record the result and whether a wired connection works if you can test one.','Send those details to INTA if the issue continues.'],'You have a specific failed connection stage, not just “the internet is broken.”',['wifi'])];
+  }else if(c.category==='email'&&oversizedEmailAttachment(c.issue)){
+    const provider=`${c.issue} ${c.app}`.toLowerCase();
+    const sources=/gmail/u.test(provider)?['gmailAttachment']:/outlook|microsoft 365|exchange/u.test(provider)?['outlookAttachment']:[];
+    base.questions=['os','app'];base.title='Check whether the attachment is too large.';
+    base.firstActions=['Keep the original message and file.','Note the exact error and whether it appears before Send or in a delivery notice.','Check the account’s total message limit rather than assuming every provider uses the same limit.'];
+    base.steps=[
+      step('email-attachment-size','Separate file size from a sending problem',['Keep the original draft and file; make any comparison in a new message.','Check the combined size of the files and the limit for the account. The recipient may also have a lower limit.','If you want to test sending, use a short message without attachments to an address you own. If that fails too, use the general email checks.'],'A small message works, but a larger one hits a size warning or delivery limit.',sources),
+      step('email-attachment-alternative','Keep the file private when sharing it',['If a smaller copy will do, keep the full original and attach only the copy.','If your organization allows it, use its approved file-sharing service. Limit access to the named recipients, avoid public or anyone-with-the-link access, and verify the addresses before sending.','If this is sensitive or an external recipient cannot get access, ask your administrator for an approved delivery method. Do not widen the link permissions just to make it work.'],'The intended recipient can open the right file without giving others access.',sources)
+    ];
   }else if(c.category==='email'){
     base.questions=['os','app'];base.title='Separate the account from the app.';base.firstActions=['Keep the exact error message.','Try the provider’s official webmail site.','Do not send INTA your password or recovery codes.'];
     base.steps=[step('email-web','Check webmail first',['Open your email provider’s official website from your own bookmark or typed address.','Check whether you can sign in and see recent mail.','If webmail fails too, record that error; changing the desktop app may not help.'],'You know whether the account works independently of the app.',['outlook']),step('email-quota','Check storage and stuck mail',['Check mailbox and cloud-storage limits in the provider’s account settings.','Look in Outbox for a stuck large attachment. Save its contents before removing or changing it.','Try a small message to an address you own, if you want to test sending.'],'The mailbox has space and a small test can send and arrive.',['outlook','outlookWeb']),step('email-sync','Check the app connection',['In classic Outlook, check whether the status says Working Offline; the Send/Receive tab’s Work Offline control toggles that mode.','In new Outlook, use View → Sync when that option is available for your account. Other providers may use different controls.','If you recently changed the account password, sign in through the app’s official account prompt. Keep the password private.'],'The app reconnects and new messages appear.',['outlook']),step('email-handoff','Keep the account data safe',['If problems remain, record the app name, device and exact error.','Do not remove an account or delete its profile before checking that local mail and drafts are backed up.','Message INTA with the results of the webmail and app checks.'],'INTA can narrow the next step without risking locally stored messages.',['outlook'])];
@@ -299,7 +318,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|')+(base.steps[0]?.id==='email-attachment-size'?'|attachment-size':'');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
