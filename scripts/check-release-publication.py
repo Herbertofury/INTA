@@ -53,7 +53,9 @@ def main():
         require(tagged_commit is not None, "Published release has no Git tag")
         output("pending", False)
         print(json.dumps({"pending": False, "releaseUrl": release["html_url"],
-                          "publishedCommit": tagged_commit, "reason": "Dated release is already published"}))
+                          "sourceCommit": source, "publishedCommit": tagged_commit,
+                          "releaseAssetReadback": "skipped",
+                          "reason": "Dated release is already published"}))
         return
     if args.phase in ("prepare", "before"):
         require(tagged_commit in (None, source), "Existing tag points to a different source commit")
