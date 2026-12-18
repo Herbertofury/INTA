@@ -273,13 +273,17 @@ def child_text(node, tags):
                 return value
     return ""
 
-def item_links(node, atom):
+def article_url(node, atom, base, hosts):
     if not atom:
-        return child_text(node, ("link",))
-    for child in node.findall(ATOM + "link"):
+        return safe_url(child_text(node, ("link",)), base, hosts, canonical=True)
+    # Atom permits alternate links in different languages or formats. Preserve
+    # feed order, but don't let an unusable alternate mask a usable one.
+    for child in node.iterfind(ATOM + "link"):
         if child.get("rel", "alternate") == "alternate" and child.get("type", "text/html") in {"text/html", "application/xhtml+xml"}:
-            return child.get("href", "")
-    return ""
+            url = safe_url(child.get("href"), base, hosts, canonical=True)
+            if url:
+                return url
+    return None
 
 def feed_media(node, atom):
     result = []
@@ -325,7 +329,7 @@ def parse_feed(source, data, base):
     for count, node in enumerate(nodes, 1):
         if count > MAX_SCANNED or len(items) >= MAX_ITEMS:
             break
-        url = safe_url(item_links(node, atom), base, source.hosts, canonical=True)
+        url = article_url(node, atom, base, source.hosts)
         title = plain_title(child_text(node, (ATOM + "title",) if atom else ("title",)))
         raw_date = child_text(node, (ATOM + "published", ATOM + "updated") if atom else (
             "pubDate", "{http://purl.org/dc/elements/1.1/}date", "date"))
