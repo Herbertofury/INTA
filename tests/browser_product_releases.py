@@ -55,6 +55,9 @@ def check(page, mode):
         downloads = {**assets, "SHA-256 checksums": "SHA256SUMS"}
         links = actions.locator("a")
         expect(links).to_have_count(len(downloads))
+        # Each card promotes its main shipped package, not a ZIP alternative or verification file.
+        first_package = next(iter(assets.values()))
+        expect(links.first).to_have_js_property("href", f"{root}/download/{tag}/{first_package}")
         expect(card.locator(f'a[href^="{root}/"]')).to_have_count(len(downloads) + 1)
         for label, filename in downloads.items():
             check_link(actions, label, f"{root}/download/{tag}/{filename}")
