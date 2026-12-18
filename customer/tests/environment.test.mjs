@@ -117,6 +117,17 @@ test('tabs, navigation, history and stored bookmarks remain bounded and reject u
   assert.equal(normalizeBookmarks(Array.from({ length: 100 }, (_, i) => `https://example.com/${i}`)).length, 40);
 });
 
+test('blank stored bookmarks do not create an implicit Home bookmark', () => {
+  assert.deepEqual(normalizeBookmarks(['', ' \t\n ']), []);
+  assert.deepEqual(normalizeBookmarks(['', 'inta://printer', ' \t ', 'example.invalid', 'inta://printer', 'inta://home']),
+    ['inta://printer', 'https://example.invalid/', 'inta://home']);
+  assert.deepEqual(normalizeBookmarks(['inta://home']), ['inta://home']);
+  const session = navigateBrowser(createBrowserSession(), 'inta://printer').session;
+  const cleared = navigateBrowser(session, ' \t ');
+  assert.equal(cleared.destination.address, 'inta://home');
+  assert.equal(activeBrowserTab(cleared.session).history.at(-1), 'inta://home');
+});
+
 test('virtual browser help uses the real guide classifier instead of forcing the generic guide', () => {
   for (const [message, category, step] of [
     ['I cannot connect to Wi-Fi', 'wifi', 'wifi-scope'],

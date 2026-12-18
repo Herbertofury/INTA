@@ -67,6 +67,6 @@ export function closeBrowserTab(session, id) {
 
 export function normalizeBookmarks(value) {
   if (!Array.isArray(value)) return [...LOCAL_BOOKMARKS];
-  const safe = value.filter(address => typeof address === 'string').map(resolveLocalAddress).filter(page => ['local', 'external'].includes(page.kind));
+  const safe = value.filter(address => typeof address === 'string' && address.trim()).map(resolveLocalAddress).filter(page => ['local', 'external'].includes(page.kind));
   return [...new Set(safe.map(page => page.address))].slice(0, 40);
 }
