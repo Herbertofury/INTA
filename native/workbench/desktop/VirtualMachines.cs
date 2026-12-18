@@ -128,7 +128,7 @@ namespace Inta.Desktop
             } catch (OperationCanceledException) { }
             catch (Exception e) {
                 if (token.IsCancellationRequested) return;
-                Message("Boot plan unavailable", e.GetBaseException().Message); Status("Unable to prepare the selected ISO.");
+                Message("Boot plan unavailable", e.GetBaseException().Message); Status("Unable to preview the boot plan. This preview did not start a guest.");
             }
         }
         private async void LabSessions()
