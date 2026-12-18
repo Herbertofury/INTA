@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WIKI = "https://github.com/Herbertofury/INTA/wiki"
 AMBIGUOUS = {"Everything", "Autopsy", "Chainsaw"}
 BARE_URL = re.compile(r"https?://[^\s<>]+")
+BACKTICKS = re.compile(r"`+")
 
 
 def _records(path: Path, key: str) -> list[dict]:
@@ -112,11 +113,13 @@ def _protected_end(text: str, index: int, reference_ids: set[str]) -> int | None
     if text.startswith("<!--", index):
         finish = text.find("-->", index + 4)
         return len(text) if finish < 0 else finish + 3
-    if text[index] == "`":
-        run = re.match(r"`+", text[index:]).group()
-        end = text.find(run, index + len(run))
-        if end >= 0:
-            return end + len(run)
+    if text[index] == "`" and (index == 0 or text[index - 1] != "`"):
+        opener = BACKTICKS.match(text, index)
+        length = opener.end() - index
+        # CommonMark pairs whole backtick runs of equal length.
+        for closer in BACKTICKS.finditer(text, opener.end()):
+            if closer.end() - closer.start() == length:
+                return closer.end()
     if text[index] == "<":
         anchor = re.match(r"<a\b[^>]*>.*?</a\s*>", text[index:], flags=re.I | re.S)
         if anchor:

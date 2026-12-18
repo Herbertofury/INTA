@@ -57,6 +57,22 @@ A["Windows"] --> B["PowerShell"]
 '''
         self.assertEqual(links.link_markdown(text, self.registry), text)
 
+    def test_inline_code_closes_only_on_an_equal_length_backtick_run(self):
+        registry = [{"name": "Wireshark", "url": "https://www.wireshark.org/"}]
+        linked = "[Wireshark](https://www.wireshark.org/)"
+        for source, expected in [
+            ('Read `unclosed Wireshark then ``Wireshark`` and Wireshark.',
+             f'Read `unclosed {linked} then ``Wireshark`` and {linked}.'),
+            ('Read ``Wireshark ``` Wireshark`` then Wireshark.',
+             f'Read ``Wireshark ``` Wireshark`` then {linked}.'),
+            ('Read ```unclosed Wireshark then ``Wireshark`` and Wireshark.',
+             f'Read ```unclosed {linked} then ``Wireshark`` and {linked}.'),
+        ]:
+            with self.subTest(source=source):
+                output = links.link_markdown(source, registry)
+                self.assertEqual(output, expected)
+                self.assertEqual(links.link_markdown(output, registry), output)
+
     def test_prose_after_code_is_still_linked(self):
         text = '~~~text\nPowerShell\n~~~\nPowerShell\n'
         output = links.link_markdown(text, self.registry)
