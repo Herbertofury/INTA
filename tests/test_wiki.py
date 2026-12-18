@@ -70,6 +70,24 @@ A["Windows"] --> B["PowerShell"]
         self.assertEqual(output.count('[Everything]('), 1)
         self.assertEqual(output.count('[Windows]('), 1)
 
+    def test_case_insensitive_regex_matches_without_registry_keys_stay_literal(self):
+        text = 'Wıreshark and Wİreshark; run Wireshark or WIRESHARK.'
+        output = links.link_markdown(text, self.registry)
+        self.assertTrue(output.startswith('Wıreshark and Wİreshark; run '))
+        self.assertIn('[Wireshark](', output)
+        self.assertIn('[WIRESHARK](', output)
+        self.assertEqual(links.link_markdown(output, self.registry), output)
+
+    def test_brand_links_skip_unregistered_unicode_and_preserve_later_matches(self):
+        registry = json.loads((ROOT / 'data/brand-icons.json').read_text())
+        brands = brand_markup.BrandMarkdown(registry, links)
+        expected = brands.resolve('Wireshark', '')
+        self.assertIsNotNone(expected)
+        self.assertIsNone(brands.resolve('Wıreshark notes', ''))
+        self.assertEqual(brands.resolve('Wİreshark and Wireshark', ''), expected)
+        self.assertEqual(brands.resolve_all('Wıreshark and Wireshark', ''), [expected])
+        self.assertEqual(brands.resolve_all('Wİreshark', ''), [])
+
     def test_registry_rejects_conflicts_and_executable_links(self):
         tools = copy.deepcopy(self.tools)
         tools.append(dict(tools[0], id='conflicting-alias', homepage='https://different.example/'))

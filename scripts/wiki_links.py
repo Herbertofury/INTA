@@ -147,7 +147,10 @@ def _inline(text: str, registry: list[dict], reference_ids: set[str]) -> str:
 
     def replace(prose):
         def link(match):
-            item = by_name[match.group().casefold()]
+            # Unicode regex matches can be broader than the registry's casefold keys.
+            item = by_name.get(match.group().casefold())
+            if item is None:
+                return match.group()
             if item.get("caseSensitive") and match.group() != item["name"]:
                 return match.group()
             return f"[{match.group()}]({item['url']})"
