@@ -202,3 +202,26 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('pale or streaked printer output starts with the printer report and preserves model matching',()=>{
+  const quality=createHelpState('My Brother HL-L2350DW prints faded streaks on Windows 11');
+  assert.equal(quality.guide.printer.match.id,'brother-hll2350dw');
+  assert.deepEqual(quality.guide.steps.map(s=>s.id),['printer-quality-report','printer-quality-compare','printer-quality-next']);
+  assert.match(quality.guide.steps[0].instructions.join(' '),/printer itself/);
+  assert.match(quality.guide.steps[1].instructions.join(' '),/If the built-in page is also faded/);
+  assert.match(quality.guide.steps[2].instructions.join(' '),/Do not repeatedly run/);
+  for(const issue of ['Printer is offline and its last page was faded','My printer is jammed and prints faint','I have a faded photograph on screen','Printer prints blank pages','Printer prints garbled letters']){
+    assert.notEqual(createHelpState(issue).guide.steps[0].id,'printer-quality-report',issue);
+  }
+});
+
+test('changing between faded and offline print cases does not share checklist evidence',()=>{
+  const faded='My Brother HL-L2350DW prints faded text',offline='My Brother HL-L2350DW printer is offline';
+  for(const [from,to] of [[faded,offline],[offline,faded]]){
+    const state=recordHelpOutcome(createHelpState(from),'solved');
+    assert.equal(updateHelpState(state,{issue:to}).resolved,false);
+    assert.deepEqual(helpDraftRequest(state,to).attemptedSteps,[]);
+  }
+  const state=recordHelpOutcome(createHelpState(faded),'still');
+  assert.equal(helpDraftRequest(state,'My Brother HL-L2350DW prints pale text').attemptedSteps.length,1);
+});

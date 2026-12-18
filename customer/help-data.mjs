@@ -57,6 +57,7 @@ export const SOURCES = Object.freeze({
   malwarebytes:{label:'Malwarebytes official download page',url:'https://www.malwarebytes.com/mwb-download'},
   bitdefender:{label:'Bitdefender Antivirus Free official page',url:'https://www.bitdefender.com/en-us/consumer/free-antivirus'},
   printerWindows:{label:'Microsoft printer connection and printing help',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-printer-connection-and-printing-problems-in-windows'},
+  printerQualityExample:{label:'HP example: read a print-quality diagnostic report',url:'https://support.hp.com/au-en/document/ish_1677107-7686785-16'},
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
@@ -135,6 +136,11 @@ export function identifyPrinter(value){
     return p.tokens.some(token=>words.some((_,i)=>{let candidate='';for(let j=i;j<Math.min(words.length,i+6);j++){candidate+=words[j];if(candidate===token)return true;if(candidate.length>=token.length)break;}return false;}))||p.tokens.includes(compact);
   });
   return hits.length===1?hits[0]:null;
+}
+function printerQualityCase(c){
+  return c.category==='printer'
+    && /\b(?:faded|faint|pale|streaks?|streaked|streaky|light print|missing colou?r)\b/iu.test(c.issue)
+    && !/\b(?:offline|jam(?:med|s)?|blank pages?|garbled|out of paper|no power)\b/iu.test(c.issue);
 }
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
@@ -240,6 +246,7 @@ function malwareSteps(c){
 export function buildHelpGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
+  const quality=printerQualityCase(c);
   if(c.category==='popup'||c.category==='malware'){
     base.title=c.popup==='remote'?'Let’s secure the computer first.':c.category==='malware'?'Check suspicious software.':'Let’s stop those unwanted alerts.';
     base.intro='A website notification can look alarming without proving an infection. The kind of alert decides the next step.';
@@ -271,6 +278,27 @@ export function buildHelpGuide(input={}){
       step('printer-driver','Use the exact model’s official software',[printer.match?`Open the verified ${printer.match.model} page below.`:'Use the manufacturer lookup below and match every character of the model on the printer label.',c.os==='unknown'?'Select the operating-system version of the computer that will use the printer.':`On that page, select ${osLabel(c)} and its exact version. Do not trust automatic detection if you are browsing on another device.`,'Choose the recommended driver or setup package only when the vendor lists it for that model and OS. Follow its connection timing; a driver cannot fix a paper jam.'],'The matching vendor setup completes and a small test document prints. If the OS is not listed, ask INTA about a supported alternative.',['printerWindows','printerMac'])];
     base.tools=printer.match?[{label:`${printer.match.model} — official drivers & downloads`,url:printer.match.url,detail:printer.note}]:printer.manufacturers.map(m=>({label:`${m.label} — official model lookup`,url:m.url,detail:'Enter your exact model, then choose the operating system. This is a lookup page, not an installer.'}));
     base.escalation='Still offline or no matching driver? Send the full model, device, connection type, exact error and completed checks to INTA.';
+    if(quality){
+      base.title='Find where the print quality drops.';
+      base.intro='The printer’s own report can separate a problem with the output from a problem with the document or print settings.';
+      base.firstActions=['Save one example, and note whether all colors or only part of the page are affected.','Read the full model and any warning on the printer.','Compare with the printer’s own quality or test report, if your model provides one.'];
+      base.steps=[
+        step('printer-quality-report','Check the printer’s own print quality',[
+          'Use the exact model’s manual to print a quality, nozzle-check or test report from the printer itself, if available.',
+          'Look for the same fade, streak or missing color. If the printer shows a warning or has no report, note that instead.'],
+          'You have a sample that does not depend on the original document or app.',printer.manufacturers.some(m=>m.id==='hp')?['printerQualityExample']:[]),
+        step('printer-quality-compare','Compare the printer report and your document',[
+          'If the built-in page is also faded or streaked, check the printer display and its exact model’s supplies and paper guidance before changing drivers.',
+          'If the built-in page is clean, try a small sample from another app. Compare the selected printer, paper type and draft or economy setting without changing a shared default.',
+          'If you could not print a built-in report, treat the comparison as inconclusive.'],
+          'The fault follows the printer, the app or settings, or remains unconfirmed.',[]),
+        step('printer-quality-next','Use model-specific maintenance only when needed',[
+          'If the printer’s own sample shows the issue, follow its manual for the next supported check for that model and ink or toner type.',
+          'Do not repeatedly run cleaning cycles, open internal assemblies or replace supplies on a guess. Keep the two samples and report the difference to INTA.'],
+          'INTA can advise the next check without assuming a driver or a part is bad.',[])];
+      base.escalation='If the output remains unclear, send the full model and note whether the defect appears on the printer’s own report, on only one document, or everywhere.';
+    }
+
   }else if(c.category==='wifi'){
     base.questions=['os'];base.title='Find where the connection stops.';base.firstActions=['Check one other device on the same Wi-Fi.','Read the router or modem’s status lights.','Tell us whether one device or every device is affected.'];
     base.steps=[step('wifi-scope','Compare two devices',['On the affected device, try two familiar websites.','Try the same sites on another device using the same Wi-Fi, with mobile data off for the comparison.','If only one website fails, note that name; it may be a site issue.'],'One-device trouble points toward that device; multiple devices suggest the router or service.',['wifi']),step('wifi-radio','Check the affected device',[isWindows(c)?'Open Settings → Network & internet. Make sure Airplane mode is off and Wi-Fi is on.':'Open the device’s network settings. Make sure Wi-Fi is enabled and airplane mode is off.','Choose the network you recognize and check its connection status.','Move closer to the router for a quick signal comparison.'],'The device joins the intended network with a usable signal.',['wifi']),step('wifi-router','Check the shared connection',['Check the cables between modem, router and wall connection.','If all devices are affected, check your provider’s outage page using mobile data.','If the provider reports no outage, follow your router’s normal restart instructions when others are ready. A restart interrupts connected calls; avoid the factory-reset button.'],'Devices reconnect after the router finishes starting, or an outage is confirmed.',['wifi']),step('wifi-next','Run the appropriate guided check',[c.os==='windows11'?'Open the Get Help app and search for the Network and Internet troubleshooter.':c.os==='windows10'?'Open Settings → Network & Internet → Status → Network troubleshooter.':'Use the device or router manufacturer’s connection guide, or ask INTA for the exact next step.','Record the result and whether a wired connection works if you can test one.','Send those details to INTA if the issue continues.'],'You have a specific failed connection stage, not just “the internet is broken.”',['wifi'])];
@@ -299,7 +327,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,quality?'print-quality':'',c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -342,5 +370,6 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const changedQuality=printerQualityCase(context)!==printerQualityCase(prior);
+  return helpRequestContext(changed||changedQuality?createHelpState(context):{...state,context},intent);
 }
