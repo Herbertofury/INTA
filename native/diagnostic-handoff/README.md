@@ -9,6 +9,8 @@ This helper exports one authenticated memory and power snapshot for a phone that
 3. Move the resulting **.intadiag** file to the phone through a transfer method appropriate for the case. Select **Choose encrypted report** and pick the local file. A successful import displays capture time, available and total physical memory, memory load, AC power state and battery percentage. The phone consumes the pairing. The mobile app keeps the displayed snapshot in memory.
 4. **Revoke pairing** immediately refuses further imports with that key on the phone. Expiry, closing the receiving screen or loss of the app process also requires a new pairing. The file owner controls retention of transferred ciphertext and any record the operator makes after reading it.
 
+In Workbench, choose a new filename for the encrypted snapshot. If the save dialog asks to replace an existing file, decline and choose a different name. The handoff never replaces an existing snapshot.
+
 ~~~powershell
 .\inta-diagnostic-handoff.exe preview
 .\inta-diagnostic-handoff.exe export 'I:\Approved transfers\visit-01.intadiag' --approve
