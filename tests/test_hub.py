@@ -405,9 +405,9 @@ process.stdout.write(JSON.stringify(results));
             self.assertLess(full.index('## 🧰 Tools and links for this job'), full.index('## ⚡ Quick answer'))
             self.assertIn('## 🧭 Match the symptom', full)
             self.assertNotIn('<details>', full)
-            for resource in workspace['resources']:
-                self.assertIn(f"]({resource['url']})", full)
             working_kit = full.split('<a id="working-kit"></a>', 1)[1].split('<a id="quick-answer"></a>', 1)[0]
+            for resource in workspace['resources']:
+                self.assertIn(f"]({resource['url']})", working_kit, identity + ': ' + resource['id'])
             recommended = full.split('<a id="toolkit"></a>', 1)[1].split('<a id="walkthrough"></a>', 1)[0]
             for selection in workspace['tools']:
                 route = access[selection['toolId']]
@@ -423,8 +423,9 @@ process.stdout.write(JSON.stringify(results));
                 answer = output[f"wiki/{item['wikiPage']}.md"]
                 self.assertIn(f"#job/{identity}/quick/{item['id']}", answer)
                 self.assertLess(answer.index('## 🧰 Tools and links for this job'), answer.index('## ⚡ First three actions'))
+                answer_kit = answer.split('<a id="working-kit"></a>', 1)[1].split('## ⚡ First three actions', 1)[0]
                 for resource in workspace['resources']:
-                    self.assertIn(f"]({resource['url']})", answer)
+                    self.assertIn(f"]({resource['url']})", answer_kit, item['wikiPage'] + ': ' + resource['id'])
 
     def test_working_kits_reject_missing_jobs_and_unknown_tool_actions(self):
         workspaces = json.loads((ROOT / 'data/job-workspaces.json').read_text())
