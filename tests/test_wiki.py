@@ -44,6 +44,20 @@ class WikiRenderedAnchors(unittest.TestCase):
                 self.assertEqual(audit.inspect(pages, [], [])["errors"], [broken] if missing else [])
 
 
+class WikiLinkDiagnostics(unittest.TestCase):
+    def test_malformed_destination_does_not_skip_later_links(self):
+        pages = {"wiki/Fixture.md": (
+            "[Working reference](https://guide.example.invalid)\n"
+            "[Malformed pasted address](https://[guide.example.invalid)\n"
+            "[Missing guide](Missing-Guide)\n"
+        )}
+        errors = audit.inspect(pages, [], [])["errors"]
+        self.assertEqual(errors, [
+            "Fixture: malformed link destination",
+            "Fixture: missing Wiki page Missing-Guide",
+        ])
+
+
 class LinkedKnowledge(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

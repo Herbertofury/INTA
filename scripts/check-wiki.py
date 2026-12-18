@@ -85,7 +85,11 @@ def inspect(pages, registry, jobs):
         stripped = without_code(text)
         for url in destinations(stripped):
             count_links += 1
-            parsed = urlparse(url)
+            try:
+                parsed = urlparse(url)
+            except ValueError:
+                errors.append(f"{name}: malformed link destination")
+                continue
             if parsed.scheme and parsed.scheme != "https":
                 errors.append(f"{name}: non-HTTPS destination {url}")
                 continue
