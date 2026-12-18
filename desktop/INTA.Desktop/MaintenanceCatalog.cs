@@ -96,7 +96,7 @@ internal static class MaintenanceCatalog
         if (recommendedOnly || destination.Related is not { } related) return false;
         var terms = MaintenanceTaxonomy.Terms(query);
         return MaintenanceTaxonomy.Matches(terms, Get(related).Name, "reference disk usage folders")
-            || Operations.Any(operation => operation.Home == related && MaintenanceTaxonomy.Matches(terms, operation.Name));
+            || Operations.Any(operation => operation.Home == related && MaintenanceTaxonomy.Matches(terms, operation.Name, operation.Scope));
     }
 
 }
