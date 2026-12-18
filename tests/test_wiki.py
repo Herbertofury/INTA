@@ -22,6 +22,28 @@ build = module('build-hub.py')
 brand_markup = module('brand_markdown.py')
 
 
+class WikiRenderedAnchors(unittest.TestCase):
+    def test_code_examples_do_not_supply_wiki_link_destinations(self):
+        broken = 'Home: missing anchor Fixture-Guide#fixture-target'
+        tag = '<a id="fixture-target"></a>'
+        examples = (
+            ("standalone id", tag, False),
+            ("heading", "## Fixture target", False),
+            ("nested list id", "- Start here\n\n    " + tag, False),
+            ("backtick fence", "```html\n" + tag + "\n```", True),
+            ("tilde fence", "~~~html\n" + tag + "\n~~~", True),
+            ("inline code", "`" + tag + "`", True),
+            ("fence followed by name", "~~~html\n" + tag + '\n~~~\n<a name="fixture-target"></a>', False),
+        )
+        for description, body, missing in examples:
+            with self.subTest(description=description):
+                pages = {
+                    "wiki/Home.md": "[See the fixture](Fixture-Guide#fixture-target)\n",
+                    "wiki/Fixture-Guide.md": body + "\n",
+                }
+                self.assertEqual(audit.inspect(pages, [], [])["errors"], [broken] if missing else [])
+
+
 class LinkedKnowledge(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
