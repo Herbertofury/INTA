@@ -5,7 +5,9 @@ import argparse
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,10 +35,18 @@ def package(output: Path, root: Path = ROOT):
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = 0o644 << 16
             archive.writestr(info, data)
+    payload = buffer.getvalue()
+    receipt = {"path": str(output), "bytes": len(payload), "sha256": hashlib.sha256(payload).hexdigest(),
+               "brands": len(registry["brands"]), "icons": len(registry["assets"]),
+               "requires": "Python 3 with Tk; no icon network requests"}
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_bytes(buffer.getvalue())
-    output.chmod(0o755)
-    return {"path": str(output), "bytes": output.stat().st_size, "sha256": hashlib.sha256(output.read_bytes()).hexdigest(), "brands": len(registry["brands"]), "icons": len(registry["assets"]), "requires": "Python 3 with Tk; no icon network requests"}
+    # Stage on the destination filesystem; don't displace a working archive until ready.
+    with TemporaryDirectory(prefix=".media-package-", dir=output.parent) as directory:
+        staged = Path(directory) / output.name
+        staged.write_bytes(payload)
+        staged.chmod(0o755)
+        os.replace(staged, output)
+    return receipt
 
 
 if __name__ == "__main__":
