@@ -46,6 +46,22 @@ def choose_task(page, identity):
       ?.dataset.onlineWorkflow === identity''', arg=identity)
 
 
+def check_cleared_online_filters(page, expected_ids, task):
+    check(ids(page) == expected_ids, 'Clear did not restore the full directory in order')
+    check(page.locator('#online-search').input_value() == ''
+          and page.locator('#online-group').input_value() == ''
+          and not page.locator('#online-task-only').is_checked()
+          and not page.locator('#online-saved-only').is_checked(),
+          'Clear did not reset all four directory filters')
+    params = parse_qs(urlsplit(page.url).fragment.partition('?')[2], keep_blank_values=True)
+    check(not {'q', 'group', 'scope', 'saved'}.intersection(params),
+          'Clear left a filter in the directory URL')
+    check(page.locator('[data-online-workflow]').get_attribute('data-online-workflow') == task,
+          'Clear changed the active task')
+    check(page.evaluate('document.activeElement.id') == 'online-search',
+          'Clear did not return keyboard focus to search')
+
+
 def check_task_shortcuts(page, workflow):
     identity = workflow['id']
     kit = page.locator('[data-online-workflow]')
@@ -250,6 +266,17 @@ def main():
         page.wait_for_selector('[data-online-tool]')
         check(ids(page) == [favorite] and page.locator('#online-saved-only').is_checked(),
               'Saved filter and favorites must survive reload')
+        # Reset with all four filters active, but preserve the task and favorite.
+        task = page.locator('[data-online-workflow]').get_attribute('data-online-workflow')
+        page.locator('#online-group').select_option(source['groups'][0]['id'])
+        page.locator('#online-task-only').check()
+        page.locator('#online-search').fill('no-service-with-this-name-91874')
+        check({'q', 'group', 'scope', 'saved'} <= query(page).keys(),
+              'Clear fixture did not activate all four URL filters')
+        page.locator('[data-reset-online]').first.press('Enter')
+        check_cleared_online_filters(page, expected_ids, task)
+        page.locator('#online-saved-only').check()
+        check(ids(page) == [favorite], 'Clear discarded an existing favorite')
         page.locator(f'[data-online-tool="{favorite}"] [data-save]').click()
         check(not ids(page), 'Unsave must update the saved-only view immediately')
         check(page.evaluate('document.activeElement.id') == 'online-saved-only',
