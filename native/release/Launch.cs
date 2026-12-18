@@ -30,7 +30,7 @@ internal static class Launch {
         cms.Decode(File.ReadAllBytes(Path.Combine(root, "manifest.p7s")));
         cms.CheckSignature(true);
         if (cms.SignerInfos.Count != 1 || cms.SignerInfos[0].Certificate.Thumbprint != signer)
-            throw new InvalidDataException("Unexpected development signer.");
+            throw new InvalidDataException("Unexpected application package signer.");
         var m = new JavaScriptSerializer { MaxJsonLength = 8 * 1024 * 1024 }.Deserialize<Manifest>(Encoding.UTF8.GetString(bytes));
         if (expected != null && expected != m.sourceDigest) throw new InvalidDataException("Build identity mismatch.");
         var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
