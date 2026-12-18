@@ -97,21 +97,26 @@ def validate_organization(policy, queue, tools, jobs, layout, field_notes):
     duplicates = [identities for identities in urls.values() if len(identities) > 1 and frozenset(identities) not in allowed]
     if duplicates:
         raise ValueError(f"Duplicate official tool page needs review: {duplicates}")
-    if queue.get("schemaVersion") != 1 or not isinstance(queue.get("items"), list):
+    if not isinstance(queue, dict) or queue.get("schemaVersion") != 1 or not isinstance(queue.get("items"), list):
         raise ValueError("Research queue requires schemaVersion 1 and items")
     targets = {"job": {job["id"] for job in jobs}, "category": set(layout["categories"])}
     covered = {kind: set() for kind in targets}
     ids, questions = set(), set()
-    for item in queue["items"]:
+    for index, item in enumerate(queue["items"], start=1):
+        if not isinstance(item, dict):
+            raise ValueError(f"Research queue item {index} must be an object")
         identity = item.get("id", "")
-        if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", identity) or identity in ids:
+        if not isinstance(identity, str) or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", identity):
+            raise ValueError(f"Research queue item {index} has an invalid research ID")
+        if identity in ids:
             raise ValueError(f"Duplicate or invalid research ID: {identity}")
         ids.add(identity)
-        kind = item.get("kind")
-        if kind not in targets or item.get("targetId") not in targets[kind]:
+        kind, target = item.get("kind"), item.get("targetId")
+        if not isinstance(kind, str) or kind not in targets or not isinstance(target, str) or target not in targets[kind]:
             raise ValueError(f"{identity}: unknown research target")
-        covered[kind].add(item["targetId"])
-        if item.get("status") not in {"queued", "investigating", "ready", "done", "blocked"}:
+        covered[kind].add(target)
+        status = item.get("status")
+        if not isinstance(status, str) or status not in {"queued", "investigating", "ready", "done", "blocked"}:
             raise ValueError(f"{identity}: unknown research status")
         priority = item.get("priority")
         if type(priority) is not int or priority not in {1, 2, 3}:

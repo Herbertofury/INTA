@@ -113,6 +113,35 @@ class OrganizedKnowledge(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'completed research needs a result'):
             self.validate()
 
+    def test_research_queue_rejects_non_objects_with_location(self):
+        valid = self.queue
+        for malformed in (None, [], "research"):
+            with self.subTest(queue=malformed):
+                self.queue = malformed
+                with self.assertRaisesRegex(ValueError, 'Research queue requires'):
+                    self.validate()
+            with self.subTest(row=malformed):
+                self.queue = copy.deepcopy(valid)
+                self.queue['items'][0] = malformed
+                with self.assertRaisesRegex(ValueError, r'Research queue item 1.*object'):
+                    self.validate()
+        self.queue = valid
+        self.validate()
+
+    def test_research_queue_names_the_row_with_invalid_identity_fields(self):
+        for field, malformed, message in (
+            ('id', [], r'Research queue item 1.*ID'),
+            ('kind', {}, 'job-review: unknown research target'),
+            ('targetId', [], 'job-review: unknown research target'),
+            ('status', {}, 'job-review: unknown research status'),
+        ):
+            before = self.queue['items'][0][field]
+            with self.subTest(field=field):
+                self.queue['items'][0][field] = malformed
+                with self.assertRaisesRegex(ValueError, message):
+                    self.validate()
+                self.queue['items'][0][field] = before
+
     def test_research_priority_is_an_integer_not_bool_or_float(self):
         for valid in (1, 2, 3):
             with self.subTest(priority=valid):
