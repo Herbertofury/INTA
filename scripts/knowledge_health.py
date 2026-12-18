@@ -123,7 +123,8 @@ def validate_organization(policy, queue, tools, jobs, layout, field_notes):
         if key in questions:
             raise ValueError(f"{identity}: duplicate research question")
         questions.add(key)
-        if not item.get("sourceUrls") or not all(public_url(x) for x in item["sourceUrls"]):
+        sources = item.get("sourceUrls")
+        if not isinstance(sources, list) or not sources or not all(public_url(x) for x in sources):
             raise ValueError(f"{identity}: official research starting sources are required")
         if item["status"] == "done" and not public_url(item.get("resultUrl")):
             raise ValueError(f"{identity}: completed research needs a result URL with public HTTPS")
