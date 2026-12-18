@@ -24,7 +24,7 @@ def load_module(filename):
 links = load_module("wiki_links.py")
 
 
-def without_code(text):
+def without_code(text, *, strip_indented=True):
     lines, marker, length = [], None, 0
     for line in text.splitlines(keepends=True):
         fence = re.match(r"^[ >\t]*(`{3,}|~{3,})(.*)$", line.rstrip("\r\n"))
@@ -35,7 +35,7 @@ def without_code(text):
         elif fence:
             marker, length = fence[1][0], len(fence[1])
             lines.append("\n")
-        elif line.startswith(("    ", "\t")):
+        elif strip_indented and line.startswith(("    ", "\t")):
             lines.append("\n")
         else:
             lines.append(line)
@@ -60,7 +60,9 @@ def destinations(text):
 
 
 def anchors(text):
-    result = set(re.findall(r'<a\s+(?:id|name)=["\']([^"\']+)["\']', text))
+    # Keep explicit anchors nested in lists; only mask fences and inline code here.
+    prose = without_code(text, strip_indented=False)
+    result = set(re.findall(r'<a\s+(?:id|name)=["\']([^"\']+)["\']', prose))
     seen = {}
     for title in re.findall(r"^#{1,6}\s+(.+)$", without_code(text), flags=re.M):
         title = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", title).lower()
