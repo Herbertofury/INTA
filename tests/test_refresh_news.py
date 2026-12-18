@@ -61,6 +61,22 @@ class NewsRefresh(unittest.TestCase):
         with self.assertRaises(m.Unsafe):
             m.parse_feed(source, b'<rss/>' * m.FEED_BYTES, source.feed)
 
+    def test_unrepresentable_utc_date_does_not_drop_valid_feed_entries(self):
+        atom_entry = ATOM[ATOM.index(b"<entry>"):ATOM.index(b"</entry>") + len(b"</entry>")]
+        for stamp in (b"9999-12-31T23:59:59-01:00", b"0001-01-01T00:00:00+01:00"):
+            with self.subTest(atom=stamp):
+                invalid = atom_entry.replace(b"/news/atom", b"/news/invalid").replace(
+                    b"2026-11-26T23:25:00-04:00", stamp)
+                mixed = ATOM.replace(b"<entry>", invalid + b"<entry>", 1)
+                self.assertEqual(m.parse_feed(source, mixed, source.feed),
+                                 m.parse_feed(source, ATOM, source.feed))
+
+        invalid = (b"<item><title>Invalid date</title><link>/news/invalid</link>"
+                   b"<pubDate>Fri, 31 Dec 9999 23:59:59 -0100</pubDate></item>")
+        mixed = RSS.replace(b"<channel>", b"<channel>" + invalid, 1)
+        self.assertEqual(m.parse_feed(source, mixed, source.feed),
+                         m.parse_feed(source, RSS, source.feed))
+
     def test_promotions_are_not_tech_news_and_unsupported_embeds_are_filtered(self):
         from xml.etree.ElementTree import fromstring
         post = fromstring("<item><category>Deals</category></item>")

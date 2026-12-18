@@ -211,7 +211,10 @@ def item_date(raw):
         except (ValueError, TypeError, OverflowError):
             return None
     if value.tzinfo:
-        value = value.astimezone(dt.timezone.utc)
+        try:
+            value = value.astimezone(dt.timezone.utc)
+        except OverflowError:
+            return None  # One date outside the UTC calendar must not discard its feed.
     if value.year < 1990:
         return None
     return value.date().isoformat()
