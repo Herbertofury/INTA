@@ -90,6 +90,20 @@ try {
     foreach ($name in @('Appearance Studio','Open offline hub','Scenarios','Local AI','Managed toolbox','Rescue media')) {
         if (!(Named $name)) { throw "Missing workspace feature: $name" }
     }
+    $rescue = Named 'Rescue media'
+    $rescue.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
+    $null = Wait-For { Named 'Open Media Creator' } 'the Media Creator control'
+    $names = @(Wait-For {
+        $details = Named 'Record details'
+        if (!$details) { return }
+        $labels = @($details.FindAll($scope, [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name })
+        if ($labels -ccontains 'Make or refresh the USB' -and $labels -ccontains 'Open github.com') { $labels }
+    } 'the Rescue instructions and GitHub download links')
+    if ($names -cmatch 'data-inta-brand=|INTA:PRODUCT-RELEASES:|/assets/brand-icons/') { throw 'Generated markup leaked into Rescue guide text.' }
+    $guide = Join-Path (Split-Path $app) 'docs/rescue.md'
+    $disclosure = Get-Content -LiteralPath $guide -Encoding UTF8 | Where-Object { $_.StartsWith('Recovery only:') }
+    if ($disclosure -and $names -cnotcontains $disclosure) { throw 'The packaged Recovery disclosure did not render intact.' }
+    'Verified plain Rescue instructions, disclosure, download links and Media Creator control without opening a link or tool.'
     $diag = Named 'Diagnostics'
     $diag.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
     $null = Wait-For { Named 'Capability diagnostics' } 'native diagnostics entry point'

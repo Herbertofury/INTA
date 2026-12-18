@@ -89,6 +89,18 @@ namespace Inta.Desktop
             if (list != null) return String.Join(Environment.NewLine + Environment.NewLine, list.Cast<object>().Select(p => PlainReport(p, level)));
             return pad + Convert.ToString(result);
         }
+        // GitHub's generated brand badges are literal HTML to a WPF TextBlock.
+        // Keep the accompanying Markdown label and its original link destination.
+        private static string GuideProse(string line)
+        {
+            if (line == "<!-- INTA:PRODUCT-RELEASES:START -->" ||
+                line == "<!-- INTA:PRODUCT-RELEASES:END -->") return "";
+            if (!line.Contains("data-inta-brand=")) return line;
+            return Regex.Replace(line,
+                @"(?<ticks>\x60+).*?\k<ticks>|<a\b[^<>]*\sdata-inta-brand=""[^""]+""[^<>]*>\s*<img\b[^<>]*>\s*</a> ?",
+                m => m.Groups["ticks"].Success ? m.Value : "");
+        }
+
         private void RenderGuide(string markdown)
         {
             bool code = false;
@@ -97,6 +109,8 @@ namespace Inta.Desktop
                 if (line.StartsWith(new string((char)96, 3))) { code = !code; continue; }
                 if (line.Length == 0 || line.StartsWith("# ")) continue;
                 if (code) { detail.Children.Add(RowText(raw, false, false)); continue; }
+                if (!raw.StartsWith("    ") && !raw.StartsWith("\t")) line = GuideProse(line);
+                if (line.Length == 0) continue;
                 bool h = line.StartsWith("## ");
                 if (h) line = line.Substring(3);
                 var block = Paragraph("", h ? "Text" : "Muted", h ? 16 : 14, h);
