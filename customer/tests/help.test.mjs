@@ -202,3 +202,27 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('clipped physical prints start at preview, not the queue or drivers',()=>{
+  for(const issue of ['My Brother HL-L2350DW prints cut off on the right','The bottom is cut off when printing a PDF','My printer cuts off the bottom']){
+    const g=buildHelpGuide(issue);
+    assert.equal(g.category,'printer');
+    assert.equal(g.steps[0].id,'printer-preview-crop');
+    assert.match(g.steps[0].instructions.join(' '),/actual paper.*orientation/);
+    assert.match(g.steps[1].instructions.join(' '),/actual-size.*labels/i);
+    assert.equal(g.sources.some(s=>s.url===SOURCES.printPDFLayout.url&&safeHelpURL(s.url)===s.url),issue.includes("PDF"));
+    assert.equal(g.steps.some(s=>s.id==='printer-driver'),false);
+  }
+  for(const issue of ['Printer is offline','Printer reports paper size mismatch and print left edge cropped','Printer produces blank pages','Scanner crops the bottom of my scan','Page is clipped on my screen']){
+    assert.notEqual(buildHelpGuide(issue).steps[0].id,'printer-preview-crop',issue);
+  }
+});
+test('switching a printer to clipped-output help clears unrelated checks, not matching edits',()=>{
+  const old=recordHelpOutcome(createHelpState('My Brother HL-L2350DW prints cut off on the right'),'solved');
+  const same='My Brother HL-L2350DW prints are clipped at the bottom.';
+  assert.equal(helpDraftRequest(old,same).resolved,true);
+  assert.equal(updateHelpState(old,{issue:same}).resolved,true);
+  const offline='My Brother HL-L2350DW printer is offline';
+  assert.deepEqual(helpDraftRequest(old,offline).attemptedSteps,[]);
+  assert.deepEqual(updateHelpState(old,{issue:offline}).outcomes,{});
+});
