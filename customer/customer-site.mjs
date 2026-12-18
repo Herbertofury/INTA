@@ -300,6 +300,10 @@ infoDialog.addEventListener('keydown',event=>{if(!$('#album-image'))return;if(ev
 async function renderTestimonials(){
   if(testimonialsLoaded)return;testimonialsLoaded=true;
   try{const response=await fetch('assets/original/testimonials.json');if(!response.ok)throw new Error('Stories unavailable');const {testimonials}=await response.json();
+    if(Array.isArray(testimonials)&&testimonials.length===0){
+      $('#testimonial-grid').innerHTML='<p class="field-note">No customer stories are listed here right now.</p>';
+      return;
+    }
     const stories={
       'kerr-panel':'Mary’s manufacturing business turned to Herb for help connecting its CNC router, recovering files and getting its software working.',
       'daniels':'The Daniels team described dependable support and a computer professional they could count on over the years.',

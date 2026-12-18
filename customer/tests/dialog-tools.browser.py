@@ -41,6 +41,8 @@ def check_album_retry(page,url,malformed):
 
     page.route('**/*',local_only)
     page.goto(url+'#about')
+    expect(page.locator('#testimonial-grid').get_by_text(
+        'No customer stories are listed here right now.', exact=True)).to_be_visible()
     page.get_by_role('button',name='The INTA photo album',exact=True).press('Enter')
     album=page.locator('#info-dialog')
     error=album.get_by_text('The photo album couldn’t load. Please try again.',exact=True)
