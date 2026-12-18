@@ -60,6 +60,8 @@ export const SOURCES = Object.freeze({
   printerQueue:{label:'Microsoft stuck print queue guide',url:'https://support.microsoft.com/en-us/windows/hardware/printer/fix-print-job-stuck-in-queue-errors-in-windows'},
   printerMac:{label:'Apple printing troubleshooting',url:'https://support.apple.com/en-euro/guide/mac-help/mh14002/mac'},
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
+  windowsSnipping:{label:'Microsoft: Capture and save screenshots with Snipping Tool',url:'https://support.microsoft.com/en-us/windows/apps/use-snipping-tool-to-capture-screenshots'},
+  windowsScreenshotKeys:{label:'Microsoft: Windows screenshot keyboard shortcuts',url:'https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
@@ -136,12 +138,26 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+const screenshotSubject=/\b(?:screenshots?|screen shots?|screen snip\w*|snipping tool|print\s?screen|prt\s?sc\w*)\b|\b(?:win(?:dows)?|windows logo key)\s*\+\s*shift\s*\+\s*s\b/iu;
+const screenshotWindows=/\b(?:windows|win\s*(?:10|11)|snipping tool|print\s?screen|prt\s?sc\w*)\b|\bwin\s*\+\s*shift\s*\+\s*s\b/iu;
+const deletedScreenshot=/\bdeleted\s+(?:(?:my|the|a|some|saved)\s+){0,3}(?:screenshots?|screen shots?)\b|\b(?:screenshots?|screen shots?)\s+(?:(?:was|were|got|are)\s+)?deleted\b/iu;
+function screenshotRoute(c){
+  const s=c.issue;
+  if(!['display','performance','storage','other'].includes(c.category)||!['unknown','windows10','windows11'].includes(c.os))return '';
+  if(!screenshotSubject.test(s)||c.os==='unknown'&&!screenshotWindows.test(s))return '';
+  if(/\b(?:deleted?|erased?|recycle bin|formatted?|ransom\w*|black screen|screen recording|recording|battery|printing|printer|ios|iphone|ipad|macos|macbook|android|chromeos|chromebook|linux|ubuntu)\b/iu.test(s))return '';
+  if(/\b(?:not opening|won.t open|doesn.t open|not launching|shortcut .{0,16}(?:not work\w*|doesn.t work)|nothing happens|not working|doesn.t work|does not work|stopped working|unable to capture|(?:doesn.t|does not|won.t|will not) capture|can.t (?:take|capture)|cannot (?:take|capture))\b/iu.test(s))return 'capture';
+  if(/\b(?:not sav\w+|aren.t sav\w+|isn.t sav\w+|won.t save|doesn.t save|didn.t save|can.t find|cannot find|where|missing|lost|clipboard|not showing|save location)\b/iu.test(s))return 'save';
+  return '';
+}
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
+  if(deletedScreenshot.test(s))return 'storage';
   if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
+  if(screenshotRoute({issue:s,category:'other',os:'unknown'}))return 'performance';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
@@ -162,6 +178,7 @@ export function normalizeHelpContext(input={}){
   const explicit=aliases[x.category]||x.category;
   let category=HELP_CATEGORIES.some(c=>c.id===explicit)?explicit:inferCategory(issue,part||clean(x.app));
   if(/smoke|spark|burning|swollen|liquid|spill/u.test(raw))category='power';
+  else if(deletedScreenshot.test(raw))category='storage';
   else if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(raw))category='storage';
   if(['hardware','performance'].includes(category)&&part){const partId=part.toLowerCase(),specific={ram:'memory',memory:'memory',storage:'storage',gpu:'display',monitor:'display',power:'power',psu:'power'}[partId]||inferCategory('',part);if(['memory','storage','display','power'].includes(specific))category=specific;}
   const suppliedModel=clean(x.model,160),mention=category==='printer'?printerMention(issue):null;
@@ -240,7 +257,41 @@ function malwareSteps(c){
 export function buildHelpGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
-  if(c.category==='popup'||c.category==='malware'){
+  const screenshot=screenshotRoute(c);
+  if(screenshot){
+    const missing=screenshot==='save',sources=['windowsSnipping','windowsScreenshotKeys'];
+    base.title=missing?'Find where Windows put your screenshot.':'Find out if Windows can still capture an image.';
+    base.questions=['os'];
+    base.firstActions=missing?[
+      'Check the clipboard before taking another screenshot.',
+      'Check which capture shortcut you used and its save settings.',
+      'Save a copy to a folder you can open and verify it.',
+    ]:[
+      'Save open work, then open Snipping Tool from Start.',
+      'Try New on a blank or non-private part of the screen.',
+      'Check whether capture, saving, or only the shortcut is failing.',
+    ];
+    base.steps=[
+      step('screenshot-check',missing?'Try pasting before you capture again':'Test Snipping Tool from Start',missing?[
+        'Open Paint and try Ctrl + V now, before copying anything else. If your screenshot appears, save it as a new PNG to a folder you can find. This checks for an image in the clipboard, not for a saved file.',
+        'If the paste is empty or shows something else, that does not mean a file was deleted. The clipboard might already have been replaced.',
+      ]:[
+        'Open Snipping Tool from Start. Choose New and capture a small, non-private area. If the image opens in the editor, save it with Save as. You have isolated the app from its keyboard shortcut.',
+        'If the app will not open, or New cannot capture, note the exact behavior. Do not reset the app or change permissions just to test the shortcut.',
+      ],missing?'You saved the clipboard image or know to look for a file.':'You know if the app itself captures independently of the keys.',sources),
+      step('screenshot-location','Check the shortcut and actual save location',[
+        'Print Screen may copy an image or open screen snipping, depending on Windows keyboard settings. Do not assume that it wrote a file. Windows + Print Screen normally saves a full screenshot under Pictures → Screenshots.',
+        'For Snipping Tool, open its Settings and check the automatic screenshot save option and destination, if available. Check the Pictures folder shown on this PC rather than assuming its path; Pictures might be redirected, including to OneDrive.',
+        'If a screenshot file definitely existed and was deleted, tell Guided Help that it was deleted so you get file recovery steps, not capture troubleshooting.',
+      ],'You know whether to look for a saved file or recreate the capture.',sources),
+      step('screenshot-proof','Save and reopen one image',[
+        'If the app opens, use Save as and give a non-private test snip a new name. Open that exact file from its folder in File Explorer and check that it contains the image.',
+        'If only the shortcut fails, note the keys you used and whether saving from the app works. If manual Save as fails too, record the destination and exact error; do not overwrite an existing image.',
+      ],'A known file opens from the folder you intended, or the failed step is identified.',sources),
+    ];
+    base.tools=sourceLinks(sources).map(source=>({...source,detail:'Official Windows screenshot instructions.'}));
+    base.escalation='Tell INTA which shortcut you used, where you looked, and whether Paint paste, Snipping Tool New, or Save as worked. Do not send private screenshots.';
+  }else if(c.category==='popup'||c.category==='malware'){
     base.title=c.popup==='remote'?'Let’s secure the computer first.':c.category==='malware'?'Check suspicious software.':'Let’s stop those unwanted alerts.';
     base.intro='A website notification can look alarming without proving an infection. The kind of alert decides the next step.';
     base.questions=['os','browser','popup'];
@@ -300,6 +351,7 @@ export function buildHelpGuide(input={}){
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
   base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  if(screenshot)base.key+='|screenshot-'+screenshot;
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -342,5 +394,5 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  return helpRequestContext(changed||screenshotRoute(context)!==screenshotRoute(prior)?createHelpState(context):{...state,context},intent);
 }
