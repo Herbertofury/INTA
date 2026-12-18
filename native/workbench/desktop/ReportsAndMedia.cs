@@ -83,6 +83,22 @@ namespace Inta.Desktop
                 if (inspection && p.Key == "observations" && items != null && items.Count == 0 &&
                     Object.Equals(Json.Get(map, "schemaVersion"), 1))
                     return header + Environment.NewLine + pad + "  None reported.";
+                if (inspection && p.Key == "observations" && items != null &&
+                    Object.Equals(Json.Get(map, "schemaVersion"), 1) && (Json.Get(map, "kind") as string) == "power") {
+                    var rows = items.Cast<object>().Select(item => {
+                        var row = item as Dictionary<string, object>;
+                        if (row == null || (Json.Get(row, "source") as string) != "Battery") return item;
+                        Dictionary<string, object> display = null;
+                        foreach (var key in new[] { "chargeRemainingPercent", "batteryStatusCode" }) {
+                            object value;
+                            if (!row.TryGetValue(key, out value) || value != null) continue;
+                            if (display == null) display = new Dictionary<string, object>(row);
+                            display[key] = "\u2014";
+                        }
+                        return (object)display ?? item;
+                    }).ToArray();
+                    return header + Environment.NewLine + PlainReport(rows, level + 1);
+                }
                 return header + (p.Value is IDictionary || p.Value is IList ? Environment.NewLine + PlainReport(p.Value, level + 1) : "  " + Convert.ToString(p.Value));
             }));
             var list = result as IList;

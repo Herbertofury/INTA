@@ -116,3 +116,37 @@ foreach ($case in $servicingCases) {
     $servicingChecked++
 }
 "Verified $servicingChecked synthetic Workbench servicing coverage cases without querying Windows."
+
+# Known null battery values display an em dash; valid zero and missing fields stay distinct.
+$dash = [char]0x2014
+$powerBattery = '{"schemaVersion":1,"kind":"power","observations":[{"source":"Battery","chargeRemainingPercent":null,"batteryStatusCode":0}]}'
+$batteryCases = @(
+    ,@($powerBattery, $true, "Charge remaining percent  $dash", 'Battery status code  0')
+    ,@($powerBattery.Replace('"batteryStatusCode":0', '"batteryStatusCode":null'), $true, "Charge remaining percent  $dash", "Battery status code  $dash")
+    ,@($powerBattery.Replace('"chargeRemainingPercent":null,', ''), $true, 'Battery status code  0', '')
+    ,@($powerBattery.Replace('"chargeRemainingPercent":null', '"chargeRemainingPercent":0'), $true, 'Charge remaining percent  0', 'Battery status code  0')
+    ,@($powerBattery.Replace('"kind":"power"', '"kind":"unknown"'), $true, "Charge remaining percent  $newline", '')
+    ,@($powerBattery.Replace('"source":"Battery"', '"source":"Unknown"'), $true, "Charge remaining percent  $newline", '')
+    ,@($powerBattery, $false, "Charge remaining percent  $newline", '')
+)
+foreach ($case in $batteryCases) {
+    [Collections.Generic.Dictionary[string,object]]$fixture = $serializer.DeserializeObject($case[0])
+    $before = $serializer.Serialize($fixture)
+    $text = $plain.Invoke($fixture, 0, $case[1])
+    $markdown = $handoff.Invoke('Battery fixture', $fixture, $case[1])
+    foreach ($expected in @($case[2], $case[3])) {
+        if ($expected.Length -eq 0) { continue }
+        if ($text.IndexOf($expected, [StringComparison]::Ordinal) -lt 0 -or
+            $markdown.IndexOf($expected, [StringComparison]::Ordinal) -lt 0) {
+            throw 'Battery export did not preserve the difference between missing, blank, null and zero.'
+        }
+    }
+    if ($case[0] -notmatch 'chargeRemainingPercent' -and
+        ($text.Contains('Charge remaining percent') -or $markdown.Contains('Charge remaining percent'))) {
+        throw 'Battery export invented an absent field.'
+    }
+    if (-not [string]::Equals($before, $serializer.Serialize($fixture), [StringComparison]::Ordinal)) {
+        throw 'Battery export mutated the input report.'
+    }
+}
+'Verified 7 synthetic Workbench battery export cases without reading Windows.'
