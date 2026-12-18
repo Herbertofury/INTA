@@ -79,6 +79,22 @@ A["Windows"] --> B["PowerShell"]
 '''
         self.assertEqual(links.link_markdown(text, self.registry), text)
 
+    def test_inline_code_closes_only_on_an_equal_length_backtick_run(self):
+        registry = [{"name": "Wireshark", "url": "https://www.wireshark.org/"}]
+        linked = "[Wireshark](https://www.wireshark.org/)"
+        for source, expected in [
+            ('Read `unclosed Wireshark then ``Wireshark`` and Wireshark.',
+             f'Read `unclosed {linked} then ``Wireshark`` and {linked}.'),
+            ('Read ``Wireshark ``` Wireshark`` then Wireshark.',
+             f'Read ``Wireshark ``` Wireshark`` then {linked}.'),
+            ('Read ```unclosed Wireshark then ``Wireshark`` and Wireshark.',
+             f'Read ```unclosed {linked} then ``Wireshark`` and {linked}.'),
+        ]:
+            with self.subTest(source=source):
+                output = links.link_markdown(source, registry)
+                self.assertEqual(output, expected)
+                self.assertEqual(links.link_markdown(output, registry), output)
+
     def test_prose_after_code_is_still_linked(self):
         text = '~~~text\nPowerShell\n~~~\nPowerShell\n'
         output = links.link_markdown(text, self.registry)
@@ -91,6 +107,37 @@ A["Windows"] --> B["PowerShell"]
         self.assertIn('Open the windows.', output)
         self.assertEqual(output.count('[Everything]('), 1)
         self.assertEqual(output.count('[Windows]('), 1)
+
+    def test_case_insensitive_regex_matches_without_registry_keys_stay_literal(self):
+        text = 'Wıreshark and Wİreshark; run Wireshark or WIRESHARK.'
+        output = links.link_markdown(text, self.registry)
+        self.assertTrue(output.startswith('Wıreshark and Wİreshark; run '))
+        self.assertIn('[Wireshark](', output)
+        self.assertIn('[WIRESHARK](', output)
+        self.assertEqual(links.link_markdown(output, self.registry), output)
+
+    def test_brand_links_skip_unregistered_unicode_and_preserve_later_matches(self):
+        registry = json.loads((ROOT / 'data/brand-icons.json').read_text())
+        brands = brand_markup.BrandMarkdown(registry, links)
+        expected = brands.resolve('Wireshark', '')
+        self.assertIsNotNone(expected)
+        self.assertIsNone(brands.resolve('Wıreshark notes', ''))
+        self.assertEqual(brands.resolve('Wİreshark and Wireshark', ''), expected)
+        self.assertEqual(brands.resolve_all('Wıreshark and Wireshark', ''), [expected])
+        self.assertEqual(brands.resolve_all('Wİreshark', ''), [])
+
+    def test_combined_linker_preserves_unmatched_unicode_and_existing_code_links(self):
+        data = json.loads((ROOT / 'data/brand-icons.json').read_text())
+        brands = brand_markup.BrandMarkdown(data, links)
+        literal = '``[Wireshark](https://example.com/literal) Wİreshark``'
+        text = f'Read `unclosed Wıreshark, then {literal}; open Wireshark.'
+        def render(source):
+            return brands.decorate(links.link_markdown(brand_markup.strip_icons(source), self.registry))
+        output = render(text)
+        self.assertIn('unclosed Wıreshark', output)
+        self.assertIn(literal, output)
+        self.assertEqual(output.count('data-inta-brand='), 1)
+        self.assertEqual(render(output), output)
 
     def test_registry_rejects_conflicts_and_executable_links(self):
         tools = copy.deepcopy(self.tools)

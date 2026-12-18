@@ -48,12 +48,15 @@ class BrandMarkdown:
         ambiguous_lower = clean.casefold() in {"everything", "windows", "autopsy", "chainsaw", "terminal", "edge", "access", "claude"} and clean == clean.lower()
         brand = None if ambiguous_lower else self.by_name.get(clean.casefold())
         if not brand and self.matcher:
-            match = self.matcher.search(clean)
-            if match:
-                candidate = self.by_name[match.group().casefold()]
+            for match in self.matcher.finditer(clean):
+                folded = match.group().casefold()
+                candidate = self.by_name.get(folded)
+                if candidate is None:
+                    continue
                 # Lower-case ordinary words are not product names.
-                if match.group().casefold() not in {"everything", "windows", "autopsy", "chainsaw", "terminal", "edge", "access", "claude"} or match.group()[0].isupper():
+                if folded not in {"everything", "windows", "autopsy", "chainsaw", "terminal", "edge", "access", "claude"} or match.group()[0].isupper():
                     brand = candidate
+                break
         internal = url.startswith(("https://github.com/Herbertofury/INTA/", "https://herbertofury.github.io/INTA/")) or not url.startswith("https://")
         if not brand and internal:
             self.cache[key] = None
@@ -94,8 +97,9 @@ class BrandMarkdown:
                 name = match.group()
                 if name.casefold() in {"everything", "windows", "autopsy", "chainsaw", "terminal", "edge", "access", "claude"} and not name[0].isupper():
                     continue
-                brand = self.by_name[name.casefold()]
-                found.setdefault(brand["id"], brand)
+                brand = self.by_name.get(name.casefold())
+                if brand is not None:
+                    found.setdefault(brand["id"], brand)
         if found:
             return list(found.values())
         brand = self.resolve(label, url)
