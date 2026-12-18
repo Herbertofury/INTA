@@ -109,6 +109,15 @@ static async Task VerifyStorageReceiptFields()
         MinimumAgeDays: 7, EntryLimit: 5, EntriesScanned: 0, FilesScanned: 0, LogicalBytes: 0,
         OlderFiles: 0, OlderLogicalBytes: 0, SpecialEntriesSkipped: 0, ReadErrors: 0,
         DepthLimitedDirectories: 0, EntryLimitReached: false, Partial: false, Allocation: null);
+    var max = empty with { EntryLimit = 1_000_000 };
+    Require(max.Summary().StartsWith("Preview complete:", StringComparison.Ordinal)
+        && (max with { EntryLimitReached = true }).Summary().Contains(
+            $"Entry limit reached ({max.EntryLimit:N0}). Choose a smaller folder.", StringComparison.Ordinal)
+        && (max with { EntryLimit = max.EntryLimit - 1, EntryLimitReached = true }).Summary().Contains(
+            "Increase Maximum entries or choose a smaller folder.", StringComparison.Ordinal),
+        "Only capped results already at the maximum should omit the option to increase it");
+    Console.WriteLine("PASS: capped Desktop Storage Preview guidance respects the configured maximum.");
+
     var web = JsonSerializerOptions.Web;
     var omittedAllocation = JsonSerializer.SerializeToNode(empty, web)!.AsObject();
     omittedAllocation.Remove("allocation");
