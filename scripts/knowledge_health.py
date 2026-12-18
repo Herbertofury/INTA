@@ -32,17 +32,27 @@ def canonical_url(value):
 
 
 def validate_field_notes(field_notes, jobs, tools):
-    if field_notes.get("schemaVersion") != 1 or not isinstance(field_notes.get("notes"), list):
+    def validate_date(value, identity):
+        try:
+            date.fromisoformat(value)
+        except (TypeError, ValueError):
+            raise ValueError(f"{identity}: invalid reviewedAt; expected an ISO date") from None
+
+    if (not isinstance(field_notes, dict) or type(field_notes.get("schemaVersion")) is not int
+            or field_notes["schemaVersion"] != 1 or not isinstance(field_notes.get("notes"), list)):
         raise ValueError("Field notes require schemaVersion 1 and a notes list")
-    date.fromisoformat(field_notes.get("reviewedAt", ""))
+    validate_date(field_notes.get("reviewedAt"), "Field notes")
     job_ids, tool_ids = {j["id"] for j in jobs}, {t["id"] for t in tools}
     ids, titles, covered = set(), set(), set()
-    for note in field_notes["notes"]:
-        identity = note.get("id", "")
-        if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", identity) or identity in ids:
-            raise ValueError(f"Duplicate or invalid field-note ID: {identity}")
+    for index, note in enumerate(field_notes["notes"], 1):
+        if not isinstance(note, dict):
+            raise ValueError(f"Field note {index}: expected an object")
+        identity = note.get("id")
+        if (not isinstance(identity, str) or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", identity)
+                or identity in ids):
+            raise ValueError(f"Field note {index}: duplicate or invalid field-note ID: {identity!r}")
         ids.add(identity)
-        if note.get("jobId") not in job_ids:
+        if not isinstance(note.get("jobId"), str) or note["jobId"] not in job_ids:
             raise ValueError(f"{identity}: unknown field-note job")
         covered.add(note["jobId"])
         for field in ("title", "symptom", "firstAction", "expected", "ifUnresolved"):
@@ -56,12 +66,19 @@ def validate_field_notes(field_notes, jobs, tools):
         if not isinstance(steps, list) or not steps or any(not isinstance(x, str) or not x.strip() for x in steps):
             raise ValueError(f"{identity}: concrete field-note steps are required")
         selected = note.get("toolIds")
-        if not isinstance(selected, list) or len(selected) != len(set(selected)) or set(selected) - tool_ids:
+        if (not isinstance(selected, list) or any(not isinstance(item, str) for item in selected)
+                or len(selected) != len(set(selected)) or set(selected) - tool_ids):
             raise ValueError(f"{identity}: unknown or duplicate field-note tools")
         sources = note.get("sourceUrls")
-        if not isinstance(sources, list) or not sources or len(sources) != len(set(sources)) or not all(public_url(x) for x in sources):
+        try:
+            safe_sources = (isinstance(sources, list) and bool(sources)
+                            and all(public_url(url) for url in sources)
+                            and len(sources) == len(set(sources)))
+        except ValueError:
+            safe_sources = False
+        if not safe_sources:
             raise ValueError(f"{identity}: distinct public HTTPS evidence is required")
-        date.fromisoformat(note.get("reviewedAt", ""))
+        validate_date(note.get("reviewedAt"), identity)
     if covered != job_ids:
         raise ValueError(f"Field notes must cover every job; missing {sorted(job_ids - covered)}")
 

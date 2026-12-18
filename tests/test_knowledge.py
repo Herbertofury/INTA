@@ -97,6 +97,29 @@ class OrganizedKnowledge(unittest.TestCase):
             with self.subTest(url=url), self.assertRaisesRegex(ValueError, 'public HTTPS'):
                 health.validate_field_notes(invalid, self.jobs, self.tools)
 
+    def test_malformed_field_notes_identify_the_source_record(self):
+        for value, message in ((None, 'Field notes require'), ([], 'Field notes require'),
+                               ({'schemaVersion': True, 'notes': []}, 'Field notes require'),
+                               (dict(self.notes, reviewedAt=[]), 'Field notes: invalid reviewedAt')):
+            with self.subTest(document=value), self.assertRaisesRegex(ValueError, message):
+                health.validate_field_notes(value, self.jobs, self.tools)
+        for row in (None, [], {'id': 42}):
+            self.notes['notes'].append(row)
+            with self.subTest(row=row), self.assertRaisesRegex(ValueError, 'Field note 2'):
+                health.validate_field_notes(self.notes, self.jobs, self.tools)
+            self.notes['notes'].pop()
+        for field, value, message in (
+                ('jobId', [], 'unknown field-note job'),
+                ('toolIds', [[]], 'unknown or duplicate field-note tools'),
+                ('sourceUrls', [{}], 'distinct public HTTPS evidence'),
+                ('sourceUrls', ['https://[invalid'], 'distinct public HTTPS evidence'),
+                ('reviewedAt', None, 'invalid reviewedAt')):
+            invalid = copy.deepcopy(self.notes)
+            invalid['notes'][0][field] = value
+            with self.subTest(field=field, value=value), self.assertRaisesRegex(
+                    ValueError, f'identify-stale-port: {message}'):
+                health.validate_field_notes(invalid, self.jobs, self.tools)
+
     def test_duplicate_fix_and_unknown_tool_do_not_become_navigation_dead_ends(self):
         invalid = copy.deepcopy(self.notes)
         invalid['notes'].append(copy.deepcopy(invalid['notes'][0]))
