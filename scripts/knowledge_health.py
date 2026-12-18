@@ -113,8 +113,9 @@ def validate_organization(policy, queue, tools, jobs, layout, field_notes):
         covered[kind].add(item["targetId"])
         if item.get("status") not in {"queued", "investigating", "ready", "done", "blocked"}:
             raise ValueError(f"{identity}: unknown research status")
-        if item.get("priority") not in {1, 2, 3}:
-            raise ValueError(f"{identity}: research priority must be 1, 2 or 3")
+        priority = item.get("priority")
+        if type(priority) is not int or priority not in {1, 2, 3}:
+            raise ValueError(f"{identity}: research priority must be an integer 1, 2 or 3")
         for field in ("question", "deliverable", "acceptance"):
             if not isinstance(item.get(field), str) or not item[field].strip():
                 raise ValueError(f"{identity}: research needs {field}")

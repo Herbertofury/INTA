@@ -113,6 +113,17 @@ class OrganizedKnowledge(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'completed research needs a result'):
             self.validate()
 
+    def test_research_priority_is_an_integer_not_bool_or_float(self):
+        for valid in (1, 2, 3):
+            with self.subTest(priority=valid):
+                self.queue['items'][0]['priority'] = valid
+                self.validate()
+        for invalid in (True, False, 1.0, 2.0, 3.0, 1.5, '1', 0, 4, None):
+            with self.subTest(priority=invalid):
+                self.queue['items'][0]['priority'] = invalid
+                with self.assertRaisesRegex(ValueError, 'research priority'):
+                    self.validate()
+
     def test_freshness_is_complete_and_never_rewrites_source_dates(self):
         before = json.dumps([self.tools, self.jobs, self.notes, self.workspaces, self.access], sort_keys=True)
         report = self.report('2026-12-10')
