@@ -243,7 +243,7 @@ jobs:
       - name: Require an exact reviewed scanner in the verified ISO
         run: |
           test -f .github/rescue-scanner-review.json || {
-            echo "::error::Scanner review not present. Keep this boot-verified image as a candidate only."
+            echo "::error::Scanner review not present. Keep this boot-verified image as a candidate only. Independent review evidence: https://github.com/Herbertofury/INTA/blob/main/docs/rescue-scanner-release-review.md"
             exit 1
           }
           sudo apt-get update
