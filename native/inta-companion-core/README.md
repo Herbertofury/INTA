@@ -40,10 +40,12 @@ rustup target add wasm32-unknown-unknown
 cargo build --release --target wasm32-unknown-unknown --lib --manifest-path native/inta-companion-core/Cargo.toml
 ```
 
-Copy the resulting `inta_companion_core.wasm` into
-`customer/assets/mascots/companion-core.wasm`. The shipped binary's build provenance
-is recorded beside that asset. No JavaScript glue generator or third-party Rust
-crate is needed.
+The Cargo commands above are for local development. To refresh the shipped
+browser runtime, run `node native/inta-companion-core/build-core.mjs` from the
+repository root. It writes `companion-core.wasm` and `companion-core.build.json`
+together under `customer/assets/mascots/`. Do not copy only the Cargo-built WASM
+over the shipped file: CI checks both the Rust source and WASM hashes against
+the receipt. No JavaScript glue generator or third-party Rust crate is needed.
 
 ## CLI
 
