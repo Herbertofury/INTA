@@ -128,7 +128,7 @@ internal static class Launch {
                     build=candidate;verified=true;
                 } catch(Exception error) {
                     id=null;
-                    string message="INTA could not verify the development build. Opening the verified installer build.\n"+error.Message;
+                    string message="INTA could not verify the development build. Trying the bundled installer build instead.\n"+error.Message;
 #if CLI
                     Console.Error.WriteLine(message);
 #else
