@@ -192,6 +192,8 @@ def main(argv=None):
     parser.add_argument("--artifact-sha256")
     parser.add_argument("--preview", action="store_true", help="explicitly allow an unexpired local read-only test preview")
     args = parser.parse_args(argv)
+    if not args.require_operation and (args.version is not None or args.artifact_sha256 is not None):
+        parser.error("--version and --artifact-sha256 are valid only with --require-operation")
     if args.preview and not args.require_operation:
         parser.error("--preview is valid only for an exact operation")
     if (args.require_full or args.require_operation) and not slug(args.platform):

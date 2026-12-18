@@ -1,7 +1,11 @@
+from contextlib import redirect_stderr, redirect_stdout
 import importlib.util
+import io
+import json
 from datetime import datetime, timezone
 import pathlib
 import unittest
+from unittest.mock import patch
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("cli_coverage", ROOT / "scripts/check-tool-cli.py")
@@ -23,6 +27,30 @@ class Coverage(unittest.TestCase):
         rows = control.audit(self.catalog, self.ledger)["tools"]
         self.assertEqual(rows["fake-tool"]["status"], "ready")
         self.assertEqual(rows["unpinned"]["status"], "needs-tool-review")
+
+    def test_exact_artifact_arguments_are_not_ignored_by_full_coverage(self):
+        full = ["--require-full", "fake-tool", "--platform", "windows-x64", "--json"]
+        with patch.object(control, "load", side_effect=[self.catalog, self.ledger]), redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(control.main(full), 0)
+            self.assertTrue(json.loads(output.getvalue())["accepted"])
+        for extra in (["--version", "different"], ["--artifact-sha256", "b" * 64]):
+            with self.subTest(extra=extra), patch.object(control, "load", side_effect=[self.catalog, self.ledger]) as load, \
+                    redirect_stdout(io.StringIO()) as output, redirect_stderr(io.StringIO()) as error:
+                with self.assertRaises(SystemExit) as exit_info:
+                    control.main(full + extra)
+                self.assertEqual(exit_info.exception.code, 2)
+                load.assert_not_called()
+                self.assertIn("valid only with --require-operation", error.getvalue())
+                self.assertEqual(output.getvalue(), "")
+
+    def test_exact_operation_still_checks_version_and_hash(self):
+        args = ["--require-operation", "fake-tool", "inventory", "--platform", "windows-x64", "--json"]
+        for version, digest, accepted in (("1.2.3", "a" * 64, True), ("different", "a" * 64, False),
+                                          ("1.2.3", "b" * 64, False)):
+            with self.subTest(version=version, accepted=accepted), \
+                    patch.object(control, "load", side_effect=[self.catalog, self.ledger]), redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(control.main(args + ["--version", version, "--artifact-sha256", digest]), int(not accepted))
+                self.assertEqual(json.loads(output.getvalue())["accepted"], accepted)
 
     def test_partial_is_not_full_even_with_one_tested_operation(self):
         self.tool["scope"] = "partial"
