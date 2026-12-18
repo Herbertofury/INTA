@@ -62,6 +62,7 @@ export const SOURCES = Object.freeze({
   wifi:{label:'Microsoft Wi-Fi troubleshooting',url:'https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows'},
   outlook:{label:'Microsoft Outlook send and receive help',url:'https://support.microsoft.com/en-us/outlook/i-can-t-send-or-receive-messages-in-outlook'},
   outlookWeb:{label:'Outlook.com send and receive help',url:'https://support.microsoft.com/en-gb/outlook/can-t-send-or-receive-email-in-outlook-com'},
+  windowsAudio:{label:'Microsoft’s Windows sound troubleshooting guide',url:'https://support.microsoft.com/en-us/windows/hardware/audio/fix-sound-or-audio-problems-in-windows'},
   performance:{label:'Microsoft PC performance guide',url:'https://support.microsoft.com/en-us/windows/experience/performance-optimization/tips-to-improve-pc-performance-in-windows'},
   display:{label:'Microsoft blank-screen troubleshooting',url:'https://support.microsoft.com/en-us/windows/hardware/display-graphics/troubleshooting-blank-screens-in-windows'},
   drive:{label:'Seagate drive and unusual-noise guidance',url:'https://www.seagate.com/support/kb/internal-hard-drive-troubleshooter-006183en/'},
@@ -136,15 +137,23 @@ export function identifyPrinter(value){
   });
   return hits.length===1?hits[0]:null;
 }
+const powerHazard=issue=>/smok(?:e|ing)|spark|burning|swollen|liquid|spill/iu.test(issue);
+function oneSidedSound(issue){
+  return /\b(?:sound|audio|headphones?|headsets?|earbuds?|speakers?|earpiece)\b/iu.test(issue)
+    && /\b(?:one (?:side|ear|earbud|earpiece)|(?:left|right) (?:speaker|earbud|earpiece|side)|(?:left|right) channel)\b/iu.test(issue)
+    && /silence|silent|only|no sound|not work|stopped|missing/iu.test(issue)
+    && !/\b(?:microphone|records?|recording|both sides|either side|not detected|not showing|no output device)\b/iu.test(issue);
+}
 export function inferCategory(text='',part=''){
   const s=`${clean(text)} ${clean(part)}`.toLowerCase();
-  if(/smoke|spark|burning|swollen|liquid|spill/u.test(s))return 'power';
+  if(powerHazard(s))return 'power';
   if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(s))return 'storage';
   if(/pop.?up|notif|scam|fake (?:virus|warning)|browser.{0,12}(?:spam|warning)/u.test(s))return 'popup';
   if(/malware|virus|hijack|trojan|spyware/u.test(s))return 'malware';
   if(/\b(?:print\w*|scanner|ink|toner|officejet|envy\s*\d|pixma|ecotank|hl.?l\d|mfc.?l\d|et.?\d{4})/u.test(s)||identifyPrinter(s)||printerMention(s).model)return 'printer';
   if(/wi.?fi|router|internet|network|ethernet/u.test(s))return 'wifi';
   if(/e.?mail|outlook|gmail|inbox|outbox/u.test(s))return 'email';
+  if(oneSidedSound(text))return 'performance';
   if(/\bram\b|memory|dimm/u.test(s))return 'memory';
   if(/monitor|display|screen|graphics|\bgpu\b/u.test(s))return 'display';
   if(/\bpsu\b|power supply|won.t (?:turn|power|start)|no power|battery/u.test(s))return 'power';
@@ -161,7 +170,7 @@ export function normalizeHelpContext(input={}){
   const aliases={windows:'performance',software:'performance','data-recovery':'storage',ram:'memory',cpu:'hardware',gpu:'display',psu:'power',monitor:'display',network:'wifi',security:'malware'};
   const explicit=aliases[x.category]||x.category;
   let category=HELP_CATEGORIES.some(c=>c.id===explicit)?explicit:inferCategory(issue,part||clean(x.app));
-  if(/smoke|spark|burning|swollen|liquid|spill/u.test(raw))category='power';
+  if(powerHazard(raw))category='power';
   else if(/(?:lost|missing|deleted|recover).{0,18}(?:file|photo|document)|(?:drive|disk).{0,18}(?:click|grind)|ransom|encrypted.{0,12}files/u.test(raw))category='storage';
   if(['hardware','performance'].includes(category)&&part){const partId=part.toLowerCase(),specific={ram:'memory',memory:'memory',storage:'storage',gpu:'display',monitor:'display',power:'power',psu:'power'}[partId]||inferCategory('',part);if(['memory','storage','display','power'].includes(specific))category=specific;}
   const suppliedModel=clean(x.model,160),mention=category==='printer'?printerMention(issue):null;
@@ -188,6 +197,7 @@ export function resolvePrinter(value,os='unknown',issue=''){
 const step=(id,title,instructions,expected,sources=[],extra={})=>({id,title,instructions,expected,sources,...extra});
 const sourceLinks=(ids)=>ids.map(id=>SOURCES[id]).filter(Boolean);
 const isWindows=c=>c.os==='windows11'||c.os==='windows10';
+const isAudioSideCase=c=>c.category==='performance'&&(isWindows(c)||c.os==='unknown')&&oneSidedSound(c.issue);
 const isMobile=c=>['mobile','android','ios'].includes(c.os);
 const osLabel=c=>HELP_OS.find(o=>o.id===c.os)?.label||'your device';
 const NOTIFICATION_SETTINGS=Object.freeze({chrome:'chrome://settings/content/notifications',edge:'edge://settings/content/notifications',brave:'brave://settings/content/notifications',opera:'opera://settings/content/notifications'});
@@ -240,7 +250,30 @@ function malwareSteps(c){
 export function buildHelpGuide(input={}){
   const c=normalizeHelpContext(input),category=HELP_CATEGORIES.find(x=>x.id===c.category);
   const base={category:c.category,service:category.service,title:category.label,intro:'Let’s narrow it down, one useful step at a time.',firstActions:[],steps:[],tools:[],sources:[],questions:[],escalation:'Send INTA what happened and the steps you tried. Your notes will be included in your request.'};
-  if(c.category==='popup'||c.category==='malware'){
+  const audioSide=isAudioSideCase(c);
+  if(audioSide){
+    const windows=isWindows(c);
+    base.title='Find why sound comes from only one side.';
+    base.intro='Compare the same clip before blaming the headset, the computer or the app.';
+    base.questions=['os','model','app'];
+    base.firstActions=['Keep the volume low and comfortable.','Note the device and which side is affected.','Try a familiar clip that normally plays through both sides.'];
+    base.steps=[
+      step('audio-side-program','Check whether it happens in more than one app',[
+        'Try a familiar clip, then try a different clip in another app. Some recordings deliberately use one channel.',
+        windows?'Check that Windows is still sending sound to the intended headphones or speakers in Settings → System → Sound.':'Confirm the intended headphones or speakers in your device’s sound settings.'],
+        'You know whether the problem follows one recording, one app or multiple apps.',windows?['windowsAudio']:[]),
+      step('audio-side-device','Compare the same headphones on another device',[
+        'If available, try the same headphones with a compatible second device and a familiar clip at low volume.',
+        'For wired headphones, lower the volume first, then check whether the plug is fully seated in the correct jack. If available, try a known-working pair on the original computer.',
+        'If the headphones are wireless, keep pairing settings unchanged until you know which device or output has the problem.'],
+        'You can tell whether the problem follows the headphones or stays with the computer.',windows?['windowsAudio']:[]),
+      step('audio-side-review','Record what stays one-sided',[
+        'Note which side failed, the exact output and which tests worked.',
+        'If only the computer has the problem, check whether its output has a left/right balance setting. Note its current value, and keep any intentional accessibility settings.',
+        'Do not raise the volume to compensate or buy replacement parts before the comparison.'],
+        'INTA gets a useful comparison without assuming a driver or part is faulty.',[])];
+    base.escalation='If the comparison is inconclusive, send the affected side, the model and the results of the app and device checks.';
+  }else if(c.category==='popup'||c.category==='malware'){
     base.title=c.popup==='remote'?'Let’s secure the computer first.':c.category==='malware'?'Check suspicious software.':'Let’s stop those unwanted alerts.';
     base.intro='A website notification can look alarming without proving an infection. The kind of alert decides the next step.';
     base.questions=['os','browser','popup'];
@@ -286,7 +319,7 @@ export function buildHelpGuide(input={}){
     base.questions=['os'];base.title='Follow the picture from PC to monitor.';base.firstActions=['Check the monitor’s power and input selection.','Check both ends of the display cable.','Tell us whether the monitor says No signal or stays completely dark.'];
     base.steps=[step('display-input','Check the screen and input',['Use the monitor’s own menu to select the cable you connected: HDMI, DisplayPort or another labeled input.','Check its power light and plug connections.','If the PC has a separate graphics card, note which display port the cable uses.'],'The monitor shows its own menu and listens to the intended connection.',['display']),step('display-cable','Compare one part at a time',['Try a known-working cable or another monitor if you have one.','If using a laptop, disconnect an external display and check its built-in screen.','Note whether the computer makes normal startup sounds or shows keyboard lights.'],'The comparison narrows the issue to the screen, cable, output or computer.',['display']),step('display-wake','Check the display output',[isWindows(c)?'Press Windows + Ctrl + Shift + B once to restart the graphics driver; a beep or flicker may follow.':'Choose your operating system above for device-specific guidance.','If the screen remains blank, send INTA what you observed and any recent driver or hardware change.','Avoid repeatedly forcing shutdowns when work may still be running.'],'The picture returns or INTA has the results of the cable and output checks.',['display'])];
   }else if(c.category==='power'){
-    const damage=/smoke|spark|burning|swollen|liquid|spill/u.test(c.issue.toLowerCase());
+    const damage=powerHazard(c.issue);
     base.questions=['model'];base.title=damage?'Stop using the damaged equipment.':'Check the power path.';base.firstActions=damage?['Stop using the affected equipment.','Disconnect external power only if you can do so safely.','Tell INTA about the smell, spill, swelling or damage.']:['Check the outlet, power strip and cable.','Look for charging or power lights.','Note any beep or flashing-light pattern.'];
     base.steps=damage?[step('power-damage','Leave damaged parts alone',['Do not keep trying to start equipment that is smoking, sparking, swollen or liquid-damaged.','Do not open a power supply or puncture a battery.','Keep clear of an active electrical hazard and seek local emergency assistance if there is fire or immediate danger.'],'The damaged equipment is out of use while the situation is assessed.'),step('power-record','Describe the event',['Tell INTA the device model, what happened and whether it was connected to power.','Keep valuable files in mind; tell us if they have a separate backup.','Use the request controls below to arrange an assessment.'],'INTA can plan an appropriate hardware and data check.')]:[step('power-cable','Check external power',['Check that the cable or correct-rated charger is fully seated and the power strip is switched on.','Try an outlet you know works, if it is safe and accessible.','For a desktop, check the external power-supply switch; do not open the supply.'],'Power reaches the device or a particular outlet, adapter or cable is suspect.'),step('power-signs','Read the startup clues',['Press the normal power button once and observe lights, fans, beeps and the screen.','Record the exact beep or flashing pattern and the computer model.','If it sounds as though it starts but the screen is blank, use the Monitor & graphics guide.'],'You distinguish no power from a computer starting without a picture.',['display']),step('power-request','Match the replacement correctly',['Send INTA the computer model and the label from its charger or power supply, without serial numbers you do not need to share.','Connector shape alone does not establish electrical compatibility.','Ask for a checked replacement or diagnostic visit before purchasing parts.'],'The requested part can be checked against the real computer.')];
   }else if(c.category==='memory'||c.category==='performance'||c.category==='hardware'){
@@ -299,7 +332,7 @@ export function buildHelpGuide(input={}){
     base.steps=[step('describe','Describe one example',['Name the app or device and what you clicked.','Include the error text or behavior and whether it happens every time.','Choose the closest topic above for specific steps, or send this directly to INTA.'],'Your description gives us something concrete to reproduce.'),step('changes','Tell us what changed',['Mention recent updates, new hardware or a changed router or account.','Tell us whether the same task works on another device.','If you are unsure, say so; no technical vocabulary is needed.'],'INTA can focus on the likely starting point.')];
   }
   base.sources=sourceLinks([...new Set(base.steps.flatMap(s=>s.sources))]);
-  base.key=[c.category,c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
+  base.key=[c.category,audioSide?'audio-side':'',c.os,c.browser,c.popup,c.model,c.connection,base.printer?.manufacturers.map(m=>m.id).join(',')||''].join('|');
   return base;
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
@@ -342,5 +375,6 @@ export function helpDraftRequest(state,draft,intent='message'){
   const browser=inferred.browser==='unknown'?prior.browser:inferred.browser;
   const changed=changedCategory||model!==prior.model||os!==prior.os||browser!==prior.browser;
   const context=normalizeHelpContext({...prior,...(changedCategory?{part:'',connection:'unknown',app:'',buildSummary:'',popup:inferred.popup}:{}),issue,category,model,os,browser});
-  return helpRequestContext(changed?createHelpState(context):{...state,context},intent);
+  const changedAudioCase=isAudioSideCase(context)!==isAudioSideCase(prior);
+  return helpRequestContext(changed||changedAudioCase?createHelpState(context):{...state,context},intent);
 }

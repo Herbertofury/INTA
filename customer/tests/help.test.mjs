@@ -202,3 +202,27 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('one-sided output gets a safe comparison, not a missing-device repair',()=>{
+  for(const issue of ['One side of my headphones is silent','Windows 11 sound only plays in one ear','Windows 10 right speaker is silent']){
+    const guide=createHelpState(issue).guide;
+    assert.deepEqual(guide.steps.map(s=>s.id),['audio-side-program','audio-side-device','audio-side-review'],issue);
+    assert.match(guide.steps[0].instructions.join(' '),/another app/i);
+    assert.match(guide.steps[1].instructions.join(' '),/compatible second device/i);
+    assert.match(guide.steps[2].instructions.join(' '),/keep any intentional accessibility settings/i);
+  }
+  assert.equal(createHelpState('My headphones started smoking and one side is silent').guide.steps[0].id,'power-damage');
+  for(const issue of ['Windows 11 no sound from either headphone side','Windows 11 headset not detected','Windows 11 microphone only records one side','My headphones started smoking and one side is silent','Mac headphones one side is silent']){
+    assert.notEqual(createHelpState(issue).guide.steps[0].id,'audio-side-program',issue);
+  }
+});
+test('editing a one-sided sound report into another Windows case clears old outcomes',()=>{
+  const side='Windows 11 audio only plays in one ear',slow='Windows 11 runs slowly';
+  for(const [from,to] of [[side,slow],[slow,side]]){
+    const state=recordHelpOutcome(createHelpState(from),'solved');
+    assert.equal(updateHelpState(state,{issue:to}).resolved,false);
+    assert.deepEqual(helpDraftRequest(state,to).attemptedSteps,[]);
+  }
+  const state=recordHelpOutcome(createHelpState(side),'still');
+  assert.equal(helpDraftRequest(state,'Windows 11 only one side of my headphones works').attemptedSteps.length,1);
+});
