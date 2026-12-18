@@ -3,6 +3,9 @@ from datetime import date
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -160,6 +163,21 @@ class OrganizedKnowledge(unittest.TestCase):
         quick = json.loads((ROOT / 'data/quick-start.json').read_text())['items']
         for item in quick:
             self.assertIn(f"#job/{item['jobId']}/quick/{item['id']}?section=fixes", output[f"wiki/{item['wikiPage']}.md"])
+
+
+class KnowledgeReportCli(unittest.TestCase):
+    def test_directory_output_fails_with_a_report_write_message(self):
+        with TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            result = subprocess.run(
+                [sys.executable, '-B', str(ROOT / 'scripts/check-knowledge.py'), '--output', str(output)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertTrue(output.is_dir())
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn('Knowledge report write failed:', result.stderr)
+        self.assertNotIn('Traceback', result.stderr)
+        self.assertEqual(result.stdout, '')
 
 
 if __name__ == '__main__':
