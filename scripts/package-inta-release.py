@@ -20,6 +20,13 @@ def require(condition, message):
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 
+def require_browser_evidence(runtime, html):
+    require(isinstance(runtime, dict) and runtime.get("status") == "passed"
+            and runtime.get("sha256") == sha(html),
+            "Browser evidence does not cover this exact HTML")
+    require(runtime.get("javascriptErrors") == [] and runtime.get("externalRequests") == [],
+            "Runtime evidence must record empty JavaScript error and external request lists")
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path("dist/release"))
@@ -55,10 +62,7 @@ def main():
                 time.sleep(10)
         require(actual_hash == sha(expected_bytes), "Deployed bytes do not yet match the verified source: " + name)
         deployment[name] = {"url": url, "sha256": actual_hash, "bytes": len(expected_bytes)}
-    require(runtime.get("status") == "passed" and runtime.get("sha256") == sha(html),
-            "Browser evidence does not cover this exact HTML")
-    require(not runtime.get("javascriptErrors") and not runtime.get("externalRequests"),
-            "Runtime evidence reports an error or unexpected request")
+    require_browser_evidence(runtime, html)
     expected = {p.name: p.read_bytes() for p in sorted((root / "wiki").glob("*.md"))}
     require(wiki.get("status") == "success" and wiki.get("source_head") == commit,
             "Wiki readback does not cover this source commit")
