@@ -202,3 +202,32 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('a warm screen tint gets a reversible Night light check, not blank-screen steps',()=>{
+  assert.equal(inferCategory('Night light will not turn off'), 'display');
+  for(const os of ['windows10','windows11']){
+    const guide=buildHelpGuide({issue:'My screen looks yellow after sunset',os});
+    assert.equal(guide.steps[0].id,'display-night-light');
+    assert.equal(guide.firstActions.length,3);
+    assert.match(guide.steps[0].instructions.join(' '),/System → Display.*restore/i);
+    assert.match(guide.steps[1].instructions.join(' '),/grayed out/);
+    assert.ok(guide.sources.some(s=>s.url===SOURCES.nightLight.url));
+  }
+  assert.equal(buildHelpGuide('Night light stays on').steps[0].id,'display-night-light-os');
+  for(const issue of ['My screen says no signal and Night light was on', 'My screen is black', 'My screen flickers and looks orange', 'My laptop feels warm']){
+    assert.ok(!buildHelpGuide({os:'windows11',issue}).steps[0].id.startsWith('display-night-light'),issue);
+  }
+  assert.equal(buildHelpGuide({os:'macos',issue:'My monitor has an orange tint'}).steps[0].id,'display-input');
+  assert.equal(buildHelpGuide({os:'windows11',issue:'Smoke from my screen with a yellow tint'}).steps[0].id,'power-damage');
+});
+
+test('warm-tint guide preserves reworded checks but separates unrelated display symptoms',()=>{
+  const tint=recordHelpOutcome(createHelpState({os:'windows11',issue:'My screen looks yellow after sunset'}),'still');
+  const reword=updateHelpState(tint,{issue:'The monitor has an orange tint every evening'});
+  assert.deepEqual(reword.outcomes,tint.outcomes);
+  assert.equal(reword.index,1);
+  const signal=updateHelpState(reword,{issue:'The monitor says no signal'});
+  assert.equal(signal.index,0); assert.deepEqual(signal.outcomes,{});
+  const tintAgain=updateHelpState(recordHelpOutcome(signal,'done'),{issue:'The screen has a yellow tint'});
+  assert.equal(tintAgain.index,0); assert.deepEqual(tintAgain.outcomes,{});
+});
