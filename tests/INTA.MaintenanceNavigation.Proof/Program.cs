@@ -53,6 +53,13 @@ foreach (var reference in new[] { deep, MaintenanceCatalog.Get(MaintenanceView.L
     Require(MaintenanceCatalog.Filter(reference.Id, previewName, false).Length == 0
         && !MaintenanceCatalog.MatchesReference(reference, previewName, true),
         "The reference remains separate from category tools and recommendations");
+    Require(MaintenanceCatalog.MatchesReference(reference, "allocation", false)
+        && MaintenanceCatalog.MatchesReference(reference, "  ALLOCATION folder  ", false),
+        "Search can find the existing read-only reference by destination tool metadata");
+    Require(MaintenanceCatalog.Filter(reference.Id, "allocation", false).Length == 0
+        && !MaintenanceCatalog.MatchesReference(reference, "allocation", true)
+        && !MaintenanceCatalog.MatchesReference(reference, "active Windows power scheme", false),
+        "Metadata matches don't fabricate category tools or recommended or unrelated references");
     Require(!MaintenanceCatalog.MatchesReference(reference, "Favorite Tweaks", false),
         "A reference does not match tools from unrelated categories");
 }
