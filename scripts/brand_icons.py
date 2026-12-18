@@ -8,6 +8,8 @@ import base64
 import hashlib
 import html
 import json
+import struct
+import zlib
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
@@ -121,8 +123,16 @@ def validate_registry(registry: dict, root: Path = ROOT) -> list[str]:
             errors.append(f'{key}: asset hash mismatch')
         if not raw.startswith(b'\x89PNG\r\n\x1a\n') or a['mimeType'] != 'image/png':
             errors.append(f'{key}: non-PNG cached image')
-        if not (8 <= a.get('width', 0) <= 64 and 8 <= a.get('height', 0) <= 64):
-            errors.append(f'{key}: invalid thumbnail dimensions')
+        # The first chunk contains thirteen bytes plus its CRC (PNG spec, IHDR).
+        # Check header geometry without decoding or altering any icon.
+        elif (len(raw) < 33 or raw[8:16] != b'\x00\x00\x00\x0dIHDR'
+              or zlib.crc32(raw[12:29]) != int.from_bytes(raw[29:33], 'big')):
+            errors.append(f'{key}: invalid PNG header')
+        else:
+            dimensions = a.get('width'), a.get('height')
+            if (not all(type(value) is int and 8 <= value <= 64 for value in dimensions)
+                    or dimensions != struct.unpack('>II', raw[16:24])):
+                errors.append(f'{key}: invalid thumbnail dimensions')
         if not a.get('sourceUrl', '').startswith('https://'):
             errors.append(f'{key}: missing acquisition provenance')
     return errors
