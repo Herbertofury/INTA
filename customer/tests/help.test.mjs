@@ -202,3 +202,33 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('sound lost after connecting a screen checks Windows output before display cables',()=>{
+  for(const os of ['windows10','windows11']){
+    const guide=buildHelpGuide({os,issue:'No sound after connecting my HDMI monitor'});
+    assert.equal(guide.steps[0].id,'display-audio-output');
+    assert.match(guide.steps[0].instructions.join(' '),/System → Sound.*Output.*low volume/i);
+    assert.match(guide.steps[1].instructions.join(' '),/built-in speakers/);
+    assert.ok(guide.sources.some(s=>s.url===SOURCES.displayAudio.url));
+  }
+  assert.equal(buildHelpGuide('No sound after connecting my HDMI monitor').steps[0].id,'display-audio-os');
+  for(const issue of ['My HDMI monitor says no signal and no sound','My screen is blank and the HDMI has no audio','My Bluetooth headset has no sound','Left earbud has no sound near a monitor']){
+    assert.ok(!buildHelpGuide({os:'windows11',issue}).steps[0].id.startsWith('display-audio-'),issue);
+  }
+  assert.equal(buildHelpGuide('My HDMI monitor is smoking and has no sound').steps[0].id,'power-damage');
+});
+
+test('display-audio checks survive rewording but never carry over to no-signal checks',()=>{
+  const audio=recordHelpOutcome(createHelpState({os:'windows11',issue:'No sound after connecting my HDMI monitor'}),'still');
+  const reword=updateHelpState(audio,{issue:'Sound is coming from the wrong monitor'});
+  assert.deepEqual(reword.outcomes,audio.outcomes);
+  assert.equal(reword.index,1);
+  const picture=updateHelpState(reword,{issue:'My HDMI screen says no signal'});
+  assert.equal(picture.guide.steps[0].id,'display-input');
+  assert.deepEqual(picture.outcomes,{});
+  assert.equal(picture.index,0);
+  const back=updateHelpState(recordHelpOutcome(picture,'done'),{issue:'No audio after connecting DisplayPort'});
+  assert.equal(back.guide.steps[0].id,'display-audio-output');
+  assert.deepEqual(back.outcomes,{});
+  assert.equal(back.index,0);
+});
