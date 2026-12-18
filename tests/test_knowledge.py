@@ -116,6 +116,18 @@ class OrganizedKnowledge(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'completed research needs a result'):
             self.validate()
 
+    def test_research_sources_require_a_nonempty_url_list(self):
+        item = self.queue['items'][0]
+        urls = ['https://example.test/docs', 'https://example.test/reference']
+        item['sourceUrls'] = urls.copy()
+        self.validate()
+        self.assertEqual(item['sourceUrls'], urls)
+        for invalid in ({urls[0]: urls[1]}, urls[0], [], 42, None, [None]):
+            with self.subTest(source_type=type(invalid).__name__):
+                item['sourceUrls'] = invalid
+                with self.assertRaisesRegex(ValueError, 'job-review: official research starting sources'):
+                    self.validate()
+
     def test_research_priority_is_an_integer_not_bool_or_float(self):
         for valid in (1, 2, 3):
             with self.subTest(priority=valid):
