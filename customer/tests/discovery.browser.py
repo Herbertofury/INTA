@@ -143,6 +143,58 @@ def check_main_navigation_keyboard(page, url):
     print('PASS Customer main navigation: keyboard landing and current view at 320px')
 
 
+def check_personalize_escape(page, url):
+    """Escape discards a live background preview and restores keyboard focus."""
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+
+    def local_only(route):
+        if route.request.method == 'GET' and route.request.url.startswith(url):
+            route.continue_()
+        else:
+            route.abort()
+
+    page.route('**/*', local_only)
+    page.add_init_script("""localStorage.setItem('inta.customer.preferences.v1',JSON.stringify({
+      background:'original',companion:false,voice:false,sound:false,characterSounds:false,
+      motion:'off',hints:false,screensavers:false,activityBubbles:false
+    }))""")
+    page.goto(url + '#home')
+    trigger = page.get_by_role('button', name='Personalize this website', exact=True)
+    dialog = page.get_by_role('dialog', name='Your kind of cozy.', exact=True)
+    background = dialog.locator('#background-setting')
+    root = page.locator('html')
+    storage = "localStorage.getItem('inta.customer.preferences.v1')"
+    saved = page.evaluate(storage)
+    assert saved is not None
+    expect(root).to_have_attribute('data-background', 'original')
+
+    trigger.focus()
+    expect(trigger).to_be_focused()
+    page.keyboard.press('Enter')
+    expect(dialog).to_be_visible()
+    expect(background).to_have_value('original')
+    background.select_option('prism')
+    expect(root).to_have_attribute('data-background', 'prism')
+    assert page.evaluate(storage) == saved
+
+    background.focus()
+    expect(background).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(dialog).to_be_hidden()
+    expect(trigger).to_be_focused()
+    expect(root).to_have_attribute('data-background', 'original')
+    assert page.evaluate(storage) == saved
+
+    page.keyboard.press('Enter')
+    expect(dialog).to_be_visible()
+    expect(background).to_have_value('original')
+    page.keyboard.press('Escape')
+    expect(dialog).to_be_hidden()
+    assert not errors, errors
+    print('PASS Customer Personalize: Escape discards background preview and restores focus at 320px')
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--browser', required=True)
@@ -166,6 +218,10 @@ def main():
             with browser.new_context(viewport={'width': 320, 'height': 568},
                                      reduced_motion='reduce', service_workers='block') as context:
                 check_main_navigation_keyboard(
+                    context.new_page(), f'http://127.0.0.1:{service.server_port}/')
+            with browser.new_context(viewport={'width': 320, 'height': 568},
+                                     reduced_motion='reduce', service_workers='block') as context:
+                check_personalize_escape(
                     context.new_page(), f'http://127.0.0.1:{service.server_port}/')
             browser.close()
     finally:
