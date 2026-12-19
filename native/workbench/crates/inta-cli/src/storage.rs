@@ -53,6 +53,33 @@ const HASH_BUDGET: u64 = 128 * 1024 * 1024;
 #[path = "model_inventory.rs"]
 mod model_inventory;
 pub use model_inventory::models;
+
+// An unrepresentable file name may still have a valid top-level directory.
+// Never merge different names into the same replacement-character label.
+fn record_name(
+    relative: &Path,
+    size: u64,
+    directories: &mut BTreeMap<String, u64>,
+) -> Option<PathBuf> {
+    let mut parts = relative.components();
+    let first = parts.next()?;
+    let folder = if parts.next().is_some() {
+        first.as_os_str().to_str()
+    } else {
+        Some(".")
+    };
+    if let Some(folder) = folder {
+        *directories.entry(folder.to_owned()).or_default() += size;
+    }
+    relative.to_str().map(PathBuf::from)
+}
+
+fn retain_named_candidates(sizes: &mut BTreeMap<u64, Vec<PathBuf>>) {
+    for paths in sizes.values_mut() {
+        paths.retain(|path| path.to_str().is_some());
+    }
+}
+
 fn classification(path: &Path) -> &'static str {
     let ext = path
         .extension()
@@ -164,6 +191,7 @@ pub fn scan(dir: &Path) -> Result<Value> {
     }
     let root = dir.canonicalize()?;
     let begin = Instant::now();
+    let mut unnamed = 0;
     let mut largest = BinaryHeap::new();
     let mut sizes: BTreeMap<u64, Vec<PathBuf>> = BTreeMap::new();
     let mut total = 0u64;
@@ -204,19 +232,11 @@ pub fn scan(dir: &Path) -> Result<Value> {
         count += 1;
         total = total.saturating_add(size);
         *categories.entry(classification(&relative)).or_default() += size;
-        let folder = if relative.components().count() == 1 {
-            ".".into()
+        if let Some(name) = record_name(&relative, size, &mut directories) {
+            largest.push(Reverse((size, name)));
         } else {
-            relative
-                .components()
-                .next()
-                .unwrap()
-                .as_os_str()
-                .to_string_lossy()
-                .into_owned()
-        };
-        *directories.entry(folder).or_default() += size;
-        largest.push(Reverse((size, relative.clone())));
+            unnamed += 1;
+        }
         if largest.len() > 25 {
             largest.pop();
         }
@@ -227,7 +247,13 @@ pub fn scan(dir: &Path) -> Result<Value> {
     });
     let mut groups = Vec::new();
     let mut hashed = 0;
-    let mut incomplete = false;
+    let mut incomplete = unnamed != 0;
+    if incomplete {
+        // Keep aggregate totals and size exclusions, but do not open or emit
+        // files whose paths cannot be represented unambiguously in JSON.
+        errors += unnamed;
+        retain_named_candidates(&mut sizes);
+    }
     let mut hash_files = 0;
     'outer: for (size, paths) in sizes.into_iter().rev().filter(|(_, x)| x.len() > 1) {
         let mut digests: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
@@ -302,6 +328,38 @@ pub fn scan(dir: &Path) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn named_evidence_preserves_real_replacement_chars_and_known_folders() {
+        use std::ffi::OsString;
+        #[cfg(unix)]
+        let unknown = {
+            use std::os::unix::ffi::OsStringExt;
+            OsString::from_vec(vec![0xff])
+        };
+        #[cfg(windows)]
+        let unknown = {
+            use std::os::windows::ffi::OsStringExt;
+            OsString::from_wide(&[0xd800])
+        };
+        // In-memory labels only. No malformed name is created on the host.
+        let valid = Path::new("\u{fffd}").join("valid");
+        let mut dirs = BTreeMap::new();
+        assert!(record_name(&Path::new(&unknown).join("child"), 9, &mut dirs).is_none());
+        assert!(record_name(&Path::new("known").join(&unknown), 5, &mut dirs).is_none());
+        assert!(record_name(Path::new(&unknown), 3, &mut dirs).is_none());
+        assert_eq!(record_name(&valid, 2, &mut dirs), Some(valid.clone()));
+        assert_eq!(dirs.len(), 3);
+        assert_eq!(dirs["\u{fffd}"], 2);
+        assert_eq!(dirs["known"], 5);
+        assert_eq!(dirs["."], 3);
+        let mut candidates =
+            BTreeMap::from([(2, vec![Path::new(&unknown).join("valid"), valid.clone()])]);
+        retain_named_candidates(&mut candidates);
+        assert_eq!(candidates[&2], [valid]);
+    }
+
     #[test]
     fn matches_only_equal_content() -> Result<()> {
         let d = tempfile::tempdir()?;
