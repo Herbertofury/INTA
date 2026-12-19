@@ -33,10 +33,15 @@ The CLI is beside the installed launcher in `%LOCALAPPDATA%\Programs\INTA Deskto
 .\inta.exe capabilities
 .\inta.exe tools inspect powercfg
 .\inta.exe capabilities run system.memory
-.\inta.exe forge verify .\base\examples\verify-workstation-basics.json
+$recipe = (Resolve-Path -LiteralPath '.\base\examples\verify-workstation-basics.json' -ErrorAction Stop).ProviderPath
+.\inta.exe forge verify $recipe
 .\inta.exe scenario checkpoints
 .\inta.exe assistant models
 ```
+
+Run these examples from the folder containing `inta.exe`. The launcher starts Forge in the verified payload, so resolve recipe and `--input` paths in PowerShell first.
+
+For `forge import` and `forge run`, choose the same absolute local folder outside the application for `--store`. For example, `--store "$env:LOCALAPPDATA\INTA Recipes"` keeps recipes in this Windows profile. Extra files under `base` block the next launch.
 
 An eligible local Ollama model must already be serving with cloud access disabled for the following commands. The plan contains the exact scenario, stages, stop conditions and verification criteria. Review it before running its checks.
 
