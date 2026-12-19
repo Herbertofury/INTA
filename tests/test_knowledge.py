@@ -71,9 +71,11 @@ class OrganizedKnowledge(unittest.TestCase):
         self.policy['duplicateOfficialPageAllowlist'] = [{'toolIds': ['example-tool', 'other-product'],
                                                          'reason': 'Distinct supported products sharing a publisher page.'}]
         self.validate()
-        self.policy['duplicateOfficialPageAllowlist'][0]['reason'] = ''
-        with self.assertRaisesRegex(ValueError, 'known tools and a reason'):
-            self.validate()
+        for invalid in ('', '  ', None, False, 0, [], {}):
+            with self.subTest(reason=invalid):
+                self.policy['duplicateOfficialPageAllowlist'][0]['reason'] = invalid
+                with self.assertRaisesRegex(ValueError, 'known tools and a reason'):
+                    self.validate()
 
     def test_a_new_job_cannot_be_left_without_specific_fixes(self):
         self.jobs.append({'id': 'new-job', 'title': 'New task'})
