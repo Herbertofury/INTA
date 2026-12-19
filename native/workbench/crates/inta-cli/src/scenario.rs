@@ -139,14 +139,86 @@ pub fn run(c: &Connection, id: &str, skip: &[String], resume: Option<&str>) -> R
         json!({"schemaVersion":1,"id":id,"runId":run_id,"mode":"inspect-only","status":if stopped{"stopped"}else{"complete"},"stages":completed,"observations":observations}),
     )
 }
+#[test]
+fn checkpoint_plan_match_requires_the_saved_revision_without_exposing_it() -> Result<()> {
+    let c = Connection::open_in_memory()?;
+    c.execute_batch(
+        "CREATE TABLE runs(id TEXT PRIMARY KEY,scenario TEXT,created TEXT,steps TEXT);
+         CREATE TABLE run_plans(id TEXT PRIMARY KEY,stages TEXT);",
+    )?;
+    let name = "printer-repair";
+    let plan = serde_json::to_string(stages(name)?)?;
+    let mut previous = Vec::new();
+    let mut matches = Vec::new();
+    for (n, scenario, saved, ok) in [
+        (1, name, Some(plan.as_str()), true),
+        (2, name, Some(plan.as_str()), true),
+        (3, name, None, false),
+        (4, name, Some(r#"["drivers","printing"]"#), false),
+        (5, name, Some(r#"["printing","drivers","retired"]"#), false),
+        (6, "retired", Some(plan.as_str()), false),
+        (7, name, Some("not a plan"), false),
+        (0, name, Some(plan.as_str()), false),
+    ] {
+        let run = if n == 0 {
+            "invalid".to_owned()
+        } else {
+            Uuid::from_u128(n).to_string()
+        };
+        let progress = if n == 1 {
+            json!({"printing":"complete","drivers":"skipped"})
+        } else {
+            json!({"printing":"failed","drivers":"skipped"})
+        };
+        c.execute(
+            "INSERT INTO runs VALUES(?,?,'fixture',?)",
+            params![run, scenario, progress.to_string()],
+        )?;
+        if let Some(text) = saved {
+            c.execute("INSERT INTO run_plans VALUES(?,?)", params![run, text])?;
+        }
+        previous
+            .push(json!({"runId":run,"scenario":scenario,"created":"fixture","stages":progress}));
+        matches.push(ok);
+    }
+    c.execute_batch("PRAGMA query_only = ON;")?;
+    let mut rows = checkpoints(&c)?;
+    for row in rows.as_array_mut().unwrap() {
+        assert_eq!(
+            row.as_object_mut().unwrap().remove("planMatches"),
+            Some(json!(matches.pop().unwrap()))
+        );
+        assert_eq!(*row, previous.pop().unwrap());
+    }
+    assert!(previous.is_empty());
+    Ok(())
+}
+
 pub fn checkpoints(c: &Connection) -> Result<Value> {
     let mut s = c.prepare(
-        "SELECT id,scenario,created,steps FROM runs ORDER BY created DESC,rowid DESC LIMIT 100",
+        "SELECT r.id,r.scenario,r.created,r.steps,p.stages FROM runs AS r
+         LEFT JOIN run_plans AS p ON p.id=r.id
+         ORDER BY r.created DESC,r.rowid DESC LIMIT 100",
     )?;
     let mut rs = s.query([])?;
     let mut items = vec![];
     while let Some(r) = rs.next()? {
-        items.push(json!({"runId":r.get::<_,String>(0)?,"scenario":r.get::<_,String>(1)?,"created":r.get::<_,String>(2)?,"stages":serde_json::from_str::<Value>(&r.get::<_,String>(3)?)?}));
+        let run: String = r.get(0)?;
+        let scenario: String = r.get(1)?;
+        let saved: Option<String> = r.get(4)?;
+        // Match the canonical ID and exact serialized plan required by resume.
+        // Keep older or unmatched history visible without returning stored plans.
+        let plan_matches = match (Uuid::parse_str(&run), stages(&scenario), saved) {
+            (Ok(id), Ok(plan), Some(text)) => {
+                id.to_string() == run && serde_json::to_string(plan)? == text
+            }
+            _ => false,
+        };
+        items.push(json!({
+            "runId":run, "scenario":scenario, "created":r.get::<_,String>(2)?,
+            "stages":serde_json::from_str::<Value>(&r.get::<_,String>(3)?)?,
+            "planMatches":plan_matches
+        }));
     }
     Ok(json!(items))
 }
