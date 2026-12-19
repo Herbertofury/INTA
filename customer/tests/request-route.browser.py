@@ -89,7 +89,10 @@ def check_route(context, url, served_root, width, mode):
     picker.press('Enter')
     expect(picker).to_have_attribute('aria-expanded', 'false')
     expect(dialog.locator('#request-service')).to_have_value('windows')
-    dialog.get_by_role('textbox', name='What’s going on?').fill('Fictional computer started slowly.')
+    message = 'Fictional computer started slowly.'
+    if width == 320:
+        message = ' '.join([message] * 20)
+    dialog.get_by_role('textbox', name='What’s going on?').fill(message)
     dialog.get_by_role('button', name='A good time', exact=True).press('Enter')
     if width == 390 and mode == 'storage unavailable':
         back = dialog.locator('#request-back')
@@ -104,6 +107,15 @@ def check_route(context, url, served_root, width, mode):
     dialog.get_by_role('textbox', name='Email', exact=True).fill('preview@example.invalid')
     dialog.get_by_role('button', name='Review request', exact=True).press('Enter')
     expect(dialog.locator('#request-step-label')).to_have_text('Step 3 of 3')
+    if width == 320:
+        review = dialog.locator('#request-review')
+        consent = dialog.locator('[name=consent]')
+        expect(review).to_be_focused()
+        expect(review.locator('dt').first).to_be_in_viewport(ratio=1)
+        page.keyboard.press('Tab')
+        expect(consent).to_be_focused()
+        expect(consent).to_be_in_viewport(ratio=1)
+        expect(consent).not_to_be_checked()
     expect(dialog.get_by_role('button', name='Prepare email request', exact=True)).to_be_visible()
     note = dialog.locator('#request-route-note')
     expect(note).to_contain_text('You choose when to send.')
@@ -118,6 +130,8 @@ def check_route(context, url, served_root, width, mode):
     print(f'PASS {width}px request Review: {mode}, sign-in link matches storage availability', flush=True)
     if width == 390 and mode == 'storage unavailable':
         print('PASS Customer Back: focuses editable service picker and preserves selection at 390px', flush=True)
+    if width == 320:
+        print('PASS Customer Review: summary before unchecked consent at 320px', flush=True)
 
 
 def main():
@@ -137,6 +151,10 @@ def main():
                                              reduced_motion='reduce', service_workers='block') as context:
                         check_route(context, f'http://127.0.0.1:{service.server_port}/',
                                     served_root, width, mode)
+            with browser.new_context(viewport={'width': 320, 'height': 376},
+                                     reduced_motion='reduce', service_workers='block') as context:
+                check_route(context, f'http://127.0.0.1:{service.server_port}/',
+                            served_root, 320, 'storage unavailable')
             browser.close()
     finally:
         service.shutdown()
