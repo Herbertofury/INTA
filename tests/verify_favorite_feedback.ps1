@@ -26,12 +26,19 @@ $power = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../desktop/INTA.Deskto
 $powerLabel = [regex]::Match($power, '(?m)^    private readonly Label _status = [^\r\n]+;')
 $powerStatus = [regex]::Match($power, '(?m)^    private void SetStatus\(string value\)\s*\{[^{}]*\}')
 if (-not $powerLabel.Success -or -not $powerStatus.Success) { throw 'Missing Power Plans status source' }
+$powerRead = Part 'private async Task ReadAsync()' 'private void SetStatus(' $power
+$provider = 'await Task.Run(PowerSnapshot.Read)'
+if ([regex]::Matches($powerRead, [regex]::Escape($provider)).Count -ne 1) { throw 'Missing or repeated Power Plans provider boundary' }
+$powerRead = $powerRead.Replace($provider, 'await Next()')
 $code = @"
 #nullable enable
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using System.IO;
+using System.Text.Json;
+using System.Threading.Tasks;
 public sealed class FeedbackProof {
     enum DockStyle { Fill }
     enum AutoSizeMode { GrowAndShrink }
@@ -66,6 +73,98 @@ public sealed class FeedbackProof {
             return "PASS: Power Plans status uses current accessible names and no duplicate live transitions.";
         }
     }
+    sealed class PowerRefreshProof {
+        sealed class Button { public bool Enabled = true; }
+        sealed class Column { public string HeaderText = "Observation"; }
+        sealed class ColumnsList {
+            public Column? Observation { get; set; } = new();
+            public Column? this[string name] => name == "Observation" ? Observation : null;
+        }
+        sealed class Grid {
+            public readonly ColumnsList Columns = new();
+            public readonly RowsList Rows = new();
+        }
+        sealed class RowsList : List<string[]> {
+            public void Add(string name, string id, string observation) => Add(new[] { name, id, observation });
+        }
+        sealed record Row(Guid Id, string Name);
+        sealed record Snapshot(string Status, Guid ActiveId, Row[] Plans);
+        readonly Grid _grid = new();
+        readonly Button _refresh = new();
+        int _scans, reads;
+        bool IsDisposed, Disposing;
+        TaskCompletionSource<Snapshot> pending = NewRead();
+        static TaskCompletionSource<Snapshot> NewRead() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<Snapshot> Next() { reads++; return pending.Task; }
+        $($powerLabel.Value)
+        $powerRead
+        $($powerStatus.Value)
+        string? Header => _grid.Columns["Observation"]?.HeaderText;
+        static void Require(bool ok, string reason) {
+            if (!ok) throw new Exception("Power Plans refresh: " + reason);
+        }
+        public static async Task<string> Run() {
+            var w = new PowerRefreshProof();
+            var id = Guid.Empty;
+            var first = w.ReadAsync();
+            Require(!first.IsCompleted && !w._refresh.Enabled && w.Header == "Observation"
+                && w._status.Text == "Reading the Windows power inventory…", "first load wording");
+            w.pending.SetResult(new("ready", id, new[] { new Row(id, "First plan") }));
+            await first;
+            var old = w._grid.Rows.Single();
+            Require(old[2] == "Active" && w._refresh.Enabled, "first result");
+
+            w.pending = NewRead();
+            var refresh = w.ReadAsync();
+            Require(!refresh.IsCompleted && w.ReadAsync().IsCompletedSuccessfully && w.reads == 2, "one read");
+            Require(ReferenceEquals(w._grid.Rows.Single(), old) && old[2] == "Active"
+                && w.Header == "Previous observation"
+                && w._status.Text == "Refreshing Windows power plans… The list shows the previous scan."
+                && w._status.AccessibleName == w._status.Text, "previous rows clearly identified");
+            w.pending.SetResult(new("incomplete", id, new[] { new Row(id, "Second plan") }));
+            await refresh;
+            Require(w._grid.Rows.Single()[2] == "State not confirmed" && w.Header == "Observation"
+                && w._refresh.Enabled && w._scans == 2, "returned result");
+
+            w.pending = NewRead();
+            var failure = w.ReadAsync();
+            w.pending.SetException(new IOException());
+            await failure;
+            Require(w._grid.Rows.Count == 0 && w.Header == "Observation" && w._refresh.Enabled
+                && w._status.Text == "Unable to read Windows power plans.", "failure cleanup");
+
+            foreach (bool disposing in new[] { false, true }) {
+                w._grid.Rows.Add("Retained", "", "Installed");
+                w.pending = NewRead();
+                var closing = w.ReadAsync();
+                var label = w._status.Text;
+                w.IsDisposed = !disposing;
+                w.Disposing = disposing;
+                if (disposing) w.pending.SetException(new JsonException());
+                else w.pending.SetResult(new("ready", id, Array.Empty<Row>()));
+                await closing;
+                Require(!w._refresh.Enabled && w.Header == "Previous observation"
+                    && w._status.Text == label && w._grid.Rows.Single()[0] == "Retained", "no late UI updates");
+                w.IsDisposed = w.Disposing = false;
+                w._refresh.Enabled = true;
+                w._grid.Rows.Clear();
+            }
+            var missing = new PowerRefreshProof();
+            missing._grid.Columns.Observation = null;
+            missing._grid.Rows.Add("Retained without column", "", "Installed");
+            var withoutColumn = missing.ReadAsync();
+            Require(!withoutColumn.IsCompleted && missing.Header == null && !missing._refresh.Enabled
+                && missing._grid.Rows.Single()[0] == "Retained without column"
+                && missing._status.Text == "Refreshing Windows power plans… The list shows the previous scan."
+                && missing._status.AccessibleName == missing._status.Text, "missing column still discloses previous scan");
+            missing.pending.SetResult(new("ready", id, new[] { new Row(id, "Fresh plan") }));
+            await withoutColumn;
+            Require(missing.Header == null && missing._refresh.Enabled
+                && missing._grid.Rows.Single()[0] == "Fresh plan", "missing column does not block completion");
+            return "PASS: Power Plans labels retained rows during refresh and guards completion.";
+        }
+    }
+    public static string RunPowerRefresh() => Task.Run(PowerRefreshProof.Run).GetAwaiter().GetResult();
     public static string RunPower() => PowerStatusProof.Run();
     sealed class Pin {
         public bool Checked;
@@ -331,5 +430,6 @@ public sealed class FeedbackProof {
 Add-Type -TypeDefinition $code -CompilerOptions '/warnaserror+'
 [FeedbackProof]::Run()
 [FeedbackProof]::RunPower()
+[FeedbackProof]::RunPowerRefresh()
 [FeedbackProof]::RunRoutes()
 [FeedbackProof]::RunWorkbenchRoutes()
