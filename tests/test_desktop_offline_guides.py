@@ -1,5 +1,6 @@
 """Offline Markdown paths must resolve on disk, not just through GitHub Wiki."""
 from pathlib import Path
+import re
 import runpy
 import shutil
 import tempfile
@@ -55,3 +56,50 @@ class OfflineGuidesTests(unittest.TestCase):
                 "[Hub](../site/index.html#news)\n" + unchanged,
             )
             self.assertEqual(book.read_text(), "[Help](Tools#topic)\n")
+
+    def test_packaged_capability_guide_links_to_local_recipe_and_online_sources(self):
+        source = ROOT / "native/capabilities"
+        examples = self.out / "examples"
+        examples.mkdir()
+        guide = examples / "capabilities.md"
+        recipe = "verify-workstation-basics.json"
+        shutil.copyfile(source / "README.md", guide)
+        shutil.copyfile(source / "examples" / recipe, examples / recipe)
+        original = guide.read_text(encoding="utf8")
+        offline_guides(self.out)
+        result = guide.read_text(encoding="utf8")
+        self.assertIn("source checkout", result)
+        self.assertEqual(result.split("~~~")[1::2], original.split("~~~")[1::2])
+        links = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
+        before, after = links.findall(original), links.findall(result)
+        self.assertEqual(len(before), len(after))
+        for (label, target), actual in zip(before, after):
+            with self.subTest(target=target):
+                if target.startswith("https://"):
+                    self.assertEqual(actual, (label, target))
+                elif target == "examples/" + recipe:
+                    self.assertEqual(actual, (label + " (bundled)", recipe))
+                    self.assertEqual((examples / actual[1]).read_bytes(), (source / target).read_bytes())
+                else:
+                    path = (source / target).resolve().relative_to(ROOT).as_posix()
+                    url = "https://github.com/Herbertofury/INTA/blob/main/" + path
+                    self.assertEqual(actual, (label + " (online)", url))
+        self.assertIn(("Example recipe (bundled)", recipe), after)
+        offline_guides(self.out)
+        self.assertEqual(guide.read_text(encoding="utf8"), result)
+
+    def test_capability_guide_leaves_other_links_and_examples_alone(self):
+        examples = self.out / "examples"
+        examples.mkdir()
+        guide = examples / "capabilities.md"
+        inert = (
+            "[Other](notes.md) [Anchor](#usage) [Section](../../data/tools.json#tools)\n"
+            "[Missing recipe](examples/verify-workstation-basics.json)\n"
+            "![Image](../../data/tools.json) \\[Escaped](../../data/tools.json)\n"
+            "`[Code](../../data/tools.json)`\n    [Indented](../../data/tools.json)\n"
+            "~~~md\n[Fenced](../../data/tools.json)\n~~~\n"
+        )
+        guide.write_text(inert + "[Catalog](../../data/tools.json)\n")
+        offline_guides(self.out)
+        catalog = "[Catalog (online)](https://github.com/Herbertofury/INTA/blob/main/data/tools.json)\n"
+        self.assertEqual(guide.read_text(), inert + catalog)
