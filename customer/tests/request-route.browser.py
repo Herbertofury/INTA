@@ -91,6 +91,15 @@ def check_route(context, url, served_root, width, mode):
     expect(dialog.locator('#request-service')).to_have_value('windows')
     dialog.get_by_role('textbox', name='What’s going on?').fill('Fictional computer started slowly.')
     dialog.get_by_role('button', name='A good time', exact=True).press('Enter')
+    if width == 390 and mode == 'storage unavailable':
+        back = dialog.locator('#request-back')
+        back.press('Enter')
+        expect(back).to_be_hidden()
+        expect(picker).to_be_focused()
+        expect(picker).to_have_value('Computers & Windows')
+        expect(picker).to_have_attribute('aria-expanded', 'false')
+        expect(dialog.locator('#request-service')).to_have_value('windows')
+        dialog.get_by_role('button', name='A good time', exact=True).press('Enter')
     dialog.get_by_role('textbox', name='Your name', exact=True).fill('Preview Fixture')
     dialog.get_by_role('textbox', name='Email', exact=True).fill('preview@example.invalid')
     dialog.get_by_role('button', name='Review request', exact=True).press('Enter')
@@ -107,6 +116,8 @@ def check_route(context, url, served_root, width, mode):
     assert page.url == url + '#home' and opened == [page] and context.pages == [page]
     assert not page.evaluate('fixtureBlockedAction') and not blocked, blocked
     print(f'PASS {width}px request Review: {mode}, sign-in link matches storage availability', flush=True)
+    if width == 390 and mode == 'storage unavailable':
+        print('PASS Customer Back: focuses editable service picker and preserves selection at 390px', flush=True)
 
 
 def main():
