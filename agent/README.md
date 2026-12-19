@@ -4,11 +4,15 @@ The Local Maintenance Agent is the small, user-installed bridge between the INTA
 
 ## Install on Windows
 
-Download the successful Windows build artifact from [INTA Local Agent build 45947359692](https://github.com/Herbertofury/INTA/actions/runs/45947359692) (or check [the workflow page](https://github.com/Herbertofury/INTA/actions/workflows/local-agent.yml) for newer builds). Extract the Actions artifact ZIP, then run the included installer script with the Windows package ZIP and its `.sha256` sidecar in the same folder:
+1. Sign in to GitHub with read access to this repository. Open [successful Local Agent builds on `main`](https://github.com/Herbertofury/INTA/actions/workflows/local-agent.yml?query=branch%3Amain+event%3Apush+is%3Asuccess) and choose the newest successful **push** to `main`, not a pull request.
+2. Under **Artifacts**, download `inta-agent-win-x64`. Artifacts expire after 30 days. If the Windows artifact is missing or expired, wait for a new successful build.
+3. Extract **only the outer Actions ZIP**. Keep `install-agent.ps1`, `inta-agent-win-x64.zip` and `inta-agent-win-x64.zip.sha256` from that run together in the extracted folder.
+
+Open PowerShell in that folder and run:
 
     powershell -NoProfile -ExecutionPolicy Bypass -File .\\install-agent.ps1 -PackagePath .\\inta-agent-win-x64.zip
 
-The installer verifies SHA-256, installs to the current user's LocalAppData, creates normal and administrator Start menu shortcuts, and starts the agent. The first build is not code-signed; Windows may show a SmartScreen warning. Only use artifacts from the official INTA workflow and verify the checksum.
+The installer checks the ZIP against its SHA-256 sidecar before installing to the current user's LocalAppData. It creates normal and administrator Start menu shortcuts and starts the agent. These workflow builds are not code-signed. A matching checksum is not a signature, and Windows may show a SmartScreen warning.
 
 ## User experience
 
