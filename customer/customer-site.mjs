@@ -507,7 +507,27 @@ function renderRouteNote(){const live=onlineAvailable();$('#request-submit').tex
 function validateStep(step){const visible=$(`.form-step[data-step="${step}"]`);for(const control of $$('input,select,textarea',visible)){if(control.required&&!String(control.value).trim()&&control.type!=='checkbox'){control.focus();return 'Please fill in the highlighted field.';}if(!control.checkValidity()){control.reportValidity();return 'Please check the highlighted field.';}}
   const d=formData();if(step===0&&d.message.length<10){$('#request-message').focus();return 'A little more detail helps—please use at least 10 characters.';}if(step===1&&d.contactMethod==='phone'&&!d.phone){$('#request-phone').focus();return 'Please add a phone number for your callback.';}if(step===1&&d.preferredDate&&d.preferredDate<mountainDate()){return 'Choose today or a future date for your request.';}if(step===1&&d.preferredDate&&new Date(d.preferredDate+'T12:00:00Z')>new Date(Date.now()+366*86400000)){return 'Please choose a date within the next year.';}if(step===1&&d.phone&&(!/^[+()\d\s.\-]+$/.test(d.phone)||d.phone.replace(/\D/g,'').length<7)){return 'Please enter a phone number with at least seven digits, or leave it blank for email.';}return '';}
 function formError(message){$('#form-error').textContent=message;$('#form-error').hidden=false;}
-$('#request-next').addEventListener('click',()=>{const error=validateStep(formStep);if(error){formError(error);return;}formStep++;renderFormStep();$('.form-step:not([hidden]) input,.form-step:not([hidden]) select,.form-step:not([hidden]) textarea')?.focus({preventScroll:true});});
+$('#request-next').addEventListener('click',()=>{
+  const error = validateStep(formStep);
+  if (error) { formError(error); return; }
+  formStep++;
+  renderFormStep();
+  const entry = $('.form-step:not([hidden]) input,.form-step:not([hidden]) select,.form-step:not([hidden]) textarea');
+  if (formStep === 2 && entry) {
+    const review = $('#request-review');
+    const {top, bottom} = requestDialog.getBoundingClientRect();
+    const visible = rect => rect.top >= top && rect.bottom <= bottom;
+    const atStart = visible(review.querySelector('dt').getBoundingClientRect());
+    if (!atStart || !visible(entry.getBoundingClientRect())) {
+      // Start at the summary rather than an offscreen checkbox. Tab reaches consent.
+      review.tabIndex = -1;
+      review.focus({preventScroll:true});
+      if (!atStart) review.scrollIntoView({block:'start', behavior:'instant'});
+      return;
+    }
+  }
+  entry?.focus({preventScroll:true});
+});
 $('#request-back').addEventListener('click',()=>{
   if (formStep === 0) return;
   companion?.setRequestState?.('edit');
