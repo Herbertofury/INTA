@@ -44,6 +44,50 @@ class WikiRenderedAnchors(unittest.TestCase):
                 self.assertEqual(audit.inspect(pages, [], [])["errors"], [broken] if missing else [])
 
 
+class WikiDecisionLegend(unittest.TestCase):
+    def test_decision_legend_requires_a_link_outside_code(self):
+        graph = "```mermaid\nflowchart TD\n    A{Ready?} --> B[Continue]\n```\n\n"
+        link = "[Continue with the fixture](Fixture-Guide)"
+        cases = (
+            ("visible legend", "- " + link, False),
+            ("nested legend", "- Continue\n  - Decision options\n\n    - " + link, False),
+            ("exact 1600-character boundary", "   " + "x" * (1599 - len(link)) + " " + link, False),
+            ("beyond 1600-character boundary", "   " + "x" * (1600 - len(link)) + " " + link, True),
+            ("backtick code only", "```text\n" + link + "\n```", True),
+            ("tilde code only", "~~~text\n" + link + "\n~~~", True),
+            ("inline code only", "`" + link + "`", True),
+            ("fence before visible legend", "~~~text\n## Not a section\n~~~\n\n- " + link, False),
+            ("unrelated later section", "## Other work\n\n" + link, True),
+        )
+        problem = "Home: decision diagram needs an immediately following linked legend"
+        for label, following, missing in cases:
+            with self.subTest(label=label):
+                pages = {"wiki/Home.md": graph + following + "\n", "wiki/Fixture-Guide.md": "# Fixture Guide\n"}
+                result = audit.inspect(pages, [], [])
+                self.assertEqual(result["mermaidDiagrams"], 1)
+                self.assertEqual(result["errors"], [problem] if missing else [])
+
+    def test_decision_legend_respects_fence_scope_near_cutoff(self):
+        graph = "```mermaid\nflowchart TD\n    A{Ready?} --> B[Continue]\n```\n\n"
+        link = "[Continue with the fixture](Fixture-Guide)"
+        cases = (
+            ("closed at 1600", "~~~text\n", "\n~~~\n\n", 1600, False),
+            ("closed at 1601", "~~~text\n", "\n~~~\n\n", 1601, True),
+            ("unclosed document root", "~~~text\n", "\n\n", 1600, True),
+            ("short closer at root", "~~~~text\n", "\n~~~\n\n", 1600, True),
+            ("unclosed blockquote", "> ~~~text\n> ", "\n\n", 1600, False),
+            ("unclosed list item", "- Start\n\n  ~~~text\n  ", "\n\n", 1600, False),
+        )
+        problem = "Home: decision diagram needs an immediately following linked legend"
+        for label, prefix, ending, limit, missing in cases:
+            with self.subTest(label=label):
+                body = prefix + "x" * (limit - len(prefix) - len(ending) - len(link)) + ending + link
+                pages = {"wiki/Home.md": graph + body + "\n", "wiki/Fixture-Guide.md": "# Fixture Guide\n"}
+                result = audit.inspect(pages, [], [])
+                self.assertEqual(result["mermaidDiagrams"], 1)
+                self.assertEqual(result["errors"], [problem] if missing else [])
+
+
 class WikiLinkDiagnostics(unittest.TestCase):
     def test_malformed_destination_does_not_skip_later_links(self):
         pages = {"wiki/Fixture.md": (
