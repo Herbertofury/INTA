@@ -9,6 +9,7 @@ on:
       - 'native/desktop/interop/FavoriteTweaks.cs'
       - 'tests/INTA.FavoriteTweaks.Proof/**'
       - 'tests/INTA.MaintenanceNavigation.Proof/**'
+      - 'tests/INTA.StartupInventory.Proof/**'
       - 'native/workbench/desktop/inta.ico'
       - 'native/workbench/desktop/WorkbenchStateDirectory.cs'
       - 'agent/INTA.LocalAgent/StartupFolders.cs'
@@ -29,6 +30,7 @@ on:
       - 'native/desktop/interop/FavoriteTweaks.cs'
       - 'tests/INTA.FavoriteTweaks.Proof/**'
       - 'tests/INTA.MaintenanceNavigation.Proof/**'
+      - 'tests/INTA.StartupInventory.Proof/**'
       - 'native/workbench/desktop/inta.ico'
       - 'native/workbench/desktop/WorkbenchStateDirectory.cs'
       - 'agent/INTA.LocalAgent/StartupFolders.cs'
@@ -68,6 +70,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet run --project tests/INTA.MaintenanceNavigation.Proof/INTA.MaintenanceNavigation.Proof.csproj
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify startup source coverage and retained results
+        run: dotnet run --project tests/INTA.StartupInventory.Proof/INTA.StartupInventory.Proof.csproj
       - name: Build the native Windows preview
         run: dotnet publish desktop/INTA.Desktop/INTA.Desktop.csproj -c Release -r win-x64 --self-contained -warnaserror -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o out
       - name: Package the single executable and record its independent build digest

@@ -1,6 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Text.Json;
+using System.Windows.Forms.Automation;
 using INTA.LocalAgent;
 
 namespace INTA.Desktop;
@@ -15,68 +15,13 @@ internal static class Program
     }
 }
 
-internal sealed record StartupRow(string Item, string Scope, string Source, string Observation);
-internal sealed record StartupSnapshot(StartupRow[] Rows, int SourceCount);
-
-internal static class StartupReader
-{
-    internal static StartupSnapshot Read()
-    {
-        using var data = new StringWriter();
-        using var errors = new StringWriter();
-        if (StartupInventory.Run(["--include-folders"], data, errors) != 0)
-            throw new InvalidOperationException("The local startup inventory is unavailable.");
-
-        using var report = JsonDocument.Parse(data.ToString());
-        var root = report.RootElement;
-        if (root.GetProperty("schema").GetInt32() != 2 || !root.GetProperty("readOnly").GetBoolean())
-            throw new InvalidDataException("Unexpected local inventory format.");
-        var rows = new List<StartupRow>();
-        var sources = 0;
-        foreach (var group in root.GetProperty("sources").EnumerateArray())
-        {
-            var view = Get(group, "view");
-            Add(group, $"Registry / {Get(group, "key")} · {view}");
-        }
-        foreach (var group in root.GetProperty("startupFolders").EnumerateArray()) Add(group, "Startup folder");
-        return new(rows.ToArray(), sources);
-
-        void Add(JsonElement group, string source)
-        {
-            sources++;
-            string scope = Get(group, "scope") switch
-            {
-                "current-user" => "Current user",
-                "all-users" => "All users",
-                _ => "Machine"
-            };
-            var entries = group.GetProperty("entryNames");
-            foreach (var entry in entries.EnumerateArray())
-                rows.Add(new(entry.GetString() is { Length: > 0 } name ? name : "(Unnamed)", scope, source,
-                    "Present · enabled state unknown"));
-            if (entries.GetArrayLength() == 0)
-                rows.Add(new("No entries shown", scope, source, Get(group, "status") switch
-                {
-                    "read" => "Empty source",
-                    "not-present" => "Source not present",
-                    "location-not-scanned" => "Location not scanned",
-                    _ => "Source unavailable"
-                }));
-            if (group.GetProperty("truncated").GetBoolean())
-                rows.Add(new("More entries not shown", scope, source, "Sample limit reached"));
-        }
-    }
-
-    private static string Get(JsonElement group, string name) => group.GetProperty(name).GetString() ?? "";
-}
-
 internal sealed class StartupWindow : Form
 {
     private readonly bool _contrast = SystemInformation.HighContrast;
     private readonly TextBox _filter = new() { AccessibleName = "Find a startup registration", PlaceholderText = "Search names, sources, or scope", Width = 225, TabIndex = 0 };
     private readonly Button _refresh = new() { Text = "&Refresh", AccessibleName = "Refresh", AutoSize = true, TabIndex = 1 };
     private readonly Button _settings = new() { Text = "&Open Windows Startup Settings", AccessibleName = "Open Windows Startup Settings", AutoSize = true, TabIndex = 2 };
-    private readonly Label _status = new() { AutoSize = true, Text = "Ready to scan on this PC.", AccessibleName = "Inventory status" };
+    private readonly Label _status = new() { AutoSize = true, Text = "Ready to scan on this PC.", LiveSetting = AutomationLiveSetting.Polite };
     private readonly DataGridView _grid = new()
     {
         AccessibleName = "Read-only startup registrations",
@@ -90,11 +35,10 @@ internal sealed class StartupWindow : Form
         AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
         ClipboardCopyMode = DataGridViewClipboardCopyMode.EnableAlwaysIncludeHeaderText,
     };
-    private StartupRow[] _all = [], _visible = [];
-    private int _completedScans;
+    private readonly StartupInventoryView _inventory = new();
+    private StartupRow[] _visible = [];
     private int _sortColumn = -1;
     private bool _sortDescending;
-    private string _summary = "Ready to scan on this PC.";
 
     internal StartupWindow()
     {
@@ -188,24 +132,14 @@ internal sealed class StartupWindow : Form
     {
         if (!_refresh.Enabled) return;
         _refresh.Enabled = false;
-        _summary = "Reading local startup sources…";
-        ApplyFilter();
+        _inventory.BeginRefresh();
+        UpdateStatus();
         try
         {
             var next = await Task.Run(StartupReader.Read);
             if (IsDisposed || Disposing) return;
-            _all = next.Rows;
-            _completedScans++;
-            _summary = $"Checked {next.SourceCount} sources at {DateTime.Now:t} · Scan {_completedScans} · nothing changed";
+            _inventory.FinishRefresh(next, DateTime.Now);
             ApplyFilter();
-        }
-        catch (Exception e) when (e is IOException or InvalidOperationException or JsonException)
-        {
-            if (!IsDisposed && !Disposing)
-            {
-                _summary = "Couldn’t refresh. Existing results, if any, have been kept.";
-                ApplyFilter();
-            }
         }
         finally
         {
@@ -215,21 +149,17 @@ internal sealed class StartupWindow : Form
 
     private void ApplyFilter()
     {
-        var query = _filter.Text.Trim();
-        bool Match(string value) => value.Contains(query, StringComparison.OrdinalIgnoreCase);
-        var filtered = query.Length == 0 ? _all : _all.Where(x =>
-            Match(x.Item) || Match(x.Scope) || Match(x.Source) || Match(x.Observation)).ToArray();
-        string Key(StartupRow row) => _sortColumn switch
-        {
-            0 => row.Item, 1 => row.Scope, 2 => row.Source, _ => row.Observation
-        };
-        _visible = _sortColumn < 0 ? filtered : (_sortDescending
-            ? filtered.OrderByDescending(Key, StringComparer.CurrentCultureIgnoreCase)
-            : filtered.OrderBy(Key, StringComparer.CurrentCultureIgnoreCase)).ToArray();
+        _visible = _inventory.Filter(_filter.Text, _sortColumn, _sortDescending);
         _grid.RowCount = _visible.Length;
         _grid.Invalidate();
-        _status.Text = $"{_summary}  •  {_visible.Length} of {_all.Length} rows";
-        _status.AccessibleName = _status.Text;
+        UpdateStatus();
+    }
+
+    private void UpdateStatus()
+    {
+        var status = _inventory.Status(_visible.Length);
+        _status.AccessibleName = status;
+        _status.Text = status;
     }
 
     private void OpenSettings()
@@ -237,11 +167,12 @@ internal sealed class StartupWindow : Form
         try
         {
             using var opened = Process.Start(new ProcessStartInfo(StartupFolders.SettingsUri) { UseShellExecute = true });
-            _status.Text = "Requested Windows Startup Settings. Make any changes there, then refresh.";
+            _inventory.SettingsRequested(opened: true);
         }
         catch (Exception e) when (e is Win32Exception or InvalidOperationException)
         {
-            _status.Text = "Windows couldn’t open Startup Settings. Open Settings → Apps → Startup manually.";
+            _inventory.SettingsRequested(opened: false);
         }
+        UpdateStatus();
     }
 }
