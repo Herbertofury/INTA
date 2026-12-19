@@ -23,15 +23,31 @@ ASSET_LIMIT = 2 * 1024**3  # GitHub requires every release asset to be smaller.
 MAX_PART_SIZE = 1024**3
 MAX_ASSETS = 1000
 BUFFER_SIZE = 1024**2
-REASSEMBLY_HELP = """This release preserves the original verified ISO in numbered pieces.
+REASSEMBLY_HELP = """Full Rescue ISO: numbered parts
 
-Download the included portable program, then choose Download / update ISO.
-It retrieves and verifies the pieces and creates inta-rescue-amd64.iso.
-Use that completed ISO for boot media; individual pieces are not bootable.
-Keep SHA256SUMS beside the completed ISO for later verification and copying.
+Do not use Download Recovery, Historical download or the older
+Download / update ISO to select these parts. They can target other releases.
+Cancel the download on a scanner warning. Do not scan untrusted files
+with a historical image.
 
-inta-rescue-amd64.iso.parts.json records the exact piece order, sizes and
-SHA-256 checksums. SHA256SUMS retains the original complete ISO checksum.
+Check REASSEMBLE.txt, inta-rescue-amd64.iso.parts.json and all parts
+against this release's SHA256SUMS. Match part sizes to the manifest.
+
+Check inta-rescue-amd64.iso ({size} bytes) from the parts folder.
+Linux Bash, GNU sha256sum; no ISO is written:
+
+(
+  set -o pipefail
+  if ! sum=$(cat -- {parts} | sha256sum) ||
+     [[ $sum != '{sha256}  -' ]]; then
+    echo 'Read error or SHA-256 mismatch' >&2
+    exit 1
+  fi
+  echo 'SHA-256 OK'
+)
+
+Stop on any error or mismatch. Individual parts are not bootable.
+Keep SHA256SUMS beside the complete, verified ISO.
 """
 
 
@@ -182,7 +198,11 @@ def package_release(input_dir: Path, output_dir: Path, *, part_size=MAX_PART_SIZ
             manifest = _split_verified(source / ISO, staging, sums[ISO], part_size)
             assets.extend(manifest["parts"])
             assets.append(_write_verified(staging / PARTS, json.dumps(manifest, indent=2) + "\n"))
-            assets.append(_write_verified(staging / HELP, REASSEMBLY_HELP))
+            # Use the packager's fixed, sequential filenames instead of a wildcard.
+            help_text = REASSEMBLY_HELP.format(
+                parts=" ".join(part["name"] for part in manifest["parts"]),
+                size=manifest["size"], sha256=manifest["sha256"])
+            assets.append(_write_verified(staging / HELP, help_text))
         else:
             assets.append(_copy_verified(source / ISO, staging / ISO, sums[ISO]))
         hashes = {asset["name"]: asset["sha256"] for asset in assets}
