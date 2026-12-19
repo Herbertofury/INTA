@@ -84,8 +84,12 @@ class BrandResources:
 
     def mentions(self, value):
         for match in self.pattern.finditer(value):
-            spelling, record = self.names[match.group().casefold()]
-            if match.group().casefold() in SENSITIVE_NAMES and match.group() != spelling:
+            key = match.group().casefold()
+            # Unicode IGNORECASE can also match unregistered spellings. Leave those as text.
+            if key not in self.names:
+                continue
+            spelling, record = self.names[key]
+            if key in SENSITIVE_NAMES and match.group() != spelling:
                 continue
             yield match.start(), match.end(), record
 
