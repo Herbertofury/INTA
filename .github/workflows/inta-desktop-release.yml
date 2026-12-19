@@ -9,6 +9,7 @@ on:
       - 'tests/test_desktop_release_transaction.py'
       - 'tests/verify_desktop_report_formatters.ps1'
       - 'tests/verify_mobile_draft_review.ps1'
+      - 'tests/verify_search_selection.ps1'
       - 'tests/test_rescue_devices.py'
       - 'tests/INTA.WorkbenchMaintenance.Proof/**'
       - 'tests/INTA.WorkbenchFirewallReview.Proof/**'
@@ -43,6 +44,19 @@ jobs:
           $expected = 'PASS: superseded and cancelled pickers, view changes, errors, close, active retry and display order. Inert labels only.'
           if ($result.Count -ne 1 -or -not [string]::Equals([string]$result[0], $expected, [StringComparison]::Ordinal)) {
             throw 'The inert draft review proof did not emit its expected result.'
+          }
+          Write-Output $result[0]
+      - name: Verify Workbench search invalidation with inert records
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($PSVersionTable.PSEdition -ne 'Core' -or $PSVersionTable.PSVersion.Major -lt 7) {
+            throw 'The inert Workbench search proof requires PowerShell 7 or newer.'
+          }
+          $result = @( & ./tests/verify_search_selection.ps1 )
+          $expected = 'PASS: immediate invalidation, one read per burst, reverse success/failure, late detail, clear / Escape, empty, retry, navigation, explicit record'
+          if ($result.Count -ne 1 -or -not [string]::Equals([string]$result[0], $expected, [StringComparison]::Ordinal)) {
+            throw 'The inert Workbench search proof did not emit its expected result.'
           }
           Write-Output $result[0]
       - name: Verify staged Desktop checksums, retry and collisions on Windows PowerShell 5.1
