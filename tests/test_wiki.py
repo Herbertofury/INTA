@@ -334,10 +334,23 @@ A["Windows"] --> B["PowerShell"]
     def test_linked_guides_preserve_every_canonical_command(self):
         output = build.build_outputs()
         for job in self.jobs:
-            for step in job['steps']:
+            for index, step in enumerate(job['steps'], 1):
                 if step.get('command'):
+                    anchor = build.step_anchor(step, index)
+                    marker = f'<a id="{anchor}"></a>'
+                    warning = f"> **Before running:** {build.cell(step['commandSafety'])}\n"
+                    warning = links.link_markdown(warning, self.registry)
+                    expected = '\n' + step['command'] + '\n```\n\n' + warning
                     for path in ['wiki/Job-' + job['id'] + '.md', 'docs/runbooks/' + job['id'] + '.md']:
-                        self.assertIn('\n' + step['command'] + '\n```', output[path], path)
+                        context = f'{path}#{anchor}'
+                        self.assertIn(marker, output[path], context)
+                        after = output[path].split(marker, 1)[1]
+                        heading = re.search(r"^### .+$", after, flags=re.M)
+                        self.assertIsNotNone(heading, context)
+                        section = re.split(r"^#{2,3} ", after[heading.end():], maxsplit=1, flags=re.M)[0]
+                        self.assertTrue(expected in brand_markup.strip_icons(section),
+                                        f'{context}: expected authored safety warning after the command')
+
 
     def test_published_step_destinations_survive_new_steps(self):
         # These destinations were published before the procedures grew.
