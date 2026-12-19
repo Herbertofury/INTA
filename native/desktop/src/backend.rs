@@ -130,24 +130,138 @@ impl Bridge {
     }
 }
 
-pub fn prefs_path(folder: &Path) -> PathBuf {
-    if let Some(root) = std::env::var_os("INTA_DATA_DIR")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
+#[derive(Debug, Default, PartialEq)]
+pub struct ViewState {
+    pub appearance: Option<PathBuf>,
+    pub forge: Option<PathBuf>,
+}
+
+fn metadata(path: &Path) -> io::Result<Option<fs::Metadata>> {
+    let item = match fs::symlink_metadata(path) {
+        Ok(item) => item,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    #[cfg(windows)]
+    let redirected = {
+        use std::os::windows::fs::MetadataExt;
+        item.file_attributes() & 0x400 != 0
+    };
+    #[cfg(not(windows))]
+    let redirected = item.is_symlink();
+    if redirected {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    Ok(Some(item))
+}
+
+fn portable(root: &Path) -> io::Result<bool> {
+    match metadata(&root.join("inta-portable.marker"))? {
+        Some(m) if !m.is_file() => Err(io::ErrorKind::InvalidInput.into()),
+        m => Ok(m.is_some()),
+    }
+}
+
+fn check_directory(dir: &Path) -> io::Result<()> {
+    use std::path::Component;
+    if !dir.is_absolute() || dir.components().any(|c| c == Component::ParentDir) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    #[cfg(windows)]
     {
-        return root.join("appearance.json");
+        use std::path::Prefix;
+        if !matches!(dir.components().next(), Some(Component::Prefix(p))
+            if matches!(p.kind(), Prefix::Disk(_) | Prefix::UNC(_, _)))
+            || dir
+                .components()
+                .skip(1)
+                .any(|p| p.as_os_str().to_string_lossy().contains(':'))
+        {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
     }
-    if folder.join("inta-portable.marker").is_file() {
-        return folder.join("state/appearance.json");
+    for parent in dir.ancestors().collect::<Vec<_>>().into_iter().rev() {
+        check_folder(parent)?;
     }
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| folder.to_owned());
-    base.join("INTA/Desktop/appearance.json")
+    Ok(())
+}
+
+fn check_folder(path: &Path) -> io::Result<()> {
+    if let Some(item) = metadata(path)?
+        && (!item.is_dir()
+            || (path.join("manifest.json").try_exists()?
+                && path.join("manifest.p7s").try_exists()?))
+    {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    Ok(())
+}
+
+// Use component boundaries, not a raw string prefix (base and base-copy are distinct).
+fn in_payload(path: &Path, folder: &Path) -> bool {
+    let mut parts = path.components();
+    folder.components().all(|component| {
+        parts.next().is_some_and(|part| {
+            part == component
+                || part.as_os_str().to_string_lossy().to_uppercase()
+                    == component.as_os_str().to_string_lossy().to_uppercase()
+        })
+    })
+}
+
+// Direct launches beneath <portable>/base must select the launcher's outer state.
+// Keep installed appearance and recipes in their original Desktop directory.
+fn resolve_state(
+    folder: &Path,
+    configured: Option<PathBuf>,
+    local: Option<PathBuf>,
+) -> io::Result<ViewState> {
+    let (root, flat) = if let Some(path) = configured {
+        (path, false)
+    } else if let Some(home) = folder.parent()
+        && folder
+            .file_name()
+            .is_some_and(|n| n.eq_ignore_ascii_case("base"))
+        && portable(home)?
+    {
+        (home.join("state"), false)
+    } else if portable(folder)? {
+        (folder.join("state"), true)
+    } else {
+        (
+            local.ok_or(io::ErrorKind::NotFound)?.join("INTA/Desktop"),
+            false,
+        )
+    };
+    if !flat && in_payload(&root, folder) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    check_directory(&root)?;
+    let appearance = root.join("appearance.json");
+    let forge = root.join("forge");
+    Ok(ViewState {
+        appearance: metadata(&appearance)
+            .is_ok_and(|m| m.is_none_or(|v| v.is_file()))
+            .then_some(appearance),
+        forge: check_folder(&forge).is_ok().then_some(forge),
+    })
+}
+
+pub fn view_state(folder: &Path) -> ViewState {
+    resolve_state(
+        folder,
+        std::env::var_os("INTA_DATA_DIR").map(PathBuf::from),
+        std::env::var_os("LOCALAPPDATA").map(PathBuf::from),
+    )
+    .unwrap_or_default()
 }
 
 pub fn save(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let directory = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    check_directory(directory)?;
+    if metadata(path)?.is_some_and(|file| !file.is_file()) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
     fs::create_dir_all(directory)?;
     let mut filename = OsString::from("settings-");
     filename.push(std::process::id().to_string());
@@ -168,4 +282,112 @@ pub fn save(path: &Path, bytes: &[u8]) -> io::Result<()> {
         let _ = fs::remove_file(tmp);
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn view_state_separates_direct_portable_copies_without_moving_installed_data() -> io::Result<()>
+    {
+        let root = std::env::temp_dir().join(format!(
+            "inta-view-state-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&root)?;
+        let result = test_layouts(&root);
+        fs::remove_dir_all(&root)?;
+        result
+    }
+
+    fn test_layouts(root: &Path) -> io::Result<()> {
+        let profile = root.join("local");
+        let installed = root.join("installed/base");
+        fs::create_dir_all(&installed)?;
+        let local = |dir: &Path| resolve_state(dir, None, Some(profile.clone()));
+        let paths = |dir: &Path| ViewState {
+            appearance: Some(dir.join("appearance.json")),
+            forge: Some(dir.join("forge")),
+        };
+        let legacy = profile.join("INTA/Desktop");
+        fs::create_dir_all(legacy.join("forge"))?;
+        fs::write(legacy.join("appearance.json"), b"installed")?;
+        fs::write(legacy.join("forge/saved.json"), b"recipe")?;
+        assert_eq!(local(&installed)?, paths(&legacy));
+        assert!(resolve_state(&installed, None, None).is_err());
+        for path in [
+            installed.clone(),
+            installed.join("state"),
+            root.join("installed/BASE/state"),
+        ] {
+            assert!(resolve_state(&installed, Some(path), Some(profile.clone())).is_err());
+        }
+        let sibling = root.join("installed/base-copy");
+        assert_eq!(
+            resolve_state(&installed, Some(sibling.clone()), None)?,
+            paths(&sibling)
+        );
+        for label in ["A", "B"] {
+            let home = root.join(label);
+            let base = home.join("base");
+            fs::create_dir_all(&base)?;
+            fs::write(home.join("inta-portable.marker"), [])?;
+            fs::write(base.join("manifest.json"), [])?;
+            fs::write(base.join("manifest.p7s"), [])?;
+            let state = home.join("state");
+            assert_eq!(local(&base)?, paths(&state));
+            assert_eq!(local(&home)?, paths(&state));
+            assert_eq!(
+                resolve_state(&base, Some(state.clone()), None)?,
+                paths(&state)
+            );
+            let custom = root.join("chosen");
+            assert_eq!(
+                resolve_state(&base, Some(custom.clone()), Some(profile.clone()))?,
+                paths(&custom)
+            );
+            for invalid in [
+                PathBuf::from("relative"),
+                base.join("state"),
+                state.join("../other"),
+            ] {
+                assert!(resolve_state(&base, Some(invalid), Some(profile.clone())).is_err());
+            }
+            assert!(!state.exists());
+            save(&local(&base)?.appearance.unwrap(), label.as_bytes())?;
+            assert_eq!(fs::read(state.join("appearance.json"))?, label.as_bytes());
+            assert!(!state.join("forge").exists());
+            assert!(!base.join("state").exists());
+        }
+        assert_eq!(fs::read(root.join("A/state/appearance.json"))?, b"A");
+        let flat = root.join("flat");
+        fs::create_dir(&flat)?;
+        fs::write(flat.join("inta-portable.marker"), [])?;
+        assert_eq!(local(&flat)?, paths(&flat.join("state")));
+        assert!(resolve_state(&flat, Some(flat.join("state")), None).is_err());
+        fs::create_dir_all(flat.join("state/appearance.json"))?;
+        assert!(local(&flat)?.appearance.is_none());
+        fs::write(flat.join("state/manifest.json"), [])?;
+        fs::write(flat.join("state/manifest.p7s"), [])?;
+        assert!(local(&flat).is_err());
+        let unavailable = root.join("malformed");
+        fs::create_dir_all(unavailable.join("inta-portable.marker"))?;
+        assert!(local(&unavailable).is_err());
+        let partial = root.join("partial");
+        fs::create_dir_all(partial.join("appearance.json"))?;
+        let state = resolve_state(&installed, Some(partial.clone()), None)?;
+        assert!(state.appearance.is_none());
+        assert_eq!(
+            state.forge.as_deref(),
+            Some(partial.join("forge").as_path())
+        );
+        assert_eq!(fs::read(legacy.join("appearance.json"))?, b"installed");
+        assert_eq!(fs::read(legacy.join("forge/saved.json"))?, b"recipe");
+        Ok(())
+    }
 }

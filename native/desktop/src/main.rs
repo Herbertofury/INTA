@@ -68,13 +68,13 @@ struct Desktop {
     discovery_error: String,
     forge_file: Option<PathBuf>,
     forge_id: String,
-    forge_store: PathBuf,
+    forge_store: Option<PathBuf>,
     working: Option<String>,
     result: Option<(String, Report)>,
     show_result: bool,
     consent: Option<Consent>,
     appearance: Appearance,
-    settings_path: PathBuf,
+    settings_path: Option<PathBuf>,
     system_reduced: bool,
     system_contrast: bool,
     field: Field,
@@ -178,11 +178,19 @@ fn diagnostic_catalog_rows(value: &Value) -> Option<&[Value]> {
 impl Desktop {
     fn new(cc: &eframe::CreationContext<'_>, bridge: Bridge, view: View) -> Self {
         appearance::native_fonts(&cc.egui_ctx);
-        let settings_path = backend::prefs_path(&bridge.directory);
-        let appearance = Appearance::load(&settings_path);
+        let state = backend::view_state(&bridge.directory);
+        let appearance = state
+            .appearance
+            .as_deref()
+            .map(Appearance::load)
+            .unwrap_or_default();
+        let settings_message = if state.appearance.is_some() {
+            String::new()
+        } else {
+            "No safe state folder. Changes apply only to this window.".into()
+        };
         let (system_reduced, system_contrast) = appearance::system_preferences();
         let (tx, rx) = mpsc::channel();
-        let forge_store = settings_path.with_file_name("forge");
         let x = Self {
             view,
             bridge,
@@ -194,17 +202,17 @@ impl Desktop {
             discovery_error: String::new(),
             forge_file: None,
             forge_id: String::new(),
-            forge_store,
+            forge_store: state.forge,
             working: None,
             result: None,
             show_result: false,
             consent: None,
             appearance,
-            settings_path,
+            settings_path: state.appearance,
             system_reduced,
             system_contrast,
             field: Field::default(),
-            settings_message: String::new(),
+            settings_message,
             save_due: None,
         };
         x.effective().apply(&cc.egui_ctx);
@@ -278,8 +286,11 @@ impl Desktop {
     }
     fn persist(&mut self) {
         self.save_due = None;
+        let Some(path) = &self.settings_path else {
+            return;
+        };
         let bytes = serde_json::to_vec_pretty(&self.appearance).expect("serializable appearance");
-        self.settings_message = match backend::save(&self.settings_path, &bytes) {
+        self.settings_message = match backend::save(path, &bytes) {
             Ok(()) => "Saved on this device".into(),
             Err(e) => format!("Could not save appearance: {e}"),
         };
@@ -310,7 +321,21 @@ impl Desktop {
         });
     }
     fn execute(&mut self, ctx: &egui::Context, command: Command) {
-        let store = self.forge_store.to_string_lossy().into_owned();
+        let Some(store) = &self.forge_store else {
+            return;
+        };
+        if backend::view_state(&self.bridge.directory).forge.as_ref() != Some(store) {
+            self.result = Some((
+                "Capability Forge".into(),
+                Err(
+                    "The local store changed. Reopen this view to review the current location."
+                        .into(),
+                ),
+            ));
+            self.show_result = true;
+            return;
+        }
+        let store = store.to_string_lossy().into_owned();
         match command {
             Command::ForgeImport(path) => self.report(
                 ctx,
@@ -457,19 +482,20 @@ impl Desktop {
                         true,
                     );
                 }
-                if ui
-                    .add_enabled(
-                        self.working.is_none(),
-                        egui::Button::new("Import manifest…"),
-                    )
-                    .clicked()
+                if let Some(store) = &self.forge_store
+                    && ui
+                        .add_enabled(
+                            self.working.is_none(),
+                            egui::Button::new("Import manifest…"),
+                        )
+                        .clicked()
                 {
                     self.consent = Some(Consent {
                         title: "Import capability".into(),
                         detail: format!(
                             "Verify and import {} into {}.",
                             path.display(),
-                            self.forge_store.display()
+                            store.display()
                         ),
                         action: Command::ForgeImport(path),
                     });
@@ -478,6 +504,10 @@ impl Desktop {
         }
         ui.add_space(10.);
         ui.separator();
+        let Some(store) = &self.forge_store else {
+            ui.label("The local store is unavailable. You can still verify a manifest.");
+            return;
+        };
         ui.label(RichText::new("Run an imported capability").strong());
         ui.add(egui::TextEdit::singleline(&mut self.forge_id).hint_text("Capability ID"));
         if ui
@@ -492,7 +522,7 @@ impl Desktop {
                 detail: format!(
                     "Run {} from {} using the registered local operations.",
                     self.forge_id,
-                    self.forge_store.display()
+                    store.display()
                 ),
                 action: Command::ForgeRun(self.forge_id.clone()),
             });
@@ -568,6 +598,9 @@ impl Desktop {
         });
         if self.appearance != prev {
             self.effective().apply(ui.ctx());
+            if self.settings_path.is_none() {
+                return;
+            }
             self.save_due = Some(Instant::now() + Duration::from_millis(250));
             self.settings_message = "Saving…".into();
             ui.ctx().request_repaint_after(Duration::from_millis(250));
