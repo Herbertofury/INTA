@@ -108,6 +108,41 @@ def check_design_preview_description(page, url, width):
     print(f'PASS Web Design preview: group description and native radios at {width}px')
 
 
+def check_main_navigation_keyboard(page, url):
+    def local_only(route):
+        if route.request.method == 'GET' and route.request.url.startswith(url):
+            route.continue_()
+        else:
+            route.abort()
+
+    page.route('**/*', local_only)
+    page.add_init_script("""localStorage.setItem('inta.customer.preferences.v1',JSON.stringify({
+      companion:false,voice:false,sound:false,characterSounds:false,motion:'off',hints:false,
+      screensavers:false,activityBubbles:false
+    }))""")
+    page.goto(url + '#home')
+    nav = page.get_by_role('navigation', name='Main navigation', exact=True)
+    main = page.get_by_role('main')
+    home = nav.get_by_role('link', name='Home', exact=True)
+    services = nav.get_by_role('link', name='How we help', exact=True)
+    current = nav.locator('[aria-current="page"]')
+    expect(page.locator('#view-home')).to_be_visible()
+    expect(home).to_have_attribute('aria-current', 'page')
+    expect(current).to_have_count(1)
+
+    for link, view, previous in [(services, 'services', 'home'), (home, 'home', 'services')]:
+        link.focus()
+        expect(link).to_be_focused()
+        page.keyboard.press('Enter')
+        expect(page).to_have_url(url + '#' + view)
+        expect(main).to_be_focused()
+        expect(page.locator('#view-' + view)).to_be_visible()
+        expect(page.locator('#view-' + previous)).to_be_hidden()
+        expect(link).to_have_attribute('aria-current', 'page')
+        expect(current).to_have_count(1)
+    print('PASS Customer main navigation: keyboard landing and current view at 320px')
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--browser', required=True)
@@ -128,6 +163,10 @@ def main():
                                          reduced_motion='reduce', service_workers='block') as context:
                     check_design_preview_description(
                         context.new_page(), f'http://127.0.0.1:{service.server_port}/', width)
+            with browser.new_context(viewport={'width': 320, 'height': 568},
+                                     reduced_motion='reduce', service_workers='block') as context:
+                check_main_navigation_keyboard(
+                    context.new_page(), f'http://127.0.0.1:{service.server_port}/')
             browser.close()
     finally:
         service.shutdown()
