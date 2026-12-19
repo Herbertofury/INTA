@@ -103,7 +103,12 @@ internal sealed class PowerWindow : Form
     {
         if (!_refresh.Enabled) return;
         _refresh.Enabled = false;
-        SetStatus("Reading the Windows power inventory…");
+        bool hasPreviousRows = _grid.Rows.Count > 0;
+        var observation = hasPreviousRows ? _grid.Columns["Observation"] : null;
+        if (observation is not null) observation.HeaderText = "Previous observation";
+        SetStatus(hasPreviousRows
+            ? "Refreshing Windows power plans… The list shows the previous scan."
+            : "Reading the Windows power inventory…");
         try
         {
             var result = await Task.Run(PowerSnapshot.Read);
@@ -136,7 +141,11 @@ internal sealed class PowerWindow : Form
         }
         finally
         {
-            if (!IsDisposed && !Disposing) _refresh.Enabled = true;
+            if (!IsDisposed && !Disposing)
+            {
+                if (observation is not null) observation.HeaderText = "Observation";
+                _refresh.Enabled = true;
+            }
         }
     }
 
