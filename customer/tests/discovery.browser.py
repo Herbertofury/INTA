@@ -75,6 +75,39 @@ def check_discovery_quiz_focus(page, url, width):
     print(f'PASS {width}px Discovery: keyboard question and cutaway focus', flush=True)
 
 
+def check_design_preview_description(page, url, width):
+    def local_only(route):
+        if route.request.method == 'GET' and route.request.url.startswith(url):
+            route.continue_()
+        else:
+            route.abort()
+
+    page.route('**/*', local_only)
+    page.add_init_script("""localStorage.setItem('inta.customer.preferences.v1',JSON.stringify({
+      companion:false,voice:false,sound:false,characterSounds:false,motion:'off',hints:false,
+      screensavers:false,activityBubbles:false
+    }))""")
+    page.goto(url + '#web-design')
+    group = page.get_by_role('group', name='Try a responsive layout', exact=True)
+    expect(group).to_be_visible()
+    expect(group).to_have_accessible_description(
+        'Choose Desktop or Phone to preview wide or single-column layouts. '
+        'Nothing reloads, and the important details stay easy to reach.')
+    desktop = group.get_by_role('radio', name='Desktop', exact=True)
+    phone = group.get_by_role('radio', name='Phone', exact=True)
+    expect(desktop).to_be_checked()
+    expect(phone).not_to_be_checked()
+    desktop.press('ArrowRight')
+    expect(phone).to_be_focused()
+    expect(phone).to_be_checked()
+    expect(desktop).not_to_be_checked()
+    phone.press('ArrowLeft')
+    expect(desktop).to_be_focused()
+    expect(desktop).to_be_checked()
+    expect(phone).not_to_be_checked()
+    print(f'PASS Web Design preview: group description and native radios at {width}px')
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--browser', required=True)
@@ -90,6 +123,10 @@ def main():
                 with browser.new_context(viewport={'width': width, 'height': height},
                                          reduced_motion='reduce', service_workers='block') as context:
                     check_discovery_quiz_focus(
+                        context.new_page(), f'http://127.0.0.1:{service.server_port}/', width)
+                with browser.new_context(viewport={'width': width, 'height': height},
+                                         reduced_motion='reduce', service_workers='block') as context:
+                    check_design_preview_description(
                         context.new_page(), f'http://127.0.0.1:{service.server_port}/', width)
             browser.close()
     finally:
