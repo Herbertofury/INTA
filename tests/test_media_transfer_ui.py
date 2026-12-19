@@ -25,23 +25,40 @@ class TransferStartup(unittest.TestCase):
         self.polls = []
         self.root.after.side_effect = lambda delay, callback: self.polls.append(callback)
         self.buttons = []
+        self.button_labels = []
 
         def register(parent, **options):
             button = Mock()
             self.buttons.append(button)
+            self.button_labels.append(options["text"])
             if options["text"] == "Download Recovery":
                 self.download = options["command"]
             return button
 
         ttk.Button.side_effect = register
-        picker = Mock()
-        picker.askdirectory.return_value = "/fixture"
+        self.picker = Mock()
+        self.picker.askdirectory.return_value = "/fixture"
+
+        def status_var(*, value):
+            self.status.get.return_value = value
+            return self.status
+
+        self.status_var = Mock(side_effect=status_var)
         modules = {
-            "tkinter": SimpleNamespace(Tk=lambda: self.root, ttk=ttk, filedialog=picker,
-                                       StringVar=Mock(return_value=self.status)),
+            "tkinter": SimpleNamespace(Tk=lambda: self.root, ttk=ttk, filedialog=self.picker,
+                                       StringVar=self.status_var),
             "inta_brand_ui": SimpleNamespace(BrandUI=Mock(return_value=self.dialogs), ScrollableFrame=Mock()),
             "inta_optics_ui": SimpleNamespace(OpticalHeader=Mock()),
         }
+        self.startup_external = Mock(side_effect=AssertionError("unexpected startup I/O"))
+        self.enterContext(patch.multiple(
+            self.media,
+            urllib=SimpleNamespace(request=SimpleNamespace(urlopen=self.startup_external)),
+            webbrowser=SimpleNamespace(open=self.startup_external),
+            subprocess=SimpleNamespace(Popen=self.startup_external),
+            tempfile=SimpleNamespace(NamedTemporaryFile=self.startup_external),
+            os=SimpleNamespace(name=self.media.os.name, startfile=self.startup_external),
+        ))
         with patch.dict(sys.modules, modules), patch.object(sys, "path", sys.path.copy()):
             self.media.build_app()
         self.close = self.root.protocol.call_args.args[1]
@@ -59,6 +76,26 @@ class TransferStartup(unittest.TestCase):
         self.dialogs.showerror.assert_called_once()
         self.assertNotIn("private", str(self.dialogs.showerror.call_args))
         self.media.download_release.assert_not_called()
+
+    def test_idle_startup_has_the_expected_title_controls_and_close(self):
+        self.root.title.assert_called_once_with("INTA Media Creator")
+        self.status_var.assert_called_once_with(value="Ready")
+        self.assertIn("Ready", [call.args[1] for call in self.dialogs.text.call_args_list])
+        self.assertEqual(self.button_labels, [
+            "Download Recovery", "Historical download", "Copy checked ISO",
+            "Open / download", "Open / download",
+        ])
+        self.root.protocol.assert_called_once_with("WM_DELETE_WINDOW", self.close)
+        self.close()
+        self.root.destroy.assert_called_once_with()
+        self.dialogs.showinfo.assert_not_called()
+        self.dialogs.showerror.assert_not_called()
+        self.assertEqual(self.picker.mock_calls, [])
+        self.factory.assert_not_called()
+        self.media.download_release.assert_not_called()
+        self.media.copy_to_ventoy.assert_not_called()
+        self.startup_external.assert_not_called()
+        self.assertFalse(self.polls)
 
     def test_constructor_failure_releases_close(self):
         self.factory.side_effect = OSError("private detail")
