@@ -19,6 +19,7 @@ on:
       - 'agent/INTA.LocalAgent/WindowsPrograms.cs'
       - 'tests/verify_initial_filters.ps1'
       - 'tests/verify_favorite_feedback.ps1'
+      - 'tests/verify_program_refresh.ps1'
       - '.github/workflows/inta-desktop-preview.yml'
   push:
     branches: [main]
@@ -39,6 +40,7 @@ on:
       - 'agent/INTA.LocalAgent/WindowsPrograms.cs'
       - 'tests/verify_initial_filters.ps1'
       - 'tests/verify_favorite_feedback.ps1'
+      - 'tests/verify_program_refresh.ps1'
       - '.github/workflows/inta-desktop-preview.yml'
 permissions:
   contents: read
@@ -56,6 +58,16 @@ jobs:
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: '10.0.x'
+      - name: Verify Installed Programs refresh with inert records
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $proof = @( & ./tests/verify_program_refresh.ps1 )
+          $expected = 'PASS: virtual cells, duplicates, query, sort, pending, double refresh, failed read, retry, cap, errors, zero, privacy and close'
+          if ($proof.Count -ne 1 -or -not [string]::Equals([string]$proof[0], $expected, [StringComparison]::Ordinal)) {
+            throw 'The inert Installed Programs refresh fixture did not emit its expected result.'
+          }
+          Write-Output $proof[0]
       - name: Verify first-route filters and Favorite Tweaks feedback
         shell: pwsh
         run: |
