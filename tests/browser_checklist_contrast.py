@@ -2,9 +2,11 @@
 """Verify the offline checklist mark in Chromium's forced-colors mode."""
 import argparse
 import base64
+import json
+import sys
 from pathlib import Path
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import Error, expect, sync_playwright
 
 
 def mark_is_painted(tick):
@@ -31,7 +33,49 @@ def mark_is_painted(tick):
     )
 
 
-def check_marks(page, touch, inspect=mark_is_painted):
+def reload_probe(page):
+    """Read only fixed synthetic keys and bounded status categories."""
+    try:
+        return page.evaluate(
+            """() => {
+              const note = document.querySelector('#progress-note')?.textContent || '';
+              const storage = note.startsWith('Progress stays on this browser.')
+                ? 'available'
+                : /^(Browser storage is unavailable|Progress lasts for this visit)/.test(note)
+                  ? 'unavailable' : 'unknown';
+              const keys = ['step:anchor:step-closeout-protect',
+                'step:anchor:step-closeout-drivers', 'step:anchor:step-closeout-billing'];
+              const inputs = [0, 3, 7].map(index =>
+                document.querySelectorAll('.mission-check > input')[index]?.checked ?? null);
+              const result = { storage, read: 'ok', marks: [null, null, null], inputs };
+              let raw;
+              try {
+                raw = localStorage.getItem('inta:job-checklists:v1');
+              } catch (error) {
+                result.read = error?.name === 'SecurityError' ? 'security-error' : 'read-error';
+                return result;
+              }
+              if (raw === null) { result.read = 'missing-key'; return result; }
+              let saved;
+              try { saved = JSON.parse(raw); }
+              catch (_) { result.read = 'invalid-json'; return result; }
+              if (!saved || typeof saved !== 'object' || Array.isArray(saved)) {
+                result.read = 'invalid-shape'; return result;
+              }
+              const job = saved['client-handoff'];
+              if (job == null) { result.read = 'missing-job'; return result; }
+              if (typeof job !== 'object' || Array.isArray(job)) {
+                result.read = 'invalid-shape'; return result;
+              }
+              result.marks = keys.map(key => typeof job[key] === 'boolean' ? job[key] : null);
+              return result;
+            }"""
+        )
+    except Error:
+        return {"storage": "unknown", "read": "evaluation-error", "marks": [None] * 3, "inputs": [None] * 3}
+
+
+def check_marks(page, touch, inspect=mark_is_painted, *, theme=None):
     boxes = page.locator(".mission-check > input")
     labels = page.locator(".mission-check")
     ticks = labels.locator(".mission-tick")
@@ -52,8 +96,24 @@ def check_marks(page, touch, inspect=mark_is_painted):
         expect(count).to_have_text(f"{len(marks)} of 9 checks")
         # Reload the real saved checklist before sampling. Mobile tap paint
         # can briefly cover a control independent of its SVG mark.
+        original_url = page.url
+        before = reload_probe(page)
         page.reload()
-        expect(count).to_have_text(f"{len(marks)} of 9 checks")
+        try:
+            expect(count).to_have_text(f"{len(marks)} of 9 checks")
+        except AssertionError:
+            print(
+                "CHECKLIST_RELOAD_DIAGNOSTIC " + json.dumps({
+                    "phase": ("initial", "selected", "cleared")[phase],
+                    "width": (page.viewport_size or {}).get("width"),
+                    "theme": theme if theme in ("light", "dark") else "unknown",
+                    "same_url": page.url == original_url,
+                    "before": before,
+                    "after": reload_probe(page),
+                }, sort_keys=True),
+                file=sys.stderr,
+            )
+            raise
         for i in range(9):
             assert boxes.nth(i).is_checked() == (i in marks), i
             assert inspect(ticks.nth(i)) == (i in marks), (
@@ -80,7 +140,7 @@ def check(browser, uri, width, touch, theme):
         page.goto(uri)
         expect(page.locator("html")).to_have_attribute("data-theme", theme)
         assert page.evaluate("matchMedia('(forced-colors: active)').matches")
-        check_marks(page, touch)
+        check_marks(page, touch, theme=theme)
         assert not external and not errors, (external, errors)
     finally:
         ctx.close()
