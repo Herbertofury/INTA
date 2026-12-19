@@ -91,9 +91,10 @@ def validate_organization(policy, queue, tools, jobs, layout, field_notes):
     known_tools = {tool["id"] for tool in tools}
     for exception in policy.get("duplicateOfficialPageAllowlist", []):
         key = frozenset(exception.get("toolIds", []))
-        if len(key) < 2 or key - known_tools or not str(exception.get("reason", "")).strip():
+        reason = exception.get("reason")
+        if len(key) < 2 or key - known_tools or not isinstance(reason, str) or not reason.strip():
             raise ValueError("A shared official-page exception needs known tools and a reason")
-        allowed[key] = exception["reason"]
+        allowed[key] = reason
     duplicates = [identities for identities in urls.values() if len(identities) > 1 and frozenset(identities) not in allowed]
     if duplicates:
         raise ValueError(f"Duplicate official tool page needs review: {duplicates}")
