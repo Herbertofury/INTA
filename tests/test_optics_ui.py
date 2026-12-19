@@ -3,13 +3,50 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "media"))
 try:
     import tkinter as tk
+    import inta_optics_ui as optics
     from inta_optics_ui import OpticalHeader, PROFILES, SETTLE_MS, software_cell
 except ImportError:
     tk = None
+    # The settings parser needs only the base class at import time, not a GUI.
+    with mock.patch.dict(sys.modules, {"tkinter": SimpleNamespace(ttk=SimpleNamespace(Frame=object))}):
+        import inta_optics_ui as optics
+
+
+class AccessibilitySettingsTests(unittest.TestCase):
+    def accessibility(self, document=None, **overrides):
+        with tempfile.TemporaryDirectory() as folder:
+            if document is not None:
+                path = Path(folder) / "xfce4/xfconf/xfce-perchannel-xml/xsettings.xml"
+                path.parent.mkdir(parents=True)
+                path.write_bytes(document)
+            environment = {"XDG_CONFIG_HOME": folder, **overrides}
+            with mock.patch.object(optics, "os", SimpleNamespace(name="posix", environ=environment)), \
+                 mock.patch.object(optics, "sys", SimpleNamespace(platform="linux")):
+                return optics.system_accessibility()
+
+    def test_invalid_optional_xfce_settings_keep_defaults_and_overrides(self):
+        for document in (None, b"<channel>", b'<?xml version="1.0" encoding="unknown-encoding"?><channel/>',
+                         b'<?xml version="1.0" encoding="UTF-7"?><channel/>'):
+            with self.subTest(document=document):
+                self.assertEqual(self.accessibility(document), (False, False))
+                self.assertEqual(self.accessibility(document, INTA_REDUCED_MOTION="1"), (False, True))
+                self.assertEqual(self.accessibility(document, INTA_HIGH_CONTRAST="1"), (True, False))
+                self.assertEqual(self.accessibility(document, GTK_THEME="HighContrast",
+                                                    GTK_ANIMATION_DURATION_FACTOR="0"), (True, True))
+
+    def test_valid_xfce_settings_still_apply(self):
+        document = (b'<channel><property name="ThemeName" value="High-Contrast"/>'
+                    b'<property name="EnableAnimations" value="false"/></channel>')
+        self.assertEqual(self.accessibility(document), (True, True))
+        normal = document.replace(b"High-Contrast", b"Default").replace(b"false", b"true")
+        self.assertEqual(self.accessibility(normal), (False, False))
+        self.assertEqual(self.accessibility(normal, INTA_HIGH_CONTRAST="1", INTA_REDUCED_MOTION="1"), (True, True))
 
 
 @unittest.skipUnless(tk, "Python Tk is required")
