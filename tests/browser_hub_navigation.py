@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check the built Hub's mobile navigation, including keyboard use and resizing."""
 import argparse
+import re
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -125,8 +126,11 @@ def check(page):
     check_library_ids(page, field)
     field.fill("NAPS2")
     saved = page.locator('[data-save="naps2"]')
+    tool_name = re.compile(r"\bNAPS2\b", re.IGNORECASE)
+    expect(saved).to_have_accessible_name(tool_name)
     saved.press("Enter")
     expect(saved).to_have_attribute("aria-pressed", "true")
+    expect(saved).to_have_accessible_name(tool_name)
 
     # Resizing must release the whole page, not just hide the hamburger.
     menu.tap()
