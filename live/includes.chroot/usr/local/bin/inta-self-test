@@ -1,8 +1,13 @@
 #!/bin/sh
 set -eu
 for exe in xfce4-session lightdm firefox-esr gparted gsmartcontrol smartctl nvme \
-    clonezilla testdisk photorec ddrescue mmls dislocker hivexsh clamscan yara tcpdump; do
-    command -v "$exe" >/dev/null
+    clonezilla testdisk photorec ddrescue mmls dislocker hivexsh clamscan yara tcpdump \
+    xfce4-terminal lsblk inxi sudo; do
+    command -v "$exe" >/dev/null || {
+        status=$?
+        printf 'Required Rescue command not found: %s\n' "$exe" >&2
+        exit "$status"
+    }
 done
 test -x /usr/local/bin/inta-rescue
 python3 -c 'import tkinter'
