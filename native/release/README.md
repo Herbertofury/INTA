@@ -53,6 +53,8 @@ Tool acquisition, opening an application, and controlling an operation have diff
 
 On Windows x64 install Rust with the MSVC toolchain, the Microsoft .NET 10 SDK, Python 3.11 or newer, and a 64-bit Python 3.8–3.12 with msilib for MSI creation. The Windows .NET Framework compiler builds the preserved WPF workspace and manifest verifier. Place the .NET 10 SDK first on PATH.
 
+The locked Desktop UI dependency requires Rust 1.95 or newer. Other build dependencies may require a newer toolchain.
+
 Build from a Git checkout with a committed revision and full history, not a source ZIP or shallow clone, and choose an output directory that does not already exist.
 
 ```powershell
