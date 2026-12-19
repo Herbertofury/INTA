@@ -508,7 +508,15 @@ function validateStep(step){const visible=$(`.form-step[data-step="${step}"]`);f
   const d=formData();if(step===0&&d.message.length<10){$('#request-message').focus();return 'A little more detail helps—please use at least 10 characters.';}if(step===1&&d.contactMethod==='phone'&&!d.phone){$('#request-phone').focus();return 'Please add a phone number for your callback.';}if(step===1&&d.preferredDate&&d.preferredDate<mountainDate()){return 'Choose today or a future date for your request.';}if(step===1&&d.preferredDate&&new Date(d.preferredDate+'T12:00:00Z')>new Date(Date.now()+366*86400000)){return 'Please choose a date within the next year.';}if(step===1&&d.phone&&(!/^[+()\d\s.\-]+$/.test(d.phone)||d.phone.replace(/\D/g,'').length<7)){return 'Please enter a phone number with at least seven digits, or leave it blank for email.';}return '';}
 function formError(message){$('#form-error').textContent=message;$('#form-error').hidden=false;}
 $('#request-next').addEventListener('click',()=>{const error=validateStep(formStep);if(error){formError(error);return;}formStep++;renderFormStep();$('.form-step:not([hidden]) input,.form-step:not([hidden]) select,.form-step:not([hidden]) textarea')?.focus({preventScroll:true});});
-$('#request-back').addEventListener('click',()=>{if(formStep>0){companion?.setRequestState?.('edit');formStep--;renderFormStep();}});
+$('#request-back').addEventListener('click',()=>{
+  if (formStep === 0) return;
+  companion?.setRequestState?.('edit');
+  formStep--;
+  renderFormStep();
+  // Back disappears on the first step. Focus the editable picker, not its hidden select.
+  const entry = formStep === 0 ? (requestPicker?.field ?? form.elements.service) : form.elements.name;
+  entry.focus();
+});
 form.addEventListener('input',event=>{if(!submitting){companion?.setRequestState?.('edit');requestKey=crypto.randomUUID();$('#form-error').hidden=true;if(event.target.name==='service')renderRequestKind();if(['message','service'].includes(event.target.name))renderRequestTip();}});
 $('#request-service').addEventListener('change',()=>{
   if(submitting)return;
