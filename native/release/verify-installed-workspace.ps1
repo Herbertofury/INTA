@@ -1,11 +1,17 @@
-[CmdletBinding()]
-param([Parameter(Mandatory)][string]$InstallRoot, [Parameter(Mandatory)][string]$VerifiedPortableRoot,
-      [switch]$VerifyStartMenuShortcut)
+[CmdletBinding(DefaultParameterSetName='Installed')]
+param(
+    [Parameter(Mandatory, ParameterSetName='Installed')][string]$InstallRoot,
+    [Parameter(Mandatory, ParameterSetName='Installed')][string]$VerifiedPortableRoot,
+    [Parameter(ParameterSetName='Installed')][switch]$VerifyStartMenuShortcut,
+    [Parameter(Mandatory, ParameterSetName='PortableProcess')][string]$VerifiedPortableProcessRoot
+)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
     throw 'Installed Workbench acceptance requires a disposable GitHub-hosted Windows runner.'
 }
-Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+if ($PSCmdlet.ParameterSetName -eq 'Installed') {
+    Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+}
 
 function Get-InstalledWorkspacePaths([string]$Installed, [string]$Verified) {
     $root = (Resolve-Path -LiteralPath $Installed).ProviderPath
@@ -25,7 +31,7 @@ function Get-InstalledWorkspacePaths([string]$Installed, [string]$Verified) {
     }
 }
 
-function Wait-InstalledChild([Diagnostics.Process]$Launch, [string]$ExpectedPath) {
+function Wait-InstalledChild([Diagnostics.Process]$Launch, [string]$ExpectedPath, [switch]$FixedDiagnostics) {
     $timer = [Diagnostics.Stopwatch]::StartNew()
     do {
         $Launch.Refresh()
@@ -48,6 +54,7 @@ function Wait-InstalledChild([Diagnostics.Process]$Launch, [string]$ExpectedPath
         }
         Start-Sleep -Milliseconds 150
     } while ($timer.ElapsedMilliseconds -lt 30000)
+    if ($FixedDiagnostics) { throw 'The portable launcher produced no verified Workbench child.' }
     $title = if ($Launch.HasExited) { "exited $($Launch.ExitCode)" } else { "window '$($Launch.MainWindowTitle)'" }
     throw "Installed launcher produced no verified Workbench child (launcher $title)."
 }
@@ -105,15 +112,93 @@ function Find-InstalledElement($Window, $Property, [string]$Value) {
     $Window.FindFirst([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.PropertyCondition]::new($Property,$Value))
 }
 
-function Close-OwnedInstalledProcess([Diagnostics.Process]$Owned) {
+function Close-OwnedInstalledProcess([Diagnostics.Process]$Owned, [switch]$RequireSuccessfulClose) {
     try {
-        if ($Owned.HasExited) { return }
-        $null = $Owned.CloseMainWindow()
-        if ($Owned.WaitForExit(6000)) { return }
+        if ($Owned.HasExited) {
+            if ($RequireSuccessfulClose) { throw 'The portable Workbench exited before fixture cleanup.' }
+            return
+        }
+        $closeRequested = $Owned.CloseMainWindow()
+        if ($Owned.WaitForExit(6000)) {
+            if ($RequireSuccessfulClose) {
+                if (-not $closeRequested) { throw 'The portable Workbench close request returned false; child exit status was not checked.' }
+                if ($Owned.ExitCode -ne 0) { throw 'The portable Workbench close request returned true, but the child exited nonzero.' }
+            }
+            return
+        }
         try { $Owned.Kill() } catch [InvalidOperationException] { if ($Owned.HasExited) { return }; throw }
         if (-not $Owned.WaitForExit(4000)) { throw "Known fixture process $($Owned.Id) remained running." }
         throw "Known fixture process $($Owned.Id) needed forced termination."
     } finally { $Owned.Dispose() }
+}
+
+if ($PSCmdlet.ParameterSetName -eq 'PortableProcess') {
+    if ($env:RUNNER_TEMP -notmatch '^[A-Za-z]:[\\/]') { throw 'The runner temp directory must be local and absolute.' }
+    $root = Join-Path $env:RUNNER_TEMP 'inta-portable'
+    $state = Join-Path $env:RUNNER_TEMP 'inta-case-fixture'
+    if (-not [string]::Equals($VerifiedPortableProcessRoot, $root, [StringComparison]::OrdinalIgnoreCase) -or
+        -not [string]::Equals($env:INTA_DATA_DIR, $state, [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'The portable process proof requires the verified extraction and the existing disposable state path.'
+    }
+    if (-not [string]::IsNullOrEmpty($env:INTA_INSTALL_LAUNCHER) -or -not [string]::IsNullOrEmpty($env:INTA_ACTIVE_POINTER)) {
+        throw 'The portable process proof does not use an installed development route.'
+    }
+    if ($env:INTA_TOOLBOX -or (Test-Path -LiteralPath (Join-Path $env:RUNNER_TEMP 'Toolbox'))) {
+        throw 'The portable process proof does not use a toolbox.'
+    }
+    foreach ($directory in @($root, (Join-Path $root 'base'), $state)) {
+        try { $entry = Get-Item -LiteralPath $directory -Force }
+        catch [System.Management.Automation.ItemNotFoundException] {
+            if ($directory -eq $state) { continue }
+            throw
+        }
+        if (-not $entry.PSIsContainer -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'The portable process proof requires ordinary fixture directories.'
+        }
+    }
+    $marker = Join-Path $root 'inta-portable.marker'
+    $expectedLauncher = Join-Path $root 'INTA Desktop.exe'
+    $expectedChild = Join-Path $root 'base\inta-desktop.exe'
+    foreach ($file in @($marker, $expectedLauncher, $expectedChild)) {
+        $entry = Get-Item -LiteralPath $file
+        if ($entry.PSIsContainer -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'The portable process proof requires ordinary fixture files.'
+        }
+    }
+    if (-not [string]::Equals([IO.File]::ReadAllText($marker), 'INTA Desktop portable v1', [StringComparison]::Ordinal)) {
+        throw 'The portable fixture marker is invalid.'
+    }
+    $launcher = $null
+    $child = $null
+    $window = $null
+    $ready = $false
+    try {
+        $launcher = Start-Process -FilePath $expectedLauncher -WorkingDirectory $root -PassThru
+        $child = Wait-InstalledChild $launcher $expectedChild -FixedDiagnostics
+        if (-not $launcher.WaitForExit(6000) -or $launcher.ExitCode -ne 0) {
+            throw 'The portable launcher did not finish successfully after starting its Workbench child.'
+        }
+        $knownWindow = Wait-InstalledUi $child {
+            $handle = $child.MainWindowHandle
+            if ($handle -eq [IntPtr]::Zero) { return }
+            $caption = $child.MainWindowTitle
+            if ([string]::Equals($caption, 'INTA Desktop could not start', [StringComparison]::Ordinal)) {
+                throw 'The portable Workbench displayed its startup error dialog.'
+            }
+            if ([string]::Equals($caption, 'INTA Desktop', [StringComparison]::Ordinal)) { $handle }
+        } 'the portable Workbench window'
+        $child.Refresh()
+        if ($child.HasExited -or $child.MainWindowHandle -ne $knownWindow -or
+            -not [string]::Equals($child.MainWindowTitle, 'INTA Desktop', [StringComparison]::Ordinal)) {
+            throw 'The verified portable Workbench window did not remain available.'
+        }
+        $ready = $true
+    } finally {
+        try { if ($null -ne $child) { Close-OwnedInstalledProcess $child -RequireSuccessfulClose:$ready } }
+        finally { if ($null -ne $launcher) { Close-OwnedInstalledProcess $launcher } }
+    }
+    'Verified the extracted portable root launcher started and closed its exact Workbench child.'
+    return
 }
 
 $expectedRoot = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs/INTA Desktop'
