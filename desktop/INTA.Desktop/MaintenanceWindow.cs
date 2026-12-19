@@ -219,7 +219,8 @@ internal sealed class MaintenanceWindow : Form
                 // A single operation is already open, so do not repeat its action.
                 if (choices.Length == 1 && shown?.Id == tool.Id) continue;
                 var option = new RadioButton { Text = tool.Name, AccessibleName = tool.Name, Checked = shown?.Id == tool.Id,
-                    AccessibleDescription = tool.Scope, Appearance = Appearance.Button, AutoSize = true, MinimumSize = new Size(0, 27) };
+                    AccessibleDescription = tool.Scope, Appearance = Appearance.Button, AutoSize = true, MinimumSize = new Size(0, 27),
+                    TabStop = shown?.Id == tool.Id || (shown is null && choices[0].Id == tool.Id) };
                 if (!_contrast)
                 {
                     option.FlatStyle = FlatStyle.Flat;
