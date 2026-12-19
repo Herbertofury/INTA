@@ -43,6 +43,22 @@ class Coverage(unittest.TestCase):
                 self.assertIn("valid only with --require-operation", error.getvalue())
                 self.assertEqual(output.getvalue(), "")
 
+    def test_full_coverage_requires_one_reviewed_build(self):
+        args = ["--require-full", "fake-tool", "--platform", "windows-x64", "--json"]
+        self.tool["requiredOperations"].append("inspect")
+        cases = (
+            ("one build", {}, True),
+            ("mixed versions", {"version": "2.0.0"}, False),
+            ("mixed artifacts", {"artifactSha256": "b" * 64}, False),
+            ("mixed platforms", {"platform": "linux-x64"}, False),
+        )
+        for label, changes, accepted in cases:
+            self.tool["operations"]["inspect"] = dict(self.operation, **changes)
+            with self.subTest(case=label), patch.object(control, "load", side_effect=[self.catalog, self.ledger]), \
+                    redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(control.main(args), int(not accepted))
+                self.assertEqual(json.loads(output.getvalue())["accepted"], accepted)
+
     def test_exact_operation_still_checks_version_and_hash(self):
         args = ["--require-operation", "fake-tool", "inventory", "--platform", "windows-x64", "--json"]
         for version, digest, accepted in (("1.2.3", "a" * 64, True), ("different", "a" * 64, False),

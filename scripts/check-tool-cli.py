@@ -216,7 +216,10 @@ def main(argv=None):
         row = report["tools"].get(tool, {"status": "unknown-tool", "tested": []})
         bindings = row.get("bindings", {})
         if args.require_full:
-            ready = row["status"] == "ready" and all(item["platform"] == args.platform for item in bindings.values())
+            fingerprints = {(item["platform"], item["version"], item["artifactSha256"])
+                            for item in bindings.values()}
+            ready = (row["status"] == "ready" and len(fingerprints) == 1
+                     and next(iter(fingerprints))[0] == args.platform)
         else:
             item = bindings.get(args.require_operation[1])
             if item is None and args.preview:
