@@ -159,7 +159,7 @@ jobs:
           EXE_SHA256: ${{ needs.build.outputs.sha256 }}
         run: |
           desktop/INTA.Desktop/msix/test-install.ps1 installer/INTA-Desktop-Preview-x64-unsigned.msix $env:EXE_SHA256 $env:INTA_MSIX_VERSION
-          $summary = "Unsigned Desktop installer $env:INTA_MSIX_VERSION tested with a disposable certificate.`n`nMSIX SHA-256: $env:INTA_MSIX_SHA256`n"
+          $summary = "Unsigned Desktop installer $env:INTA_MSIX_VERSION`n`nCI installed a separate copy signed with a temporary test certificate. This digest identifies the unsigned MSIX staged for artifact upload.`n`nMSIX SHA-256: $env:INTA_MSIX_SHA256`n"
           [IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, $summary, [Text.UTF8Encoding]::new($false))
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
