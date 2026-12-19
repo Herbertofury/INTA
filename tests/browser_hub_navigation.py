@@ -204,6 +204,19 @@ def check_knowledge_return(page, html):
             assert page.evaluate("history.length") == entries + 2
 
 
+def check_service_area_keyboard(page, html):
+    """An area jump must move keyboard focus, not merely scroll the Service Map."""
+    page.set_viewport_size({"width": 390, "height": 844})
+    directory = html.as_uri() + "#services"
+    page.goto(directory)
+    jump = page.locator('.service-area-jump a[href="#services?area=deployment"]')
+    jump.press("Enter")
+    expect(page).to_have_url(directory + "?area=deployment")
+    heading = page.locator("#service-heading-deployment")
+    expect(heading).to_be_focused()
+    expect(heading).to_be_in_viewport()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--html", type=Path, default=Path("site/index.html"))
@@ -221,6 +234,7 @@ def main():
             page.goto(args.html.resolve().as_uri() + "#home")
             check(page)
             check_knowledge_return(page, args.html.resolve())
+            check_service_area_keyboard(page, args.html.resolve())
             assert not errors, errors
             assert not requests, requests
         finally:
