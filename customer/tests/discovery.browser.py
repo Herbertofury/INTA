@@ -195,6 +195,31 @@ def check_personalize_escape(page, url):
     print('PASS Customer Personalize: Escape discards background preview and restores focus at 320px')
 
 
+def check_service_specialties_group(page, url, width):
+    def local_only(route):
+        if route.request.method != 'GET' or not route.request.url.startswith(url):
+            return route.abort()
+        if route.request.resource_type in ('image', 'media'):
+            return route.fulfill(status=204)
+        route.continue_()
+
+    page.route('**/*', local_only)
+    page.add_init_script("""localStorage.setItem('inta.customer.preferences.v1',JSON.stringify({
+      companion:false,voice:false,sound:false,characterSounds:false,motion:'off',hints:false,
+      screensavers:false,activityBubbles:false
+    }))""")
+    page.goto(url + '#services')
+    group = page.get_by_role('group', name='Our original service specialties', exact=True)
+    expect(group).to_be_visible()
+    buttons = group.get_by_role('button')
+    expect(buttons).to_have_count(4)
+    expect(buttons).to_have_text(['Hardware', 'Software', 'Networks', 'Professional web design'],
+                                 use_inner_text=True)
+    for index in range(4):
+        expect(buttons.nth(index)).to_be_visible()
+    print(f'PASS Customer Services: named specialties group and four visible choices at {width}px')
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--browser', required=True)
@@ -214,6 +239,10 @@ def main():
                 with browser.new_context(viewport={'width': width, 'height': height},
                                          reduced_motion='reduce', service_workers='block') as context:
                     check_design_preview_description(
+                        context.new_page(), f'http://127.0.0.1:{service.server_port}/', width)
+                with browser.new_context(viewport={'width': width, 'height': height},
+                                         reduced_motion='reduce', service_workers='block') as context:
+                    check_service_specialties_group(
                         context.new_page(), f'http://127.0.0.1:{service.server_port}/', width)
             with browser.new_context(viewport={'width': 320, 'height': 568},
                                      reduced_motion='reduce', service_workers='block') as context:
