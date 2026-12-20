@@ -28,7 +28,7 @@ $kit = 'I:\INTA Toolbox'
 python toolbox/manage.py init --root $kit
 python toolbox/manage.py acquire --root $kit
 python toolbox/manage.py reference --root $kit
-python toolbox/manage.py verify --offline --root $kit
+python native/workbench/toolbox/manage.py verify --offline --root $kit
 python toolbox/manage.py check-updates --root $kit
 python toolbox/attestation.py --root $kit --gpg 'C:\Program Files\Git\usr\bin\gpg.exe'
 python toolbox/sbom.py --root $kit
