@@ -27,6 +27,20 @@ def require_browser_evidence(runtime, html):
     require(runtime.get("javascriptErrors") == [] and runtime.get("externalRequests") == [],
             "Runtime evidence must record empty JavaScript error and external request lists")
 
+
+def require_wiki_evidence(wiki, expected, commit):
+    require(wiki.get("status") == "success" and wiki.get("source_head") == commit,
+            "Wiki readback does not cover this source commit")
+    require(wiki.get("expected_pages") == len(expected) == wiki.get("verified_pages"),
+            "Wiki readback is incomplete")
+    rows = wiki["files"]
+    require(len(rows) == len(expected), "Wiki report file inventory differs")
+    reported = {row["name"]: row for row in rows}
+    require(set(reported) == set(expected), "Wiki report file inventory differs")
+    require(all(reported[name]["sha256"] == sha(data) for name, data in expected.items()),
+            "Wiki report hashes differ from source")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path("dist/release"))
@@ -64,14 +78,7 @@ def main():
         deployment[name] = {"url": url, "sha256": actual_hash, "bytes": len(expected_bytes)}
     require_browser_evidence(runtime, html)
     expected = {p.name: p.read_bytes() for p in sorted((root / "wiki").glob("*.md"))}
-    require(wiki.get("status") == "success" and wiki.get("source_head") == commit,
-            "Wiki readback does not cover this source commit")
-    require(wiki.get("expected_pages") == len(expected) == wiki.get("verified_pages"),
-            "Wiki readback is incomplete")
-    reported = {row["name"]: row for row in wiki["files"]}
-    require(set(reported) == set(expected), "Wiki report file inventory differs")
-    require(all(reported[name]["sha256"] == sha(data) for name, data in expected.items()),
-            "Wiki report hashes differ from source")
+    require_wiki_evidence(wiki, expected, commit)
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     stem = "INTA-online-toolbox-2026-11-26"
