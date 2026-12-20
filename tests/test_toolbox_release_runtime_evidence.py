@@ -1,4 +1,4 @@
-"""Inert shape checks for the Toolbox packager's browser evidence gate."""
+"""Inert shape checks for the Toolbox packager's browser and Wiki evidence gates."""
 import hashlib
 from pathlib import Path
 import runpy
@@ -42,3 +42,39 @@ class ToolboxReleaseRuntimeEvidenceTests(unittest.TestCase):
     def test_non_object_report_refuses(self):
         with self.assertRaisesRegex(RuntimeError, "exact HTML"):
             self.validate([], HTML)
+
+
+class ToolboxReleaseWikiEvidenceTests(unittest.TestCase):
+    def setUp(self):
+        self.validate = runpy.run_path(str(PACKAGER))["require_wiki_evidence"]
+        self.commit = "a" * 40
+        self.expected = {"A.md": b"Fictional A", "B.md": b"Fictional B"}
+        self.rows = [
+            {"name": name, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+            for name, data in self.expected.items()
+        ]
+
+    def validate_rows(self, rows):
+        self.validate({
+            "status": "success", "source_head": self.commit,
+            "expected_pages": 2, "verified_pages": 2, "files": rows,
+        }, self.expected, self.commit)
+
+    def test_complete_report_passes(self):
+        self.validate_rows(self.rows)
+
+    def test_conflicting_duplicate_refuses_when_last_hash_matches(self):
+        with self.assertRaisesRegex(RuntimeError, "Wiki report file inventory differs"):
+            self.validate_rows([{**self.rows[0], "sha256": "0" * 64}, *self.rows])
+
+    def test_identical_duplicate_refuses(self):
+        with self.assertRaisesRegex(RuntimeError, "Wiki report file inventory differs"):
+            self.validate_rows([self.rows[0], *self.rows])
+
+    def test_missing_row_refuses(self):
+        with self.assertRaisesRegex(RuntimeError, "Wiki report file inventory differs"):
+            self.validate_rows(self.rows[:1])
+
+    def test_wrong_hash_refuses(self):
+        with self.assertRaisesRegex(RuntimeError, "Wiki report hashes differ"):
+            self.validate_rows([{**self.rows[0], "sha256": "0" * 64}, self.rows[1]])
