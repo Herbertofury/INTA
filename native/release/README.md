@@ -20,6 +20,15 @@ Get-FileHash -Algorithm SHA256 .\INTA-Desktop-x64.msi
 Get-FileHash -Algorithm SHA256 .\INTA-Desktop-portable-x64.zip
 ```
 
+If you already have a trusted INTA repository checkout, you can also check the published preview offline against the pins in that checkout. From the checkout root, run the command for the file you downloaded. Replace the example directory with your download folder and keep the original filename.
+
+```powershell
+py -3 scripts/verify-product-download.py 'C:\Downloads\INTA-Desktop-x64.msi'
+py -3 scripts/verify-product-download.py 'C:\Downloads\INTA-Desktop-portable-x64.zip'
+```
+
+A match checks file size and SHA-256 only. The verifier does not check Authenticode, install anything, or use the network. It does not cover standalone CI preview builds.
+
 This preview uses a self-signed INTA Desktop Preview certificate. Windows may display an unknown-publisher or SmartScreen prompt. The package includes its public certificate to verify the manifest and every file in the application payload. The installer does not add a root certificate to Windows.
 
 Installed case state stays in the current user’s local INTA state directory. The portable launcher uses a state directory beside itself. Desktop runs as the current user. Optional vendor tools, models, virtual-machine runtimes, Python for Media Creator, and user-supplied recovery media have their own prerequisites. Private Windows recovery images are built by their licensee and are excluded from these downloads.
