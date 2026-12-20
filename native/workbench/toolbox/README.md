@@ -60,4 +60,4 @@ $env:INTA_TEST_TOOLBOX = $kit
 cargo test -p inta-toolbox -- --include-ignored
 ```
 
-The [verification record](validation.md) gives the actual workstation and fixture coverage. The [third-party report](third-party.md) records selection, attribution and distribution boundaries.
+The [Toolbox test sources](tests/) cover management, archive integrity, and backup. These sources document test coverage, not the results of a workstation run. The [third-party report](third-party.md) records selection, attribution and distribution boundaries.
