@@ -53,11 +53,18 @@ Bounded discovery inspects selected anchors and their first 512 direct entries. 
 
 ## Verification
 
+From the repository root, run the ordinary checks:
+
 ```powershell
-python -m unittest discover -s toolbox/tests -v
-cargo test -p inta-toolbox
+python -m unittest discover -s native/workbench/toolbox/tests -v
+cargo test --manifest-path native/workbench/Cargo.toml -p inta-toolbox
+```
+
+On Windows only, opt in to the ignored tests with an already acquired, disposable fixture Toolbox. Set `$kit` to that fixture’s root, not a technician’s live kit. `--include-ignored` runs both ordinary and ignored tests.
+
+```powershell
 $env:INTA_TEST_TOOLBOX = $kit
-cargo test -p inta-toolbox -- --include-ignored
+cargo test --manifest-path native/workbench/Cargo.toml -p inta-toolbox -- --include-ignored
 ```
 
 The [Toolbox test sources](tests/) cover management, archive integrity, and backup. These sources document test coverage, not the results of a workstation run. The [third-party report](third-party.md) records selection, attribution and distribution boundaries.
