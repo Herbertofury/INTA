@@ -29,6 +29,30 @@ class HubIntegrity(unittest.TestCase):
     def test_all_references_resolve(self):
         build.validate(self.tools, self.jobs)
 
+    def test_layout_checkpoints_are_three_visible_text_rows(self):
+        layout = json.loads((ROOT / 'data/wiki-layout.json').read_text(encoding='utf-8'))
+        identity = self.jobs[0]['id']
+        section = layout['jobs'][identity]
+        valid = {'Before starting': 'Compare two sample images.',
+                 'While reviewing': 'Keep the sample open.',
+                 'Before finishing': 'Record which example matches.'}
+        section['checkpoints'] = valid.copy()
+        build.validate_layout(layout, self.jobs)
+        self.assertEqual(list(section['checkpoints'].items()), list(valid.items()))
+        for label, invalid in (
+            ('list', ['Before', 'During', 'After']),
+            ('string', 'abc'),
+            ('null', None),
+            ('short', {'Before': 'Review a sample.'}),
+            ('null detail', dict(valid, **{'Before starting': None})),
+            ('blank detail', dict(valid, **{'Before starting': ' \t '})),
+            ('blank label', {' ': 'Read the sample.', 'During': 'Compare.', 'After': 'Record.'}),
+        ):
+            with self.subTest(label=label):
+                section['checkpoints'] = invalid
+                with self.assertRaisesRegex(ValueError, f'{identity}: before, during, and handoff checkpoints'):
+                    build.validate_layout(layout, self.jobs)
+
     def test_bad_relationship_is_rejected(self):
         jobs = copy.deepcopy(self.jobs)
         jobs[0]['tools'].append('missing-tool')
