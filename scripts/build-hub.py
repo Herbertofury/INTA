@@ -792,7 +792,11 @@ def validate_layout(layout: dict, jobs: list[dict], tools: list[dict] | None = N
         if "https://" in diagram:
             raise ValueError(f"{identity}: put linked references outside the diagram")
     for identity, config in layout["jobs"].items():
-        if len(config.get("checkpoints", {})) != 3:
+        checkpoints = config.get("checkpoints")
+        if (not isinstance(checkpoints, dict) or len(checkpoints) != 3
+                or any(not isinstance(label, str) or not label.strip()
+                       or not isinstance(detail, str) or not detail.strip()
+                       for label, detail in checkpoints.items())):
             raise ValueError(f"{identity}: before, during, and handoff checkpoints are required")
 
 
