@@ -520,6 +520,33 @@ process.stdout.write(JSON.stringify(results));
         with self.assertRaisesRegex(ValueError, 'Unknown scenario acquisition'):
             build.validate_job_workspaces(wrong_action, self.jobs, self.tools, access)
 
+    def test_working_kit_decisions_report_the_exact_malformed_row(self):
+        valid = {'symptom': 'A sample differs.', 'action': 'Compare the examples.',
+                 'expected': 'The difference is visible.'}
+        workspace = {
+            'goal': 'Compare two examples.', 'startHere': 'Open the examples.',
+            'tools': [], 'resources': [{
+                'id': 'guide', 'label': 'Sample guide', 'kind': 'documentation',
+                'group': 'reference', 'description': 'Compare the examples.',
+                'url': 'https://example.test/guide', 'sourceUrl': 'https://example.test/guide',
+                'checkedAt': '2025-01-01',
+            }],
+            'decisions': [valid.copy(), valid.copy()],
+            'doneWhen': ['The difference is noted.'], 'escalateWhen': ['Samples are missing.'],
+        }
+        data = {'schemaVersion': 1, 'reviewedAt': '2025-01-01', 'jobs': {'sample-job': workspace}}
+        jobs = [{'id': 'sample-job'}]
+        build.validate_job_workspaces(data, jobs, [], {})
+        self.assertEqual(workspace['decisions'], [valid, valid])
+        for invalid in (None, False, [], 'Compare the samples.'):
+            with self.subTest(invalid=invalid):
+                workspace['decisions'][1] = invalid
+                with self.assertRaisesRegex(ValueError, 'sample-job: workspace decision 2 must be an object'):
+                    build.validate_job_workspaces(data, jobs, [], {})
+        workspace['decisions'][1] = dict(valid, expected='')
+        with self.assertRaisesRegex(ValueError, 'sample-job: useful workspace text is required'):
+            build.validate_job_workspaces(data, jobs, [], {})
+
     def test_working_kits_reject_unsafe_resources_and_empty_decisions(self):
         workspaces = json.loads((ROOT / 'data/job-workspaces.json').read_text())
         access = json.loads((ROOT / 'data/tool-access.json').read_text())['tools']
