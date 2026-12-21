@@ -108,9 +108,14 @@ def validate(tools: list[dict], jobs: list[dict]) -> None:
         missing = set(job["tools"]) - tool_ids
         if missing:
             raise ValueError(f"{job['id']}: unknown tools {sorted(missing)}")
-        missing = set(job.get("related", [])) - job_ids
+        related = job.get("related", [])
+        missing = set(related) - job_ids
         if missing:
             raise ValueError(f"{job['id']}: unknown related jobs {sorted(missing)}")
+        if job["id"] in related:
+            raise ValueError(f"{job['id']}: related jobs cannot include this playbook")
+        if len(related) != len(set(related)):
+            raise ValueError(f"{job['id']}: duplicate related jobs")
         step_ids = []
         command_count = 0
         for number, step in enumerate(job["steps"], 1):
