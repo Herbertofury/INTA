@@ -134,6 +134,15 @@ class ReleasePublicationCheckpointTests(unittest.TestCase):
                            "assets": [{"name": name} for name in names]}
                 self.invoke_checkpoint("after", release, SOURCE)
 
+    def test_after_refuses_wrong_asset_urls_before_any_asset_read(self):
+        prefix = f"https://github.com/{REPO}/releases/download/{TAG}/"
+        rows = [{"name": name, "browser_download_url": prefix + name} for name in FILES]
+        for last in ({"name": FILES[-1]}, {**rows[-1], "browser_download_url": prefix + FILES[0]}):
+            with self.subTest(last=last), self.assertRaisesRegex(
+                    RuntimeError, "Release download URL does not match the exact tagged asset"):
+                self.invoke_checkpoint("after",
+                    {"draft": False, "html_url": URL, "assets": [*rows[:-1], last]}, SOURCE)
+
     def test_after_readback_preserves_exact_names_and_bytes(self):
         payloads = {name: f"fictional {i}".encode() for i, name in enumerate(FILES)}
         release = {"draft": False, "html_url": URL, "assets": [
