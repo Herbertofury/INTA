@@ -107,6 +107,26 @@ def check_design_preview_description(page, url, width):
     expect(phone).not_to_be_checked()
     print(f'PASS Web Design preview: group description and native radios at {width}px')
 
+    preview = page.locator('#view-web-design .design-demo')
+    note = preview.locator('#design-preview-note')
+    heading = page.locator('#web-design-title')
+    design_proof = page.locator('#view-web-design .design-proof')
+    expect(preview).to_have_count(1)
+    expect(note).to_be_visible()
+    try:
+        page.emulate_media(media='print')
+        expect(heading).to_be_visible()
+        expect(design_proof).to_be_visible()
+        expect(preview).to_have_css('display', 'none')
+        expect(note).to_be_hidden()
+    finally:
+        page.emulate_media(media='screen')
+    expect(group).to_be_visible()
+    expect(note).to_be_visible()
+    expect(desktop).to_be_checked()
+    expect(phone).not_to_be_checked()
+    print(f'PASS Web Design print: preview hidden, service content visible at {width}px')
+
 
 def check_main_navigation_keyboard(page, url):
     def local_only(route):
