@@ -24,7 +24,7 @@ FILES = tuple("INTA-online-toolbox-2026-11-26" + suffix for suffix in (
 
 
 class ReleasePublicationCheckpointTests(unittest.TestCase):
-    def invoke_checkpoint(self, phase, release, tag_source, payloads=None):
+    def invoke_checkpoint(self, phase, release, tag_source, payloads=None, *, expected_error=None):
         main = runpy.run_path(str(SCRIPT))["main"]
         api = {
             "git/ref/heads/main": {"object": {"type": "commit", "sha": SOURCE}},
@@ -40,6 +40,8 @@ class ReleasePublicationCheckpointTests(unittest.TestCase):
             data = api[command[2][len(prefix):]]
             if data is None:
                 return subprocess.CompletedProcess(command, 1, "", "(HTTP 404)")
+            if data is mock.sentinel.json_null:
+                return subprocess.CompletedProcess(command, 0, "null", "")
             return subprocess.CompletedProcess(command, 0, json.dumps(data), "")
 
         output = mock.mock_open()
@@ -76,10 +78,19 @@ class ReleasePublicationCheckpointTests(unittest.TestCase):
               mock.patch.dict(main.__globals__, open=output, Path=fake_path),
               mock.patch("urllib.request.urlopen", side_effect=fake_download),
               contextlib.redirect_stdout(stdout)):
-            main()
+            if expected_error is None:
+                main()
+            else:
+                with self.assertRaisesRegex(RuntimeError, expected_error):
+                    main()
+        paths = list(api)
+        if expected_error is not None:
+            paths = paths[:2]
+            self.assertEqual(stdout.getvalue(), "")
+            output.assert_not_called()
         self.assertEqual([c.args[0][2] for c in gh.call_args_list],
-                         [f"repos/{REPO}/{name}" for name in api])
-        return json.loads(stdout.getvalue()), output
+                         [f"repos/{REPO}/{name}" for name in paths])
+        return (None if expected_error is not None else json.loads(stdout.getvalue())), output
 
     def test_existing_release_receipt_distinguishes_checkout_from_old_tag(self):
         release = {"draft": False, "html_url": URL}
@@ -100,6 +111,22 @@ class ReleasePublicationCheckpointTests(unittest.TestCase):
                 output.return_value.write.assert_called_once_with("pending=true\n")
                 self.assertEqual(result, {"pending": True, "sourceCommit": SOURCE,
                                           "tag": TAG, "existingTag": tag_source})
+
+    def test_malformed_release_draft_state_cannot_report_readiness(self):
+        base = {"html_url": URL, "target_commitish": SOURCE, "assets": []}
+        for label, phase, release in (
+            ("missing draft state", "prepare", base),
+            ("empty object", "prepare", {}),
+            ("JSON null", "prepare", mock.sentinel.json_null),
+            ("array", "prepare", []),
+            ("null state", "prepare", {**base, "draft": None}),
+            ("numeric not public", "prepare", {**base, "draft": 0}),
+            ("string not draft", "before", {**base, "draft": "false"}),
+            ("numeric not draft", "before", {**base, "draft": 1}),
+        ):
+            with self.subTest(label=label):
+                self.invoke_checkpoint(phase, release, SOURCE,
+                    expected_error="Release metadata lacks an explicit boolean draft state")
 
     def test_before_preserves_matching_draft_without_writing_outputs(self):
         result, output = self.invoke_checkpoint("before", {"draft": True, "target_commitish": SOURCE, "assets": []}, SOURCE)
