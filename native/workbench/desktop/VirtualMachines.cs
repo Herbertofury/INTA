@@ -140,7 +140,7 @@ namespace Inta.Desktop
                 if (token.IsCancellationRequested) return;
                 var sessions = Json.Array(Json.Get(result, "sessions")).Select(Json.Object).ToList();
                 ResetDetail(); Title("Lab sessions");
-                if (sessions.Count == 0) Note("There are no sessions in the selected lab workspace.");
+                if (sessions.Count == 0) Note("No INTA-owned sessions were found in the current lab workspace. Sessions from another workspace aren't shown here.");
                 foreach (var item in sessions)
                 {
                     string id = Json.Text(item, "id");
