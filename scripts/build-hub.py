@@ -692,6 +692,8 @@ def product_release_links(config: dict) -> list[dict]:
         for key in ("name", "version", "platform", "summary", "tested"):
             if not isinstance(product.get(key), str) or not product[key].strip():
                 raise ValueError(f"{identity}: missing release {key}")
+        if "requirements" in product and not isinstance(product["requirements"], str):
+            raise ValueError(f"{identity}: release requirements must be text")
         downloads = product.get("downloads")
         if not isinstance(downloads, list) or not downloads:
             raise ValueError(f"{identity}: missing release downloads")
