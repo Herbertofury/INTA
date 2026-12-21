@@ -1249,6 +1249,8 @@ def validate_updates_center(catalog: dict) -> None:
         workflow_ids.add(identity)
         if not workflow.get("commandIds") or any(command_id not in commands for command_id in workflow["commandIds"]):
             raise ValueError(f"{identity}: workflow references an unknown command")
+        if not isinstance(workflow.get("title"), str) or not workflow["title"].strip():
+            raise ValueError(f"{identity}: update workflow requires title text")
 
 
     platform_ids = set()
