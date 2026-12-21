@@ -110,6 +110,21 @@ class OnlineValidationTests(unittest.TestCase):
         data, tools, jobs = valid_fixture()
         online.validate_online(data, tools, jobs)
 
+    def test_optional_featured_short_role_is_text_or_uses_group_fallback(self):
+        data, tools, jobs = valid_fixture()
+        online.validate_online(data, tools, jobs)
+        entry = data['tools'][0]
+        for valid in (None, '', 'Compare two images', '  Compare two images  '):
+            with self.subTest(valid=valid):
+                entry['shortRole'] = valid
+                online.validate_online(data, tools, jobs)
+                self.assertEqual(entry['shortRole'], valid)
+        for invalid in (' \t ', True, False, 0, 1, [], ['Compare'], {}, {'label': 'Compare'}):
+            with self.subTest(invalid=invalid):
+                entry['shortRole'] = invalid
+                with self.assertRaisesRegex(ValueError, r'sample-online\.shortRole: nonempty text'):
+                    online.validate_online(data, tools, jobs)
+
     def test_metadata_requires_a_complete_one_to_one_join(self):
         for case in ('missing', 'duplicate', 'unknown', 'non-online'):
             with self.subTest(case=case):
