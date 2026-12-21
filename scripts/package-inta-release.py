@@ -42,6 +42,9 @@ def require_wiki_evidence(wiki, expected, commit):
     require(set(reported) == set(expected), "Wiki report file inventory differs")
     require(all(reported[name]["sha256"] == sha(data) for name, data in expected.items()),
             "Wiki report hashes differ from source")
+    require(all(type(reported[name].get("bytes")) is int and reported[name]["bytes"] == len(data)
+                for name, data in expected.items()),
+            "Wiki report byte counts differ from source")
 
 
 def main():

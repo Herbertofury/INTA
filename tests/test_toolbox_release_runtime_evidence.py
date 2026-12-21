@@ -96,6 +96,19 @@ class ToolboxReleaseWikiEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Wiki report file inventory differs"):
             self.validate_rows(self.rows[:1])
 
+    def test_reported_byte_counts_are_exact_integers(self):
+        self.expected = {"A.md": "é".encode("utf-8"), "B.md": b""}
+        rows = [{"name": name, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+                for name, data in self.expected.items()]
+        self.validate_rows(rows)
+        missing = {key: value for key, value in rows[0].items() if key != "bytes"}
+        wrong = [[missing, rows[1]], [rows[0], {**rows[1], "bytes": False}]]
+        wrong.extend([{**rows[0], "bytes": value}, rows[1]]
+                     for value in (None, "2", 2.0, -1, 1))
+        for report in wrong:
+            with self.subTest(report=report), self.assertRaisesRegex(RuntimeError, "byte counts differ"):
+                self.validate_rows(report)
+
     def test_wrong_hash_refuses(self):
         with self.assertRaisesRegex(RuntimeError, "Wiki report hashes differ"):
             self.validate_rows([{**self.rows[0], "sha256": "0" * 64}, self.rows[1]])
