@@ -35,6 +35,27 @@ class HubIntegrity(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'unknown tools'):
             build.validate(self.tools, jobs)
 
+    def test_related_jobs_lead_to_distinct_other_playbooks(self):
+        jobs = copy.deepcopy(self.jobs)
+        first, second, third = jobs[:3]
+        identity = first['id']
+        first.pop('related', None)
+        build.validate(self.tools, jobs)
+        self.assertNotIn('related', first)
+        for related in ([], [third['id'], second['id']]):
+            with self.subTest(related=related):
+                first['related'] = related.copy()
+                build.validate(self.tools, jobs)
+                self.assertEqual(first['related'], related)
+        for related, error in (
+            ([identity], 'related jobs cannot include this playbook'),
+            ([second['id'], second['id']], 'duplicate related jobs'),
+            ([identity, 'missing-related-job', 'missing-related-job'], 'unknown related jobs'),
+        ):
+            with self.subTest(related=related), self.assertRaisesRegex(ValueError, error):
+                first['related'] = related
+                build.validate(self.tools, jobs)
+
     def test_executable_or_tracking_urls_are_rejected(self):
         for url in ('javascript:alert(1)', 'https://vendor.example/?utm_source=tracker'):
             tools = copy.deepcopy(self.tools)
