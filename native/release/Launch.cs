@@ -40,13 +40,13 @@ internal static class Launch {
             using (var input = File.OpenRead(Path.Combine(root,e.path)))
             using (var sha = SHA256.Create()) {
                 if (!String.Equals(BitConverter.ToString(sha.ComputeHash(input)).Replace("-",""),e.sha256,StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("Installed file failed verification: " + e.path);
+                    throw new InvalidDataException("Package file failed verification: " + e.path);
             }
         }
         if (!new[] {"inta.exe","inta-desktop.exe","inta-capabilities.exe","inta-views.exe","inta-diagnostic-handoff.exe","inta_optics.dll","INTA System Tools.exe"}.All(listed.Contains)) throw new InvalidDataException("Incomplete application package.");
         foreach (string f in Directory.GetFiles(root,"*",SearchOption.AllDirectories)) {
             var rel=f.Substring(root.Length+1).Replace('\\','/');
-            if (rel!="manifest.json" && rel!="manifest.p7s" && !listed.Contains(rel)) throw new InvalidDataException("Unlisted installed file: "+rel);
+            if (rel!="manifest.json" && rel!="manifest.p7s" && !listed.Contains(rel)) throw new InvalidDataException("Unlisted package file: "+rel);
         }
     }
 #if CLI
