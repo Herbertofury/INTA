@@ -9,9 +9,25 @@ import re
 import subprocess
 import urllib.request
 
+RELEASE_ASSET_NAMES = tuple(
+    "INTA-online-toolbox-2026-11-26" + suffix
+    for suffix in ("-source.zip", "-offline.html", "-manifest.json", "-SHA256SUMS.txt")
+)
+
+
 def require(value, message):
     if not value:
         raise RuntimeError(message)
+
+def release_inventory(release, *, complete):
+    rows = release["assets"]
+    assets = {row["name"]: row for row in rows}
+    require(len(assets) == len(rows) and assets.keys() <= set(RELEASE_ASSET_NAMES),
+            "Unexpected or duplicate release asset")
+    if complete:
+        require(assets.keys() == set(RELEASE_ASSET_NAMES), "Complete release asset inventory is missing files")
+    return assets
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -62,18 +78,17 @@ def main():
         if release:
             require(release["draft"], "Release became public before this publication step")
             require(release["target_commitish"] == source, "Existing draft belongs to a different source commit")
+            if args.phase == "before":
+                release_inventory(release, complete=False)
         if args.phase == "prepare":
             output("pending", True)
         print(json.dumps({"pending": True, "sourceCommit": source, "tag": tag, "existingTag": tagged_commit}))
         return
     require(release and not release["draft"] and tagged_commit == source,
             "Published release/tag identity does not match the verified source")
-    stem = "INTA-online-toolbox-2026-11-26"
-    names = [stem + suffix for suffix in ("-source.zip", "-offline.html", "-manifest.json", "-SHA256SUMS.txt")]
-    assets = {item["name"]: item for item in release["assets"]}
+    assets = release_inventory(release, complete=True)
     report = {"status": "success", "sourceCommit": source, "tag": tag, "releaseUrl": release["html_url"], "assets": []}
-    for name in names:
-        require(name in assets, "A complete release asset is missing: " + name)
+    for name in RELEASE_ASSET_NAMES:
         local = Path("dist/release") / name
         expected = hashlib.sha256(local.read_bytes()).hexdigest()
         url = assets[name]["browser_download_url"]
