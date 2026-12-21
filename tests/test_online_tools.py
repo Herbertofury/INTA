@@ -230,6 +230,24 @@ class OnlineValidationTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         online.validate_online(data, tools, jobs)
 
+    def test_front_page_task_title_pipe_stays_in_its_table_cell(self):
+        data, tools, jobs = valid_fixture()
+        workflow = data['workflows'][0]
+        access = {'sample-online': {'primary': {'url': 'https://example.test/preview'}}}
+        catalog = {'sample-online': dict(tools[0], name='Preview helper')}
+        for authored, rendered in (
+            ('Preview PNG and SVG', 'Preview PNG and SVG'),
+            ('Preview PNG | SVG', r'Preview PNG \| SVG'),
+        ):
+            with self.subTest(title=authored):
+                workflow['title'] = authored
+                online.validate_online(data, tools, jobs)
+                row = next(line for line in online.start_markdown(data, catalog, access).splitlines()
+                           if '#online?task=check-file' in line)
+                self.assertEqual(row, f'| **[{rendered}]({online.HUB}#online?task=check-file)** | '
+                                 '[Preview helper](https://example.test/preview) | Calculate the file hash. |')
+                self.assertEqual(workflow['title'], authored)
+
     def test_workflows_require_exactly_three_concrete_steps(self):
         for steps in ([], ['One'], ['One', 'Two'], ['One', 'Two', 'Three', 'Four'],
                       ['One', '', 'Three'], ['One', '   ', 'Three'], ['One', None, 'Three']):

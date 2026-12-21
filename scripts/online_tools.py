@@ -106,7 +106,7 @@ def start_markdown(data, tools, access):
              f"**[Browse all {len(data['tools'])} online tools]({HUB}#online)** · **[Online tools Wiki]({WIKI}Online-Tools)**", '',
              '| Your job | Open the right tools | First action |', '| --- | --- | --- |']
     for workflow in data['workflows']:
-        lines.append(f"| **[{workflow['title']}]({HUB}#online?task={workflow['id']})** | "
+        lines.append(f"| **[{cell(workflow['title'])}]({HUB}#online?task={workflow['id']})** | "
                      + ' · '.join(tool_link(identity, tools, access) for identity in workflow['toolIds'])
                      + f" | {cell(workflow['steps'][0])} |")
     lines += ['', 'Service links open their official websites. Account, access and submission visibility are shown beside the tools in the directory.', '']
