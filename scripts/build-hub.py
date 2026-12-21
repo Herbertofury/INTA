@@ -407,7 +407,9 @@ def validate_job_workspaces(workspaces: dict, jobs: list[dict], tools: list[dict
                 raise ValueError(f"{identity}: resource review date is required") from None
         if not entry["decisions"] or not entry["doneWhen"] or not entry["escalateWhen"]:
             raise ValueError(f"{identity}: decision, completion and escalation evidence are required")
-        for decision in entry["decisions"]:
+        for index, decision in enumerate(entry["decisions"], 1):
+            if not isinstance(decision, dict):
+                raise ValueError(f"{identity}: workspace decision {index} must be an object")
             for field in ("symptom", "action", "expected"):
                 text_field(decision.get(field), identity)
         for value in [*entry["doneWhen"], *entry["escalateWhen"]]:
