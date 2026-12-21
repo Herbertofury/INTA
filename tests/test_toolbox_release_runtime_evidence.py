@@ -32,6 +32,27 @@ class ToolboxReleaseRuntimeEvidenceTests(unittest.TestCase):
                 with self.subTest(field=field, value=value), self.assertRaisesRegex(RuntimeError, "Runtime evidence"):
                     self.validate({**self.report, field: value}, HTML)
 
+    def test_browser_version_requires_nonblank_text(self):
+        omitted = {key: value for key, value in self.report.items() if key != "browser"}
+        invalid = [omitted, *({**self.report, "browser": value}
+                              for value in (None, False, 0, [], {}, "", " \t\n"))]
+        for item in invalid:
+            with self.subTest(item=item), self.assertRaisesRegex(RuntimeError, "record a browser version"):
+                self.validate(item, HTML)
+        for version in ("141.0.7348.1", "Headless fixture beta"):
+            with self.subTest(version=version):
+                self.validate({**self.report, "browser": version}, HTML)
+
+    def test_browser_version_does_not_mask_existing_diagnostics(self):
+        for field, value, message in (
+            ("status", "failed", "exact HTML"),
+            ("sha256", "0" * 64, "exact HTML"),
+            ("javascriptErrors", None, "Runtime evidence must record empty"),
+            ("externalRequests", ["fictional observation"], "Runtime evidence must record empty"),
+        ):
+            with self.subTest(field=field), self.assertRaisesRegex(RuntimeError, message):
+                self.validate({**self.report, "browser": None, field: value}, HTML)
+
     def test_status_and_html_digest_remain_exact(self):
         for item in ({**self.report, "status": "failed"}, {**self.report, "sha256": "0" * 64}):
             with self.subTest(item=item), self.assertRaisesRegex(RuntimeError, "exact HTML"):

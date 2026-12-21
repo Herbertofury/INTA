@@ -26,6 +26,9 @@ def require_browser_evidence(runtime, html):
             "Browser evidence does not cover this exact HTML")
     require(runtime.get("javascriptErrors") == [] and runtime.get("externalRequests") == [],
             "Runtime evidence must record empty JavaScript error and external request lists")
+    browser = runtime.get("browser")
+    require(isinstance(browser, str) and bool(browser.strip()),
+            "Runtime evidence must record a browser version")
 
 
 def require_wiki_evidence(wiki, expected, commit):
