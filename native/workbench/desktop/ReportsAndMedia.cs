@@ -48,7 +48,7 @@ namespace Inta.Desktop
                             else File.Move(temp, target);
                         } finally { if (File.Exists(temp)) File.Delete(temp); }
                     });
-                    Status("Report saved.");
+                    Status(handoff ? "Handoff file saved. No message was sent. Review it before sharing." : "Report saved.");
                 } catch (Exception e) { Status("Report export failed. " + e.GetBaseException().Message); }
                 finally { activeExports--; }
         }
