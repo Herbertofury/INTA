@@ -60,6 +60,9 @@ def validate_online(data, tools, jobs):
                 raise ValueError(f'{tool_id}: missing online {field}')
             if field != 'sources':
                 require_text(entry[field], f'{tool_id}.{field}')
+        short_role = entry.get('shortRole')
+        if short_role not in (None, ''):
+            require_text(short_role, f'{tool_id}.shortRole')
         if catalog[tool_id]['mode'] != 'web':
             raise ValueError(f'{tool_id}: online tools must be labeled web services')
         if reviewed(entry['reviewedAt'], tool_id) > review_date:
