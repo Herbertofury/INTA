@@ -87,13 +87,16 @@ def main():
     require(release and not release["draft"] and tagged_commit == source,
             "Published release/tag identity does not match the verified source")
     assets = release_inventory(release, complete=True)
+    urls = {name: f"https://github.com/{repository}/releases/download/{tag}/{name}"
+            for name in RELEASE_ASSET_NAMES}
+    for name, url in urls.items():
+        require(assets[name].get("browser_download_url") == url,
+                "Release download URL does not match the exact tagged asset: " + name)
     report = {"status": "success", "sourceCommit": source, "tag": tag, "releaseUrl": release["html_url"], "assets": []}
     for name in RELEASE_ASSET_NAMES:
         local = Path("dist/release") / name
         expected = hashlib.sha256(local.read_bytes()).hexdigest()
-        url = assets[name]["browser_download_url"]
-        require(url.startswith("https://github.com/" + repository + "/releases/download/" + tag + "/"),
-                "Release download URL is outside the expected repository")
+        url = urls[name]
         digest, size = hashlib.sha256(), 0
         with urllib.request.urlopen(url, timeout=60) as response:
             while chunk := response.read(1024 * 1024):
