@@ -137,6 +137,16 @@ class Coverage(unittest.TestCase):
         self.assertTrue({"artifactUrl", "archiveSha256", "artifactSha256", "effect"}.isdisjoint(
             row["operations"]["inventory"]))
 
+    def test_omitted_review_is_distinct_from_an_explicit_null_row(self):
+        report = control.audit(self.catalog, self.ledger)
+        self.assertEqual(report["tools"]["unpinned"]["status"], "needs-tool-review")
+        self.assertNotIn("unpinned", control.public_portal_coverage(self.catalog, self.ledger))
+        self.ledger["tools"]["unpinned"] = None
+        for entry_point in (control.audit, control.public_portal_coverage):
+            with self.subTest(entry_point=entry_point.__name__):
+                with self.assertRaisesRegex(ValueError, "unpinned: invalid reviewed scope"):
+                    entry_point(self.catalog, self.ledger)
+
     def test_claim_without_evidence_refused(self):
         del self.operation["runtimeEvidence"]
         with self.assertRaises(ValueError):
