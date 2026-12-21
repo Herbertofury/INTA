@@ -43,6 +43,27 @@ class WikiRenderedAnchors(unittest.TestCase):
                 }
                 self.assertEqual(audit.inspect(pages, [], [])["errors"], [broken] if missing else [])
 
+    def test_atx_closing_hashes_do_not_enter_wiki_destinations(self):
+        cases = (
+            ("plain", "## Fixture target\n", ("fixture-target",)),
+            ("closing hashes", "## Fixture target ###\n", ("fixture-target",)),
+            ("trailing spaces", "## Fixture target ###  \n", ("fixture-target",)),
+            ("tabs and CRLF", "## Fixture target\t###\t\r\n", ("fixture-target",)),
+            ("embedded hash", "## C# reference\n", ("c-reference",)),
+            ("adjacent hash", "## Fixture target###\n", ("fixture-target",)),
+            ("nonclosing hashes", "## Fixture### target\n", ("fixture-target",)),
+            ("duplicates", "## Fixture target ###\n## Fixture target\n",
+             ("fixture-target", "fixture-target-1")),
+        )
+        for description, heading, targets in cases:
+            with self.subTest(description=description):
+                pages = {
+                    "wiki/Home.md": "\n".join(f"[Fixture](Fixture-Guide#{target})" for target in targets),
+                    "wiki/Fixture-Guide.md": heading,
+                }
+                self.assertEqual(audit.anchors(heading), set(targets))
+                self.assertEqual(audit.inspect(pages, [], [])["errors"], [])
+
 
 class WikiDecisionLegend(unittest.TestCase):
     def test_decision_legend_requires_a_link_outside_code(self):

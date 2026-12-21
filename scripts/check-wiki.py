@@ -68,6 +68,8 @@ def anchors(text):
     result = set(re.findall(r'<a\s+(?:id|name)=["\']([^"\']+)["\']', prose))
     seen = {}
     for title in re.findall(r"^#{1,6}\s+(.+)$", without_code(text), flags=re.M):
+        # GitHub omits a space-separated closing hash run, not an adjacent #.
+        title = re.sub(r"[ \t]+#+[ \t]*\r?$", "", title)
         title = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", title).lower()
         title = re.sub(r"<[^>]+>", "", title)
         slug = "".join(c for c in title if unicodedata.category(c)[0] in "LNM" or c in "_ -")
