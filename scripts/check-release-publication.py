@@ -37,14 +37,18 @@ def main():
     source = os.environ["SOURCE_COMMIT"]
     tag = os.environ["RELEASE_TAG"]
     require(re.fullmatch(r"[0-9a-f]{40}", source), "A complete source commit is required")
-    def api(path, missing=False):
+    def api(path, missing=False, *, require_draft_state=False):
         result = subprocess.run(["gh", "api", "repos/" + repository + "/" + path],
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         if result.returncode:
             if missing and "(HTTP 404)" in result.stderr:
                 return None
             raise RuntimeError("GitHub API read failed for " + path)
-        return json.loads(result.stdout)
+        metadata = json.loads(result.stdout)
+        if require_draft_state:
+            require(isinstance(metadata, dict) and type(metadata.get("draft")) is bool,
+                    "Release metadata lacks an explicit boolean draft state")
+        return metadata
     def output(key, value):
         with open(os.environ["GITHUB_OUTPUT"], "a") as stream:
             stream.write(key + "=" + str(value).lower() + "\n")
@@ -55,7 +59,7 @@ def main():
         return
     if args.phase in ("prepare", "before"):
         require(current == source, "A newer main revision exists; this publication was stopped")
-    release = api("releases/tags/" + tag, missing=True)
+    release = api("releases/tags/" + tag, missing=True, require_draft_state=True)
     reference = api("git/ref/tags/" + tag, missing=True)
     target = reference["object"] if reference else None
     for _ in range(8):
