@@ -312,7 +312,7 @@ namespace Inta.Desktop
                 Action(detailActions, "Cancel analysis", delegate { if (storageRead != null) storageRead.Cancel(); });
             }
             if (storageEvidence == null) return;
-            ShowStorageScope(false);
+            ShowStorageScope(null);
             foreach (var key in MaintenanceEvidence.DiskKeys) Field(key, storageEvidence.Get(key));
             AddExport("storage", storageEvidence.Report);
             Action(detailActions, "See largest files", delegate { OpenMaintenance(MaintenanceView.LargeFileCleanup); });
@@ -346,16 +346,19 @@ namespace Inta.Desktop
             }
         }
 
-        private void ShowStorageScope(bool duplicate)
+        private void ShowStorageScope(string evidenceKey)
         {
             Note("Last completed observation · " + storageEvidence.SelectedFolder);
             Field("observedAt", storageEvidence.Get("observedAt"));
             if (Object.Equals(storageEvidence.Get("scanTruncated"), true))
                 Note("Partial: the overall folder scan reached its limit.");
-            if (duplicate)
+            if (evidenceKey != MaintenanceEvidence.LargestKey)
             {
-                if (Object.Equals(storageEvidence.Get("duplicateScanTruncated"), true))
-                    Note("Partial: duplicate coverage was limited by read errors, changing inputs or the hashing budget.");
+                string coverage = storageEvidence.DuplicateCoverageNote;
+                if (coverage != null) Note(coverage);
+            }
+            if (evidenceKey == MaintenanceEvidence.DuplicatesKey)
+            {
                 Field("duplicateBytesRead", storageEvidence.Get("duplicateBytesRead"));
                 Field("duplicateHashBudgetBytes", storageEvidence.Get("duplicateHashBudgetBytes"));
             }
@@ -369,9 +372,9 @@ namespace Inta.Desktop
                 : "At most 25 observed entries. Logical file size is not the space removing the file would free. No removal is available here.");
             Action(detailActions, "Go to Disk Space Analysis", delegate { OpenMaintenance(MaintenanceView.DiskSpaceAnalysis); });
             if (storageEvidence == null) { Note("Analyze a folder once in Disk Space Analysis to see its evidence here."); return; }
-            ShowStorageScope(duplicate);
+            ShowStorageScope(key);
             var list = Json.Array(storageEvidence.Get(key));
-            if (!list.Any()) Note("No matching records were observed in this scan.");
+            if (!list.Any()) Note(duplicate ? storageEvidence.EmptyDuplicateNote : "No matching records were observed in this scan.");
             else Field(caption, list);
         }
     }

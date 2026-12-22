@@ -42,6 +42,23 @@ Require(evidence.SelectedFolder == "chosen-folder" && ReferenceEquals(largest, e
     && ReferenceEquals(dupes, evidence.Get(MaintenanceEvidence.DuplicatesKey)), "One exact observation drives both projections");
 Require(!MaintenanceEvidence.DiskKeys.Contains(MaintenanceEvidence.LargestKey)
     && !MaintenanceEvidence.DiskKeys.Contains(MaintenanceEvidence.DuplicatesKey), "Disk totals do not repeat the dedicated evidence views");
+var capped = MaintenanceEvidence.Read("selected", new(report) {
+    [MaintenanceEvidence.DuplicatesKey] = Array.Empty<object>(), ["duplicateScanTruncated"] = true,
+    ["duplicateFilesOverBudget"] = 2L, ["duplicateHashBudgetBytes"] = 134217728, ["duplicateBytesRead"] = 0
+});
+Require(capped.DuplicateCoverageNote.Contains("2 files") && capped.DuplicateCoverageNote.Contains("128 MiB")
+    && capped.EmptyDuplicateNote.Contains("cannot rule out"), "Over-budget files cannot produce a clean no-match conclusion");
+var mixed = MaintenanceEvidence.Read("selected", new(report) { ["duplicateFilesOverBudget"] = 1 });
+Require(mixed.DuplicateCoverageNote.Contains("1 file ") && ReferenceEquals(dupes, mixed.Get(MaintenanceEvidence.DuplicatesKey)),
+    "A known exclusion stays visible beside valid matches");
+foreach (var limitation in new[] { ("duplicateScanTruncated", (object)true), ("scanTruncated", true), ("readErrors", 1) })
+{
+    var partial = MaintenanceEvidence.Read("selected", new(report) { [limitation.Item1] = limitation.Item2 });
+    Require(partial.DuplicateCoverageNote.StartsWith("Partial") && partial.EmptyDuplicateNote.Contains("cannot rule out"),
+        "Older reports with limited coverage never imply a complete duplicate check");
+}
+Require(evidence.DuplicateCoverageNote == null && !evidence.EmptyDuplicateNote.Contains("cannot rule out"),
+    "A report without exclusions keeps its scoped result");
 ExpectRejected(new(report) { ["kind"] = "unexpected" });
 ExpectRejected(new(report) { ["schemaVersion"] = 2 });
 ExpectRejected(new(report) { ["schemaVersion"] = "1" });
