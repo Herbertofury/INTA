@@ -29,9 +29,14 @@ parent=$(realpath -- "$(dirname -- "$8")")
 out="$parent/$(basename -- "$8")"
 [[ ! -e "$out" && ! -L "$out" ]]
 scratch=$(mktemp -d "$parent/.inta-android-release.XXXXXXXX")
+bundle=
 cleanup() {
-  rm -f -- "$scratch/INTA-Mobile-Android.apk" "$scratch/SHA256SUMS" "$scratch/verification.txt"
-  rmdir -- "$scratch" 2>/dev/null || true
+  local dir
+  for dir in "$bundle" "$scratch"; do
+    [[ -n "$dir" ]] || continue
+    rm -f -- "$dir/INTA-Mobile-Android.apk" "$dir/SHA256SUMS" "$dir/verification.txt"
+    rmdir -- "$dir" 2>/dev/null || true
+  done
 }
 trap cleanup EXIT
 candidate="$scratch/INTA-Mobile-Android.apk"
@@ -55,7 +60,15 @@ qualified=$(python3 "$root/verify-release.py" signed "$tools" "$candidate" --dig
   printf '%s\n' "$info"
 } > "$scratch/verification.txt"
 (cd "$scratch"; sha256sum INTA-Mobile-Android.apk verification.txt > SHA256SUMS)
-# Reserve the destination without clobbering another run.
-mkdir -- "$out"
-mv -- "$scratch/INTA-Mobile-Android.apk" "$scratch/verification.txt" "$out/"
-mv -- "$scratch/SHA256SUMS" "$out/"
+# Stage only the verified files, with normal output permissions inside private scratch.
+mkdir -- "$scratch/bundle"
+bundle="$scratch/bundle"
+mv -- "$scratch/INTA-Mobile-Android.apk" "$scratch/verification.txt" "$scratch/SHA256SUMS" "$bundle/"
+# Same filesystem. Never replace a concurrent result or move into its directory.
+mv -nT -- "$bundle" "$out"
+# GNU mv -n can return success when it skips an existing destination.
+if [[ -e "$bundle" || -L "$bundle" ]]; then
+  echo 'Android release destination already exists; bundle not promoted.' >&2
+  exit 1
+fi
+bundle=

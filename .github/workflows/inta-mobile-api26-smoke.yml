@@ -1,0 +1,47 @@
+name: Smoke-test INTA Mobile on Android 8.0
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/inta-mobile-api26-smoke.yml
+      - mobile/android/api26-smoke/**
+      - mobile/android/src/**
+      - mobile/android/tests/com/inta/mobile/JobStateTest.java
+      - mobile/android/tests/com/inta/mobile/JobBookTest.java
+      - mobile/android/tests/com/inta/mobile/JobTimelineTest.java
+      - mobile/android/AndroidManifest.xml
+      - mobile/android/build-preview.sh
+      - mobile/android/build-optics.sh
+      - assets/inta-brand/application-192.png
+      - native/optics/src/lib.rs
+
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/inta-mobile-api26-smoke.yml
+      - mobile/android/api26-smoke/**
+      - mobile/android/src/**
+      - mobile/android/tests/com/inta/mobile/JobStateTest.java
+      - mobile/android/tests/com/inta/mobile/JobBookTest.java
+      - mobile/android/tests/com/inta/mobile/JobTimelineTest.java
+      - mobile/android/AndroidManifest.xml
+      - mobile/android/build-preview.sh
+      - mobile/android/build-optics.sh
+      - assets/inta-brand/application-192.png
+      - native/optics/src/lib.rs
+
+permissions:
+  contents: read
+
+jobs:
+  api26-startup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 26
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify offline startup on a fresh API 26 guest
+        shell: bash
+        run: bash mobile/android/api26-smoke/run.sh

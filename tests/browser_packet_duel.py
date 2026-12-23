@@ -6,6 +6,62 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 
+def check_collection_return(browser, html, width, touch):
+    """Only a real return to this lobby entry should reopen its collection."""
+    context = browser.new_context(viewport={"width": width, "height": 844 if width < 600 else 720},
+                                  has_touch=touch, offline=True, accept_downloads=False)
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("request", lambda req: errors.append(req.url) if req.url.startswith(("https://", "http://")) else None)
+    page.on("popup", lambda _: errors.append("unexpected popup"))
+    page.on("download", lambda _: errors.append("unexpected download"))
+    lobby = html.as_uri() + "#packet-duel"
+    page.goto(lobby)
+    summary = page.locator(".inta-duel-rules > summary").filter(has_text="How to play & card collection")
+    summary.wait_for()
+    tool = "crystaldiskinfo" if touch else "autoruns"
+    href = "#tool/" + tool
+    link = page.locator(f'.inta-duel-collection a[href="{href}"]')
+    assert link.count() == 1 and not link.is_visible()
+    entries = page.evaluate("history.length")
+    if touch:
+        summary.tap()
+        link.tap()
+    else:
+        summary.focus()
+        page.keyboard.press("Enter")
+        page.keyboard.press("Tab")
+        assert link.evaluate("a => a === document.activeElement")
+        page.keyboard.press("Enter")
+    for _ in range(2):
+        page.wait_for_url(html.as_uri() + href)
+        summary.wait_for(state="detached")
+        assert page.evaluate("history.length") == entries + 1
+        page.go_back()
+        summary.wait_for()
+        assert page.url == lobby and page.evaluate("history.length") == entries + 1
+        assert link.is_visible() and link.evaluate("""a => {
+            const r = a.getBoundingClientRect();
+            return a.closest('details').open && document.activeElement === a &&
+                   document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === a;
+        }"""), (width, touch, "Back lost the visible collection link")
+        page.keyboard.press("Tab")
+        assert link.evaluate("""a => {
+            const links = [...a.closest('.inta-duel-collection').querySelectorAll('a')];
+            return document.activeElement === links[links.indexOf(a) + 1];
+        }""")
+        page.go_forward()
+    page.wait_for_url(html.as_uri() + href)
+    summary.wait_for(state="detached")
+    page.goto(lobby)  # Same preceding tool, but a new history entry.
+    summary.wait_for()
+    assert page.evaluate("history.length") == entries + 2
+    assert not link.is_visible() and not summary.evaluate("s => s.parentElement.open")
+    assert not errors, errors
+    context.close()
+
+
 def check(browser, html, width):
     context = browser.new_context(viewport={"width": width, "height": 900})
     page = context.new_page()
@@ -80,6 +136,8 @@ def main():
     args = parser.parse_args()
     with sync_playwright() as runner:
         browser = runner.chromium.launch(executable_path=args.browser, args=["--no-sandbox"])
+        for width, touch in ((1280, False), (390, True)):
+            check_collection_return(browser, args.html.resolve(), width, touch)
         print(json.dumps([check(browser, args.html.resolve(), w) for w in (320, 1440)]))
         browser.close()
 

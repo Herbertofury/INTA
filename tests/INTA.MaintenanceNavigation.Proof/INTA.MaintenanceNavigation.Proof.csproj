@@ -11,5 +11,8 @@
     <Compile Include="../../native/desktop/interop/MaintenanceTaxonomy.cs" Link="MaintenanceTaxonomy.cs" />
     <Compile Include="../../native/desktop/interop/PortableMaintenanceRoute.cs" Link="PortableMaintenanceRoute.cs" />
     <Compile Include="../../desktop/INTA.Desktop/NavigationPreference.cs" Link="NavigationPreference.cs" />
+    <Compile Include="../../desktop/INTA.Desktop/StoragePreviewState.cs" Link="StoragePreviewState.cs" />
+    <Compile Include="../../agent/INTA.LocalAgent/StoragePreview.cs" Link="StoragePreview.cs" />
+    <Compile Include="../../agent/INTA.LocalAgent/WindowsAllocation.cs" Link="WindowsAllocation.cs" />
   </ItemGroup>
 </Project>
