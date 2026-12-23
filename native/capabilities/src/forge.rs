@@ -14,6 +14,8 @@ use std::{
 };
 
 const MAX: u64 = 64 * 1024;
+// JSON Schema maxLength counts characters; MAX still bounds the encoded file.
+const MAX_TITLE_CHARS: usize = 120;
 pub fn schema() -> Value {
     let steps:Vec<_>=Op::ALL.into_iter().filter(|op|op.forge()).map(|op|{
         let desc=crate::registry::describe(op.id()).expect("registered operation");
@@ -23,7 +25,7 @@ pub fn schema() -> Value {
     json!({"$schema":"https://json-schema.org/draft/2020-12/schema","title":"INTA offline Forge recipe v1",
         "type":"object","additionalProperties":false,"required":["schemaVersion","id","title","version","steps","tests"],
         "properties":{"schemaVersion":{"const":1},"version":{"const":1},"id":{"type":"string","maxLength":64,"pattern":"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$"},
-          "title":{"type":"string","minLength":1,"maxLength":120},
+          "title":{"type":"string","minLength":1,"maxLength":MAX_TITLE_CHARS},
           "steps":{"type":"array","minItems":1,"maxItems":8,"items":{"oneOf":steps}},
           "tests":{"type":"array","minItems":1,"maxItems":24,"items":{"type":"object","additionalProperties":false,"required":["step","pointer","equals"],
             "properties":{"step":{"type":"integer","minimum":0,"maximum":7},"pointer":{"type":"string","maxLength":96,"pattern":"^/[A-Za-z0-9_/-]*$"},
@@ -70,7 +72,7 @@ fn decode(input: Value) -> Result<Manifest> {
     )?;
     expect(
         !m.title.trim().is_empty()
-            && m.title.len() <= 120
+            && m.title.chars().count() <= MAX_TITLE_CHARS
             && !m.title.chars().any(char::is_control),
         "Invalid Forge title.",
     )?;
@@ -196,4 +198,93 @@ pub fn run_stored(c: &Catalog, id: &str, store: &Path) -> Result<Value> {
     let m = stored(&folder.path.join(format!("{id}.json")))?;
     expect(m.id == id, "Stored recipe identity mismatch.")?;
     exercise(c, &m, true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn recipe(title: &str) -> Value {
+        let mut value: Value =
+            serde_json::from_str(include_str!("../examples/verify-workstation-basics.json"))
+                .unwrap();
+        assert!(value["steps"].as_array().unwrap().iter().all(|step| {
+            matches!(
+                step["operation"].as_str(),
+                Some("tools.inspect" | "text.sha256")
+            )
+        }));
+        value["title"] = title.into();
+        value
+    }
+
+    #[test]
+    fn forge_title_limit_counts_unicode_scalars() {
+        assert_eq!(schema()["properties"]["title"]["maxLength"], 120);
+        let catalog = Catalog::load().unwrap();
+        for unit in ["a", "é", "修", "🔧", "e\u{301}"] {
+            for n in [119, 120, 121] {
+                let title: String = unit.chars().cycle().take(n).collect();
+                let result = verify_value(&catalog, recipe(&title));
+                if n <= 120 {
+                    let receipt = result.unwrap();
+                    assert_eq!(receipt["title"], title);
+                    assert_eq!(receipt["testsPassed"], 4);
+                } else {
+                    assert_eq!(result.unwrap_err().code, "invalid-input");
+                }
+            }
+        }
+        for title in ["", " \u{3000}", "a\nb", "a\u{7f}b"] {
+            assert_eq!(
+                verify_value(&catalog, recipe(title)).unwrap_err().code,
+                "invalid-input"
+            );
+        }
+    }
+
+    #[test]
+    #[cfg_attr(not(windows), ignore = "Forge file access requires Windows")]
+    fn forge_unicode_title_round_trip_preserves_the_saved_recipe_on_refusal() {
+        let root = tempfile::tempdir().unwrap();
+        let input = root.path().join("recipe.json");
+        let store = root.path().join("store");
+        let path = input.to_str().unwrap();
+        let dir = store.to_str().unwrap();
+        let title = "e\u{301}修🔧".repeat(30);
+        let manifest = recipe(&title);
+        let id = manifest["id"].as_str().unwrap();
+        let record = store.join(format!("{id}.json"));
+        let import = || crate::dispatch(&["forge", "import", path, "--store", dir]);
+        std::fs::write(
+            &input,
+            serde_json::to_vec(&recipe(&format!("{title}a"))).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(import().unwrap_err().code, "invalid-input");
+        assert!(!store.exists());
+        let mut bytes = serde_json::to_vec(&manifest).unwrap();
+        bytes.resize(MAX as usize, b' ');
+        std::fs::write(&input, &bytes).unwrap();
+        let preview = crate::dispatch(&["forge", "verify", path]).unwrap();
+        assert_eq!(preview["title"], title);
+        assert_eq!(import().unwrap()["state"], "imported");
+        let saved = std::fs::read(&record).unwrap();
+        assert_eq!(import().unwrap()["state"], "already-imported");
+        bytes.push(b' ');
+        std::fs::write(&input, &bytes).unwrap();
+        assert_eq!(import().unwrap_err().code, "invalid-input");
+        for rejected in [format!("{title}a"), "  ".into(), "x\ny".into()] {
+            std::fs::write(&input, serde_json::to_vec(&recipe(&rejected)).unwrap()).unwrap();
+            assert_eq!(import().unwrap_err().code, "invalid-input");
+        }
+        let composed = recipe(&"é修🔧".repeat(30));
+        std::fs::write(&input, serde_json::to_vec(&composed).unwrap()).unwrap();
+        assert_eq!(import().unwrap_err().code, "conflict");
+        assert_eq!(std::fs::read(&record).unwrap(), saved);
+        let run = crate::dispatch(&["forge", "run", id, "--store", dir]).unwrap();
+        assert_eq!(run["manifestSha256"], preview["manifestSha256"]);
+        assert_eq!(run["title"], title);
+        assert_eq!(run["testsPassed"], 4);
+    }
 }
