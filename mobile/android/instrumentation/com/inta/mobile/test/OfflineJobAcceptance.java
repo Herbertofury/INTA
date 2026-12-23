@@ -347,8 +347,8 @@ public final class OfflineJobAcceptance extends Instrumentation {
                     press(activity, save);
                     find(activity, save, true); // Wait for any erroneous background write to finish.
                     if (!Arrays.equals(prior, Files.readAllBytes(file))) changedFile++;
-                    String message = "95.50".equals(sample[0]) ? "Enter whole billable minutes or leave blank."
-                            : "Enter a USD hourly rate, e.g. 95.00.";
+                    String message = "95.50".equals(sample[0]) ? "Enter whole billable minutes (0–44,640, up to 5 digits) or leave blank."
+                            : "Enter a USD hourly rate with 1–5 whole digits and up to 2 decimal digits (e.g. 95.00).";
                     AtomicReference<TextView> error = new AtomicReference<>();
                     runOnMainSync(() -> error.set(search(activity.getWindow().getDecorView(), message, false)));
                     if (error.get() == null) missingErrors++;
@@ -369,15 +369,15 @@ public final class OfflineJobAcceptance extends Instrumentation {
         var focused = new AtomicReference<View>();
         runOnMainSync(() -> focused.set(activity.getCurrentFocus()));
         press(activity, save);
-        requireInvoiceFieldError(activity, hourly, minutes, hourly, "Enter a USD hourly rate, e.g. 95.00.");
+        requireInvoiceFieldError(activity, hourly, minutes, hourly, "Enter a USD hourly rate with 1–5 whole digits and up to 2 decimal digits (e.g. 95.00).");
         runOnMainSync(() -> require(focused.get() != null && activity.getCurrentFocus() == focused.get(),
                 "Validation moved input focus"));
         require("0.5".equals(enterAmount(activity, minutes, "0.5", false)), "Unrelated edit rejected");
-        requireInvoiceFieldError(activity, hourly, minutes, hourly, "Enter a USD hourly rate, e.g. 95.00.");
+        requireInvoiceFieldError(activity, hourly, minutes, hourly, "Enter a USD hourly rate with 1–5 whole digits and up to 2 decimal digits (e.g. 95.00).");
         require("95.00".equals(enterAmount(activity, hourly, "95.00", false)), "Rate correction rejected");
         requireInvoiceFieldError(activity, hourly, minutes, null, null);
         press(activity, save);
-        requireInvoiceFieldError(activity, hourly, minutes, minutes, "Enter whole billable minutes or leave blank.");
+        requireInvoiceFieldError(activity, hourly, minutes, minutes, "Enter whole billable minutes (0–44,640, up to 5 digits) or leave blank.");
         require(Arrays.equals(original, Files.readAllBytes(file)), "Ordered validation changed the saved invoice");
         require("95.00".equals(enterAmount(activity, hourly, "95.00", false))
                 && "5".equals(enterAmount(activity, minutes, "5", false)), "Valid correction failed");
