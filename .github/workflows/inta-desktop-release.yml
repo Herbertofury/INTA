@@ -12,6 +12,7 @@ on:
       - 'tests/test_desktop_main_verification.py'
       - 'tests/verify_mobile_draft_review.ps1'
       - 'tests/verify_search_selection.ps1'
+      - 'tests/verify_cleanup_selection.ps1'
       - 'tests/test_rescue_devices.py'
       - 'tests/INTA.WorkbenchMaintenance.Proof/**'
       - 'tests/INTA.WorkbenchFirewallReview.Proof/**'
@@ -30,6 +31,7 @@ on:
       - 'tests/test_desktop_main_verification.py'
       - 'tests/verify_mobile_draft_review.ps1'
       - 'tests/verify_search_selection.ps1'
+      - 'tests/verify_cleanup_selection.ps1'
       - 'tests/test_rescue_devices.py'
       - 'tests/INTA.WorkbenchMaintenance.Proof/**'
       - 'tests/INTA.WorkbenchFirewallReview.Proof/**'
@@ -90,6 +92,19 @@ jobs:
           $expected = 'PASS: immediate invalidation, one read per burst, reverse success/failure, late detail, clear / Escape, empty, retry, navigation, explicit record'
           if ($result.Count -ne 1 -or -not [string]::Equals([string]$result[0], $expected, [StringComparison]::Ordinal)) {
             throw 'The inert Workbench search proof did not emit its expected result.'
+          }
+          Write-Output $result[0]
+      - name: Verify cleanup review selection with inert records
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($PSVersionTable.PSEdition -ne 'Core' -or $PSVersionTable.PSVersion.Major -lt 7) {
+            throw 'The inert cleanup review proof requires PowerShell 7 or newer.'
+          }
+          $result = @( & ./tests/verify_cleanup_selection.ps1 )
+          $expected = 'PASS: deferred lookups, three eligibility states, selector arrows, empty result, six failure/retry paths and A-B-A. No cleanup actions.'
+          if ($result.Count -ne 1 -or -not [string]::Equals([string]$result[0], $expected, [StringComparison]::Ordinal)) {
+            throw 'The inert cleanup review proof did not emit its expected result.'
           }
           Write-Output $result[0]
       - name: Verify staged Desktop checksums, retry and collisions on Windows PowerShell 5.1

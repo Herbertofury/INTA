@@ -36,6 +36,18 @@ class DesktopMainVerification(unittest.TestCase):
             self.assertIn(f"      - '{path}'", paths(push))
         self.assertIn("  workflow_dispatch:\n", self.source)
 
+    def test_cleanup_selection_fixture_runs_on_pr_and_main(self):
+        for trigger in ("pull_request", "push"):
+            self.assertIn("      - 'tests/verify_cleanup_selection.ps1'", paths(event(self.source, trigger)))
+        start = self.source.index("      - name: Verify cleanup review selection with inert records")
+        end = self.source.index("      - name:", start + 1)
+        block = self.source[start:end]
+        self.assertIn("shell: pwsh", block)
+        self.assertIn("./tests/verify_cleanup_selection.ps1", block)
+        self.assertIn("No cleanup actions.", block)
+        self.assertIn("$result.Count -ne 1", block)
+        self.assertNotIn("cleanup --approve", block)
+
     def test_exact_event_revision_is_checked_before_fixture(self):
         proof = self.source.index("      - name: Verify the exact workflow event checkout")
         package = self.source.index("      - name: Build a signed fixture and exercise the entire package")
