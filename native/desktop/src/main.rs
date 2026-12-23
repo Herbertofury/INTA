@@ -681,9 +681,11 @@ mod tests {
             ctx.enable_accesskit();
             let mut value = initial.to_owned();
             let mut id = None;
-            let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
                 id = Some(forge_id_field(ui, &mut value).id.accesskit_id());
             });
+            // This headless test has no renderer to consume the texture updates.
+            output.textures_delta.clear();
             assert_eq!(value, initial);
             let update = output
                 .platform_output
