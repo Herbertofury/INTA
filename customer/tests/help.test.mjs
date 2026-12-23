@@ -202,3 +202,33 @@ test('untrusted descriptions are bounded and escaped when rendered, never execut
 test('all topics and supported OS/browser combinations produce usable instructions and expected results',()=>{
   for(const category of HELP_CATEGORIES)for(const os of HELP_OS)for(const browser of HELP_BROWSERS){const g=buildHelpGuide({category:category.id,os:os.id,browser:browser.id});assert.equal(g.firstActions.length,3,category.id);assert.ok(g.steps.length>=2);const ids=new Set();for(const s of g.steps){assert.ok(s.title);assert.ok(s.instructions.length>=2);assert.ok(s.expected);assert.ok(!ids.has(s.id));ids.add(s.id);for(const source of s.sources)assert.ok(SOURCES[source],source);}for(const tool of g.tools)assert.ok(safeHelpURL(tool.url));}
 });
+
+test('changing the named application starts fresh checks without changing device context',()=>{
+  for(const outcome of ['done','still','skip','solved']){
+    const original=recordHelpOutcome(createHelpState({category:'email',issue:'A synthetic app issue',app:'Microsoft Outlook',os:'windows11',browser:'edge'}),outcome);
+    for(const app of ['Gmail','INTA custom editor','']){
+      const changed=updateHelpState(original,{app});
+      assert.equal(changed.context.app,app);
+      assert.equal(changed.context.os,'windows11');
+      assert.equal(changed.context.browser,'edge');
+      assert.equal(changed.context.issue,original.context.issue);
+      assert.equal(changed.index,0);
+      assert.deepEqual(changed.outcomes,{});
+      assert.equal(changed.resolved,false);
+      const request=helpRequestContext(changed);
+      assert.deepEqual(request.attemptedSteps,[]);
+      assert.doesNotMatch(request.summary,/Checks:|reported resolved|Microsoft Outlook/);
+    }
+    for(const app of ['Microsoft Outlook','  microsoft outlook  ']){
+      const unchanged=updateHelpState(original,{app});
+      assert.equal(unchanged.index,original.index);
+      assert.deepEqual(unchanged.outcomes,original.outcomes);
+      assert.equal(unchanged.resolved,original.resolved);
+    }
+    assert.equal(Object.keys(original.outcomes).length,1);
+  }
+  const unnamed=recordHelpOutcome(createHelpState({category:'email',issue:'A synthetic app issue'}),'solved');
+  const named=updateHelpState(unnamed,{app:'Gmail'});
+  assert.equal(named.resolved,false);
+  assert.deepEqual(named.outcomes,{});
+});
