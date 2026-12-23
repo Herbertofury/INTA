@@ -54,13 +54,25 @@ public static class IntaFixtureDialog {
         if (failure != null) throw failure;
         return String.Join(" ", labels.ToArray());
     }
+    [DllImport("user32.dll", SetLastError=true)] static extern bool PostMessage(IntPtr window, uint message, UIntPtr wParam, IntPtr lParam);
     public static bool ClickOk(IntPtr dialog, uint pid) {
         if (!Owns(dialog,pid) || ClassName(dialog) != "#32770") return false;
         var button = GetDlgItem(dialog, 1);
-        if (!Owns(button,pid) || ClassName(button) != "Button" || Text(button).Replace("&","") != "OK"
-            || !IsWindowVisible(button) || !IsWindowEnabled(button) || (GetWindowLong(button,-16) & 0x10000) == 0) return false;
-        UIntPtr ignored;
-        return SendMessage(button, 0x00F5, UIntPtr.Zero, IntPtr.Zero, 2, 2000, out ignored) != IntPtr.Zero;
+        if (!Owns(button,pid)) throw new InvalidOperationException("Owned IDOK control was absent.");
+        string label = Text(button).Replace("&","");
+        bool visible = IsWindowVisible(button), enabled = IsWindowEnabled(button);
+        bool tabStop = (GetWindowLong(button,-16) & 0x10000) != 0;
+        UIntPtr result;
+        bool gotDefault = SendMessage(dialog, 0x0400, UIntPtr.Zero, IntPtr.Zero, 2, 2000, out result) != IntPtr.Zero;
+        bool defaultOk = gotDefault && (result.ToUInt64() & 0xFFFFFFFFUL) == 0x534B0001UL;
+        if (ClassName(button) != "Button" || label != "OK" || !visible || !enabled || !(tabStop || defaultOk))
+            throw new InvalidOperationException("Owned IDOK qualification failed: class=" + ClassName(button)
+                + ", label=" + label + ", visible=" + visible + ", enabled=" + enabled
+                + ", tabStop=" + tabStop + ", defaultOK=" + defaultOk);
+        // Dispatch only the verified native IDOK command on this disposable
+        // dialog. The runner does not promise foreground keyboard focus, so
+        // do not rely on a cross-process BM_CLICK to activate its window.
+        return PostMessage(dialog, 0x0111, new UIntPtr(1), button);
     }
 }
 '@

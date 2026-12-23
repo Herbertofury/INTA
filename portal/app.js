@@ -883,7 +883,7 @@
     });
     if (changed) store(checksKey, checklists);
   }
-  function checked(job, type, index, title) { return !!(checklists[job.id] && checklists[job.id][checklistKey(job, type, index, title)]); }
+  function checked(job, type, index, title) { return checklists[job.id]?.[checklistKey(job, type, index, title)] === true; }
   function progress(job) {
     const focus = parseRoute().name === 'checklist';
     const all = focus ? closeoutRows(job).map(({step,index})=>checked(job,'step',index,step.title)) : [...array(job.steps).map((step, i) => checked(job, 'step', i, step.title)), ...array(job.verify).map((item, i) => checked(job, 'verify', i, text(item)))];

@@ -91,6 +91,7 @@ public final class JobStateTest {
         catch (IllegalArgumentException expected) { }
         Path draftFile = dir.resolve("invoice-draft");
         JobTimer billable = new JobTimer(5400000L, 0, -1, 7, JobTimer.Phase.COMPLETE, false);
+        verifyInvoiceInputGuidance(billable);
         must(InvoiceDraft.read(draftFile, billable) == null, "no guessed rate or automatic charge");
         InvoiceDraft invoice = InvoiceDraft.prepare(billable, "95.00", "", InvoiceDraft.Profile.BUSINESS);
         must(invoice.subtotalDollars().equals("142.50"), "recorded 90 minutes at $95");
@@ -141,6 +142,42 @@ public final class JobStateTest {
         must(report.equals(JobHandoff.reviewedExport(root, approval, labels)), "reading a review changed the source job");
         verifyHandoffPrecision(dir, labels);
         System.out.println("Offline job, repair draft, invoice calculation, handoff and atomic storage acceptance passed.");
+    }
+
+    private static void verifyInvoiceInputGuidance(JobTimer job) {
+        String[] badRates = {"", "000000", "100000", "99999.999", ".50", "95.", "1e3", "-1"};
+        for (String rate : badRates) {
+            try {
+                InvoiceDraft.prepare(job, rate, "", InvoiceDraft.Profile.RESIDENTIAL);
+                throw new AssertionError("Invalid rate accepted");
+            } catch (InvoiceDraft.FieldError error) {
+                must(error.field == InvoiceDraft.Field.RATE && error.getMessage().contains("1–5 whole digits")
+                        && error.getMessage().contains("up to 2 decimal digits"), "Rate error must explain the actual entry limits");
+            }
+        }
+        String[] badMinutes = {"000000", "100000", "1.5", "-1", "44,640"};
+        for (String minutes : badMinutes) {
+            try {
+                InvoiceDraft.prepare(job, "95", minutes, InvoiceDraft.Profile.RESIDENTIAL);
+                throw new AssertionError("Invalid minutes accepted");
+            } catch (InvoiceDraft.FieldError error) {
+                must(error.field == InvoiceDraft.Field.MINUTES && error.getMessage().contains("44,640")
+                        && error.getMessage().contains("up to 5 digits"), "Minutes error must explain both the maximum and digit limit");
+            }
+        }
+        try {
+            InvoiceDraft.prepare(job, "95", "44641", InvoiceDraft.Profile.RESIDENTIAL);
+            throw new AssertionError("Over-limit minutes accepted");
+        } catch (InvoiceDraft.FieldError error) {
+            must(error.field == InvoiceDraft.Field.MINUTES && error.getMessage().contains("44,640"),
+                    "Out-of-range minutes still report the maximum");
+        }
+        must(InvoiceDraft.prepare(job, "99999.99", "44640", InvoiceDraft.Profile.BUSINESS).minutes == 44640,
+                "Maximum rate and minute boundaries remain accepted");
+        must(InvoiceDraft.prepare(job, "00000.00", "00000", InvoiceDraft.Profile.RESIDENTIAL).rateCents == 0,
+                "Five-digit zero rate and minutes remain accepted");
+        must(InvoiceDraft.prepare(job, " 95 ", " ", InvoiceDraft.Profile.RESIDENTIAL).minutes == -1,
+                "Trimmed blank minutes still use recorded time");
     }
 
     private static void verifyHandoffPrecision(Path dir, String[] labels) throws IOException {

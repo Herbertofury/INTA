@@ -80,6 +80,24 @@ class HubIntegrity(unittest.TestCase):
                 first['related'] = related
                 build.validate(self.tools, jobs)
 
+    def test_playbook_sources_name_the_job_and_malformed_reference(self):
+        jobs = copy.deepcopy(self.jobs)
+        job = jobs[0]
+        valid = {'title': 'Sample reference', 'url': 'https://example.test/reference'}
+        job['sources'] = [valid.copy()]
+        build.validate(self.tools, jobs)
+        self.assertEqual(job['sources'], [valid])
+        for invalid in (valid.copy(), 'Sample reference'):
+            with self.subTest(invalid=invalid):
+                job['sources'] = invalid
+                with self.assertRaisesRegex(ValueError, f"{job['id']}: sources must be a list"):
+                    build.validate(self.tools, jobs)
+        for invalid in (None, 'Sample reference', [valid]):
+            with self.subTest(invalid=invalid):
+                job['sources'] = [valid.copy(), invalid]
+                with self.assertRaisesRegex(ValueError, f"{job['id']}: source reference 2 must be an object"):
+                    build.validate(self.tools, jobs)
+
     def test_executable_or_tracking_urls_are_rejected(self):
         for url in ('javascript:alert(1)', 'https://vendor.example/?utm_source=tracker'):
             tools = copy.deepcopy(self.tools)

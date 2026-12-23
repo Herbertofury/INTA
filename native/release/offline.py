@@ -91,6 +91,16 @@ def offline_guides(out):
         page.stem for page in wiki.glob("*.md")
         if page.is_file() and not page.is_symlink() and not (wiki / page.stem).exists()
     }
+    # The maintainer reference is a source file, not part of the offline payload.
+    # Keep it local if bundled in the future; otherwise make the online link explicit.
+    reputation_source = out / "data/reputation-sources.json"
+
+    def source_reference(match):
+        if match["target"] == "../data/reputation-sources.json":
+            return (f"[{match['label']} (online)]"
+                    "(https://github.com/Herbertofury/INTA/blob/main/data/reputation-sources.json)")
+        return match[0]
+
     hub = out / "site/index.html"
     wiki_url = "https://github.com/Herbertofury/INTA/wiki"
     hub_url = "https://herbertofury.github.io/INTA/"
@@ -131,4 +141,6 @@ def offline_guides(out):
             content = destinations.sub(local_link, page.read_text(encoding="utf8"))
             if folder == wiki:
                 content = _local_wiki_pages(content, slugs)
+                if not reputation_source.is_file():
+                    content = _prose_links(content, _CAPABILITY_LINK, source_reference)
             page.write_text(content, encoding="utf8", newline="\n")
