@@ -1307,7 +1307,7 @@
       },
       {
         "title": "Close and verify",
-        "detail": "Ask the user to perform the original task, end the session, and remove temporary access if it was created only for this case. Confirm any approved persistent agent remains assigned to the correct customer and that the user knows how to contact support again.",
+        "detail": "Ask the user to perform the original task, end the session, and remove temporary access if it was created only for this case. For Windows Quick Assist, have the person receiving help select **Leave** to end the session. **Cancel control** stops remote input but does not end screen sharing. Confirm sharing is no longer active before recording the session as ended. Confirm any approved persistent agent remains assigned to the correct customer and that the user knows how to contact support again.",
         "anchor": "step-06"
       },
       {
