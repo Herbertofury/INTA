@@ -48,6 +48,17 @@ class DesktopMainVerification(unittest.TestCase):
         self.assertIn("$result.Count -ne 1", block)
         self.assertNotIn("cleanup --approve", block)
 
+    def test_development_update_fixture_runs_on_pr_and_main(self):
+        for trigger in ("pull_request", "push"):
+            self.assertIn("      - 'tests/verify_development_updates.ps1'", paths(event(self.source, trigger)))
+        start = self.source.index("      - name: Verify obsolete development update offers with inert callbacks")
+        end = self.source.index("      - name:", start + 1)
+        block = self.source[start:end]
+        self.assertIn("shell: pwsh", block)
+        self.assertIn("./tests/verify_development_updates.ps1", block)
+        self.assertIn("no process or live watcher.", block)
+        self.assertIn("$result.Count -ne 1", block)
+
     def test_exact_event_revision_is_checked_before_fixture(self):
         proof = self.source.index("      - name: Verify the exact workflow event checkout")
         package = self.source.index("      - name: Build a signed fixture and exercise the entire package")
