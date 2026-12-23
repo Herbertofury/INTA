@@ -5452,8 +5452,13 @@ html:has(.nav-backdrop[open]) { overflow: hidden; }
     rules.addEventListener('toggle', () => { if (!rules.open) duelReturns.delete(entry); });
     return link;
   }
-  function render() {
+  function render(event) {
     const route = parseRoute();
+    // A delayed duplicate hashchange can arrive after Back restored a Service
+    // Map link. Avoid rebuilding that static view (and losing keyboard focus).
+    // Never skip a pending Back restoration or an actual route change.
+    if (event?.type === 'hashchange' && route.name === 'services' && route.raw === lastRoute
+        && !serviceFixBack && app.querySelector('[data-service-job]')) return;
     if (route.raw !== lastRoute) window.INTATrainingAudio?.stop();
     window.INTASurvivors?.unmount();
     const names = { home: 'Technician home', online: 'Online tools', checklist: 'Technician checklist', 'cyber-survivors': 'Cyber Survivors', 'defense-circuit': 'Defense Circuit', 'packet-duel': 'Packet Duel', news: 'Technician News', 'command-center': 'Command Center', updates: 'Updates & Maintenance', services: 'Service map', tools: 'Tool library', playbooks: 'Job playbooks', saved: 'Saved tools', resources: 'Resources & wiki', knowledge: 'Knowledge desk', job: 'Job playbooks', tool: 'Tool library' };

@@ -2,7 +2,6 @@
 """Check the built Hub's mobile navigation, including keyboard use and resizing."""
 import argparse
 import re
-import tempfile
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -228,25 +227,6 @@ def check_service_fix_return(page, html):
         page.set_viewport_size(size)
         page.goto(directory)
         expect(target).to_be_visible()
-        page.evaluate("""() => {
-            const trace = [];
-            const nav = window.navigation;
-            window.__intaServiceFixTrace = trace;
-            document.addEventListener('click', event => {
-                const link = event.target.closest?.('a[data-service-fix]');
-                if (link) trace.push({click: link.dataset.serviceFix, trusted: event.isTrusted,
-                    hash: link.hash, entry: nav?.currentEntry?.index});
-            }, {capture: true});
-            nav?.addEventListener('navigate', event => {
-                const source = event.sourceElement?.closest('a');
-                trace.push({navigate: event.navigationType, from: location.hash,
-                    destination: new URL(event.destination.url).hash,
-                    entry: nav.currentEntry?.index, destinationIndex: event.destination.index,
-                    source: source?.dataset.serviceFix, sourceHash: source?.hash,
-                    trusted: event.isTrusted, userInitiated: event.userInitiated,
-                    hashChange: event.hashChange});
-            });
-        }""")
         entries = page.evaluate("history.length")
         if touch:
             target.tap()
@@ -256,49 +236,18 @@ def check_service_fix_return(page, html):
             expect(page).to_have_url(re.compile(r"#job/intake-triage\?section=fix-triage-clock-breaks-signin$"))
             page.go_back()
             expect(page).to_have_url(directory)
-            try:
-                expect(target).to_be_focused()
-            except AssertionError:
-                print("Service Map focus diagnostic:", page.evaluate("""() => ({
-                    trace: window.__intaServiceFixTrace || [],
-                    activeTag: document.activeElement?.tagName,
-                    activeId: document.activeElement?.id,
-                    activeFix: document.activeElement?.dataset.serviceFix,
-                    entry: window.navigation?.currentEntry?.index,
-                    currentHash: location.hash
-                })"""), "touch:", touch, flush=True)
-                raise
+            expect(target).to_be_focused()
             expect(target).to_be_in_viewport()
+            assert target.evaluate("""a => {
+                window.dispatchEvent(new HashChangeEvent('hashchange', {
+                    oldURL: location.href, newURL: location.href
+                }));
+                return a.isConnected && document.activeElement === a;
+            }"""), "duplicate hashchange rebuilt the current Service Map and lost focus"
             assert page.evaluate("history.length") == entries + 1
             page.go_forward()
         page.goto(directory)
         expect(page.locator("#main")).to_be_focused()
-
-
-
-def debug_service_fix_return(page, html):
-    """On failure only, replay on a disposable instrumented copy, never the published build."""
-    source = html.read_text(encoding="utf-8")
-    substitutions = [["    if (!entry?.key || parseRoute().name !== 'services' || event.navigationType !== 'push') return;","    console.info('INTA_SERVICE_INTERNAL', JSON.stringify({stage:'navigate', route:parseRoute().name, type:event.navigationType, entryKey:entry?.key, entryId:entry?.id, back:serviceFixBack, sourceHash:location.hash}));\n    if (!entry?.key || parseRoute().name !== 'services' || event.navigationType !== 'push') return;"],["    const link = event.sourceElement?.closest('a[data-service-fix]');","    const link = event.sourceElement?.closest('a[data-service-fix]');\n    console.info('INTA_SERVICE_INTERNAL', JSON.stringify({stage:'capture', trusted:event.isTrusted, userInitiated:event.userInitiated, hashChange:event.hashChange, contains:!!link && app.contains(link), linkId:link?.dataset.serviceFix, linkHash:link?.hash, destinationHash:new URL(destination.url).hash}));"],["      serviceFixReturns.set(entry.key, origin);","      serviceFixReturns.set(entry.key, origin);\n      console.info('INTA_SERVICE_INTERNAL', JSON.stringify({stage:'stored', key:entry.key, origin, size:serviceFixReturns.size}));"],["    const back = serviceFixBack;\n    serviceFixBack = null;","    const back = serviceFixBack;\n    const debugEntry = window.navigation?.currentEntry;\n    if (route.name === 'services' || back) console.info('INTA_SERVICE_INTERNAL', JSON.stringify({stage:'return', route:route.raw, lastRoute, back, key:debugEntry?.key, entryId:debugEntry?.id, origin:serviceFixReturns.get(debugEntry?.key), count:app.querySelectorAll('a[data-service-fix]').length}));\n    serviceFixBack = null;"],["    return Array.from(app.querySelectorAll('a[data-service-fix]')).find(link =>\n      link.dataset.serviceFix === origin.id && link.hash === origin.hash) || null;","    const result = Array.from(app.querySelectorAll('a[data-service-fix]')).find(link =>\n      link.dataset.serviceFix === origin.id && link.hash === origin.hash) || null;\n    console.info('INTA_SERVICE_INTERNAL', JSON.stringify({stage:'target', matched:!!result, id:result?.dataset.serviceFix, hash:result?.hash}));\n    return result;"],["      serviceFixBackTarget.scrollIntoView({ block: 'center', behavior: 'instant' });","      serviceFixBackTarget.scrollIntoView({ block: 'center', behavior: 'instant' });\n      console.info('INTA_SERVICE_INTERNAL', JSON.stringify({stage:'focused', same:document.activeElement===serviceFixBackTarget, active:document.activeElement?.id}));"]]
-    for old, new in substitutions:
-        assert source.count(old) == 1, ("unexpected diagnostic anchor", old[:80])
-        source = source.replace(old, new, 1)
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".html",
-                                     dir=html.parent, delete=False) as output:
-        output.write(source)
-        copy = Path(output.name)
-    def console(message):
-        if message.text.startswith("INTA_SERVICE_INTERNAL"):
-            print(message.text, flush=True)
-    page.on("console", console)
-    try:
-        check_service_fix_return(page, copy)
-    except Exception as error:
-        print("Instrumented replay failed:", type(error).__name__, str(error)[:500], flush=True)
-    finally:
-        page.remove_listener("console", console)
-        page.goto("about:blank")
-        copy.unlink(missing_ok=True)
 
 
 def main():
@@ -319,11 +268,7 @@ def main():
             check(page)
             check_knowledge_return(page, args.html.resolve())
             check_service_area_keyboard(page, args.html.resolve())
-            try:
-                check_service_fix_return(page, args.html.resolve())
-            except AssertionError:
-                debug_service_fix_return(page, args.html.resolve())
-                raise
+            check_service_fix_return(page, args.html.resolve())
             assert not errors, errors
             assert not requests, requests
         finally:
