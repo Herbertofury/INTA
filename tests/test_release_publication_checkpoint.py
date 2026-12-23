@@ -23,8 +23,19 @@ FILES = tuple("INTA-online-toolbox-2026-11-26" + suffix for suffix in (
 ))
 
 
+class TrackedResponse(io.BytesIO):
+    def __init__(self, data):
+        super().__init__(data)
+        self.read_sizes = []
+
+    def read(self, size=-1):
+        self.read_sizes.append(size)
+        return super().read(size)
+
+
 class ReleasePublicationCheckpointTests(unittest.TestCase):
-    def invoke_checkpoint(self, phase, release, tag_source, payloads=None, *, expected_error=None):
+    def invoke_checkpoint(self, phase, release, tag_source, payloads=None, *, expected_error=None,
+                          remote_payloads=None, reads=None, require_stream=True, local_sizes=None):
         main = runpy.run_path(str(SCRIPT))["main"]
         api = {
             "git/ref/heads/main": {"object": {"type": "commit", "sha": SOURCE}},
@@ -59,8 +70,15 @@ class ReleasePublicationCheckpointTests(unittest.TestCase):
             def asset_path(filename):
                 self.assertIn(filename, payloads)
                 data = payloads[filename]
-                return mock.Mock(read_bytes=mock.Mock(return_value=data),
-                                 stat=mock.Mock(return_value=mock.Mock(st_size=len(data))))
+                stream = TrackedResponse(data)
+                if reads is not None:
+                    reads["local"][filename] = stream
+                local = mock.Mock(open=mock.Mock(return_value=stream),
+                                  stat=mock.Mock(return_value=mock.Mock(st_size=(local_sizes or {}).get(filename, len(data)))))
+                local.read_bytes = mock.Mock(return_value=data)
+                if reads is not None and require_stream:
+                    local.read_bytes.side_effect = AssertionError("Release verifier must stream the local asset")
+                return local
             root.__truediv__.side_effect = asset_path
             return root
 
@@ -70,7 +88,11 @@ class ReleasePublicationCheckpointTests(unittest.TestCase):
             prefix = f"https://github.com/{REPO}/releases/download/{TAG}/"
             self.assertTrue(url.startswith(prefix))
             self.assertEqual(timeout, 60)
-            return io.BytesIO(payloads[url.removeprefix(prefix)])
+            name = url.removeprefix(prefix)
+            stream = TrackedResponse((remote_payloads if remote_payloads is not None else payloads)[name])
+            if reads is not None:
+                reads["remote"][name] = stream
+            return stream
 
         with (mock.patch.dict(os.environ, env, clear=True),
               mock.patch.object(sys, "argv", [str(SCRIPT), phase]),
@@ -184,3 +206,57 @@ class ReleasePublicationCheckpointTests(unittest.TestCase):
             [(name, len(payloads[name]), hashlib.sha256(payloads[name]).hexdigest()) for name in FILES],
         )
         output.assert_not_called()
+
+    def test_after_streams_local_and_remote_assets_in_bounded_reads(self):
+        payloads = {name: bytes([i + 1]) * (3 * 1024 * 1024 + 17) for i, name in enumerate(FILES)}
+        release = {"draft": False, "html_url": URL, "assets": [
+            {"name": name, "browser_download_url":
+             f"https://github.com/{REPO}/releases/download/{TAG}/{name}"} for name in FILES]}
+        reads = {"local": {}, "remote": {}}
+        report, _ = self.invoke_checkpoint("after", release, SOURCE, payloads, reads=reads)
+        for side in reads.values():
+            self.assertEqual(set(side), set(FILES))
+            for stream in side.values():
+                self.assertTrue(stream.closed)
+                self.assertGreaterEqual(len(stream.read_sizes), 4)
+                self.assertTrue(all(0 < size <= 1024 * 1024 for size in stream.read_sizes))
+        self.assertEqual([(row["bytes"], row["sha256"]) for row in report["assets"]],
+                         [(len(payloads[name]), hashlib.sha256(payloads[name]).hexdigest()) for name in FILES])
+
+    def test_after_refuses_oversized_asset_at_first_extra_byte(self):
+        payloads = {name: b"fixture-" + name.encode() for name in FILES}
+        release = {"draft": False, "html_url": URL, "assets": [
+            {"name": name, "browser_download_url":
+             f"https://github.com/{REPO}/releases/download/{TAG}/{name}"} for name in FILES]}
+        first = FILES[0]
+        reads = {"local": {}, "remote": {}}
+        remote = {**payloads, first: payloads[first] + b"x" * (3 * 1024 * 1024)}
+        with self.assertRaisesRegex(RuntimeError, "Downloaded release bytes differ"):
+            self.invoke_checkpoint("after", release, SOURCE, payloads, remote_payloads=remote, reads=reads, require_stream=False)
+        self.assertEqual(set(reads["remote"]), {first})
+        self.assertEqual(reads["remote"][first].read_sizes, [len(payloads[first]) + 1])
+        self.assertTrue(reads["remote"][first].closed)
+
+    def test_after_rejects_short_or_wrong_same_length_asset(self):
+        payloads = {name: b"fixture-" + name.encode() for name in FILES}
+        release = {"draft": False, "html_url": URL, "assets": [
+            {"name": name, "browser_download_url":
+             f"https://github.com/{REPO}/releases/download/{TAG}/{name}"} for name in FILES]}
+        first = FILES[0]
+        for bad in (payloads[first][:-1], b"x" + payloads[first][1:]):
+            with self.subTest(length=len(bad)):
+                reads = {"local": {}, "remote": {}}
+                with self.assertRaisesRegex(RuntimeError, "Downloaded release bytes differ"):
+                    self.invoke_checkpoint("after", release, SOURCE, payloads,
+                                           remote_payloads={**payloads, first: bad}, reads=reads, require_stream=False)
+                self.assertEqual(set(reads["remote"]), {first})
+                self.assertTrue(reads["remote"][first].closed)
+
+    def test_after_preserves_final_local_size_check(self):
+        payloads = {name: b"fixture-" + name.encode() for name in FILES}
+        release = {"draft": False, "html_url": URL, "assets": [
+            {"name": name, "browser_download_url":
+             f"https://github.com/{REPO}/releases/download/{TAG}/{name}"} for name in FILES]}
+        with self.assertRaisesRegex(RuntimeError, "Downloaded release bytes differ"):
+            self.invoke_checkpoint("after", release, SOURCE, payloads,
+                                   local_sizes={FILES[0]: len(payloads[FILES[0]]) + 1})

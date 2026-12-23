@@ -99,14 +99,23 @@ def main():
     report = {"status": "success", "sourceCommit": source, "tag": tag, "releaseUrl": release["html_url"], "assets": []}
     for name in RELEASE_ASSET_NAMES:
         local = Path("dist/release") / name
-        expected = hashlib.sha256(local.read_bytes()).hexdigest()
+        # Hash the local asset in bounded reads, including its exact measured size.
+        # Large source archives should not be buffered in Python memory.
+        local_digest, expected_size = hashlib.sha256(), 0
+        with local.open("rb") as stream:
+            while chunk := stream.read(1024 * 1024):
+                local_digest.update(chunk)
+                expected_size += len(chunk)
+        expected = local_digest.hexdigest()
         url = urls[name]
         digest, size = hashlib.sha256(), 0
         with urllib.request.urlopen(url, timeout=60) as response:
-            while chunk := response.read(1024 * 1024):
-                digest.update(chunk)
+            while chunk := response.read(min(1024 * 1024, expected_size - size + 1)):
                 size += len(chunk)
-        require(digest.hexdigest() == expected and size == local.stat().st_size,
+                require(size <= expected_size, "Downloaded release bytes differ: " + name)
+                digest.update(chunk)
+        require(digest.hexdigest() == expected and size == expected_size
+                and local.stat().st_size == expected_size,
                 "Downloaded release bytes differ: " + name)
         report["assets"].append({"name": name, "bytes": size, "sha256": expected, "url": url})
     Path("reports").mkdir(exist_ok=True)
