@@ -1,14 +1,63 @@
 import hashlib
 import importlib.util
 from pathlib import Path
+import re
 import struct
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 
 spec = importlib.util.spec_from_file_location("verify_preview", Path(__file__).with_name("verify-preview.py"))
 preview = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(preview)
+
+
+class PreviewWorkflowTests(unittest.TestCase):
+    def test_linked_inputs_select_preview_on_pull_request_and_push(self):
+        desktop = Path(__file__).resolve().parent
+        root = desktop.parents[1]
+        project = ET.parse(desktop / "INTA.Desktop.csproj")
+        inputs = [node.attrib["Include"] for node in project.findall(".//Compile[@Include]")]
+        inputs.append(project.findtext(".//ApplicationIcon"))
+        paths = [(desktop / name.replace("\\", "/")).resolve() for name in inputs]
+        shared = {p.relative_to(root).as_posix() for p in paths if not p.is_relative_to(desktop)}
+
+        # Keep external files explicit; unrelated agent/native edits need not build the preview.
+        workflow = (root / ".github/workflows/inta-desktop-preview.yml").read_text(encoding="utf-8")
+        for event in ("pull_request", "push"):
+            with self.subTest(event=event):
+                block = re.search(rf"^  {event}:\n(?:    .*\n)*?    paths:\n((?:      - .*\n)+)",
+                                  workflow, re.MULTILINE)
+                self.assertIsNotNone(block)
+                filters = {line[8:].strip("'\"") for line in block[1].splitlines()}
+                self.assertEqual(shared - filters, set())
+
+
+class StorageStatusTests(unittest.TestCase):
+    def test_live_name_is_current_when_storage_text_changes(self):
+        source = Path(__file__).with_name("StorageWindow.cs").read_text(encoding="utf-8")
+        source = re.sub(r"//[^\n]*|/\*.*?\*/", "", source, flags=re.DOTALL)
+        self.assertRegex(source, r"\bLabel\s+_status\s*=[^;]*\bLiveSetting\s*=\s*AutomationLiveSetting\.Polite\b")
+        setter = re.search(r"\bvoid\s+SetStatus\s*\(\s*string\s+(\w+)\s*\)\s*\{([^{}]*)\}", source)
+        self.assertIsNotNone(setter)
+        parameter, body = setter.groups()
+        write = re.compile(r"_status\s*\.\s*(Text|AccessibleName)\s*=\s*" + re.escape(parameter) + r"\s*;")
+        self.assertEqual(write.sub("", body).strip(), "", "Expected direct status label assignments")
+        order = write.findall(body)
+        self.assertCountEqual(order, ["Text", "AccessibleName"])
+
+        # WinForms raises a live-region event inside the Text setter. Replay the
+        # two writes on a fake label; checking only the final name misses stale events.
+        label = {"Text": "Ready", "AccessibleName": "Ready"}
+        names = []
+        for message in ("Reading", "Reading", "Complete", "Ready"):
+            for field in order:
+                previous = label["Text"]
+                label[field] = message
+                if label["Text"] != previous:
+                    names.append(label["AccessibleName"])
+        self.assertEqual(names, ["Reading", "Complete", "Ready"])
 
 
 class PreviewPackageTests(unittest.TestCase):

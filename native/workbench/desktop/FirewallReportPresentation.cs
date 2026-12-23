@@ -73,7 +73,7 @@ namespace Inta.Desktop
                     decision = !expected.HasValue ? "Observation only" : observed == expected ?
                         "Reported value matches stated expectation" : "Reported value differs from stated expectation";
                 rows[i] = Names[i] + ": Reported " + Setting(observed, "unknown") + " · Expected " +
-                    Setting(expected, "not supplied") + " · " + decision + " (" + (old ? "stale or future report" : reason) + ")";
+                    Setting(expected, "not supplied") + " · " + decision + " (" + (old ? "stale or future report" + (observed.HasValue ? "" : "; " + reason) : reason) + ")";
             }
             return anyExpectation == (policy == "local-invocation") ? new FirewallReportPresentation(timing, rows) : null;
         }

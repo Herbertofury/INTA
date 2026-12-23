@@ -109,6 +109,23 @@ function printerMention(value){
   const models=new Map(matches.map(m=>[modelWords(m[0]).join(''),m[0]]));
   return {manufacturer,model:models.size===1?clean([...models.values()][0],160):'',ambiguous:models.size>1};
 }
+// A correction can name a new manufacturer without giving a new model. Compare
+// the effective model first, since a visitor can override the original text.
+export function printerDraftConflict({issue,model},draft){
+  const next=printerMention(draft);
+  const nextMatch=identifyPrinter(next.model||draft);
+  if(!next.manufacturer&&!next.ambiguous&&!nextMatch)return false;
+  const previous=printerMention(model||issue);
+  const previousMatch=identifyPrinter(model||previous.model||issue);
+  if(next.ambiguous)return Boolean(model||previous.manufacturer||previousMatch);
+  if(nextMatch&&previousMatch)return nextMatch.id!==previousMatch.id;
+  const oldBrand=previousMatch?.manufacturer||previous.manufacturer?.id||printerMention(issue).manufacturer?.id;
+  const newBrand=nextMatch?.manufacturer||next.manufacturer.id;
+  if(!oldBrand||oldBrand!==newBrand)return Boolean(oldBrand||model);
+  // For unlisted models, preserve every suffix; only separators are cosmetic.
+  const oldModel=model||previous.model;
+  return Boolean(oldModel&&next.model&&modelWords(oldModel).join('')!==modelWords(next.model).join(''));
+}
 export function identifyPrinter(value){
   const words=modelWords(value),compact=words.join('');
   const brands=PRINTER_MANUFACTURERS.filter(m=>words.includes(m.id));
@@ -287,10 +304,14 @@ export function buildHelpGuide(input={}){
 }
 export function createHelpState(input={}){const context=normalizeHelpContext(input);return {context,guide:buildHelpGuide(context),index:0,outcomes:{},resolved:false};}
 export function updateHelpState(state,patch={}){
+  if(state.guide.printer&&typeof patch.issue==='string'&&patch.issue!==state.context.issue
+    &&(!patch.category||patch.category==='printer')&&!Object.hasOwn(patch,'model')
+    &&printerDraftConflict(state.context,patch.issue))return createHelpState({category:'printer',...patch});
   const context=normalizeHelpContext({...state.context,...patch});
   // A category change starts a clean case, retaining only the issue and device context.
   if(context.category!==state.context.category){context.model='';context.part='';context.popup='unknown';context.connection='unknown';context.app='';}
-  const guide=buildHelpGuide(context),changed=guide.key!==state.guide.key;
+  // Checks for one application are not evidence about a different one.
+  const guide=buildHelpGuide(context),changed=guide.key!==state.guide.key||context.app.toLowerCase()!==state.context.app.toLowerCase();
   return {context,guide,index:changed?0:Math.min(state.index,guide.steps.length-1),outcomes:changed?{}:{...state.outcomes},resolved:changed?false:state.resolved};
 }
 export function recordHelpOutcome(state,outcome){
@@ -313,6 +334,9 @@ export function helpDraftRequest(state,draft,intent='message'){
   const inferred=normalizeHelpContext({issue}),prior=state.context;
   const category=inferred.category==='other'?prior.category:inferred.category;
   const changedCategory=category!==prior.category;
+  if(!changedCategory&&category==='printer'&&printerDraftConflict(prior,issue)){
+    return helpRequestContext(createHelpState({issue,category}),intent);
+  }
   const ambiguousPrinter=category==='printer'&&printerMention(issue).ambiguous;
   const model=changedCategory||ambiguousPrinter?inferred.model:inferred.model||prior.model;
   const os=inferred.os==='unknown'?prior.os:inferred.os;

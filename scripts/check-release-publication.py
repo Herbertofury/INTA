@@ -9,9 +9,25 @@ import re
 import subprocess
 import urllib.request
 
+RELEASE_ASSET_NAMES = tuple(
+    "INTA-online-toolbox-2026-11-26" + suffix
+    for suffix in ("-source.zip", "-offline.html", "-manifest.json", "-SHA256SUMS.txt")
+)
+
+
 def require(value, message):
     if not value:
         raise RuntimeError(message)
+
+def release_inventory(release, *, complete):
+    rows = release["assets"]
+    assets = {row["name"]: row for row in rows}
+    require(len(assets) == len(rows) and assets.keys() <= set(RELEASE_ASSET_NAMES),
+            "Unexpected or duplicate release asset")
+    if complete:
+        require(assets.keys() == set(RELEASE_ASSET_NAMES), "Complete release asset inventory is missing files")
+    return assets
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -21,14 +37,18 @@ def main():
     source = os.environ["SOURCE_COMMIT"]
     tag = os.environ["RELEASE_TAG"]
     require(re.fullmatch(r"[0-9a-f]{40}", source), "A complete source commit is required")
-    def api(path, missing=False):
+    def api(path, missing=False, *, require_draft_state=False):
         result = subprocess.run(["gh", "api", "repos/" + repository + "/" + path],
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         if result.returncode:
             if missing and "(HTTP 404)" in result.stderr:
                 return None
             raise RuntimeError("GitHub API read failed for " + path)
-        return json.loads(result.stdout)
+        metadata = json.loads(result.stdout)
+        if require_draft_state:
+            require(isinstance(metadata, dict) and type(metadata.get("draft")) is bool,
+                    "Release metadata lacks an explicit boolean draft state")
+        return metadata
     def output(key, value):
         with open(os.environ["GITHUB_OUTPUT"], "a") as stream:
             stream.write(key + "=" + str(value).lower() + "\n")
@@ -39,7 +59,7 @@ def main():
         return
     if args.phase in ("prepare", "before"):
         require(current == source, "A newer main revision exists; this publication was stopped")
-    release = api("releases/tags/" + tag, missing=True)
+    release = api("releases/tags/" + tag, missing=True, require_draft_state=True)
     reference = api("git/ref/tags/" + tag, missing=True)
     target = reference["object"] if reference else None
     for _ in range(8):
@@ -53,36 +73,49 @@ def main():
         require(tagged_commit is not None, "Published release has no Git tag")
         output("pending", False)
         print(json.dumps({"pending": False, "releaseUrl": release["html_url"],
-                          "publishedCommit": tagged_commit, "reason": "Dated release is already published"}))
+                          "sourceCommit": source, "publishedCommit": tagged_commit,
+                          "releaseAssetReadback": "skipped",
+                          "reason": "Dated release is already published"}))
         return
     if args.phase in ("prepare", "before"):
         require(tagged_commit in (None, source), "Existing tag points to a different source commit")
         if release:
             require(release["draft"], "Release became public before this publication step")
             require(release["target_commitish"] == source, "Existing draft belongs to a different source commit")
+            if args.phase == "before":
+                release_inventory(release, complete=False)
         if args.phase == "prepare":
             output("pending", True)
         print(json.dumps({"pending": True, "sourceCommit": source, "tag": tag, "existingTag": tagged_commit}))
         return
     require(release and not release["draft"] and tagged_commit == source,
             "Published release/tag identity does not match the verified source")
-    stem = "INTA-online-toolbox-2026-11-26"
-    names = [stem + suffix for suffix in ("-source.zip", "-offline.html", "-manifest.json", "-SHA256SUMS.txt")]
-    assets = {item["name"]: item for item in release["assets"]}
+    assets = release_inventory(release, complete=True)
+    urls = {name: f"https://github.com/{repository}/releases/download/{tag}/{name}"
+            for name in RELEASE_ASSET_NAMES}
+    for name, url in urls.items():
+        require(assets[name].get("browser_download_url") == url,
+                "Release download URL does not match the exact tagged asset: " + name)
     report = {"status": "success", "sourceCommit": source, "tag": tag, "releaseUrl": release["html_url"], "assets": []}
-    for name in names:
-        require(name in assets, "A complete release asset is missing: " + name)
+    for name in RELEASE_ASSET_NAMES:
         local = Path("dist/release") / name
-        expected = hashlib.sha256(local.read_bytes()).hexdigest()
-        url = assets[name]["browser_download_url"]
-        require(url.startswith("https://github.com/" + repository + "/releases/download/" + tag + "/"),
-                "Release download URL is outside the expected repository")
+        # Hash the local asset in bounded reads, including its exact measured size.
+        # Large source archives should not be buffered in Python memory.
+        local_digest, expected_size = hashlib.sha256(), 0
+        with local.open("rb") as stream:
+            while chunk := stream.read(1024 * 1024):
+                local_digest.update(chunk)
+                expected_size += len(chunk)
+        expected = local_digest.hexdigest()
+        url = urls[name]
         digest, size = hashlib.sha256(), 0
         with urllib.request.urlopen(url, timeout=60) as response:
-            while chunk := response.read(1024 * 1024):
-                digest.update(chunk)
+            while chunk := response.read(min(1024 * 1024, expected_size - size + 1)):
                 size += len(chunk)
-        require(digest.hexdigest() == expected and size == local.stat().st_size,
+                require(size <= expected_size, "Downloaded release bytes differ: " + name)
+                digest.update(chunk)
+        require(digest.hexdigest() == expected and size == expected_size
+                and local.stat().st_size == expected_size,
                 "Downloaded release bytes differ: " + name)
         report["assets"].append({"name": name, "bytes": size, "sha256": expected, "url": url})
     Path("reports").mkdir(exist_ok=True)
