@@ -145,7 +145,11 @@ def validate(tools: list[dict], jobs: list[dict]) -> None:
             raise ValueError(f"{job['id']}: every playbook needs at least one copy-ready diagnostic or action command")
         if len(set(step_ids)) != len(step_ids):
             raise ValueError(f"{job['id']}: duplicate step anchors")
-        for source in job["sources"]:
+        if not isinstance(job["sources"], list):
+            raise ValueError(f"{job['id']}: sources must be a list")
+        for number, source in enumerate(job["sources"], 1):
+            if not isinstance(source, dict):
+                raise ValueError(f"{job['id']}: source reference {number} must be an object")
             required(source, ["title", "url"])
             if urlparse(source["url"]).scheme != "https":
                 raise ValueError(f"Non-HTTPS source: {job['id']}")
