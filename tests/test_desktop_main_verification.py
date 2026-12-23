@@ -59,6 +59,17 @@ class DesktopMainVerification(unittest.TestCase):
         self.assertIn("no process or live watcher.", block)
         self.assertIn("$result.Count -ne 1", block)
 
+    def test_integrated_state_fixture_runs_on_pr_and_main(self):
+        for trigger in ("pull_request", "push"):
+            self.assertIn("      - 'tests/verify_integrated_state.ps1'", paths(event(self.source, trigger)))
+        start = self.source.index("      - name: Verify isolated native integration test state")
+        end = self.source.index("      - name:", start + 1)
+        block = self.source[start:end]
+        self.assertIn("shell: pwsh", block)
+        self.assertIn("./tests/verify_integrated_state.ps1", block)
+        self.assertIn("24 isolated preflight and launch-boundary cases", block)
+        self.assertIn("$result.Count -ne 1", block)
+
     def test_exact_event_revision_is_checked_before_fixture(self):
         proof = self.source.index("      - name: Verify the exact workflow event checkout")
         package = self.source.index("      - name: Build a signed fixture and exercise the entire package")

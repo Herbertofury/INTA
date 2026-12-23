@@ -14,6 +14,7 @@ on:
       - 'tests/verify_search_selection.ps1'
       - 'tests/verify_cleanup_selection.ps1'
       - 'tests/verify_development_updates.ps1'
+      - 'tests/verify_integrated_state.ps1'
       - 'tests/test_rescue_devices.py'
       - 'tests/INTA.WorkbenchMaintenance.Proof/**'
       - 'tests/INTA.WorkbenchFirewallReview.Proof/**'
@@ -34,6 +35,7 @@ on:
       - 'tests/verify_search_selection.ps1'
       - 'tests/verify_cleanup_selection.ps1'
       - 'tests/verify_development_updates.ps1'
+      - 'tests/verify_integrated_state.ps1'
       - 'tests/test_rescue_devices.py'
       - 'tests/INTA.WorkbenchMaintenance.Proof/**'
       - 'tests/INTA.WorkbenchFirewallReview.Proof/**'
@@ -120,6 +122,19 @@ jobs:
           $expected = 'PASS: matched, removed, invalid, superseded and disposed update offers; no process or live watcher.'
           if ($result.Count -ne 1 -or -not [string]::Equals([string]$result[0], $expected, [StringComparison]::Ordinal)) {
             throw 'The inert development update proof did not emit its expected result.'
+          }
+          Write-Output $result[0]
+      - name: Verify isolated native integration test state
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($PSVersionTable.PSEdition -ne 'Core' -or $PSVersionTable.PSVersion.Major -lt 7) {
+            throw 'The inert integrated state proof requires PowerShell 7 or newer.'
+          }
+          $result = @( & ./tests/verify_integrated_state.ps1 )
+          $expected = 'PASS: 24 isolated preflight and launch-boundary cases; caller state, diagnostics and start arguments preserved.'
+          if ($result.Count -ne 1 -or -not [string]::Equals([string]$result[0], $expected, [StringComparison]::Ordinal)) {
+            throw 'The inert integrated state proof did not emit its expected result.'
           }
           Write-Output $result[0]
       - name: Verify staged Desktop checksums, retry and collisions on Windows PowerShell 5.1
