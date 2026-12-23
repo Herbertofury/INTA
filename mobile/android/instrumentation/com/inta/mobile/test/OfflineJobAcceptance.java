@@ -176,14 +176,29 @@ public final class OfflineJobAcceptance extends Instrumentation {
                     minutes.setText("5");
                 });
                 press(activity, "Business billing (unchecked: residential)");
-                find(activity, "Unsaved preview · Draft subtotal US$7.92", false);
+                requireInvoiceLiveRegion(activity, "Unsaved preview · Draft subtotal US$7.92",
+                        View.ACCESSIBILITY_LIVE_REGION_NONE);
                 press(activity, "Save invoice draft");
-                find(activity, "Saved on this phone · Draft subtotal US$7.92 · 5 billable min", false);
+                requireInvoiceLiveRegion(activity, "Saved on this phone · Draft subtotal US$7.92 · 5 billable min",
+                        View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                var invoice = getTargetContext().getNoBackupFilesDir().toPath().resolve("offline-invoice-draft.v1");
+                byte[] savedBytes = Files.readAllBytes(invoice);
+                require("96.00".equals(enterAmount(activity, "Hourly rate (USD)", "96.00", false)),
+                        "Invoice preview edit rejected");
+                requireInvoiceLiveRegion(activity, "Unsaved preview · Draft subtotal US$8.00",
+                        View.ACCESSIBILITY_LIVE_REGION_NONE);
+                require("95.00".equals(enterAmount(activity, "Hourly rate (USD)", "95.00", false)),
+                        "Invoice preview re-entry rejected");
+                requireInvoiceLiveRegion(activity, "Unsaved preview · Draft subtotal US$7.92",
+                        View.ACCESSIBILITY_LIVE_REGION_NONE);
+                require(Arrays.equals(savedBytes, Files.readAllBytes(invoice)), "Preview changed the saved invoice");
                 require(seconds(activity)==frozen, "billing cannot rewrite recorded time");
+                evidence += "Native invoice Save result is a polite live region; previews are quiet and saved bytes unchanged.\n";
             } else if ("invoice-input".equals(stage)) {
                 evidence = verifyInvoiceInput(activity);
             } else if ("invoice-verify".equals(stage)) {
-                find(activity, "Saved on this phone · Draft subtotal US$7.92 · 5 billable min", false);
+                requireInvoiceLiveRegion(activity, "Saved on this phone · Draft subtotal US$7.92 · 5 billable min",
+                        View.ACCESSIBILITY_LIVE_REGION_NONE);
                 runOnMainSync(() -> {
                     View root=activity.getWindow().getDecorView();
                     EditText rate=(EditText)byDescription(root, "Hourly rate (USD)");
@@ -391,6 +406,16 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 + "valid decimal preview and corrected Save passed, timer unchanged.\n"
                 + "4 empty IME commits/compositions kept the warning and saved bytes after Save; explicit re-entry restored the preview.\n"
                 + "Invoice Save verified native field error, rejection order, unchanged focus and clearing after correction.\n";
+    }
+
+    private void requireInvoiceLiveRegion(Activity activity, String text, int expected) {
+        TextView status = find(activity, text, false);
+        runOnMainSync(() -> {
+            AccessibilityNodeInfo node = status.createAccessibilityNodeInfo();
+            require(status.isAttachedToWindow() && status.isShown() && node != null
+                    && status.getAccessibilityLiveRegion() == expected && node.getLiveRegion() == expected,
+                    "Unexpected native invoice live region: " + text);
+        });
     }
 
     private void requireInvoiceFieldError(Activity activity, String hourly, String minutes, String invalid, String message) {
