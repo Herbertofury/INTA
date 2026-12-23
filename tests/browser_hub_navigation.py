@@ -2,6 +2,7 @@
 """Check the built Hub's mobile navigation, including keyboard use and resizing."""
 import argparse
 import re
+import tempfile
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -274,6 +275,32 @@ def check_service_fix_return(page, html):
         expect(page.locator("#main")).to_be_focused()
 
 
+
+def debug_service_fix_return(page, html):
+    """On failure only, replay on a disposable instrumented copy, never the published build."""
+    source = html.read_text(encoding="utf-8")
+    substitutions = [["    if (!entry?.key || parseRoute().name !== 'services' || event.navigationType !== 'push') return;","    console.info('INTA_SERVICE_INTERNAL', JSON.stringify({stage:'navigate', route:parseRoute().name, type:event.navigationType, entryKey:entry?.key, entryId:entry?.id, back:serviceFixBack, sourceHash:location.hash}));\n    if (!entry?.key || parseRoute().name !== 'services' || event.navigationType !== 'push') return;"],["    const link = event.sourceElement?.closest('a[data-service-fix]');","    const link = event.sourceElement?.closest('a[data-service-fix]');\n    console.info('INTA_SERVICE_INTERNAL', JSON.stringify({stage:'capture', trusted:event.isTrusted, userInitiated:event.userInitiated, hashChange:event.hashChange, contains:!!link && app.contains(link), linkId:link?.dataset.serviceFix, linkHash:link?.hash, destinationHash:new URL(destination.url).hash}));"],["      serviceFixReturns.set(entry.key, origin);","      serviceFixReturns.set(entry.key, origin);\n      console.info('INTA_SERVICE_INTERNAL', JSON.stringify({stage:'stored', key:entry.key, origin, size:serviceFixReturns.size}));"],["    const back = serviceFixBack;\n    serviceFixBack = null;","    const back = serviceFixBack;\n    const debugEntry = window.navigation?.currentEntry;\n    if (route.name === 'services' || back) console.info('INTA_SERVICE_INTERNAL', JSON.stringify({stage:'return', route:route.raw, lastRoute, back, key:debugEntry?.key, entryId:debugEntry?.id, origin:serviceFixReturns.get(debugEntry?.key), count:app.querySelectorAll('a[data-service-fix]').length}));\n    serviceFixBack = null;"],["    return Array.from(app.querySelectorAll('a[data-service-fix]')).find(link =>\n      link.dataset.serviceFix === origin.id && link.hash === origin.hash) || null;","    const result = Array.from(app.querySelectorAll('a[data-service-fix]')).find(link =>\n      link.dataset.serviceFix === origin.id && link.hash === origin.hash) || null;\n    console.info('INTA_SERVICE_INTERNAL', JSON.stringify({stage:'target', matched:!!result, id:result?.dataset.serviceFix, hash:result?.hash}));\n    return result;"],["      serviceFixBackTarget.scrollIntoView({ block: 'center', behavior: 'instant' });","      serviceFixBackTarget.scrollIntoView({ block: 'center', behavior: 'instant' });\n      console.info('INTA_SERVICE_INTERNAL', JSON.stringify({stage:'focused', same:document.activeElement===serviceFixBackTarget, active:document.activeElement?.id}));"]]
+    for old, new in substitutions:
+        assert source.count(old) == 1, ("unexpected diagnostic anchor", old[:80])
+        source = source.replace(old, new, 1)
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".html",
+                                     dir=html.parent, delete=False) as output:
+        output.write(source)
+        copy = Path(output.name)
+    def console(message):
+        if message.text.startswith("INTA_SERVICE_INTERNAL"):
+            print(message.text, flush=True)
+    page.on("console", console)
+    try:
+        check_service_fix_return(page, copy)
+    except Exception as error:
+        print("Instrumented replay failed:", type(error).__name__, str(error)[:500], flush=True)
+    finally:
+        page.remove_listener("console", console)
+        page.goto("about:blank")
+        copy.unlink(missing_ok=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--html", type=Path, default=Path("site/index.html"))
@@ -292,7 +319,11 @@ def main():
             check(page)
             check_knowledge_return(page, args.html.resolve())
             check_service_area_keyboard(page, args.html.resolve())
-            check_service_fix_return(page, args.html.resolve())
+            try:
+                check_service_fix_return(page, args.html.resolve())
+            except AssertionError:
+                debug_service_fix_return(page, args.html.resolve())
+                raise
             assert not errors, errors
             assert not requests, requests
         finally:
