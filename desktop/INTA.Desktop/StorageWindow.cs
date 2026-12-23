@@ -1,34 +1,6 @@
-using System.Globalization;
-using System.Text.Json;
-using INTA.LocalAgent;
+using System.Windows.Forms.Automation;
 
 namespace INTA.Desktop;
-
-internal sealed record FolderSnapshot(
-    int SchemaVersion, string ResultType, DateTimeOffset ObservedAt, int MinimumAgeDays,
-    int EntryLimit, int EntriesScanned, int FilesScanned, long LogicalBytes, int OlderFiles,
-    long OlderLogicalBytes, int SpecialEntriesSkipped, int ReadErrors, int DepthLimitedDirectories,
-    bool EntryLimitReached, bool Partial, AllocationReceipt? Allocation)
-{
-    internal static FolderSnapshot Read(string folder, int days, int limit, bool allocation, CancellationToken token)
-    {
-        if (!Path.IsPathFullyQualified(folder))
-            throw new ArgumentException("Select an absolute local folder.");
-        var root = Path.GetPathRoot(folder);
-        if (root is null || root.Length != 3 || root[1] != ':' ||
-            new DriveInfo(root).DriveType is not (DriveType.Fixed or DriveType.Removable or DriveType.Ram))
-            throw new ArgumentException("Select a folder on a local drive. Network locations are not scanned.");
-        using var output = new StringWriter();
-        using var error = new StringWriter();
-        string[] args = [folder, days.ToString(CultureInfo.InvariantCulture), limit.ToString(CultureInfo.InvariantCulture)];
-        if (StoragePreview.Run(args, output, error, allocation, token) != 0)
-            throw new ArgumentException("Windows could not read this folder. Pick an ordinary existing local folder, not a drive root or link.");
-        var report = JsonSerializer.Deserialize<FolderSnapshot>(output.ToString(), JsonSerializerOptions.Web);
-        if (report is null || report.SchemaVersion != 1 || report.ResultType != "storage-preview")
-            throw new InvalidDataException("Unexpected storage inventory result.");
-        return report;
-    }
-}
 
 internal sealed class StorageWindow : Form
 {
@@ -39,10 +11,10 @@ internal sealed class StorageWindow : Form
     private readonly CheckBox _allocation = new() { Text = "Include observed disk allocation", AutoSize = true,
         AccessibleDescription = "Measures allocation by file identity. This does not estimate recoverable space." };
     private readonly Button _cancel = new() { Text = "Cancel scan", AutoSize = true, Enabled = false };
-    private CancellationTokenSource? _scanToken;
+    private readonly StoragePreviewState _preview = new();
     private readonly NumericUpDown _days = new() { Minimum = 1, Maximum = 3650, Value = 7, Width = 84, AccessibleName = "Minimum age in days" };
-    private readonly NumericUpDown _limit = new() { Minimum = 1, Maximum = 1000000, Value = 100000, Width = 112, AccessibleName = "Entry scan limit", ThousandsSeparator = true };
-    private readonly Label _status = new() { AutoSize = true, Text = "Choose a folder. Nothing is scanned automatically." };
+    private readonly NumericUpDown _limit = new() { Minimum = 1, Maximum = FolderSnapshot.MaximumEntryLimit, Value = 100000, Width = 112, AccessibleName = "Entry scan limit", ThousandsSeparator = true };
+    private readonly Label _status = new() { AutoSize = true, LiveSetting = AutomationLiveSetting.Polite };
     private readonly DataGridView _summary = new()
     {
         AccessibleName = "Storage preview totals",
@@ -91,9 +63,25 @@ internal sealed class StorageWindow : Form
             using var dialog = new FolderBrowserDialog { ShowNewFolderButton = false, Description = "Choose a folder for the read-only preview." };
             if (dialog.ShowDialog(this) == DialogResult.OK) _folder.Text = dialog.SelectedPath;
         };
+        SetStatus(_preview.Status);
+        _folder.TextChanged += InputsChanged;
+        // Text changes before validation when typing; ValueChanged also covers steppers.
+        _days.TextChanged += InputsChanged;
+        _days.ValueChanged += InputsChanged;
+        _limit.TextChanged += InputsChanged;
+        _limit.ValueChanged += InputsChanged;
+        _allocation.CheckedChanged += InputsChanged;
         _scan.Click += async (_, _) => await Scan();
-        _cancel.Click += (_, _) => { _cancel.Enabled = false; _scanToken?.Cancel(); SetStatus("Canceling…"); };
-        FormClosing += (_, _) => _scanToken?.Cancel();
+        _cancel.Click += (_, _) => { _cancel.Enabled = false; _preview.Cancel(); SetStatus(_preview.Status); };
+        FormClosing += (_, _) => _preview.Cancel();
+    }
+
+    private void InputsChanged(object? sender, EventArgs e)
+    {
+        _preview.InputsChanged(!string.IsNullOrWhiteSpace(_folder.Text));
+        _cancel.Enabled = false;
+        if (_summary.Rows.Count > 0) _summary.Rows.Clear();
+        SetStatus(_preview.Status);
     }
 
     private void StyleControls()
@@ -126,20 +114,22 @@ internal sealed class StorageWindow : Form
     {
         if (!_scan.Enabled) return;
         string folder = _folder.Text.Trim();
-        if (folder.Length == 0) { SetStatus("Choose a local folder before previewing."); return; }
-        int days = (int)_days.Value, limit = (int)_limit.Value;
+        if (folder.Length == 0) { InputsChanged(this, EventArgs.Empty); return; }
+        // NumericUpDown displays decimal values with zero places; match its midpoint rounding.
+        int days = (int)decimal.Round(_days.Value, 0, MidpointRounding.AwayFromZero);
+        int limit = (int)decimal.Round(_limit.Value, 0, MidpointRounding.AwayFromZero);
         bool includeAllocation = _allocation.Checked;
-        using var cancellation = new CancellationTokenSource();
-        _scanToken = cancellation;
         SetControls(false);
         _cancel.Enabled = true;
         _summary.Rows.Clear();
-        SetStatus("Reading folder metadata…");
         try
         {
-            var result = await Task.Run(() => FolderSnapshot.Read(folder, days, limit, includeAllocation, cancellation.Token), cancellation.Token);
-            cancellation.Token.ThrowIfCancellationRequested();
+            var scan = _preview.ScanAsync(token => FolderSnapshot.Read(folder, days, limit, includeAllocation, token));
+            SetStatus(_preview.Status);
+            await scan;
             if (IsDisposed || Disposing) return;
+            SetStatus(_preview.Status);
+            if (_preview.Result is not { } result) return;
             _summary.Rows.Add("Entries examined", result.EntriesScanned.ToString("N0"));
             _summary.Rows.Add("Files examined", result.FilesScanned.ToString("N0"));
             _summary.Rows.Add("Logical size (not necessarily disk allocation)", $"{result.LogicalBytes:N0} bytes");
@@ -158,20 +148,9 @@ internal sealed class StorageWindow : Form
                     $"{allocation.UnavailablePathnames:N0} / {allocation.ConflictingIdentities:N0}");
                 _summary.Rows.Add("Reclaimable space", "Not estimated");
             }
-            bool partial = result.Partial || result.Allocation?.Partial == true;
-            SetStatus($"{(partial ? "Partial preview" : "Preview complete")}: {result.FilesScanned} files, {result.LogicalBytes} logical bytes. Nothing changed.");
-        }
-        catch (OperationCanceledException)
-        {
-            if (!IsDisposed && !Disposing) SetStatus("Preview canceled. Nothing changed.");
-        }
-        catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException or JsonException)
-        {
-            if (!IsDisposed && !Disposing) SetStatus(e is ArgumentException ? e.Message : "Could not preview the selected local folder.");
         }
         finally
         {
-            _scanToken = null;
             if (!IsDisposed && !Disposing) { _cancel.Enabled = false; SetControls(true); }
         }
     }
@@ -183,7 +162,7 @@ internal sealed class StorageWindow : Form
 
     private void SetStatus(string value)
     {
-        _status.Text = value;
         _status.AccessibleName = value;
+        _status.Text = value;
     }
 }

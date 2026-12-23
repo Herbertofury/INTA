@@ -1,13 +1,18 @@
 import copy
 import hashlib
 import importlib.util
+import io
 import json
+import os
+import runpy
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 import zipfile
 from pathlib import Path
+from unittest.mock import mock_open, patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -259,8 +264,165 @@ class RescueInputCompatibility(unittest.TestCase):
             with self.assertRaises(ValueError):
                 CANDIDATE.iso_build_recipe(value)
 
+
+class RescueCandidateArchiveStaging(unittest.TestCase):
+    def setUp(self):
+        self.helper = runpy.run_path(str(ROOT / "scripts/stage-rescue-candidate-iso.py"))
+        self.iso = b"synthetic ISO bytes, not a bootable image"
+        self.creator = b"synthetic Creator bytes, not executable"
+        self.iso_sha = hashlib.sha256(self.iso).hexdigest()
+        self.sums = (f"{self.iso_sha}  inta-rescue-amd64.iso\n"
+                     f"{hashlib.sha256(self.creator).hexdigest()}  INTA-Media-Creator.pyz\n").encode()
+        self.members = [("inta-rescue-amd64.iso", self.iso), ("INTA-Media-Creator.pyz", self.creator),
+                        ("SHA256SUMS", self.sums), ("inta-rescue-amd64.packages", b"optional manifest")]
+
+    def archive(self, entries):
+        result = io.BytesIO()
+        with zipfile.ZipFile(result, "w", compression=zipfile.ZIP_DEFLATED) as writer:
+            for name, value in entries:
+                writer.writestr(name, value)
+        return result
+
+    def stage(self, archive, write, archive_sha=None, iso_bytes=None):
+        digest = hashlib.sha256(archive.getvalue()).hexdigest()
+        self.helper["verify_and_copy"](archive, digest if archive_sha is None else archive_sha,
+                                       self.iso_sha, len(self.iso) if iso_bytes is None else iso_bytes, write)
+
+    def test_only_the_exact_iso_is_staged(self):
+        for entries in (self.members, self.members[:-1]):  # Build package list is optional.
+            with self.subTest(count=len(entries)):
+                destination = io.BytesIO()
+                self.stage(self.archive(entries), destination.write)
+                self.assertEqual(destination.getvalue(), self.iso)
+
+    def test_original_archive_digest_is_checked_before_opening_zip(self):
+        with patch.object(zipfile, "ZipFile", side_effect=AssertionError("opened an unverified archive")) as opened:
+            with self.assertRaisesRegex(ValueError, "ZIP SHA-256"):
+                self.stage(io.BytesIO(b"entirely inert non-archive"), lambda _: self.fail("staged bytes"), "0" * 64)
+            opened.assert_not_called()
+
+    def test_wrong_members_and_manifest_references_are_refused_before_staging(self):
+        duplicate = self.members + [self.members[0]]
+        for records, message in (
+            (self.members + [("unexpected.txt", b"harmless extra")], "unexpected"),
+            (self.members[1:], "Missing"),
+            (self.members[:2], "Missing"),
+            (duplicate, "Duplicate"),
+            (self.members[:2] + [("SHA256SUMS", self.sums + b"0" * 64 + b"  other.txt\n")], "checksum record"),
+        ):
+            with self.subTest(message=message):
+                if records == duplicate:
+                    with self.assertWarns(UserWarning):
+                        archive = self.archive(records)
+                else:
+                    archive = self.archive(records)
+                with self.assertRaisesRegex(ValueError, message):
+                    self.stage(archive, lambda _: self.fail("staged bytes"))
+
+    def test_exact_iso_byte_count_and_digest_are_both_required(self):
+        with self.assertRaisesRegex(ValueError, "byte count"):
+            self.stage(self.archive(self.members), lambda _: self.fail("staged bytes"), iso_bytes=len(self.iso) + 1)
+        # Same-length payload, exact original archive identity for that payload,
+        # but different independently selected ISO bytes. An invalid temporary
+        # stream is never moved into the final path by the CLI.
+        wrong = [("inta-rescue-amd64.iso", b"x" * len(self.iso)), *self.members[1:]]
+        with self.assertRaisesRegex(ValueError, "ISO SHA-256"):
+            self.stage(self.archive(wrong), io.BytesIO().write)
+
+    def test_creator_record_is_preserved_without_staging_the_creator(self):
+        entries = [self.members[0], ("INTA-Media-Creator.pyz", b"other harmless bytes"), *self.members[2:]]
+        with self.assertRaisesRegex(ValueError, "Creator SHA-256"):
+            self.stage(self.archive(entries), lambda _: self.fail("staged bytes"))
+
+    def test_copy_streams_more_than_one_chunk(self):
+        self.iso = b"benign" * (self.helper["CHUNK"] // 3)
+        self.iso_sha = hashlib.sha256(self.iso).hexdigest()
+        self.sums = (f"{self.iso_sha}  inta-rescue-amd64.iso\n"
+                     f"{hashlib.sha256(self.creator).hexdigest()}  INTA-Media-Creator.pyz\n").encode()
+        entries = [("inta-rescue-amd64.iso", self.iso), self.members[1], ("SHA256SUMS", self.sums)]
+        destination = io.BytesIO()
+        chunks = []
+        def write(block):
+            chunks.append(len(block))
+            destination.write(block)
+        self.stage(self.archive(entries), write)
+        self.assertGreater(len(chunks), 1)
+        self.assertLessEqual(max(chunks), self.helper["CHUNK"])
+        self.assertEqual(destination.getvalue(), self.iso)
+
+    def test_zip_input_bounds_large_metadata_reads(self):
+        wrapped = self.helper["BoundedZipInput"](io.BytesIO(b"mock archive"))
+        with self.assertRaisesRegex(ValueError, "read limit"):
+            wrapped.read(self.helper["CHUNK"] + 1)
+
+
+class RescueCandidateWorkflow(unittest.TestCase):
+    def setUp(self):
+        self.workflow = (ROOT / ".github/workflows/rescue-candidate.yml").read_text()
+        self.selector, jobs = self.workflow.split("  select:\n", 1)[1].split("  publish:\n", 1)
+        self.publisher, self.proof = jobs.split("  retest:\n", 1)
+
+    def test_selector_requires_explicit_exact_manual_intent(self):
+        self.assertIn("default: no-action", self.workflow)
+        self.assertIn("    paths: ['.github/rescue-candidate.json']", self.workflow)
+        self.assertIn("if: github.ref == 'refs/heads/main'", self.selector)
+        self.assertIn("permissions: {}", self.selector)
+        body = textwrap.dedent(self.selector.split("        run: |\n", 1)[1])
+        for event, intent, expected in (
+            ("workflow_dispatch", "proof-only", "proof-only"),
+            ("workflow_dispatch", "publish", "publish"),
+            ("push", "", "publish"),
+            ("push", "proof-only", "publish"),  # Existing reviewed-config trigger, never a proof.
+            ("workflow_dispatch", "", ""),
+            ("workflow_dispatch", "no-action", ""),
+            ("workflow_dispatch", "PUBLISH", ""),
+            ("workflow_dispatch", "Proof-only", ""),
+            ("workflow_dispatch", "unknown", ""),
+            ("workflow_dispatch", "publish\nproof-only", ""),
+            ("schedule", "proof-only", ""),
+            ("pull_request", "publish", ""),
+        ):
+            with self.subTest(event=event, intent=intent):
+                env = {"EVENT": event, "INTENT": intent, "GITHUB_OUTPUT": "unused-fixture"}
+                stream = mock_open()
+                with patch.dict(os.environ, env, clear=True), patch("builtins.open", stream):
+                    exec(compile(body, "<workflow selector fixture>", "exec"), {})
+                if expected:
+                    stream.assert_called_once_with("unused-fixture", "a")
+                    actual = "".join(call.args[0] for call in stream.return_value.write.call_args_list)
+                    self.assertEqual(actual, f"action={expected}\n")
+                else:
+                    stream.assert_not_called()
+
+    def test_proof_job_cannot_publish_and_matches_receipt_contract(self):
+        self.assertIn("needs: select", self.proof)
+        self.assertIn("needs.select.outputs.action == 'proof-only'", self.proof)
+        self.assertIn("github.event_name == 'workflow_dispatch'", self.proof)
+        self.assertIn("github.run_attempt == '1'", self.proof)
+        self.assertIn("permissions:\n      contents: read\n      actions: read", self.proof)
+        self.assertIn('test "$GITHUB_WORKFLOW_SHA" = "$GITHUB_SHA"', self.proof)
+        self.assertIn('test "$(git rev-parse HEAD)" = "$GITHUB_SHA"', self.proof)
+        self.assertIn('rescue-candidate.yml@refs/heads/main"', self.proof)
+        steps = [line.removeprefix("      - name: ") for line in self.proof.splitlines()
+                 if line.startswith("      - name: ")]
+        self.assertEqual(steps, list(CANDIDATE.BOOT_STEPS))
+        self.assertNotIn("contents: write", self.proof)
+        self.assertNotIn("gh release", self.proof)
+        self.assertNotIn("always()", self.proof)
+        self.assertNotIn("actions/download-artifact@", self.proof)
+        self.assertEqual(self.proof.count('/actions/artifacts/$CANDIDATE_ARTIFACT_ID/zip"'), 1)
+        self.assertIn("python3 scripts/stage-rescue-candidate-iso.py", self.proof)
+        self.assertEqual(self.proof.count("uses: actions/upload-artifact@"), 1)
+        receipt = self.proof.split("          name: inta-candidate-verification\n", 1)[1]
+        members = [line.split(" }}/", 1)[1] for line in receipt.splitlines() if "runner.temp" in line]
+        self.assertCountEqual(members, ["inta-diagnostics/bios-serial.log", "inta-diagnostics/uefi-serial.log",
+                                        "inta-candidate-proof/run.json", "inta-candidate-proof/artifact.json",
+                                        "inta-candidate-proof/jobs.json"])
+        self.assertIn("if-no-files-found: error", receipt)
+
     def test_publication_workflow_reuses_proof_and_rebuilds_media_before_release(self):
-        workflow = (ROOT / ".github/workflows/rescue-candidate.yml").read_text()
+        workflow = self.publisher
+        self.assertIn("needs.select.outputs.action == 'publish'", workflow)
         sequence = [
             "Verify original build and authoritative firmware proof",
             "Validate current source and Media Creator",
@@ -268,6 +430,7 @@ class RescueInputCompatibility(unittest.TestCase):
             "Verify original candidate checksums and exact ISO identity",
             "Rebuild and verify the current portable Media Creator",
             "Package hostable release assets and prove complete ISO reconstruction",
+            "Require an exact reviewed scanner in the verified ISO",
             "Publish the verified prepared release with exact provenance",
         ]
         positions = [workflow.index("- name: " + name) for name in sequence]
