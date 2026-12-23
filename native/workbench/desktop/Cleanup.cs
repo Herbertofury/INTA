@@ -64,15 +64,32 @@ namespace Inta.Desktop
             string current=null;bool busy=false,loading=false;
             Action buttons=delegate {
                 var set=grid.SelectedItems.Cast<CleanupFile>().ToArray();
-                quarantine.IsEnabled=!busy && set.Length>0 && set.Length<=32 && set.All(f=>f.State=="planned"||f.State=="restored");
-                restore.IsEnabled=!busy && set.Length>0 && set.Length<=32 && set.All(f=>f.State=="quarantined");
+                quarantine.IsEnabled=!busy && current!=null && set.Length>0 && set.Length<=32 && set.All(f=>f.State=="planned"||f.State=="restored");
+                restore.IsEnabled=!busy && current!=null && set.Length>0 && set.Length<=32 && set.All(f=>f.State=="quarantined");
                 folder.IsEnabled=!busy;reviews.IsEnabled=!busy;grid.IsEnabled=!busy;
                 audit.IsEnabled=!busy&&current!=null;
             };
+            Action<bool> clearReview = delegate(bool clearChoice) {
+                // Invalidate before awaiting the next lookup, including when the user clears the selection.
+                current = null;
+                grid.SelectedItems.Clear();
+                grid.ItemsSource = null;
+                if (clearChoice) {
+                    loading = true;
+                    try { reviews.SelectedIndex = -1; }
+                    finally { loading = false; }
+                }
+                buttons();
+            };
             Action<Dictionary<string,object>> render=delegate(Dictionary<string,object> review) {
-                current=Json.Text(review,"id");
+                string loaded = Json.Get(review,"id") as string;
                 var files=Json.Array(Json.Get(review,"files")).Select(Json.Object).Select(f=>new CleanupFile { Id=Json.Text(f,"id"),Path=Json.Text(f,"path"),Rule=Json.Text(f,"rule"),State=Json.Text(f,"state"),Sha256=Json.Text(f,"sha256"),Bytes=Json.Text(f,"bytes"),Detail=Json.Text(f,"detail") }).ToList();
+                if (String.IsNullOrWhiteSpace(loaded) || files.Any(f => String.IsNullOrWhiteSpace(f.Id)
+                    || String.IsNullOrWhiteSpace(f.Path) || String.IsNullOrWhiteSpace(f.State))
+                    || files.Select(f => f.Id).Distinct(StringComparer.Ordinal).Count() != files.Count)
+                    throw new InvalidOperationException("The cleanup review is incomplete. Select another review or try again.");
                 grid.ItemsSource=files;
+                current = loaded;
                 status.Text=files.Count+" exact candidates · "+Json.Text(review,"root")+(Json.Text(review,"bounded")=="True"?" · Review limit reached":"");
                 buttons();
             };
@@ -86,8 +103,33 @@ namespace Inta.Desktop
                 if(busy)return;busy=true;buttons();status.Text="Checking the selected files…";
                 try{await operation();}catch(Exception e){status.Text=e.GetBaseException().Message;}finally{busy=false;buttons();}
             };
-            folder.Click+=async delegate{string path=ChooseFolder("Choose a folder to review for rebuildable cache files.");if(path!=null)await work(async delegate { render(Json.Object(await core.Read(new[]{"cleanup","plan",path},CancellationToken.None))); await history(); });};
-            reviews.SelectionChanged+=async delegate{if(loading||busy||reviews.SelectedValue==null)return;string id=Convert.ToString(reviews.SelectedValue);await work(async delegate{render(Json.Object(await core.Read(new[]{"cleanup","review",id},CancellationToken.None)));});};
+            folder.Click += async delegate {
+                string path = ChooseFolder("Choose a folder to review for rebuildable cache files.");
+                if (path == null || busy) return;
+                clearReview(true);
+                await work(async delegate {
+                    render(Json.Object(await core.Read(new[]{"cleanup","plan",path},CancellationToken.None)));
+                    await history();
+                });
+            };
+            reviews.SelectionChanged += async delegate {
+                if (loading || busy) return;
+                string id = reviews.SelectedValue as string;
+                clearReview(false);
+                if (String.IsNullOrWhiteSpace(id)) {
+                    status.Text = "Choose a saved review or review a folder.";
+                    return;
+                }
+                await work(async delegate {
+                    var review = Json.Object(await core.Read(new[]{"cleanup","review",id},CancellationToken.None));
+                    if (!String.Equals(id, Json.Get(review,"id") as string, StringComparison.Ordinal)
+                        || !String.Equals(id, reviews.SelectedValue as string, StringComparison.Ordinal))
+                        throw new InvalidOperationException("The selected review changed. Select it again.");
+                    render(review);
+                });
+                // Reset a failed choice so selecting that same review retries the lookup.
+                if (current == null) clearReview(true);
+            };
             grid.SelectionChanged+=delegate{buttons();};
             audit.Click+=async delegate {
                 if(current==null)return;

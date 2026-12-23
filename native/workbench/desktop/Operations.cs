@@ -135,7 +135,8 @@ namespace Inta.Desktop
                 Action(pageActions, "Refresh", RefreshPage);
                 var events = Json.Array(await core.Read(new[] { "history" }, token)).ToList();
                 if (token.IsCancellationRequested) return;
-                count.Text = events.Count + (events.Count == 1 ? " event" : " events");
+                count.Text = events.Count == 500 ? "Latest 500 events" :
+                    events.Count + (events.Count == 1 ? " event" : " events");
                 if (events.Count == 0) Message("No recorded activity", "Completed operations appear here when the core records them.");
                 else { RenderReport("Local operation history", events); AddExport("activity", events); }
                 Status("Local activity loaded.");
@@ -207,8 +208,11 @@ namespace Inta.Desktop
             if (item.Kind == "package")
             {
                 RenderRecord(item, item.Data);
-                Action(detailActions, "Verify package", delegate { RunOperation("Package integrity", Toolbox("verify", item.Id), false); });
-                Action(detailActions, "Run version probe", delegate { RunOperation("Package version probe", Toolbox("probe", item.Id), false); });
+                bool present = ManagedPackageDetail.AddInspectionActions(Json.Get(item.Data, "state"),
+                    (label, callback, enabled) => Action(detailActions, label, callback).IsEnabled = enabled,
+                    delegate { RunOperation("Package integrity", Toolbox("verify", item.Id), false); },
+                    delegate { RunOperation("Package version probe", Toolbox("probe", item.Id), false); });
+                if (!present) Note("Package file unavailable in this toolbox. Choose the correct toolbox or refresh after the file is available.");
                 Status("Managed package metadata loaded.");
             }
         }
@@ -247,6 +251,58 @@ namespace Inta.Desktop
             search.IsEnabled = !locked; maintenanceSearch.IsEnabled = !locked; maintenanceRecommended.IsEnabled = !locked;
             Find<System.Windows.Controls.Button>("Clear").IsEnabled = !locked;
         }
+        private static string EndpointProtectionCoverage(Dictionary<string, object> report)
+        {
+            if (report == null || !Object.Equals(Json.Get(report, "schemaVersion"), 1) ||
+                (Json.Get(report, "kind") as string) != "security") return null;
+            var observations = Json.Get(report, "observations") as IList;
+            if (observations == null) return null;
+            bool observed = false, unavailable = false;
+            foreach (object item in observations)
+            {
+                var row = item as Dictionary<string, object>;
+                string status = row == null ? null : Json.Get(row, "status") as string;
+                if (status == "observed") observed = true;
+                else if (status == "unavailable") unavailable = true;
+                else return null;
+            }
+            if (!unavailable) return null;
+            return observed ? "some protection observations unavailable." : "no protection observations available.";
+        }
+
+        private static string ApplicationInventoryCoverage(Dictionary<string, object> report)
+        {
+            if (report == null || !Object.Equals(Json.Get(report, "schemaVersion"), 1) ||
+                (Json.Get(report, "kind") as string) != "applications") return null;
+            var observations = Json.Get(report, "observations") as IList;
+            if (observations == null || observations.Count == 0) return null;
+            var summary = observations[0] as Dictionary<string, object>;
+            if (summary == null || (Json.Get(summary, "source") as string) != "Windows uninstall registry") return null;
+            object observed = Json.Get(summary, "registeredApplications"), unread = Json.Get(summary, "entriesUnavailable");
+            if (!(observed is int || observed is long) || !(unread is int || unread is long)) return null;
+            long observedCount = Convert.ToInt64(observed), unreadCount = Convert.ToInt64(unread);
+            if (observedCount < 0 || unreadCount <= 0) return null;
+            return observedCount == 0 ? "no application registrations observed; some entries could not be read."
+                : "partial inventory; some entries could not be read.";
+        }
+
+        private static string WindowsServicingCoverage(Dictionary<string, object> report)
+        {
+            if (report == null || !Object.Equals(Json.Get(report, "schemaVersion"), 1) ||
+                (Json.Get(report, "kind") as string) != "updates") return null;
+            var observations = Json.Get(report, "observations") as IList;
+            if (observations == null || observations.Count != 2) return null;
+            var indicators = observations[0] as Dictionary<string, object>;
+            if (indicators == null || (Json.Get(indicators, "source") as string) != "Windows servicing registry" ||
+                !(Json.Get(indicators, "componentServicingRebootPending") is bool) ||
+                !(Json.Get(indicators, "windowsUpdateRebootRequired") is bool) ||
+                !(Json.Get(indicators, "pendingFileRenames") is bool)) return null;
+            var history = observations[1] as Dictionary<string, object>;
+            if (history == null || history.Count != 2 || (Json.Get(history, "source") as string) != "Win32_QuickFixEngineering" ||
+                (Json.Get(history, "status") as string) != "unavailable") return null;
+            return "hotfix history unavailable; local restart indicators are shown.";
+        }
+
         private async void RunOperation(string title, string[] args, bool setting, Action<object> completed = null)
         {
             Cancel(ref detailRequest); detailRequest = new CancellationTokenSource();
@@ -262,7 +318,14 @@ namespace Inta.Desktop
                 RenderReport(title, result);
                 AddExport(args[0], result); AddBack();
                 var map = result as Dictionary<string, object>;
-                Status(map != null && Json.Text(map, "status") == "stopped" ? title + " stopped. Review the stage observations." : title + " completed.");
+                string coverage = args.Length == 2 && args[0] == "inspect" && args[1] == "security"
+                    ? EndpointProtectionCoverage(map) :
+                    args.Length == 2 && args[0] == "inspect" && args[1] == "applications"
+                        ? ApplicationInventoryCoverage(map) :
+                    args.Length == 2 && args[0] == "inspect" && args[1] == "updates"
+                        ? WindowsServicingCoverage(map) : null;
+                Status(map != null && Json.Text(map, "status") == "stopped" ? title + " stopped. Review the stage observations." :
+                    coverage == null ? title + " completed." : title + ": " + coverage);
                 if (completed != null) completed(result);
             } catch (OperationCanceledException) { }
             catch (Exception e) {

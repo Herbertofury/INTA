@@ -67,7 +67,7 @@ namespace Inta.Desktop
             }
             if (needsServer && !token.IsCancellationRequested) {
                 await OfferModelServer(null, token);
-                if (!token.IsCancellationRequested) Status("Select a prepared model store or start your local model server.");
+                if (!token.IsCancellationRequested) Status("Select Refresh models to check which local models are available.");
             }
         }
 

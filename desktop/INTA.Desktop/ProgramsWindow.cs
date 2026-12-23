@@ -14,7 +14,9 @@ internal sealed class ProgramsWindow : Form
         AllowUserToAddRows = false, AllowUserToDeleteRows = false, VirtualMode = true,
         AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, SelectionMode = DataGridViewSelectionMode.FullRowSelect
     };
-    private ProgramRow[] _all = [], _shown = [];
+    // An unavailable snapshot is not a successful inventory with zero registrations.
+    private ProgramRow[]? _all;
+    private ProgramRow[] _shown = [];
     private string _summary = "Ready";
     private int _revision, _sortColumn = -1;
     private bool _descending;
@@ -81,30 +83,51 @@ internal sealed class ProgramsWindow : Form
     {
         if (!_read.Enabled) return;
         _read.Enabled = false;
+        _all = null;
         _summary = "Reading desktop registrations…"; Filter();
         try
         {
-            var data = await Task.Run(WindowsPrograms.Read);
+            var data = await Task.Run(ReadSnapshot);
             if (Disposing || IsDisposed) return;
+            if (data is null)
+            {
+                _summary = "Unable to read desktop registrations. Select Refresh to try again.";
+                Filter();
+                return;
+            }
             _all = data.Rows;
             _revision++;
-            _summary = $"{(data.Capped || data.Errors > 0 ? "Partial inventory" : "Inventory complete")} · Scan {_revision} · {data.Skipped} hidden/unnamed or removed · {data.Errors} unreadable";
+            string coverage = data.Capped ? "Partial inventory · Registration scan limit reached"
+                : data.Errors > 0 ? "Partial inventory" : "Inventory complete";
+            _summary = $"{coverage} · Scan {_revision} · {data.Skipped} hidden/unnamed or removed · {data.Errors} unreadable";
             Filter();
         }
         finally { if (!Disposing && !IsDisposed) _read.Enabled = true; }
+    }
+
+    private static ProgramSnapshot? ReadSnapshot()
+    {
+        try { return WindowsPrograms.Read(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException
+                                  or InvalidOperationException or ArgumentException)
+        {
+            return null;
+        }
     }
 
     private void Filter()
     {
         var text = _query.Text.Trim();
         bool Match(string value) => value.Contains(text, StringComparison.OrdinalIgnoreCase);
-        var filtered = text.Length == 0 ? _all : _all.Where(x => Match(x.Name) || Match(x.Version) || Match(x.Publisher) || Match(x.Scope)).ToArray();
+        var filtered = _all ?? [];
+        if (text.Length != 0)
+            filtered = filtered.Where(x => Match(x.Name) || Match(x.Version) || Match(x.Publisher) || Match(x.Scope)).ToArray();
         string Key(ProgramRow x) => _sortColumn switch { 0 => x.Name, 1 => x.Version, 2 => x.Publisher, _ => x.Scope };
         _shown = _sortColumn < 0 ? filtered : (_descending ? filtered.OrderByDescending(Key, StringComparer.CurrentCultureIgnoreCase)
             : filtered.OrderBy(Key, StringComparer.CurrentCultureIgnoreCase)).ToArray();
         _list.RowCount = _shown.Length;
         _list.Invalidate();
-        _status.Text = $"{_summary} · {_shown.Length} of {_all.Length} registrations";
+        _status.Text = _all is null ? _summary : $"{_summary} · {_shown.Length} of {_all.Length} registrations";
         _status.AccessibleName = _status.Text;
     }
 }
