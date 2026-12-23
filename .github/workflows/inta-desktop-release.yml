@@ -8,6 +8,26 @@ on:
       - 'desktop/**'
       - 'tests/test_desktop_release_transaction.py'
       - 'tests/verify_desktop_report_formatters.ps1'
+      - 'tests/verify_desktop_startup_dialog.ps1'
+      - 'tests/test_desktop_main_verification.py'
+      - 'tests/verify_mobile_draft_review.ps1'
+      - 'tests/verify_search_selection.ps1'
+      - 'tests/test_rescue_devices.py'
+      - 'tests/INTA.WorkbenchMaintenance.Proof/**'
+      - 'tests/INTA.WorkbenchFirewallReview.Proof/**'
+      - 'agent/**'
+      - 'data/tools.json'
+      - '.github/workflows/inta-desktop-release.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'native/**'
+      - 'assets/inta-brand/**'
+      - 'desktop/**'
+      - 'tests/test_desktop_release_transaction.py'
+      - 'tests/verify_desktop_report_formatters.ps1'
+      - 'tests/verify_desktop_startup_dialog.ps1'
+      - 'tests/test_desktop_main_verification.py'
       - 'tests/verify_mobile_draft_review.ps1'
       - 'tests/verify_search_selection.ps1'
       - 'tests/test_rescue_devices.py'
@@ -27,6 +47,19 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Verify the exact workflow event checkout
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $commit = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -or $env:GITHUB_SHA -notmatch '^[0-9a-f]{40}$' -or $commit -cne $env:GITHUB_SHA) {
+            throw 'The Windows fixture must exercise exactly the workflow event revision.'
+          }
+          $tree = (git rev-parse 'HEAD^{tree}').Trim()
+          if ($LASTEXITCODE -or $tree -notmatch '^[0-9a-f]{40}$') {
+            throw 'Could not identify the tested Windows tree.'
+          }
+          Write-Output "Checkout $commit tree $tree"
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
         with:
           dotnet-version: '10.0.x'
