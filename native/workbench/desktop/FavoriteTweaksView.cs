@@ -44,7 +44,7 @@ namespace Inta.Desktop
                 if (settings.Length != 0)
                     Action(detailActions, FavoriteTweaks.SettingsAction, delegate {
                         Process.Start(new ProcessStartInfo { FileName = settings, UseShellExecute = true });
-                        Status("Opened Windows Settings. INTA did not change the preference.");
+                        Status("Requested Windows Settings. INTA did not change the preference.");
                     });
                 Action(detailActions, "Microsoft guidance", delegate { OpenWeb(new Uri(FavoriteTweaks.EndTaskHelp)); });
             }
