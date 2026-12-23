@@ -50,16 +50,20 @@ def inspect_iso(stream):
             modes.append(mode)
     record(entries[32:64], header[1])
     offset = 64
-    while offset + 32 <= sector and entries[offset] in (0x90, 0x91):
-        final, platform, count = struct.unpack_from("<BBH", entries, offset)
+    # The default entry can stand alone. Once a 0x90 header promises another
+    # section, neither padding nor the end of our one-sector window is a pass.
+    more_sections = entries[offset] != 0
+    while more_sections:
+        if offset + 32 > sector:
+            raise ValueError("Unsupported El Torito boot catalog beyond the first sector.")
+        marker, platform, count = struct.unpack_from("<BBH", entries, offset)
         offset += 32
-        if not count or offset + count * 32 > sector:
+        if marker not in (0x90, 0x91) or not count or offset + count * 32 > sector:
             raise ValueError("Unsupported or invalid El Torito boot catalog section.")
-        for i in range(count):
+        for _ in range(count):
             record(entries[offset:offset + 32], platform)
             offset += 32
-        if final == 0x91:
-            break
+        more_sections = marker == 0x90
     if not modes:
         raise ValueError("No supported firmware boot entry found.")
     return {"bytes": size, "volumeLabel": volume, "bootEntries": modes}
@@ -72,6 +76,9 @@ def verify_iso(path, expected):
         stream.seek(0)
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
         after = os.fstat(stream.fileno())
+        # A rename can leave both fstat calls describing the old, open file.
+        if not os.path.samestat(after, path.stat()):
+            raise ValueError("ISO path changed during verification.")
     if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns) or digest != expected:
         raise ValueError("ISO checksum mismatch or the file changed during verification.")
     return dict(info, name=path.name, sha256=digest, checksumMatched=True)

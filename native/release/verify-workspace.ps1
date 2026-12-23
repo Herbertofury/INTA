@@ -36,15 +36,17 @@ function Describe-Workspace {
     } catch { $observations += "Selection=(UI Automation unavailable: $($_.Exception.GetType().Name))" }
     $observations -join '; '
 }
-function Wait-For([scriptblock]$Read, [string]$Description) {
+function Wait-For([scriptblock]$Read, [string]$Description, [switch]$FixedTimeoutMessage) {
     $until = [DateTime]::UtcNow.AddSeconds(30)
     do {
         $p.Refresh()
         if ($p.HasExited) { throw "Desktop exited before $Description with $($p.ExitCode)" }
         $value = & $Read
+        if ($FixedTimeoutMessage -and [DateTime]::UtcNow -ge $until) { break }
         if ($value) { return $value }
         Start-Sleep -Milliseconds 150
     } while ([DateTime]::UtcNow -lt $until)
+    if ($FixedTimeoutMessage) { throw "Timed out waiting for $Description." }
     throw "Timed out waiting for $Description. $(Describe-Workspace)"
 }
 try {
@@ -66,6 +68,25 @@ try {
     $search.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('7-Zip')
     $null = Wait-For { Named 'Review installation for 7-Zip' } 'installation review'
     $null = Wait-For { Named 'Review launch for 7-Zip' } 'launch review'
+    $expectedResultHelp = 'Tool  ' + [char]0x00B7 + '  Productivity'
+    $null = Wait-For {
+        try {
+            $results = Named 'Workspace results'
+            if ($null -eq $results -or $results.Current.ControlType -ne [Windows.Automation.ControlType]::List) { return }
+            $rows = @($results.FindAll($scope,$condition::new([Windows.Automation.AutomationElement]::NameProperty,'7-Zip')) |
+                Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::ListItem })
+            # A named peer can appear before its bound HelpText is ready.
+            if ($rows.Count -eq 1) { $actualResultHelp = $rows[0].Current.HelpText }
+        } catch [Windows.Automation.ElementNotAvailableException] { return }
+        catch { throw 'The 7-Zip catalog result HelpText could not be read from UI Automation.' }
+        if ($rows.Count -gt 1) { throw 'The 7-Zip catalog result is ambiguous.' }
+        if ($rows.Count -eq 0 -or [string]::IsNullOrEmpty($actualResultHelp)) { return }
+        if (-not [string]::Equals($actualResultHelp, $expectedResultHelp, [StringComparison]::Ordinal)) {
+            throw 'The 7-Zip catalog result returned nonempty HelpText that did not match its visible category.'
+        }
+        $true
+    } 'the 7-Zip catalog result row with HelpText' -FixedTimeoutMessage
+    'Verified 7-Zip catalog row HelpText without invoking its actions.'
     foreach ($name in @('Appearance Studio','Open offline hub','Scenarios','Local AI','Managed toolbox','Rescue media')) {
         if (!(Named $name)) { throw "Missing workspace feature: $name" }
     }

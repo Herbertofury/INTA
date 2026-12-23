@@ -140,6 +140,13 @@ the public SHA-256 certificate fingerprint. `-Action Sign` takes the tested
 unsigned APK, expected SHA-256, source revision, apksigner Java classpath, `-AndroidBuildTools` (official
 Build Tools directory) and a new output directory. The public release includes its signature receipt.
 
+For either signing tool, use the exact checkout SHA from the successful native
+Android job. Match it to the candidate revision in that run's
+`disposable-upgrade-proof.txt` and use the entry for `inta-mobile-unsigned.apk`
+in that same run's `SHA256SUMS`. Do not substitute the pull request head, a
+later main commit, or the enclosing artifact ZIP's checksum. The signing tools
+record the supplied source revision; they do not verify it against the run.
+
 
 ### Review and export an ordered repair draft
 

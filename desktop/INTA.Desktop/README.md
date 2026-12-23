@@ -8,8 +8,22 @@ and System Tools. Startup Items, App Uninstaller, Disk Space Analysis and
 System Optimization contain their existing native previews. Other categories
 explain the current limit; they do not run unavailable cleanup or repair actions.
 The tool search and INTA Recommended filter apply only to the current category.
-The last selected category is saved in the portable app’s `state/` folder on
-close if writable; otherwise there is no roaming or AppData fallback.
+The standalone extracted preview (`INTA.Desktop.exe`) saves its last manually
+selected category on close and its Favorite Tweaks bookmarks in `state/` next
+to the executable, when writable. It does not fall back to AppData or roaming
+storage if that folder cannot be written.
+
+The bundled `INTA System Tools.exe` keeps these preferences outside the verified
+payload, in a separate `system-tools` folder under Desktop's state root:
+
+- Installed Desktop: `%LOCALAPPDATA%\INTA\state\system-tools` by default.
+- Official portable Desktop: `state/system-tools/` in the folder that contains `base/`.
+- With a valid explicit `INTA_DATA_DIR`: the `system-tools` folder under that
+  directory. A rejected explicit path does not make the app save elsewhere.
+
+These locations describe the current preference layout, not a supported
+migration or restore procedure. Do not put preference files inside the verified
+payload.
 
 The Startup Items inventory shows schema-2 registration names and provenance. It does not
 infer enabled state. The Windows Settings button opens the system Startup
@@ -41,6 +55,10 @@ coverage. It never opens file contents or deletes anything. Drive roots,
 network locations and link-backed roots are not scanned. Reported bytes are
 logical size, not a guarantee of disk space you can reclaim. The Windows UI
 test uses disposable files only.
+Changing the folder, age threshold, entry limit or allocation option clears
+the previous totals immediately. Select **Preview** to scan again. If the
+entry limit stops a scan, choose a smaller folder or raise **Maximum entries**
+before retrying. A folder with exactly that many entries is not truncated.
 Select **Include observed disk allocation** for an additional Windows
 metadata pass during the scan. It counts allocation once per identified file,
 reports repeats and files with links not seen in the selected scope, and
@@ -80,21 +98,47 @@ copy on a hosted runner, installs it, checks registration and runs the four nati
 views before uninstalling. The downloadable candidate contains the unsigned MSIX
 and its checksum. Windows requires a trusted publisher signature for deployment.
 
+The standalone WinForms MSIX targets x64 and declares Windows build 19041 as its installation minimum.
+Hosted smoke tests do not verify that minimum.
+This is separate from the unified Desktop 0.2 Preview 1 MSI and portable ZIP.
+
 To rebuild on Windows, use Python 3.11 or later, the Windows SDK 10.0.26100.0
 x64 packaging tools, the extracted preview, and its independently recorded
-executable digest. Provide an unused output path and a four-part package version.
+executable digest. Choose an unused output path and a four-part package version.
+Keep that version with the build record; verification requires an exact match.
 
-```text
-python -B desktop/INTA.Desktop/msix/package.py build EXTRACTED_PREVIEW OUTPUT.msix --version 0.1.7.0 --exe-sha256 EXECUTABLE_SHA256
+```powershell
+$PreviewDirectory = Read-Host 'Path to the verified extracted preview'
+$MsixOutput = Read-Host 'Unused output path for the MSIX'
+$MsixVersion = Read-Host 'Four-part version for this build'
+$ExecutableSha256 = Read-Host 'Independently recorded executable SHA-256'
+python -B desktop/INTA.Desktop/msix/package.py build $PreviewDirectory $MsixOutput --version $MsixVersion --exe-sha256 $ExecutableSha256
 ```
 
 An authorized publisher can sign the verified candidate outside CI. The certificate
 subject must match the manifest identity and the signing operation must include a
 trusted timestamp. Before distribution, independently obtain the organization's
 approved signing certificate fingerprint, then check the exact signed installer.
+For a local build, use the recorded build version. For a candidate built by CI,
+open the **installer** job summary for the matching successful **Verify INTA
+Desktop preview** run. Use the four-part version in the line beginning
+**Unsigned Desktop installer**. Use the executable SHA-256 from the same run’s
+**native-startup** job summary. Do not infer the version from a filename or a
+different run.
 
-```text
-python -B desktop/INTA.Desktop/msix/package.py verify SIGNED.msix --version 0.1.7.0 --exe-sha256 EXECUTABLE_SHA256 --publisher-sha256 CERTIFICATE_SHA256
+For a post-merge preview, use the successful `push` run on `main` whose
+**native-startup** summary reports the exact landed commit. A pull-request run
+checks a temporary merge commit, so its unsigned MSIX can differ from the `main`
+build even if the source files match. Record the run ID, event, checked-out
+commit, four-part version, and MSIX SHA-256. These CI artifacts are not the
+separately published unified Desktop MSI or portable ZIP.
+
+```powershell
+$SignedMsix = Read-Host 'Path to the signed MSIX to verify'
+$MsixVersion = Read-Host 'Exact four-part version from the build record or matching run'
+$ExecutableSha256 = Read-Host 'Independently recorded executable SHA-256'
+$PublisherSha256 = Read-Host 'Independently approved publisher certificate SHA-256'
+python -B desktop/INTA.Desktop/msix/package.py verify $SignedMsix --version $MsixVersion --exe-sha256 $ExecutableSha256 --publisher-sha256 $PublisherSha256
 ```
 
 This gate verifies the Windows trust chain, timestamp, certificate fingerprint,

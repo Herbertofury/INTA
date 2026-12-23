@@ -81,7 +81,7 @@ def canonical_inputs(root):
 
 
 def brand_cache_version(files):
-    seal = hashlib.sha256(b"inta-brand-surfaces-v2\0")
+    seal = hashlib.sha256(b"inta-brand-surfaces-v3\0")
     for name, data in sorted(files.items()):
         seal.update(name.encode("ascii") + b"\0" + hashlib.sha256(data).digest())
     return seal.hexdigest()[:16]

@@ -63,7 +63,8 @@ namespace Inta.Desktop
                     var library = Json.Object(await core.Read(Vm("images"), token));
                     if (token.IsCancellationRequested) return;
                     var definitions = Json.Get(library, "definitions") as Dictionary<string, object>;
-                    foreach (var image in Json.Array(Json.Get(library, "images")).Select(Json.Object)) {
+                    var images = Json.Array(Json.Get(library, "images"));
+                    foreach (var image in images.Select(Json.Object)) {
                         string path = Json.Text(image, "path"), digest = Json.Text(image, "sha256");
                         string name = Json.Text(image, "name") + " (" + Json.Text(image, "architecture") + ")";
                         if (Equals(Json.Get(image, "canBoot"), true))
@@ -72,12 +73,17 @@ namespace Inta.Desktop
                         if (definitions != null && Json.Text(definitions, "targetRescueSHA256") == digest)
                             Action(pageActions, "Preview offline antivirus lab", delegate { PreviewGuest(path, false, null, digest, true); });
                     }
-                    foreach (var issue in Json.Array(Json.Get(library, "issues"))) Note(Convert.ToString(issue));
+                    var issues = Json.Array(Json.Get(library, "issues"));
+                    foreach (var issue in issues) Note(Convert.ToString(issue));
+                    if (!images.Any() && !issues.Any())
+                        Note("No Rescue images are listed for this toolbox. To preview an ISO you already have, use Choose boot ISO.");
                 } catch (OperationCanceledException) { return; }
                 catch (Exception e) { Note("Rescue library unavailable. " + e.GetBaseException().Message); }
             }
             if (rustConsoleAvailable || repairLabAvailable) RustLabDetails();
-            Status(ready ? "Virtual machine runtime ready." : "Virtual machine runtime unavailable. Review the runtime status.");
+            Status(ready ? "Virtual machine runtime ready."
+                : pendingIso != null ? "VM runtime not ready; ISO not previewed. Review Runtime status, then select the ISO again."
+                : "Virtual machine runtime unavailable. Review the runtime status.");
             if (pendingIso != null) { string iso = pendingIso; pendingIso = null; if (ready) PreviewGuest(iso, false); }
         }
         private void RustLabDetails()
@@ -126,7 +132,7 @@ namespace Inta.Desktop
             } catch (OperationCanceledException) { }
             catch (Exception e) {
                 if (token.IsCancellationRequested) return;
-                Message("Boot plan unavailable", e.GetBaseException().Message); Status("Unable to prepare the selected ISO.");
+                Message("Boot plan unavailable", e.GetBaseException().Message); Status("Unable to preview the boot plan. This preview did not start a guest.");
             }
         }
         private async void LabSessions()
@@ -138,7 +144,7 @@ namespace Inta.Desktop
                 if (token.IsCancellationRequested) return;
                 var sessions = Json.Array(Json.Get(result, "sessions")).Select(Json.Object).ToList();
                 ResetDetail(); Title("Lab sessions");
-                if (sessions.Count == 0) Note("There are no sessions in the selected lab workspace.");
+                if (sessions.Count == 0) Note("No INTA-owned sessions were found in the current lab workspace. Sessions from another workspace aren't shown here.");
                 foreach (var item in sessions)
                 {
                     string id = Json.Text(item, "id");
