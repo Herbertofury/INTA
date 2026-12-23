@@ -2,15 +2,33 @@
 """Package a self-contained INTA Local Agent publish directory."""
 from pathlib import Path
 import hashlib
+import stat
 import sys
 import zipfile
 
 if len(sys.argv) != 3:
     raise SystemExit("usage: package.py <publish-directory> <output.zip>")
 source = Path(sys.argv[1]).resolve()
-output = Path(sys.argv[2]).resolve()
+output = Path(sys.argv[2])
 if not source.is_dir() or not any(source.iterdir()):
     raise SystemExit("publish directory is empty or missing")
+
+# These are the four workflow archives. Custom ZIP names still accept other layouts.
+host = {
+    "inta-agent-win-x64.zip": "inta-agent.exe",
+    "inta-agent-linux-x64.zip": "inta-agent",
+    "inta-agent-osx-arm64.zip": "inta-agent",
+    "inta-agent-osx-x64.zip": "inta-agent",
+}.get(output.name)
+if host:
+    # Match the member's actual case even on a case-insensitive build volume.
+    entry = next((path for path in source.iterdir() if path.name == host), None)
+    info = entry.lstat() if entry else None
+    if (info is None or not stat.S_ISREG(info.st_mode) or not info.st_size
+            or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+        raise SystemExit(f"{output.name} requires a nonempty regular {host} at the publish root")
+
+output = output.resolve()
 output.parent.mkdir(parents=True, exist_ok=True)
 with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
     for path in sorted(source.rglob("*")):
