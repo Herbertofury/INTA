@@ -217,6 +217,39 @@ def check_service_area_keyboard(page, html):
     expect(heading).to_be_in_viewport()
 
 
+
+def check_service_fix_return(page, html):
+    """Back restores the precise Service Map fix, not the page heading."""
+    directory = html.as_uri() + "#services"
+    target = page.locator('[data-service-fix="triage-clock-breaks-signin"]')
+    for size, touch in (({"width": 1280, "height": 800}, False),
+                        ({"width": 390, "height": 844}, True)):
+        page.set_viewport_size(size)
+        page.goto(directory)
+        expect(target).to_be_visible()
+        entries = page.evaluate("history.length")
+        if touch:
+            target.tap()
+        else:
+            target.press("Enter")
+        for _ in range(2):
+            expect(page).to_have_url(re.compile(r"#job/intake-triage\?section=fix-triage-clock-breaks-signin$"))
+            page.go_back()
+            expect(page).to_have_url(directory)
+            expect(target).to_be_focused()
+            expect(target).to_be_in_viewport()
+            assert target.evaluate("""a => {
+                window.dispatchEvent(new HashChangeEvent('hashchange', {
+                    oldURL: location.href, newURL: location.href
+                }));
+                return a.isConnected && document.activeElement === a;
+            }"""), "duplicate hashchange rebuilt the current Service Map and lost focus"
+            assert page.evaluate("history.length") == entries + 1
+            page.go_forward()
+        page.goto(directory)
+        expect(page.locator("#main")).to_be_focused()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--html", type=Path, default=Path("site/index.html"))
@@ -235,6 +268,7 @@ def main():
             check(page)
             check_knowledge_return(page, args.html.resolve())
             check_service_area_keyboard(page, args.html.resolve())
+            check_service_fix_return(page, args.html.resolve())
             assert not errors, errors
             assert not requests, requests
         finally:
