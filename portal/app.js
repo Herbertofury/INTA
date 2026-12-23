@@ -464,25 +464,36 @@
       knowledgeServiceLinks.set(entry, link.matches('.row-action') ? 'a.row-action' : 'h2 a');
     }
   });
-  // A Service Map fix returns to its exact originating link, only on a
-  // genuine Back traversal. Keep catalog IDs in memory, not search or job data.
-  const serviceFixReturns = new WeakMap();
-  let backFromServiceFix = false;
+  // A Service Map fix returns only to the exact entry it was opened from.
+  // Entry keys/IDs survive wrapper changes; discard records when history is disposed.
+  const serviceFixReturns = new Map();
+  let serviceFixBack = null;
   window.navigation?.addEventListener?.('navigate', event => {
     const entry = window.navigation.currentEntry;
-    backFromServiceFix = !!entry && event.isTrusted && event.hashChange
-      && event.navigationType === 'traverse' && event.destination.index === entry.index - 1;
-    if (!entry || parseRoute().name !== 'services' || event.navigationType !== 'push') return;
-    serviceFixReturns.delete(entry);
+    const destination = event.destination;
+    serviceFixBack = entry && event.isTrusted && event.hashChange
+      && event.navigationType === 'traverse' && destination.index === entry.index - 1
+      ? { key: destination.key, entryId: destination.id, from: location.hash } : null;
+    if (!entry?.key || parseRoute().name !== 'services' || event.navigationType !== 'push') return;
+    serviceFixReturns.delete(entry.key);
     const link = event.sourceElement?.closest('a[data-service-fix]');
-    if (event.isTrusted && event.hashChange && event.userInitiated && link && app.contains(link)) {
-      serviceFixReturns.set(entry, { id: link.dataset.serviceFix, hash: link.hash });
+    if (event.isTrusted && event.hashChange && event.userInitiated && link && app.contains(link)
+        && link.hash === new URL(destination.url).hash) {
+      const origin = { entryId: entry.id, id: link.dataset.serviceFix, hash: link.hash };
+      serviceFixReturns.set(entry.key, origin);
+      entry.addEventListener('dispose', () => {
+        if (serviceFixReturns.get(entry.key) === origin) serviceFixReturns.delete(entry.key);
+      }, { once: true });
     }
   });
   function serviceFixReturnTarget(route) {
-    if (route.name !== 'services' || !backFromServiceFix) return null;
-    const origin = serviceFixReturns.get(window.navigation?.currentEntry);
-    if (!origin || origin.hash !== '#' + lastRoute) return null;
+    const back = serviceFixBack;
+    serviceFixBack = null;
+    if (route.name !== 'services' || !back) return null;
+    const entry = window.navigation?.currentEntry;
+    if (!entry?.key || entry.key !== back.key || entry.id !== back.entryId) return null;
+    const origin = serviceFixReturns.get(entry.key);
+    if (!origin || origin.entryId !== entry.id || origin.hash !== back.from) return null;
     return Array.from(app.querySelectorAll('a[data-service-fix]')).find(link =>
       link.dataset.serviceFix === origin.id && link.hash === origin.hash) || null;
   }
