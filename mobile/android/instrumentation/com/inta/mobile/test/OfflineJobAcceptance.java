@@ -87,6 +87,8 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 find(activity, "Last recorded on this phone: Progress unknown · no percentage available", false);
                 find(activity, "0 of 6 complete", false);
                 find(activity, "Paused on this phone.", false);
+                verifyElapsedClockLayout(activity);
+                evidence += "Native elapsed clock text fits narrow width and restores its normal size.\n";
             } else if ("timeline-reopen".equals(stage)) {
                 find(activity, "Offline · No live connection to the PC", false);
                 find(activity, "Last recorded on this phone: Progress unknown · no percentage available", false);
@@ -1107,6 +1109,57 @@ public final class OfflineJobAcceptance extends Instrumentation {
             SystemClock.sleep(100);
         } while (SystemClock.uptimeMillis() < deadline);
         throw new AssertionError("missing native text: " + text);
+    }
+
+    private void verifyElapsedClockLayout(Activity activity) {
+        runOnMainSync(() -> {
+            TextView clock = search(activity.getWindow().getDecorView(), "", true);
+            require(clock != null && clock.isAttachedToWindow(), "missing elapsed clock");
+            CharSequence text = clock.getText();
+            int left = clock.getLeft(), top = clock.getTop();
+            int right = clock.getRight(), bottom = clock.getBottom();
+            int originalWidth = clock.getMeasuredWidth(), originalHeight = clock.getMeasuredHeight();
+            float density = clock.getResources().getDisplayMetrics().density;
+            try {
+                int narrow = Math.round(160 * density);
+                int wide = Math.round(500 * density);
+                int max = clock.getAutoSizeMaxTextSize();
+                require(clock.getAutoSizeTextType() == TextView.AUTO_SIZE_TEXT_TYPE_UNIFORM
+                        && max > 0, "elapsed clock is not configured to fit narrow widths");
+                layoutClock(clock, narrow);
+                float narrowSize = clock.getTextSize();
+                requireClockFits(clock, text);
+                require(narrowSize < max, "elapsed clock did not shrink at narrow width");
+                layoutClock(clock, wide);
+                requireClockFits(clock, text);
+                require(Math.abs(clock.getTextSize() - max) <= 1f && clock.getTextSize() > narrowSize,
+                        "elapsed clock did not restore its normal text size");
+            } finally {
+                clock.measure(View.MeasureSpec.makeMeasureSpec(originalWidth, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(originalHeight, View.MeasureSpec.EXACTLY));
+                clock.layout(left, top, right, bottom);
+                clock.requestLayout();
+            }
+        });
+        waitForIdleSync();
+    }
+
+    private static void layoutClock(TextView clock, int width) {
+        for (int pass = 0; pass < 2; pass++) {
+            clock.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            clock.layout(0, 0, width, clock.getMeasuredHeight());
+        }
+    }
+
+    private static void requireClockFits(TextView clock, CharSequence text) {
+        var layout = clock.getLayout();
+        int available = clock.getWidth() - clock.getCompoundPaddingLeft() - clock.getCompoundPaddingRight();
+        require(text.toString().contentEquals(clock.getText()) && layout != null
+                && layout.getLineCount() == 1 && layout.getLineEnd(0) == text.length()
+                && layout.getEllipsisCount(0) == 0
+                && clock.getPaint().measureText(text.toString()) <= available + 1f,
+                "elapsed clock value was clipped or changed");
     }
 
     private long seconds(Activity activity) {
