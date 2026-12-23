@@ -95,7 +95,7 @@ jobs:
           node scripts/build-customer.mjs --pages
       - name: Preserve the already-published customer site while refreshing the Hub
         env:
-          INTA_PUBLIC_CUSTOMER_SHA: 96d4ca454c659ef5746f95fe08c8592918180fbd
+          INTA_PUBLIC_CUSTOMER_SHA: 61745a9ed44b5ab0d81c3647117120aeef12ed61
         run: |
           set -euo pipefail
           [[ "$INTA_PUBLIC_CUSTOMER_SHA" =~ ^[0-9a-f]{40}$ ]]
@@ -108,6 +108,11 @@ jobs:
           test -s "$preserved/site/customer/index.html"
           test -s "$preserved/site/customer/petz-release.json"
           test ! -e "$preserved/site/customer/assets/wallpapers"
+          # Verify the exact outgoing pinned bundle, not only current main.
+          browser=$(python3 -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          for check in dialog-tools companion-request discovery contact-copy request-route; do
+            python3 "$preserved/customer/tests/$check.browser.py" --browser "$browser" --served-root "$preserved/site/customer"
+          done
           mv site/customer "$preserved/current-customer-for-review"
           mv "$preserved/site/customer" site/customer
       - name: Add the original Catz release to the customer site

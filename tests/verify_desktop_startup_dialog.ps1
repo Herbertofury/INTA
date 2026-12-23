@@ -16,7 +16,8 @@ public static class IntaFixtureDialog {
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr window);
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr window, int index);
-    [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr dialog, int id);
+    [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr window);
+    [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr window);
     [DllImport("user32.dll", CharSet=CharSet.Unicode, EntryPoint="SendMessageTimeoutW", SetLastError=true)]
     static extern IntPtr ReadMessage(IntPtr window, uint message, UIntPtr wParam, StringBuilder value, uint flags, uint timeout, out UIntPtr result);
     [DllImport("user32.dll", EntryPoint="SendMessageTimeoutW", SetLastError=true)]
@@ -56,23 +57,48 @@ public static class IntaFixtureDialog {
     }
     [DllImport("user32.dll", SetLastError=true)] static extern bool PostMessage(IntPtr window, uint message, UIntPtr wParam, IntPtr lParam);
     public static bool ClickOk(IntPtr dialog, uint pid) {
-        if (!Owns(dialog,pid) || ClassName(dialog) != "#32770") return false;
-        var button = GetDlgItem(dialog, 1);
-        if (!Owns(button,pid)) throw new InvalidOperationException("Owned IDOK control was absent.");
-        string label = Text(button).Replace("&","");
-        bool visible = IsWindowVisible(button), enabled = IsWindowEnabled(button);
+        if (!Owns(dialog,pid) || !IsWindowVisible(dialog) || ClassName(dialog) != "#32770") return false;
+        var matches = new List<IntPtr>();
+        var observed = new List<string>();
+        Exception failure = null;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        do {
+            matches.Clear(); observed.Clear();
+            if (!Owns(dialog,pid) || !IsWindowVisible(dialog)) return false;
+            EnumChildWindows(dialog, delegate(IntPtr window, IntPtr unused) {
+                if (!Owns(window,pid)) return true;
+                string cls = ClassName(window);
+                if (observed.Count < 32)
+                    observed.Add(cls + ":id=" + GetDlgCtrlID(window) + ", visible=" + IsWindowVisible(window)
+                        + ", enabled=" + IsWindowEnabled(window));
+                if (cls != "Button" || !IsWindowVisible(window)) return true;
+                try {
+                    if (Text(window).Replace("&","") == "OK") matches.Add(window);
+                } catch (Exception error) { failure = error; return false; }
+                return true;
+            }, IntPtr.Zero);
+            if (failure != null) throw failure;
+            if (matches.Count != 0) break;
+            System.Threading.Thread.Sleep(100);
+        } while (clock.ElapsedMilliseconds < 2000);
+        if (matches.Count != 1)
+            throw new InvalidOperationException("Expected exactly one owned visible OK button; found " + matches.Count
+                + ". Owned children: " + String.Join("; ", observed.ToArray()));
+        IntPtr button = matches[0], parent = GetParent(button);
+        int id = GetDlgCtrlID(button);
+        if (!Owns(button,pid) || !IsWindowVisible(button) || !Owns(parent,pid) || id <= 0 || id > 65535)
+            throw new InvalidOperationException("Owned OK button has no usable command identity: " + id);
+        bool enabled = IsWindowEnabled(button);
         bool tabStop = (GetWindowLong(button,-16) & 0x10000) != 0;
         UIntPtr result;
-        bool gotDefault = SendMessage(dialog, 0x0400, UIntPtr.Zero, IntPtr.Zero, 2, 2000, out result) != IntPtr.Zero;
-        bool defaultOk = gotDefault && (result.ToUInt64() & 0xFFFFFFFFUL) == 0x534B0001UL;
-        if (ClassName(button) != "Button" || label != "OK" || !visible || !enabled || !(tabStop || defaultOk))
-            throw new InvalidOperationException("Owned IDOK qualification failed: class=" + ClassName(button)
-                + ", label=" + label + ", visible=" + visible + ", enabled=" + enabled
+        bool gotDefault = SendMessage(parent, 0x0400, UIntPtr.Zero, IntPtr.Zero, 2, 2000, out result) != IntPtr.Zero;
+        bool defaultOk = gotDefault && (result.ToUInt64() & 0xFFFFFFFFUL) == (0x534B0000UL | (uint)id);
+        if (!enabled || !(tabStop || defaultOk))
+            throw new InvalidOperationException("Owned OK button unavailable: id=" + id + ", enabled=" + enabled
                 + ", tabStop=" + tabStop + ", defaultOK=" + defaultOk);
-        // Dispatch only the verified native IDOK command on this disposable
-        // dialog. The runner does not promise foreground keyboard focus, so
-        // do not rely on a cross-process BM_CLICK to activate its window.
-        return PostMessage(dialog, 0x0111, new UIntPtr(1), button);
+        // BN_CLICKED is zero in the high word. Dispatch only the command
+        // identity discovered on the unique verified disposable OK control.
+        return PostMessage(parent, 0x0111, new UIntPtr((uint)id), button);
     }
 }
 '@

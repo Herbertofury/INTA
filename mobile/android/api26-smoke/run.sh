@@ -1,11 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
 fail() { printf 'Android API 26 smoke: %s\n' "$*" >&2; exit 1; }
-[[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_EVENT_NAME:-}" == pull_request && \
-   "${RUNNER_ENVIRONMENT:-}" == github-hosted ]] || fail 'requires the disposable GitHub-hosted PR runner'
+[[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]] ||
+  fail 'requires a disposable GitHub-hosted runner'
+case "${GITHUB_EVENT_NAME:-}" in
+  pull_request)
+    [[ "${GITHUB_REF:-}" =~ ^refs/pull/[0-9]+/merge$ ]] || fail 'wrong ordinary PR checkout'
+    ;;
+  push)
+    [[ "${GITHUB_REF:-}" == refs/heads/main && "${GITHUB_REPOSITORY:-}" == Herbertofury/INTA ]] ||
+      fail 'requires the canonical INTA main push'
+    ;;
+  *) fail 'requires an ordinary PR or canonical main push' ;;
+esac
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-[[ "${GITHUB_REF:-}" =~ ^refs/pull/[0-9]+/merge$ && "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ &&
-   "$(git -C "$root" rev-parse HEAD)" == "$GITHUB_SHA" ]] || fail 'wrong ordinary PR checkout'
+[[ "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ && "$(git -C "$root" rev-parse HEAD)" == "$GITHUB_SHA" ]] ||
+  fail 'checkout does not match the exact GitHub event commit'
 git -C "$root" log -1 --format='Checkout %H tree %T'
 timeout --kill-after=5 20 python3 -B "$root/test_verify_optics_abi.py"
 timeout --kill-after=5 20 python3 -B "$root/test_manifest_declarations.py"
