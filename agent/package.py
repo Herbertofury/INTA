@@ -28,12 +28,18 @@ if host:
             or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
         raise SystemExit(f"{output.name} requires a nonempty regular {host} at the publish root")
 
+# Check both the requested entry and resolved destinations before creating files.
+# Otherwise the ZIP can include itself and a prior checksum on subsequent builds.
+requested = output.parent.resolve() / output.name
 output = output.resolve()
+sidecar = output.with_suffix(output.suffix + ".sha256")
+if any(path == source or source in path.parents for path in (requested, output, sidecar.resolve())):
+    raise SystemExit("choose archive and checksum paths outside the publish directory")
 output.parent.mkdir(parents=True, exist_ok=True)
 with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
     for path in sorted(source.rglob("*")):
         if path.is_file():
             archive.write(path, path.relative_to(source))
 digest = hashlib.sha256(output.read_bytes()).hexdigest()
-output.with_suffix(output.suffix + ".sha256").write_text(digest + "  " + output.name + chr(10), encoding="ascii")
+sidecar.write_text(digest + "  " + output.name + chr(10), encoding="ascii")
 print(f"Packaged {sum(1 for p in source.rglob('*') if p.is_file())} files into {output} (SHA-256 {digest})")

@@ -41,6 +41,72 @@ class AgentPackageTests(unittest.TestCase):
                 digest = hashlib.sha256(output.read_bytes()).hexdigest()
                 self.assertEqual(Path(str(output) + ".sha256").read_text(), f"{digest}  {name}\n")
 
+    def test_output_inside_input_never_creates_or_replaces_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "publish"
+            source.mkdir()
+            host = source / "inta-agent.exe"
+            host.write_bytes(b"inert fixture")
+            name = "inta-agent-win-x64.zip"
+            existing = source / name
+            receipt = source / (name + ".sha256")
+            existing.write_bytes(b"prior archive")
+            receipt.write_bytes(b"prior receipt")
+            for output in (existing, source / "dist" / name, root / "other" / ".." / "publish" / "custom.zip"):
+                with self.subTest(output=output):
+                    result = package(source, output)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("outside the publish directory", result.stderr)
+                    self.assertEqual(set(root.iterdir()), {source})
+                    self.assertEqual(set(source.iterdir()), {host, existing, receipt})
+                    self.assertEqual(host.read_bytes(), b"inert fixture")
+                    self.assertEqual(existing.read_bytes(), b"prior archive")
+                    self.assertEqual(receipt.read_bytes(), b"prior receipt")
+
+    def test_similarly_named_sibling_can_be_repackaged(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / "publish"
+            source.mkdir()
+            output = Path(temp) / "publish-archives" / "custom.zip"
+            for content in (b"first", b"updated"):
+                (source / "readme.txt").write_bytes(content)
+                result = package(source, output)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                with zipfile.ZipFile(output) as archive:
+                    self.assertEqual(archive.namelist(), ["readme.txt"])
+                    self.assertEqual(archive.read("readme.txt"), content)
+                digest = hashlib.sha256(output.read_bytes()).hexdigest()
+                self.assertEqual(Path(str(output) + ".sha256").read_text(), f"{digest}  custom.zip\n")
+
+    @unittest.skipIf(os.name == "nt", "Test symlinks can require special permission on Windows")
+    def test_linked_destinations_leave_the_publish_tree_untouched(self):
+        for link in ("parent", "requested", "archive", "receipt"):
+            with self.subTest(link=link), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                source = root / "publish"
+                source.mkdir()
+                payload = source / "readme.txt"
+                payload.write_bytes(b"fixture")
+                output = root / "custom.zip"
+                if link == "parent":
+                    (root / "alias").symlink_to(source, target_is_directory=True)
+                    output = root / "alias" / "custom.zip"
+                elif link == "requested":
+                    (source / "copy.zip").symlink_to(output)
+                    output = source / "copy.zip"
+                elif link == "archive":
+                    output.symlink_to(payload)
+                else:
+                    Path(str(output) + ".sha256").symlink_to(payload)
+                result = package(source, output)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("outside the publish directory", result.stderr)
+                self.assertEqual(payload.read_bytes(), b"fixture")
+                self.assertFalse((source / "custom.zip").exists())
+                if link != "archive":
+                    self.assertFalse((root / "custom.zip").exists())
+
     def test_missing_root_host_creates_no_output(self):
         for name, host in HOSTS.items():
             with self.subTest(name=name), tempfile.TemporaryDirectory() as temp:
