@@ -478,8 +478,7 @@ impl Desktop {
         }
         ui.add_space(10.);
         ui.separator();
-        ui.label(RichText::new("Run an imported capability").strong());
-        ui.add(egui::TextEdit::singleline(&mut self.forge_id).hint_text("Capability ID"));
+        forge_id_field(ui, &mut self.forge_id);
         if ui
             .add_enabled(
                 self.working.is_none() && !self.forge_id.trim().is_empty(),
@@ -654,6 +653,13 @@ impl eframe::App for Desktop {
         }
     }
 }
+
+fn forge_id_field(ui: &mut egui::Ui, forge_id: &mut String) -> egui::Response {
+    let caption = ui.label(RichText::new("Run an imported capability by ID").strong());
+    ui.add(egui::TextEdit::singleline(forge_id).hint_text("Capability ID"))
+        .labelled_by(caption.id)
+}
+
 fn windows_accessibility_notice(high_contrast: bool, reduced_motion: bool) -> Option<&'static str> {
     match (high_contrast, reduced_motion) {
         (true, true) => Some("Windows keeps high contrast on and motion reduced."),
@@ -666,6 +672,41 @@ fn windows_accessibility_notice(high_contrast: bool, reduced_motion: bool) -> Op
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn forge_id_keeps_a_persistent_accessibility_label() {
+        use egui::accesskit::Role;
+
+        for initial in ["", "verify-workstation-basics", "réparer-名称"] {
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            let mut value = initial.to_owned();
+            let mut id = None;
+            let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                id = Some(forge_id_field(ui, &mut value).id.accesskit_id());
+            });
+            assert_eq!(value, initial);
+            let update = output
+                .platform_output
+                .accesskit_update
+                .expect("accessibility tree");
+            let (_, input) = update
+                .nodes
+                .iter()
+                .find(|(node_id, _)| Some(*node_id) == id)
+                .expect("Forge ID input");
+            assert_eq!(input.role(), Role::TextInput);
+            assert_eq!(input.labelled_by().len(), 1);
+            let caption_id = input.labelled_by()[0];
+            let (_, caption) = update
+                .nodes
+                .iter()
+                .find(|(node_id, _)| *node_id == caption_id)
+                .expect("persistent Forge ID caption");
+            assert_eq!(caption.role(), Role::Label);
+            assert_eq!(caption.value(), Some("Run an imported capability by ID"));
+        }
+    }
+
     #[test]
     fn windows_accessibility_notice_names_only_active_preferences() {
         for ((contrast, motion), expected) in [
