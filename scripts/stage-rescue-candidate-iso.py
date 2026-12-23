@@ -2,6 +2,7 @@
 """Verify the original Actions archive and stage only its exact Rescue ISO."""
 import argparse
 import hashlib
+import os
 import re
 import stat
 import tempfile
@@ -101,11 +102,25 @@ def main():
         # This workflow-owned destination must not already exist. Stage on the
         # same filesystem and expose the known final name only after validation.
         args.destination.mkdir(mode=0o700)
-        with tempfile.TemporaryDirectory(dir=args.destination) as stage, args.archive.open("rb") as archive:
-            staged = Path(stage) / ISO
-            with staged.open("xb") as output:
-                verify_and_copy(archive, args.archive_sha256, args.iso_sha256, args.iso_bytes, output.write)
-            staged.rename(args.destination / ISO)
+        try:
+            with tempfile.TemporaryDirectory(dir=args.destination) as stage, args.archive.open("rb") as archive:
+                staged = Path(stage) / ISO
+                with staged.open("xb") as output:
+                    verify_and_copy(archive, args.archive_sha256, args.iso_sha256, args.iso_bytes, output.write)
+                    output.flush()
+                    os.fsync(output.fileno())
+                with staged.open("rb") as saved:
+                    if sha256(saved) != (args.iso_sha256, args.iso_bytes):
+                        raise ValueError("Written candidate ISO SHA-256 or byte count did not match")
+                staged.rename(args.destination / ISO)
+        except BaseException:
+            # Only remove our own empty destination; preserve any conflicting file.
+            # A failed verification must not prevent an explicit retry.
+            try:
+                args.destination.rmdir()
+            except OSError:
+                pass
+            raise
     except (UnicodeError, OSError, RuntimeError, EOFError, zipfile.BadZipFile, zlib.error):
         parser.exit(1, "Candidate receipt refused: unreadable ZIP, checksum list, or staging folder\n")
     except ValueError as error:
