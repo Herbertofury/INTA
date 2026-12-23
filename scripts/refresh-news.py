@@ -48,6 +48,7 @@ SOURCES = (
     Source("securityweek", "https://www.securityweek.com/feed/", frozenset({"www.securityweek.com"}),
            (), frozenset()),
     Source("github-status", "https://www.githubstatus.com/history.rss", frozenset({"www.githubstatus.com"})),
+    Source("opensourceprojects", "https://www.opensourceprojects.dev/rss", frozenset({"www.opensourceprojects.dev"})),
     Source("cert-fr", "https://cert.cyber.gouv.fr/feed/", frozenset({"cert.cyber.gouv.fr", "www.cert.cyber.gouv.fr"})),
     # Its first-party public RSS includes historic episodes. Only this fixed
     # feed gets the wider still-bounded budget; no MP3 body is fetched here.

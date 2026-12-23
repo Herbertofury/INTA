@@ -41,6 +41,32 @@ ATOM = b"""<feed xmlns="http://www.w3.org/2005/Atom">
 </feed>"""
 
 class NewsRefresh(unittest.TestCase):
+
+    def test_open_source_projects_catalog_and_ingestion(self):
+        catalog = json.loads((script.parents[1] / "data/news-sources.json").read_text(encoding="utf-8"))
+        [entry] = [item for item in catalog["sources"] if item["id"] == "opensourceprojects"]
+        [publisher] = [item for item in m.SOURCES if item.id == entry["id"]]
+        self.assertEqual(entry["category"], "community")
+        self.assertEqual(publisher.feed, entry["feed"])
+        self.assertEqual(publisher.feed, "https://www.opensourceprojects.dev/rss")
+        self.assertEqual(publisher.hosts, frozenset({"www.opensourceprojects.dev"}))
+        rss = b"""<rss version="2.0"><channel>
+        <item><title>Project discovery</title><link>https://www.opensourceprojects.dev/post/floorplan?utm_source=test</link><pubDate>Fri, 27 Nov 2026 00:00:00 GMT</pubDate><description>Full article body</description></item>
+        <item><title>Duplicate</title><link>https://www.opensourceprojects.dev/post/floorplan</link><pubDate>Fri, 27 Nov 2026 00:00:00 GMT</pubDate></item>
+        <item><title>Offsite</title><link>https://example.org/post/floorplan</link><pubDate>Fri, 27 Nov 2026 00:00:00 GMT</pubDate></item>
+        </channel></rss>"""
+        [story] = m.parse_feed(publisher, rss, publisher.feed)
+        self.assertEqual(story["sourceId"], entry["id"])
+        self.assertEqual(story["url"], "https://www.opensourceprojects.dev/post/floorplan")
+        self.assertNotIn("Full article body", json.dumps(story))
+        atom = b"""<feed xmlns="http://www.w3.org/2005/Atom">
+        <entry><title>Another project</title><link rel="alternate" href="/post/zword"/><published>2026-11-27T00:00:00Z</published></entry>
+        </feed>"""
+        [alternative] = m.parse_feed(publisher, atom, "https://www.opensourceprojects.dev/feed.xml")
+        self.assertEqual(alternative["url"], "https://www.opensourceprojects.dev/post/zword")
+        self.assertEqual(m.refresh_source(publisher, fetcher=lambda *args: (rss, publisher.feed)),
+                         (publisher.id, "ok", [story]))
+
     def test_rss_strips_non_metadata_and_dedupes(self):
         rows = m.parse_feed(source, RSS, source.feed)
         self.assertEqual(len(rows), 3)
