@@ -91,7 +91,9 @@ def approved_creator(tag):
 def approved_recovery():
     recovery, card, _ = recovery_references()
     url = f"{DOWNLOADS}/{RECOVERY_TAG}/{RECOVERY_ISO}"
-    links = re.findall(r"\]\(([^()\s]*" + re.escape(RECOVERY_ISO) + r")\)", card)
+    _, card = card.split("<!-- INTA:PRODUCT-RELEASES:START -->")
+    links = [url for url in re.findall(r"\]\(([^()\s]+)\)", card)
+             if re.split(r"[?#]", url, maxsplit=1)[0].rsplit("/", 1)[-1] == RECOVERY_ISO]
     if (recovery["version"] != "2026-11-28.2" or links != [url]
             or [asset["file"] for asset in recovery["downloads"]].count(RECOVERY_ISO) != 1):
         raise ValueError("Recovery ISO references changed")
