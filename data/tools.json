@@ -3569,7 +3569,7 @@
     "downloadUrl": "https://learn.microsoft.com/en-us/windows/configuration/point-in-time-restore",
     "docsUrl": "https://learn.microsoft.com/en-us/windows/configuration/point-in-time-restore",
     "sourceUrl": "https://learn.microsoft.com/en-us/windows/configuration/point-in-time-restore",
-    "reviewedAt": "2026-11-26",
+    "reviewedAt": "2026-12-23",
     "tier": "evaluate",
     "tags": [
       "preview",
@@ -3578,13 +3578,13 @@
       "vss",
       "built-in"
     ],
-    "cautions": "Preview: rollback includes local user files, apps, settings, passwords, certificates and keys; changes after the selected point can be lost. The documented local restore runs in the recovery environment and needs the BitLocker recovery key on encrypted volumes. Local snapshots depend on disk space and idle time; they are not an independent backup.",
+    "cautions": "Preview: only the Windows OS volume is restored, including local files, apps, settings, passwords, certificates and keys. Changes after the selected point can be lost. First preserve current files independently and verify the desired snapshot exists; other volumes are not restored. Check for EFS-encrypted files (which can prevent restoration), sufficient free disk space, stable power and access to the BitLocker recovery key before proceeding in WinRE. Recent security updates and policy settings may need revalidation afterward. Local snapshots are not independent backups.",
     "provenance": [
       "Current Microsoft recovery guidance",
       "https://learn.microsoft.com/en-us/windows/configuration/point-in-time-restore",
       "https://learn.microsoft.com/en-us/windows/configuration/windows-device-recovery-framework"
     ],
-    "evidenceStatus": "Official requirements and scope reviewed; no INTA boot or restore test is claimed."
+    "evidenceStatus": "Microsoft Learn limitations and recovery prerequisites reviewed; no INTA boot or restore test is claimed."
   },
   {
     "id": "setupdiag",
