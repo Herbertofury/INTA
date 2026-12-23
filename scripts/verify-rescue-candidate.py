@@ -3,7 +3,9 @@
 import argparse
 import hashlib
 import json
+import os
 import re
+import stat
 import subprocess
 import zipfile
 from pathlib import Path
@@ -94,16 +96,38 @@ def validate_boot_provenance(run, artifact, jobs, repository, run_id, artifact_i
     _require_steps(jobs, "retest", run_id, source, BOOT_STEPS)
 
 
+def _proof_identity(info):
+    identity = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+    if (not stat.S_ISREG(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            or None in identity or not info.st_ino or info.st_size <= 0):
+        raise ValueError("Boot proof must be a nonempty regular file with a stable identity")
+    return identity
+
+
 def verify_boot_archive(archive, digest, repository, run_id, artifact_id, source, candidate_digest):
-    """Read only exact proof members after checking the complete immutable ZIP."""
+    """Hash and inspect the same read-only handle, then check identity before returning."""
     valid_sha(digest, 64)
-    hasher = hashlib.sha256()
-    with Path(archive).open("rb") as stream:
+    path = Path(archive)
+    identity = _proof_identity(path.lstat())
+    flags = getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    with open(path, "rb", opener=lambda name, mode: os.open(name, mode | flags)) as stream:
+        if _proof_identity(os.fstat(stream.fileno())) != identity:
+            raise ValueError("Boot proof archive changed before verification")
+        hasher = hashlib.sha256()
         for block in iter(lambda: stream.read(1024 * 1024), b""):
             hasher.update(block)
-    if hasher.hexdigest() != digest:
-        raise ValueError("Downloaded boot proof archive checksum does not match")
-    with zipfile.ZipFile(archive) as proof:
+        if hasher.hexdigest() != digest:
+            raise ValueError("Downloaded boot proof archive checksum does not match")
+        stream.seek(0)
+        hashes = _read_boot_records(stream, repository, run_id, artifact_id, source, candidate_digest)
+        if (_proof_identity(os.fstat(stream.fileno())) != identity
+                or _proof_identity(path.lstat()) != identity):
+            raise ValueError("Boot proof archive changed during verification")
+        return hashes
+
+
+def _read_boot_records(stream, repository, run_id, artifact_id, source, candidate_digest):
+    with zipfile.ZipFile(stream) as proof:
         names = proof.namelist()
         def read(name):
             if names.count(name) != 1:

@@ -1,12 +1,13 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Windows.Forms.Automation;
 using Inta.Desktop.Tweaks;
 
 namespace INTA.Desktop;
 
 internal sealed class FavoriteTweaksWindow : Form
 {
-    private readonly FavoriteTweaks _favorites = new(AppContext.BaseDirectory);
+    private readonly FavoriteTweaks _favorites;
     private readonly bool _highContrast = SystemInformation.HighContrast;
     private readonly Version _version = Environment.OSVersion.Version;
     private readonly FlowLayoutPanel _cards = new()
@@ -14,11 +15,12 @@ internal sealed class FavoriteTweaksWindow : Form
         Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false,
         AccessibleName = "Favorite tweak cards"
     };
-    private readonly Label _feedback = new() { Dock = DockStyle.Fill, AutoSize = true, AccessibleName = "Favorite Tweaks status" };
+    private readonly Label _feedback = new() { Dock = DockStyle.Fill, AutoSize = true, LiveSetting = AutomationLiveSetting.Polite };
     private readonly Dictionary<FavoriteTweak, Panel> _panels = new();
 
-    internal FavoriteTweaksWindow()
+    internal FavoriteTweaksWindow(FavoriteTweaks? favorites)
     {
+        _favorites = favorites ?? new FavoriteTweaks(AppContext.BaseDirectory);
         Text = "INTA Desktop · System Optimization";
         StartPosition = FormStartPosition.CenterParent;
         Size = new Size(800, 615);
@@ -37,6 +39,7 @@ internal sealed class FavoriteTweaksWindow : Form
         layout.Controls.Add(new Label { Text = "Favorite Tweaks  /  Bookmarks stay on this device", AutoSize = true, Font = new Font(Font.FontFamily, 12F, FontStyle.Bold), Margin = new Padding(3, 4, 3, 12) }, 0, 1);
         layout.Controls.Add(_cards, 0, 2);
         _feedback.Padding = new Padding(3, 6, 3, 0);
+        _feedback.TextChanged += (_, _) => _feedback.AccessibleName = "Favorite Tweaks status: " + _feedback.Text;
         _feedback.Text = FavoriteTweaks.BookmarkDescription;
         layout.Controls.Add(_feedback, 0, 3);
         Controls.Add(layout);
@@ -59,7 +62,8 @@ internal sealed class FavoriteTweaksWindow : Form
     private void AddCard(FavoriteTweak card)
     {
         var isEndTask = card == FavoriteTweaks.TaskbarEndTask;
-        var panel = new Panel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(13), Margin = new Padding(0, 0, 0, 8) };
+        // WinForms breaks TabIndex ties by child order, including after pin reordering.
+        var panel = new Panel { AutoSize = true, TabIndex = 0, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(13), Margin = new Padding(0, 0, 0, 8) };
         if (!_highContrast) panel.BackColor = Color.FromArgb(29, 33, 44);
         var body = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, RowCount = 4 };
         body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -80,8 +84,8 @@ internal sealed class FavoriteTweaksWindow : Form
             var route = FavoriteTweaks.SettingsUri(_version);
             if (route.Length != 0)
                 actions.Controls.Add(ActionButton(FavoriteTweaks.SettingsAction, () =>
-                    OpenRoute(route, "Opened Windows Settings. INTA did not change the preference.")));
-            actions.Controls.Add(ActionButton("Microsoft guidance", () => OpenRoute(FavoriteTweaks.EndTaskHelp, "Opened Microsoft guidance.")));
+                    OpenRoute(route, "Requested Windows Settings. INTA did not change the preference.")));
+            actions.Controls.Add(ActionButton("Microsoft guidance", () => OpenRoute(FavoriteTweaks.EndTaskHelp, "Requested Microsoft guidance in your browser.")));
         }
         var pin = new CheckBox
         {
@@ -93,7 +97,7 @@ internal sealed class FavoriteTweaksWindow : Form
             var stored = _favorites.SetPinned(card, pin.Checked);
             foreach (var next in _favorites.Rows().Reverse()) _cards.Controls.SetChildIndex(_panels[next], 0);
             _feedback.Text = stored ? "Favorite changed. No Windows setting was changed."
-                : "Favorite changed for this session only. Portable storage is unavailable.";
+                : "Couldn’t save the bookmark. The change applies to this session only.";
         };
         actions.Controls.Add(pin);
         body.Controls.Add(actions, 0, 3);

@@ -129,6 +129,17 @@ function resetOwnedOutput(directory, markerRelative) {
   ensureDirectory(directory);
 }
 
+// This guard owns only the canonical entry tag, not the rest of the module graph.
+export function stampBareCustomerEntry(html, readEmittedModule) {
+  const tags = [...html.matchAll(/^[\t ]*<script type="module" src="customer-site\.mjs(\?[^"\r\n]+)?"><\/script>[\t ]*$/gmu)];
+  const bare = tags.find(tag => !tag[1]);
+  if (!bare) return html;
+  if (tags.length !== 1) throw Error('Ambiguous Customer entry module tags.');
+  const stamp = createHash('sha256').update(readEmittedModule()).digest('hex').slice(0, 12);
+  return html.slice(0, bare.index) + bare[0].replace('customer-site.mjs"', 'customer-site.mjs?v=' + stamp + '"')
+    + html.slice(bare.index + bare[0].length);
+}
+
 function buildClient(destination, version) {
   ensureDirectory(destination);
   for (const item of readdirSync(SOURCE, {withFileTypes: true})) {
@@ -141,6 +152,12 @@ function buildClient(destination, version) {
       const content = readFileSync(input, 'utf8').replace(references, (_, quote, path) => `${quote}${path}?v=${version}${quote}`);
       writeFileSync(output, content);
     } else copy(input, output);
+  }
+  const indexPath = join(destination, 'index.html');
+  if (regularFile(indexPath)) {
+    const html = readFileSync(indexPath, 'utf8');
+    const stamped = stampBareCustomerEntry(html, () => readFileSync(join(destination, 'customer-site.mjs')));
+    if (stamped !== html) writeFileSync(indexPath, stamped);
   }
   copyTree(join(SOURCE, 'assets'), join(destination, 'assets'));
   copyTree(join(SOURCE, 'core'), join(destination, 'core'));

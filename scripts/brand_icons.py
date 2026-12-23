@@ -100,7 +100,10 @@ def validate_registry(registry: dict, root: Path = ROOT) -> list[str]:
     errors = []
     brands = registry.get('brands', [])
     ids = [b.get('id') for b in brands]
-    if len(ids) != len(set(ids)):
+    valid_ids = [identity for identity in ids if isinstance(identity, str) and identity.strip()]
+    if len(valid_ids) != len(ids):
+        errors.append('Brand identities must be nonempty text')
+    if len(valid_ids) != len(set(valid_ids)):
         errors.append('Duplicate brand identity')
     for b in brands:
         if 'inlineIcon' in b and not isinstance(b['inlineIcon'], bool):
