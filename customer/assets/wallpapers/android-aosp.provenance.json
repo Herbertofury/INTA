@@ -1,0 +1,15 @@
+{
+  "asset": "android-aosp.png",
+  "description": "AOSP framework default wallpaper; representative of the Android preset, not a claim about individual OEM devices.",
+  "source": "https://github.com/aosp-mirror/platform_frameworks_base/blob/1cdfff555f4a21f71ccc978290e2e212e2f8b168/core/res/res/drawable-nodpi/default_wallpaper.png",
+  "upstreamGitBlob": "f366ce667f31642f6af28ce3a3d27953bd61153b",
+  "sha256": "4e18bbf114e4af69fccfae67d16ab18b740356108d403f3cd2a198a9d9cec066",
+  "bytes": 759105,
+  "license": "Apache-2.0",
+  "notice": "android-aosp.NOTICE.txt",
+  "noticeSource": "https://github.com/aosp-mirror/platform_frameworks_base/blob/1cdfff555f4a21f71ccc978290e2e212e2f8b168/core/res/NOTICE",
+  "noticeGitBlob": "c5b1efa7aac764ae6d8da63476a2d5cec02a6a5d",
+  "noticeSha256": "38751245389e1e23f73e6f5384b5cbe7fa972cc4410c5adc9c04b082a0b9561a",
+  "licenseDefinition": "https://github.com/aosp-mirror/platform_frameworks_base/blob/1cdfff555f4a21f71ccc978290e2e212e2f8b168/core/res/Android.bp",
+  "modifications": "None; unchanged upstream image."
+}

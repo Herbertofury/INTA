@@ -358,3 +358,8 @@
 .inta-workstation:is([data-os=linux],[data-os=windows-7],[data-os=windows-8],[data-os=windows-10],[data-os=windows-11],[data-os=windows]) .ws-welcome{color:#fff8ef;opacity:1;text-shadow:0 1px 3px #102239b3,0 3px 18px #15253e66}
 .inta-workstation:is([data-os=linux],[data-os=windows-7],[data-os=windows-8],[data-os=windows-10],[data-os=windows-11],[data-os=windows]) .ws-welcome small{color:#f1edf5;text-shadow:0 1px 3px #102239d9}
 .inta-workstation[data-os=unknown] .ws-welcome,.inta-workstation[data-os=unknown] .ws-welcome small{color:#11242a}
+
+/* Original AOSP wallpaper; source and license in assets/wallpapers. */
+.inta-workstation[data-os=android] .ws-wallpaper{background: url("./assets/wallpapers/android-aosp.png") center / cover no-repeat #20354a}
+.inta-workstation[data-os=android] .ws-wallpaper::before,.inta-workstation[data-os=android] .ws-wallpaper::after{content:none}
+.inta-workstation[data-os=android] .ws-wallpaper :is(.ws-hill,.ws-cloud){display:none}
