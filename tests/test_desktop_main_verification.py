@@ -1,0 +1,90 @@
+"""Verify exact merged-main Windows packaging, without enabling release writes."""
+from pathlib import Path
+import re
+import unittest
+
+
+WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/inta-desktop-release.yml"
+
+
+def event(source, name):
+    match = re.search(rf"^  {name}:\n((?:    [^\n]*\n|\n)*)", source, re.MULTILINE)
+    if not match:
+        raise AssertionError(f"Missing {name} trigger")
+    return match[1]
+
+
+def paths(block):
+    match = re.search(r"^    paths:\n((?:      - [^\n]+\n)+)", block, re.MULTILINE)
+    if not match:
+        raise AssertionError("Missing scoped paths")
+    return match[1].splitlines()
+
+
+class DesktopMainVerification(unittest.TestCase):
+    def setUp(self):
+        self.source = WORKFLOW.read_text(encoding="utf8")
+
+    def test_main_push_runs_same_scoped_fixture_as_review(self):
+        review = event(self.source, "pull_request")
+        push = event(self.source, "push")
+        self.assertIn("    branches: [main]\n", push)
+        self.assertEqual(paths(review), paths(push))
+        for path in ("native/**", "tests/verify_desktop_startup_dialog.ps1",
+                     "tests/test_desktop_main_verification.py",
+                     ".github/workflows/inta-desktop-release.yml"):
+            self.assertIn(f"      - '{path}'", paths(push))
+        self.assertIn("  workflow_dispatch:\n", self.source)
+
+    def test_cleanup_selection_fixture_runs_on_pr_and_main(self):
+        for trigger in ("pull_request", "push"):
+            self.assertIn("      - 'tests/verify_cleanup_selection.ps1'", paths(event(self.source, trigger)))
+        start = self.source.index("      - name: Verify cleanup review selection with inert records")
+        end = self.source.index("      - name:", start + 1)
+        block = self.source[start:end]
+        self.assertIn("shell: pwsh", block)
+        self.assertIn("./tests/verify_cleanup_selection.ps1", block)
+        self.assertIn("No cleanup actions.", block)
+        self.assertIn("$result.Count -ne 1", block)
+        self.assertNotIn("cleanup --approve", block)
+
+    def test_development_update_fixture_runs_on_pr_and_main(self):
+        for trigger in ("pull_request", "push"):
+            self.assertIn("      - 'tests/verify_development_updates.ps1'", paths(event(self.source, trigger)))
+        start = self.source.index("      - name: Verify obsolete development update offers with inert callbacks")
+        end = self.source.index("      - name:", start + 1)
+        block = self.source[start:end]
+        self.assertIn("shell: pwsh", block)
+        self.assertIn("./tests/verify_development_updates.ps1", block)
+        self.assertIn("no process or live watcher.", block)
+        self.assertIn("$result.Count -ne 1", block)
+
+    def test_integrated_state_fixture_runs_on_pr_and_main(self):
+        for trigger in ("pull_request", "push"):
+            self.assertIn("      - 'tests/verify_integrated_state.ps1'", paths(event(self.source, trigger)))
+        start = self.source.index("      - name: Verify isolated native integration test state")
+        end = self.source.index("      - name:", start + 1)
+        block = self.source[start:end]
+        self.assertIn("shell: pwsh", block)
+        self.assertIn("./tests/verify_integrated_state.ps1", block)
+        self.assertIn("24 isolated preflight and launch-boundary cases", block)
+        self.assertIn("$result.Count -ne 1", block)
+
+    def test_exact_event_revision_is_checked_before_fixture(self):
+        proof = self.source.index("      - name: Verify the exact workflow event checkout")
+        package = self.source.index("      - name: Build a signed fixture and exercise the entire package")
+        self.assertLess(proof, package)
+        block = self.source[proof:package]
+        self.assertIn("git rev-parse HEAD", block)
+        self.assertIn("$commit -cne $env:GITHUB_SHA", block)
+        self.assertIn("git rev-parse 'HEAD^{tree}'", block)
+
+    def test_disposable_verification_has_no_release_write(self):
+        self.assertIn("permissions:\n  contents: read\njobs:", self.source)
+        self.assertIn("runs-on: windows-latest", self.source)
+        self.assertIn("persist-credentials: false", self.source)
+        self.assertIn("CN=INTA disposable build test", self.source)
+        self.assertIn("-KeyExportPolicy NonExportable", self.source)
+        self.assertIn("$env:RUNNER_TEMP 'inta-release'", self.source)
+        self.assertIn("tests/verify_desktop_startup_dialog.ps1 -DisposablePortableZip", self.source)
+        self.assertNotRegex(self.source, r"(?i)(?:gh\s+release\s+(?:create|upload)|contents:\s*write|upload-artifact@|secrets\.)")

@@ -16,6 +16,10 @@ output = Path(sys.argv[2]).resolve()
 if output.exists():
     raise FileExistsError(output)
 
+# msilib uses this flag for the MSI platform template, not the install-time OS check.
+if getattr(msilib, "AMD64", False) is not True:
+    raise ValueError("INTA Desktop requires x64 Python 3.8-3.12 with msilib to build its x64 MSI.")
+
 
 def guid(key):
     return (

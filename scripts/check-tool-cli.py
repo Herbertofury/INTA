@@ -87,10 +87,10 @@ def audit(catalog, ledger, now=None):
         raise ValueError("coverage refers to a tool that isn't in the catalog")
     rows = {}
     for tool_id in sorted(ids):
-        entry = entries.get(tool_id)
-        if entry is None:
+        if tool_id not in entries:
             rows[tool_id] = {"status": "needs-tool-review", "tested": [], "candidate": [], "missing": []}
             continue
+        entry = entries[tool_id]
         if not isinstance(entry, dict) or entry.get("scope") not in {"partial", "complete"}:
             raise ValueError(f"{tool_id}: invalid reviewed scope")
         required = entry.get("requiredOperations")
@@ -192,6 +192,8 @@ def main(argv=None):
     parser.add_argument("--artifact-sha256")
     parser.add_argument("--preview", action="store_true", help="explicitly allow an unexpired local read-only test preview")
     args = parser.parse_args(argv)
+    if not args.require_operation and (args.version is not None or args.artifact_sha256 is not None):
+        parser.error("--version and --artifact-sha256 are valid only with --require-operation")
     if args.preview and not args.require_operation:
         parser.error("--preview is valid only for an exact operation")
     if (args.require_full or args.require_operation) and not slug(args.platform):
@@ -214,7 +216,10 @@ def main(argv=None):
         row = report["tools"].get(tool, {"status": "unknown-tool", "tested": []})
         bindings = row.get("bindings", {})
         if args.require_full:
-            ready = row["status"] == "ready" and all(item["platform"] == args.platform for item in bindings.values())
+            fingerprints = {(item["platform"], item["version"], item["artifactSha256"])
+                            for item in bindings.values()}
+            ready = (row["status"] == "ready" and len(fingerprints) == 1
+                     and next(iter(fingerprints))[0] == args.platform)
         else:
             item = bindings.get(args.require_operation[1])
             if item is None and args.preview:
