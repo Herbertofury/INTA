@@ -227,6 +227,25 @@ def check_service_fix_return(page, html):
         page.set_viewport_size(size)
         page.goto(directory)
         expect(target).to_be_visible()
+        page.evaluate("""() => {
+            const trace = [];
+            const nav = window.navigation;
+            window.__intaServiceFixTrace = trace;
+            document.addEventListener('click', event => {
+                const link = event.target.closest?.('a[data-service-fix]');
+                if (link) trace.push({click: link.dataset.serviceFix, trusted: event.isTrusted,
+                    hash: link.hash, entry: nav?.currentEntry?.index});
+            }, {capture: true});
+            nav?.addEventListener('navigate', event => {
+                const source = event.sourceElement?.closest('a');
+                trace.push({navigate: event.navigationType, from: location.hash,
+                    destination: new URL(event.destination.url).hash,
+                    entry: nav.currentEntry?.index, destinationIndex: event.destination.index,
+                    source: source?.dataset.serviceFix, sourceHash: source?.hash,
+                    trusted: event.isTrusted, userInitiated: event.userInitiated,
+                    hashChange: event.hashChange});
+            });
+        }""")
         entries = page.evaluate("history.length")
         if touch:
             target.tap()
@@ -236,7 +255,18 @@ def check_service_fix_return(page, html):
             expect(page).to_have_url(re.compile(r"#job/intake-triage\?section=fix-triage-clock-breaks-signin$"))
             page.go_back()
             expect(page).to_have_url(directory)
-            expect(target).to_be_focused()
+            try:
+                expect(target).to_be_focused()
+            except AssertionError:
+                print("Service Map focus diagnostic:", page.evaluate("""() => ({
+                    trace: window.__intaServiceFixTrace || [],
+                    activeTag: document.activeElement?.tagName,
+                    activeId: document.activeElement?.id,
+                    activeFix: document.activeElement?.dataset.serviceFix,
+                    entry: window.navigation?.currentEntry?.index,
+                    currentHash: location.hash
+                })"""), "touch:", touch, flush=True)
+                raise
             expect(target).to_be_in_viewport()
             assert page.evaluate("history.length") == entries + 1
             page.go_forward()
