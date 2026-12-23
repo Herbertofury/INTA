@@ -178,7 +178,13 @@ internal static class Launch {
 #if CLI || VERIFY
             Console.Error.WriteLine("INTA: "+e.Message);
 #else
-            MessageBox.Show(e.Message,"INTA could not start",MessageBoxButtons.OK,MessageBoxIcon.Error);
+            string message = e.Message;
+            if (e is FileNotFoundException || e is DirectoryNotFoundException) {
+                message += Environment.NewLine + Environment.NewLine +
+                    "Portable ZIP: Extract the entire archive to a new folder, then open INTA Desktop.exe from that folder." + Environment.NewLine +
+                    "MSI install: Open INTA Desktop from Start under the account that installed it. If it still fails, use the MSI from the same INTA Desktop release.";
+            }
+            MessageBox.Show(message,"INTA could not start",MessageBoxButtons.OK,MessageBoxIcon.Error);
 #endif
             return 1;
         }
