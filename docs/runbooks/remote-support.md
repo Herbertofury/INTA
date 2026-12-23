@@ -227,7 +227,7 @@ Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' 
 
 ### 08 · Close and verify
 
-- [ ] Ask the user to perform the original task, end the session, and remove temporary access if it was created only for this case. Confirm any approved persistent agent remains assigned to the correct customer and that the user knows how to contact support again.
+- [ ] Ask the user to perform the original task, end the session, and remove temporary access if it was created only for this case. For [Windows](https://www.microsoft.com/windows) <a href="https://apps.microsoft.com/detail/9P7BP5VNWKX5" title="Open Microsoft Quick Assist official download or service page" aria-label="Open Microsoft Quick Assist official download or service page" data-inta-brand="quick-assist"><img src="https://raw.githubusercontent.com/Herbertofury/INTA/main/assets/brand-icons/4538691198fe0ea7526e.png" alt="Microsoft Quick Assist official page" width="18" height="18" valign="middle" /></a> [Quick Assist](https://learn.microsoft.com/en-us/windows/client-management/client-tools/quick-assist), have the person receiving help select **Leave** to end the session. **Cancel control** stops remote input but does not end screen sharing. Confirm sharing is no longer active before recording the session as ended. Confirm any approved persistent agent remains assigned to the correct customer and that the user knows how to contact support again.
 
 <a id="step-leave-evidence-that-access-matches-the-agreement"></a>
 

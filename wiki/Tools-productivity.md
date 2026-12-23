@@ -314,7 +314,7 @@ Lightweight [Windows](https://www.microsoft.com/windows) document reader with a 
 | **Access / pricing** | Free and open source under GPL-3.0 |
 | **Selection role** | Core |
 
-> **Before using it:** Use a small known-good document and the intended queue, paper size and scaling. The stable route is 3.6.1; rolling documentation also describes 3.7 preview features, which must not be assumed available in the stable build. Check physical output after submission.
+> **Before using it:** Use a small known-good document and the intended queue, paper size and scaling. The stable route is 3.6.1; rolling documentation also describes 3.7 preview features, which must not be assumed available in the stable build. Check physical output after submission. For a shared portable kit, use a synthetic PDF: <a href="https://www.sumatrapdfreader.org/download-free-pdf-viewer" title="Open SumatraPDF official download or service page" aria-label="Open SumatraPDF official download or service page" data-inta-brand="sumatrapdf"><img src="https://raw.githubusercontent.com/Herbertofury/INTA/main/assets/brand-icons/29ba69801220e4201b7d.png" alt="SumatraPDF official page" width="18" height="18" valign="middle" /></a> [SumatraPDF](https://www.sumatrapdfreader.org/) can retain document paths in `SumatraPDF-settings.txt` beside the executable and document thumbnails in `sumatrapdfcache`. Do not redistribute those files from a used kit.
 
 <details>
 <summary>Source, review date, and selection history</summary>
@@ -326,6 +326,8 @@ Lightweight [Windows](https://www.microsoft.com/windows) document reader with a 
   - Current primary documentation and publisher acquisition sources
   - https://www.sumatrapdfreader.org/download-free-pdf-viewer
   - https://www.sumatrapdfreader.org/docs/Installation
+  - https://www.sumatrapdfreader.org/settings/settings3-6
+  - https://www.sumatrapdfreader.org/docs/How-we-store-settings
   - https://github.com/sumatrapdfreader/sumatrapdf/blob/master/COPYING
 
 </details>

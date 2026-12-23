@@ -161,22 +161,26 @@ namespace Inta.Desktop
                     maintenanceRows = BuildOptimizationRows();
                     RenderMaintenanceRows(identity);
                     if (optimizationRows.Count != 0) return;
+                    var initialDetail = detailRequest;
                     try {
                         var result = await core.Read(new[] { "tweak", "list" }, token);
                         if (token.IsCancellationRequested) return;
-                        foreach (var item in Json.Array(result).Select(Json.Object))
-                        {
-                            string id = Json.Text(item, "id");
-                            if (id.Length != 0)
-                                optimizationRows[id] = new Entry { Kind = "setting", Id = id,
-                                    Title = Json.Text(item, "setting"), Subtitle = Json.Text(item, "effect"), Data = item };
-                        }
-                        maintenanceRows = BuildOptimizationRows();
+                        var settings = Json.Array(result).Select(Json.Object).Select(item => new Entry {
+                            Kind = "setting", Id = Json.Text(item, "id"), Title = Json.Text(item, "setting"),
+                            Subtitle = Json.Text(item, "effect"), Data = item
+                        }).Where(entry => entry.Id.Length != 0).ToList();
+                        foreach (var row in settings) optimizationRows[row.Id] = row;
+                        // Rebuilding the fixed rows would reselect them and cancel an
+                        // in-flight detail request. Subviews use the cache on return.
+                        if (optimizationMode != null) return;
+                        maintenanceRows.AddRange(OrderedOptimizationSettings());
                     }
                     catch (OperationCanceledException) { return; }
                     catch (Exception) {
-                        if (!token.IsCancellationRequested)
+                        if (token.IsCancellationRequested || optimizationMode != null) return;
+                        if (Object.ReferenceEquals(initialDetail, detailRequest))
                             Status("Favorite Tweaks and the read-only diagnostic paths are available. The Explorer settings backend did not respond.");
+                        else count.Text += " · Explorer settings unavailable";
                         return;
                     }
                     break;
@@ -198,7 +202,12 @@ namespace Inta.Desktop
                 MaintainDiagnostic("power", true), MaintainDiagnostic("performance", true),
                 MaintenanceAction("favorite-tweaks", "Favorite Tweaks", "Local INTA bookmarks and Windows taskbar preferences", false),
                 MaintenanceAction("setting-profiles", "Setting profiles", "Explicitly preview a reviewed setting profile", false)
-            }).Concat(optimizationRows.Values.OrderBy(row => row.Title, StringComparer.CurrentCultureIgnoreCase)).ToList();
+            }).Concat(OrderedOptimizationSettings()).ToList();
+        }
+
+        private IEnumerable<Entry> OrderedOptimizationSettings()
+        {
+            return optimizationRows.Values.OrderBy(row => row.Title, StringComparer.CurrentCultureIgnoreCase);
         }
 
         private void RenderMaintenanceRows(MaintenanceIdentity identity)

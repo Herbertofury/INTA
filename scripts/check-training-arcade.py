@@ -3,9 +3,17 @@
 from pathlib import Path
 
 
+def checklist_snapshot(page):
+    count = page.locator('#progress-count').inner_text()
+    checked = page.locator('.mission-check input[data-check-index]:checked').evaluate_all(
+        "inputs => inputs.map(input => [input.dataset.checkJob, input.dataset.checkIndex])")
+    return count, sorted(checked)
+
+
 def check_training_arcade(page, html: Path, output: Path):
     location = html.resolve().as_uri()
     page.goto(location + '#checklist')
+    before = checklist_snapshot(page)
     page.locator('.mission-training').get_by_role('link', name='Defense Circuit').click()
     page.get_by_role('heading', name='Defense Circuit', exact=True).wait_for()
     start = page.locator('button[data-dc-action="start"]')
@@ -25,7 +33,7 @@ def check_training_arcade(page, html: Path, output: Path):
     page.reload()
     assert encounter.is_visible(), 'The current Defense Circuit run should survive reload'
     page.goto(location + '#checklist')
-    before = page.locator('#progress-count').inner_text()
+    assert checklist_snapshot(page) == before, 'Defense Circuit changed checklist progress'
     page.locator('.mission-training').get_by_role('link',name='Packet Duel').click()
     page.get_by_role('heading', name='Packet Duel',exact=True).wait_for()
     page.set_viewport_size({'width':1440,'height':1000})
@@ -41,5 +49,5 @@ def check_training_arcade(page, html: Path, output: Path):
     page.evaluate('window.scrollTo(0,0)')
     page.screenshot(path=output / 'packet-duel-mobile.png')
     page.goto(location + '#checklist')
-    assert page.locator('#progress-count').inner_text() == before
+    assert checklist_snapshot(page) == before, 'Packet Duel changed checklist progress'
     page.set_viewport_size({'width':1440,'height':1000})
