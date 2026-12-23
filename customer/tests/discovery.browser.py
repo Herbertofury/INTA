@@ -240,6 +240,68 @@ def check_service_specialties_group(page, url, width):
     print(f'PASS Customer Services: named specialties group and four visible choices at {width}px')
 
 
+def check_virtual_browser_address_boundary(page, url):
+    """Never navigate to a silently truncated address or change forward history."""
+    errors = []
+    external = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+
+    def local_only(route):
+        if route.request.method != 'GET' or not route.request.url.startswith(url):
+            external.append(route.request.url)
+            route.abort()
+        elif route.request.resource_type in ('image', 'media'):
+            route.fulfill(status=204)
+        else:
+            route.continue_()
+
+    page.route('**/*', local_only)
+    page.add_init_script("""localStorage.setItem('inta.customer.preferences.v1',JSON.stringify({
+      companion:false,voice:false,sound:false,characterSounds:false,motion:'off',hints:false,
+      screensavers:false,activityBubbles:false
+    }))""")
+    page.goto(url + '#workstation')
+    root = page.locator('#workstation-root')
+    root.locator('.ws-desktop-icon[data-ws-app="browser"]').press('Enter')
+    address = root.get_by_role('textbox', name='Address or computer problem', exact=True)
+    expect(address).to_be_visible()
+    for value in ('inta://printer', 'inta://help'):
+        address.fill(value)
+        address.press('Enter')
+    root.get_by_role('button', name='Go back', exact=True).press('Enter')
+    expect(address).to_have_value('inta://printer')
+    forward = root.get_by_role('button', name='Go forward', exact=True)
+    expect(forward).to_be_enabled()
+    saved = page.evaluate("localStorage.getItem('inta.customer.browser.bookmarks.v1')")
+    prefix = 'https://example.invalid/'
+    edge = prefix + 'a' * (1000 - len(prefix))
+    original_page = root.locator('.ws-browser-content h3').inner_text()
+    for value in (edge + 'z' * 20, prefix + 'é' * 300):
+        address.fill('')
+        address.focus()
+        page.keyboard.insert_text(value)
+        expect(address).to_have_value(value[:1001])
+        address.press('Enter')
+        expect(root.locator('.ws-announcement')).to_contain_text('Use a shorter address')
+        expect(address).to_be_focused()
+        expect(root.locator('.ws-browser-content h3')).to_have_text(original_page)
+        expect(forward).to_be_enabled()
+        expect(root.locator('.ws-browser-outside')).to_have_count(0)
+        assert page.evaluate("localStorage.getItem('inta.customer.browser.bookmarks.v1')") == saved
+    address.fill(edge)
+    address.press('Enter')
+    expect(address).to_have_value(edge)
+    expect(root.get_by_role('link', name='Open example.invalid', exact=True)).to_have_attribute('href', edge)
+    expect(forward).to_be_disabled()
+    root.get_by_role('button', name='Go back', exact=True).press('Enter')
+    expect(address).to_have_value('inta://printer')
+    root.get_by_role('button', name='Go forward', exact=True).press('Enter')
+    expect(address).to_have_value(edge)
+    expect(root.get_by_role('link', name='Open example.invalid', exact=True)).to_have_attribute('href', edge)
+    assert not external and not errors, (external, errors)
+    print('PASS virtual browser: oversized paste/encoded address refused; exact history preserved')
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--browser', required=True)
@@ -271,6 +333,10 @@ def main():
             with browser.new_context(viewport={'width': 320, 'height': 568},
                                      reduced_motion='reduce', service_workers='block') as context:
                 check_personalize_escape(
+                    context.new_page(), f'http://127.0.0.1:{service.server_port}/')
+            with browser.new_context(viewport={'width': 1280, 'height': 900},
+                                     reduced_motion='reduce', service_workers='block') as context:
+                check_virtual_browser_address_boundary(
                     context.new_page(), f'http://127.0.0.1:{service.server_port}/')
             browser.close()
     finally:

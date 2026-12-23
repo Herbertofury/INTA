@@ -9,10 +9,13 @@ export const LOCAL_PAGES = Object.freeze({
   downloads: 'Downloads',
   settings: 'Browser settings',
 });
+export const MAX_LOCAL_ADDRESS = 1000;
 export const LOCAL_BOOKMARKS = Object.freeze(['inta://home', 'inta://help', 'inta://printer']);
 
 export function resolveLocalAddress(input) {
-  const address = String(input ?? '').trim().slice(0, 1000);
+  const address = String(input ?? '').trim();
+  const tooLong = () => ({ kind: 'invalid', address: address.slice(0, MAX_LOCAL_ADDRESS), title: 'Address is too long', reason: 'length' });
+  if (address.length > MAX_LOCAL_ADDRESS) return tooLong();
   const key = address.replace(/^inta:\/\//i, '').replace(/^\/+|\/+$/g, '').toLowerCase();
   if (Object.hasOwn(LOCAL_PAGES, key)) return { kind: 'local', address: `inta://${key}`, page: key, title: LOCAL_PAGES[key] };
   if (!address) return { kind: 'local', address: 'inta://home', page: 'home', title: LOCAL_PAGES.home };
@@ -20,6 +23,7 @@ export function resolveLocalAddress(input) {
     try {
       const url = new URL(/^https?:\/\//i.test(address) ? address : `https://${address}`);
       if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw Error('Invalid address');
+      if (url.href.length > MAX_LOCAL_ADDRESS) return tooLong();
       return { kind: 'external', address: url.href, title: url.hostname, url: url.href };
     } catch { return { kind: 'invalid', address, title: 'Check that address' }; }
   }
