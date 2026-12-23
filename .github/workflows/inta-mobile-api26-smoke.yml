@@ -16,6 +16,21 @@ on:
       - assets/inta-brand/application-192.png
       - native/optics/src/lib.rs
 
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/inta-mobile-api26-smoke.yml
+      - mobile/android/api26-smoke/**
+      - mobile/android/src/**
+      - mobile/android/tests/com/inta/mobile/JobStateTest.java
+      - mobile/android/tests/com/inta/mobile/JobBookTest.java
+      - mobile/android/tests/com/inta/mobile/JobTimelineTest.java
+      - mobile/android/AndroidManifest.xml
+      - mobile/android/build-preview.sh
+      - mobile/android/build-optics.sh
+      - assets/inta-brand/application-192.png
+      - native/optics/src/lib.rs
+
 permissions:
   contents: read
 
