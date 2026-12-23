@@ -103,3 +103,32 @@ class OfflineGuidesTests(unittest.TestCase):
         offline_guides(self.out)
         catalog = "[Catalog (online)](https://github.com/Herbertofury/INTA/blob/main/data/tools.json)\n"
         self.assertEqual(guide.read_text(), inert + catalog)
+
+    def test_maintainer_reference_without_bundled_data_has_explicit_online_target(self):
+        name = "Maintaining-the-Hub.md"
+        path = self.wiki / name
+        shutil.copyfile(ROOT / "wiki" / name, path)
+        source = path.read_text(encoding="utf8")
+        self.assertIn("[reputation-sources.json](../data/reputation-sources.json)", source)
+        self.assertTrue((ROOT / "data/reputation-sources.json").is_file())
+        offline_guides(self.out)
+        result = path.read_text(encoding="utf8")
+        self.assertIn("[reputation-sources.json (online)](https://github.com/Herbertofury/INTA/blob/main/data/reputation-sources.json)", result)
+        self.assertNotIn("](../data/reputation-sources.json)", result)
+        offline_guides(self.out)
+        self.assertEqual(path.read_text(encoding="utf8"), result)
+
+    def test_reputation_link_keeps_local_data_and_literal_examples(self):
+        page = self.wiki / "Home.md"
+        reference = "[Sources](../data/reputation-sources.json)"
+        inert = "`" + reference + "`\n    " + reference + "\n~~~md\n" + reference + "\n~~~\n"
+        page.write_text(reference + "\n" + inert, encoding="utf8")
+        data = self.out / "data"
+        data.mkdir()
+        (data / "reputation-sources.json").write_text("{}", encoding="utf8")
+        offline_guides(self.out)
+        self.assertEqual(page.read_text(encoding="utf8"), reference + "\n" + inert)
+        (data / "reputation-sources.json").unlink()
+        offline_guides(self.out)
+        self.assertEqual(page.read_text(encoding="utf8"),
+                         "[Sources (online)](https://github.com/Herbertofury/INTA/blob/main/data/reputation-sources.json)\n" + inert)
