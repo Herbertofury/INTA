@@ -42,6 +42,9 @@ try {
       $a = $text.IndexOf($portable, [StringComparison]::Ordinal)
       $b = $text.IndexOf($installed, [StringComparison]::Ordinal)
       if ($a -le 0 -or $b -lt ($a + $portable.Length) -or $text.Substring(0, $a) -notmatch 'manifest\.json') {
+        # A disposable runner path is not needed to diagnose this assertion.
+        $safeText = $text.Replace($temp, '<fixture>')
+        Write-Host "Dialog text for $loss (nodes=$($descendants.Count), portableIndex=$a, installedIndex=$b): $safeText"
         throw "Missing original diagnostic or recovery guidance for $loss"
       }
       $condition = [Windows.Automation.AndCondition]::new(
