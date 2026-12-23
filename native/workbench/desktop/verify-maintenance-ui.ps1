@@ -23,7 +23,15 @@ function Wait-Until([scriptblock]$Probe, [string]$Failure) {
     $until = [DateTime]::UtcNow.AddSeconds(20)
     do {
         $value = & $Probe
-        if ($null -ne $value -and $value -ne $false) { return $value }
+        if ($null -ne $value -and $value -ne $false) {
+            if ($value -is [Windows.Automation.AutomationElement] -and
+                $value.Current.ControlType -eq [Windows.Automation.ControlType]::ListItem) {
+                $row = $value.Current
+                Write-Host ("Maintenance row '{0}': enabled={1}, focusable={2}, offscreen={3}" -f
+                    $row.Name, $row.IsEnabled, $row.IsKeyboardFocusable, $row.IsOffscreen)
+            }
+            return $value
+        }
         Start-Sleep -Milliseconds 180
     } while ([DateTime]::UtcNow -lt $until)
     throw $Failure
@@ -48,6 +56,25 @@ function Start-Workspace {
         $launcher.Dispose()
     }
 }
+function Wait-BoundNavigation($Main, $Capabilities) {
+    # LoadCapabilities replaces the initial list with a new grouped view.
+    # This row exists only in that final view. Do not select or launch it.
+    if ($Capabilities -notcontains 'vm') { return }
+    $scope = [Windows.Automation.TreeScope]::Descendants
+    $name = [Windows.Automation.AutomationElement]::NameProperty
+    $navCondition = [Windows.Automation.PropertyCondition]::new($name, 'Workspace navigation')
+    $vmCondition = [Windows.Automation.AndCondition]::new(
+        [Windows.Automation.PropertyCondition]::new($name, 'Virtual machines'),
+        [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,
+            [Windows.Automation.ControlType]::ListItem))
+    $null = Wait-Until {
+        $rail = $Main.FindFirst($scope, $navCondition)
+        if ($null -ne $rail -and $rail.Current.IsEnabled) {
+            $ready = $rail.FindFirst($scope, $vmCondition)
+            if ($null -ne $ready -and $ready.Current.IsEnabled) { $ready }
+        }
+    } 'The capability-backed Workspace navigation did not finish loading.'
+}
 function Get-WorkspaceWindow {
     $main = Wait-Until {
         $app.Refresh()
@@ -55,6 +82,13 @@ function Get-WorkspaceWindow {
         if ($app.MainWindowHandle -ne 0) { [Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle) }
     } 'The shipping WPF window was not available.'
     if ($main.Current.Name -ne 'INTA Desktop') { throw "Unexpected Workbench window: $($main.Current.Name)" }
+    if ($throughLauncher) {
+        $version = & (Join-Path $entryDirectory 'inta.exe') version
+        if ($LASTEXITCODE -ne 0) { throw 'The verified Desktop CLI could not report its capabilities.' }
+        $desktop = $version | ConvertFrom-Json
+        if ($desktop.channel -ne 'desktop' -or $null -eq $desktop.capabilities) { throw 'Missing Desktop capabilities.' }
+        Wait-BoundNavigation $main $desktop.capabilities
+    }
     $main
 }
 try {

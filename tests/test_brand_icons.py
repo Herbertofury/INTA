@@ -6,10 +6,36 @@ from pathlib import Path
 import struct
 import sys
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from brand_icons import load_registry, portal_icons, resolve_brand, validate_registry
+
+
+class BrandIdentityValidationTests(unittest.TestCase):
+    def test_brand_id_is_nonempty_text_before_rendering(self):
+        raw = b'\x89PNG\r\n\x1a\nfixture'
+        asset = {'path': 'fixture.png', 'sha256': hashlib.sha256(raw).hexdigest(),
+                 'mimeType': 'image/png', 'width': 18, 'height': 18,
+                 'sourceUrl': 'https://example.org/icon.png'}
+        brand = {'id': 'sample-product', 'assetId': 'sample-icon',
+                 'downloadPage': 'https://example.org/product'}
+        with patch('brand_icons.Path') as path:
+            cached = path.return_value.__truediv__.return_value
+            cached.is_file.return_value = True
+            cached.read_bytes.return_value = raw
+            registry = {'brands': [brand], 'assets': {'sample-icon': asset}}
+            self.assertEqual(validate_registry(registry), [])
+            registry['brands'] = [brand, dict(brand)]
+            self.assertEqual(validate_registry(registry), ['Duplicate brand identity'])
+            for invalid in (None, '', ' \t ', False, 0, [], {}):
+                with self.subTest(invalid=invalid):
+                    registry['brands'] = [dict(brand, id=invalid)]
+                    self.assertEqual(validate_registry(registry),
+                                     ['Brand identities must be nonempty text'])
+            registry['brands'] = [{key: value for key, value in brand.items() if key != 'id'}]
+            self.assertEqual(validate_registry(registry), ['Brand identities must be nonempty text'])
 
 
 class BrandIconTests(unittest.TestCase):

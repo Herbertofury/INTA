@@ -1,10 +1,12 @@
 import hashlib
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from urllib.parse import parse_qs, urlsplit
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,6 +50,19 @@ class LocalAgentContract(unittest.TestCase):
         self.assertIn('("snap", "rollback")', source)
         self.assertIn("windows-update", source)
         self.assertIn("NormalizeHotFixId", source)
+
+    def test_install_guide_points_to_successful_main_builds(self):
+        guide = (ROOT / "agent" / "README.md").read_text(encoding="utf-8")
+        install = guide.split("## Install on Windows\n", 1)[1].split("\n## ", 1)[0]
+        links = re.findall(r"\]\((https://github\.com/[^)\s]+/actions/[^)\s]+)\)", install)
+        self.assertEqual(len(links), 1)
+        workflow = urlsplit(links[0])
+        self.assertEqual(workflow._replace(query="").geturl(),
+                         "https://github.com/Herbertofury/INTA/actions/workflows/local-agent.yml")
+        self.assertEqual(parse_qs(workflow.query), {"query": ["branch:main event:push is:success"]})
+        for name in ("inta-agent-win-x64", "install-agent.ps1",
+                     "inta-agent-win-x64.zip", "inta-agent-win-x64.zip.sha256"):
+            self.assertIn(f"`{name}`", install)
 
     def test_agent_artifact_packaging_creates_sha256_sidecar(self):
         with tempfile.TemporaryDirectory() as temp:

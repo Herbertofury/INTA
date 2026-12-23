@@ -14,8 +14,6 @@ from pathlib import Path
 from statistics import median
 from urllib.parse import parse_qs, urlsplit
 
-from playwright.sync_api import sync_playwright
-
 
 def check(value, message):
     if not value:
@@ -46,6 +44,40 @@ def choose_task(page, identity):
       ?.dataset.onlineWorkflow === identity''', arg=identity)
 
 
+def check_cleared_online_filters(page, expected_ids, task):
+    check(ids(page) == expected_ids, 'Clear did not restore the full directory in order')
+    check(page.locator('#online-search').input_value() == ''
+          and page.locator('#online-group').input_value() == ''
+          and not page.locator('#online-task-only').is_checked()
+          and not page.locator('#online-saved-only').is_checked(),
+          'Clear did not reset all four directory filters')
+    params = parse_qs(urlsplit(page.url).fragment.partition('?')[2], keep_blank_values=True)
+    check(not {'q', 'group', 'scope', 'saved'}.intersection(params),
+          'Clear left a filter in the directory URL')
+    check(page.locator('[data-online-workflow]').get_attribute('data-online-workflow') == task,
+          'Clear changed the active task')
+    check(page.evaluate('document.activeElement.id') == 'online-search',
+          'Clear did not return keyboard focus to search')
+
+
+def check_task_shortcuts(page, workflow):
+    identity = workflow['id']
+    kit = page.locator('[data-online-workflow]')
+    check(kit.count() == 1 and kit.get_attribute('data-online-workflow') == identity,
+          f'{identity}: expected one active workflow')
+    shortcuts = kit.locator('[data-online-inspect]').evaluate_all(
+        "(nodes) => nodes.map(node => [node.localName, node.dataset.onlineInspect, node.getAttribute('href')])")
+    expected = set(workflow['toolIds'])
+    check(len(shortcuts) == len(workflow['toolIds']) and {tool for _, tool, _ in shortcuts} == expected,
+          f'{identity}: expected one access/sharing shortcut per task tool')
+    for tag, tool, href in shortcuts:
+        check(tag == 'a' and href and href.startswith('#'),
+              f'{identity}: {tool} shortcut must be an internal link')
+        route, _, params = href[1:].partition('?')
+        check(route == 'online' and parse_qs(params, keep_blank_values=True).get('tool') == [tool],
+              f'{identity}: {tool} shortcut must target its own online directory entry')
+
+
 def benchmark(page, path):
     page.goto(path.resolve().as_uri() + '#online')
     page.wait_for_selector('[data-online-tool]')
@@ -71,14 +103,33 @@ def benchmark(page, path):
         if (JSON.stringify(result) !== JSON.stringify(expected)) throw new Error('Benchmark lost result coverage');
         runs.push({elapsedMs, replacements: records.length, removedRows: records.reduce((total, record) => total + record.removedNodes.length, 0)});
       }
-      return {tools: expected.length, eventsPerSample: 12, runs};
+      return {tools: expected.length, eventsPerSample: 12, runs, orderedToolIds: expected};
     }''')
     result['catalogSha256'] = hashlib.sha256(
         json.dumps(catalog, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
-    return result
+    ordered_ids = result.pop('orderedToolIds')
+    return result, ordered_ids
+
+
+def benchmark_report(page, candidate_path, baseline_path=None):
+    """Report timings only for matching rendered rows when a baseline is supplied."""
+    candidate, candidate_ids = benchmark(page, candidate_path)
+    report = {'candidate': candidate}
+    if baseline_path:
+        baseline, baseline_ids = benchmark(page, baseline_path)
+        check(baseline['catalogSha256'] == candidate['catalogSha256'],
+              'Performance comparison requires identical complete catalog, access, evidence and icon data')
+        check(baseline_ids == candidate_ids,
+              'Performance comparison requires identical rendered tool IDs in order')
+        report['baseline'] = baseline
+        report['medianMs'] = {name: median(run['elapsedMs'] for run in result['runs'])
+                              for name, result in report.items()}
+    return report
 
 
 def main():
+    from playwright.sync_api import sync_playwright
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--html', type=Path, default=Path('site/index.html'))
     parser.add_argument('--baseline', type=Path)
@@ -215,8 +266,7 @@ def main():
             choose_task(page, workflow['id'])
             check(set(ids(page)) == set(workflow['toolIds']), workflow['id'] + ' task set')
             check(query(page).get('scope') == ['task'], 'Task filter was lost')
-            check(page.locator('[data-online-inspect]').count() == len(workflow['toolIds']),
-                  'Each task tool needs an access/sharing route')
+            check_task_shortcuts(page, workflow)
         report['checks'].append(f"All {len(source['workflows'])} task scopes and sharing shortcuts")
         page.locator('#online-search').fill('no-service-with-this-name-91874')
         check(not ids(page), 'Impossible query must not show unrelated tools')
@@ -233,6 +283,17 @@ def main():
         page.wait_for_selector('[data-online-tool]')
         check(ids(page) == [favorite] and page.locator('#online-saved-only').is_checked(),
               'Saved filter and favorites must survive reload')
+        # Reset with all four filters active, but preserve the task and favorite.
+        task = page.locator('[data-online-workflow]').get_attribute('data-online-workflow')
+        page.locator('#online-group').select_option(source['groups'][0]['id'])
+        page.locator('#online-task-only').check()
+        page.locator('#online-search').fill('no-service-with-this-name-91874')
+        check({'q', 'group', 'scope', 'saved'} <= query(page).keys(),
+              'Clear fixture did not activate all four URL filters')
+        page.locator('[data-reset-online]').first.press('Enter')
+        check_cleared_online_filters(page, expected_ids, task)
+        page.locator('#online-saved-only').check()
+        check(ids(page) == [favorite], 'Clear discarded an existing favorite')
         page.locator(f'[data-online-tool="{favorite}"] [data-save]').click()
         check(not ids(page), 'Unsave must update the saved-only view immediately')
         check(page.evaluate('document.activeElement.id') == 'online-saved-only',
@@ -275,15 +336,7 @@ def main():
                 check(ids(page) == expected_ids, f'{width}px lost directory content')
             page.screenshot(path=str(args.output / f'online-{width}.png'))
         report['checks'].append('1440/800/390/320px, dark/light, offline file and complete content')
-        report['benchmark'] = {'candidate': benchmark(page, args.html)}
-        if args.baseline:
-            report['benchmark']['baseline'] = benchmark(page, args.baseline)
-            check(report['benchmark']['baseline']['catalogSha256']
-                  == report['benchmark']['candidate']['catalogSha256'],
-                  'Performance comparison requires identical complete catalog, access, evidence and icon data')
-            report['benchmark']['medianMs'] = {name: median(run['elapsedMs'] for run in result['runs'])
-                                               for name, result in report['benchmark'].items()
-                                               if name in ('baseline', 'candidate')}
+        report['benchmark'] = benchmark_report(page, args.html, args.baseline)
         check(not errors, 'JavaScript errors: ' + repr(errors))
         check(not requests, 'Unexpected runtime network requests: ' + repr(requests))
         report['javascriptErrors'] = errors
