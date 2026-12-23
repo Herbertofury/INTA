@@ -23,6 +23,7 @@ export function solveDeskLamp(angles={}){
 const tail=(a,b)=>Math.atan2(a.y-b.y,a.x-b.x)/RAD;
 const wrap=degrees=>((degrees+540)%360)-180;
 const pretty=n=>Number(n.toFixed(2));
+const ignoreLampKey=event=>event.defaultPrevented||event.ctrlKey||event.metaKey||event.altKey||event.getModifierState('AltGraph');
 
 export function mountDeskLamp(rig,scene,hint){
   if(!rig||!scene||!hint)return;
@@ -61,6 +62,7 @@ export function mountDeskLamp(rig,scene,hint){
   for(const handle of handles){
     const part=handle.dataset.lampJoint,[min,max]=lampStops[part];
     handle.addEventListener('keydown',event=>{
+      if(ignoreLampKey(event))return;
       const v={ArrowLeft:angles[part]-3,ArrowDown:angles[part]-3,ArrowRight:angles[part]+3,ArrowUp:angles[part]+3,Home:min,End:max,r:0,R:0}[event.key];
       if(v===undefined)return;
       event.preventDefault();set(part,v);
@@ -115,6 +117,7 @@ export function mountDeskLamp(rig,scene,hint){
     });
     base.addEventListener('click',event=>{if(event.detail===0)moveBase(0,0);});
     base.addEventListener('keydown',event=>{
+      if(ignoreLampKey(event))return;
       const step=event.shiftKey?24:8;
       const delta={ArrowLeft:[-step,0],ArrowRight:[step,0],ArrowUp:[0,-step],ArrowDown:[0,step]}[event.key];
       if(delta){event.preventDefault();moveBase(place.x+delta[0],place.y+delta[1]);}

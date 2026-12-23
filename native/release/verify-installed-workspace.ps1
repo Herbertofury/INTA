@@ -1,5 +1,6 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$InstallRoot, [Parameter(Mandatory)][string]$VerifiedPortableRoot)
+param([Parameter(Mandatory)][string]$InstallRoot, [Parameter(Mandatory)][string]$VerifiedPortableRoot,
+      [switch]$VerifyStartMenuShortcut)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
     throw 'Installed Workbench acceptance requires a disposable GitHub-hosted Windows runner.'
@@ -51,6 +52,36 @@ function Wait-InstalledChild([Diagnostics.Process]$Launch, [string]$ExpectedPath
     throw "Installed launcher produced no verified Workbench child (launcher $title)."
 }
 
+function Assert-InstalledStartMenuShortcut([string]$LauncherPath, [string]$InstallDirectory) {
+    $programs = [Environment]::GetFolderPath([Environment+SpecialFolder]::Programs, [Environment+SpecialFolderOption]::DoNotVerify)
+    if ([string]::IsNullOrWhiteSpace($programs)) { throw 'The runner has no current-user Programs folder.' }
+    $linkPath = Join-Path $programs 'INTA Desktop.lnk'
+    $entry = Get-Item -LiteralPath $linkPath
+    if ($entry.PSIsContainer -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'The installed Start menu shortcut is not a regular file.'
+    }
+
+    # Read the existing non-advertised MSI shortcut; never resolve, save or invoke it.
+    $shell = New-Object -ComObject WScript.Shell
+    $shortcut = $shell.CreateShortcut($linkPath)
+    $target = [string]$shortcut.TargetPath
+    $workingDirectory = [string]$shortcut.WorkingDirectory
+    if ($target -notmatch '^[A-Za-z]:[\\/]' -or
+        -not [string]::Equals([IO.Path]::GetFullPath($target), $LauncherPath, [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'The installed Start menu shortcut does not point to the verified launcher.'
+    }
+    if ($shortcut.Arguments -cne '') {
+        throw 'The installed Start menu shortcut has unexpected arguments.'
+    }
+    if ($workingDirectory -notmatch '^[A-Za-z]:[\\/]' -or
+        -not [string]::Equals([IO.Path]::GetFullPath($workingDirectory).TrimEnd([char[]]'\/'),
+                              [IO.Path]::GetFullPath($InstallDirectory).TrimEnd([char[]]'\/'),
+                              [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'The installed Start menu shortcut does not use the fixture install directory.'
+    }
+    'Verified the current-user INTA Desktop Start menu shortcut without invoking it.'
+}
+
 function Wait-InstalledUi([Diagnostics.Process]$Owned, [scriptblock]$Read, [string]$Description) {
     $timer = [Diagnostics.Stopwatch]::StartNew()
     do {
@@ -98,6 +129,10 @@ if ((Test-Path -LiteralPath $pointer) -or (Test-Path -LiteralPath $paths.Navigat
 $window = $null
 $launcher = $null
 $workbench = $null
+if ($VerifyStartMenuShortcut) {
+    Assert-InstalledStartMenuShortcut $paths.Launcher $InstallRoot
+}
+
 try {
     $launcher = Start-Process -FilePath $paths.Launcher -WorkingDirectory $InstallRoot -PassThru
     $workbench = Wait-InstalledChild $launcher $paths.Workbench
@@ -120,7 +155,9 @@ try {
     $search.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('7-Zip')
     $null = Wait-InstalledUi $workbench { Find-InstalledElement $window $nameProperty 'Review installation for 7-Zip' } 'the 7-Zip installation review'
     $null = Wait-InstalledUi $workbench { Find-InstalledElement $window $nameProperty 'Review launch for 7-Zip' } 'the 7-Zip launch review'
-    # Opening review controls is not required to prove startup; no tool is installed/launched.
+    # Neither 7-Zip action runs. Exercise only the bundled System Tools child.
+    $proof = Join-Path $PSScriptRoot '../../tests/INTA.WorkbenchMaintenance.Proof/verify-system-tools.ps1'
+    & $proof -WorkspaceWindow $window -Workbench $workbench -InstallRoot $InstallRoot -VerifiedPortableRoot $VerifiedPortableRoot
 } finally {
     try { if ($null -ne $workbench) { Close-OwnedInstalledProcess $workbench } }
     finally { if ($null -ne $launcher) { Close-OwnedInstalledProcess $launcher } }

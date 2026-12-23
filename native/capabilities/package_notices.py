@@ -15,6 +15,13 @@ def digest(path):
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
+def dependency_rows(nodes, refs):
+    return [
+        {"ref": refs[node["id"]], "dependsOn": sorted(refs[edge["pkg"]] for edge in node["deps"])}
+        for node in sorted(nodes, key=lambda node: refs[node["id"]])
+    ]
+
+
 def build(binary, output, project):
     if not binary.is_file() or output.exists() or not output.parent.is_dir():
         raise ValueError("Select a built executable and a new output directory under an existing parent")
@@ -65,9 +72,8 @@ def build(binary, output, project):
         sbom = {"bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
                 "metadata": {"component": {"type": "application", "name": root["name"], "version": root["version"],
                                           "bom-ref": refs[project_id], "hashes": [{"alg": "SHA-256", "content": digest(binary)}]}},
-                "components": components, "dependencies": [
-                    {"ref": refs[n["id"]], "dependsOn": sorted(refs[d["pkg"]] for d in n["deps"])}
-                    for n in meta["resolve"]["nodes"]]}
+                "components": components,
+                "dependencies": dependency_rows(meta["resolve"]["nodes"], refs)}
         for filename, data in [(root["name"].removeprefix("inta-") + ".cdx.json", sbom), ("license-inventory.json", notices)]:
             (dest / filename).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
         dest.rename(output)

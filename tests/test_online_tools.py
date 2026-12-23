@@ -110,6 +110,21 @@ class OnlineValidationTests(unittest.TestCase):
         data, tools, jobs = valid_fixture()
         online.validate_online(data, tools, jobs)
 
+    def test_optional_featured_short_role_is_text_or_uses_group_fallback(self):
+        data, tools, jobs = valid_fixture()
+        online.validate_online(data, tools, jobs)
+        entry = data['tools'][0]
+        for valid in (None, '', 'Compare two images', '  Compare two images  '):
+            with self.subTest(valid=valid):
+                entry['shortRole'] = valid
+                online.validate_online(data, tools, jobs)
+                self.assertEqual(entry['shortRole'], valid)
+        for invalid in (' \t ', True, False, 0, 1, [], ['Compare'], {}, {'label': 'Compare'}):
+            with self.subTest(invalid=invalid):
+                entry['shortRole'] = invalid
+                with self.assertRaisesRegex(ValueError, r'sample-online\.shortRole: nonempty text'):
+                    online.validate_online(data, tools, jobs)
+
     def test_metadata_requires_a_complete_one_to_one_join(self):
         for case in ('missing', 'duplicate', 'unknown', 'non-online'):
             with self.subTest(case=case):
@@ -229,6 +244,24 @@ class OnlineValidationTests(unittest.TestCase):
                     data['workflows'][0][field] = value
                     with self.assertRaises(ValueError):
                         online.validate_online(data, tools, jobs)
+
+    def test_front_page_task_title_pipe_stays_in_its_table_cell(self):
+        data, tools, jobs = valid_fixture()
+        workflow = data['workflows'][0]
+        access = {'sample-online': {'primary': {'url': 'https://example.test/preview'}}}
+        catalog = {'sample-online': dict(tools[0], name='Preview helper')}
+        for authored, rendered in (
+            ('Preview PNG and SVG', 'Preview PNG and SVG'),
+            ('Preview PNG | SVG', r'Preview PNG \| SVG'),
+        ):
+            with self.subTest(title=authored):
+                workflow['title'] = authored
+                online.validate_online(data, tools, jobs)
+                row = next(line for line in online.start_markdown(data, catalog, access).splitlines()
+                           if '#online?task=check-file' in line)
+                self.assertEqual(row, f'| **[{rendered}]({online.HUB}#online?task=check-file)** | '
+                                 '[Preview helper](https://example.test/preview) | Calculate the file hash. |')
+                self.assertEqual(workflow['title'], authored)
 
     def test_workflows_require_exactly_three_concrete_steps(self):
         for steps in ([], ['One'], ['One', 'Two'], ['One', 'Two', 'Three', 'Four'],
