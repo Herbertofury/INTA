@@ -654,6 +654,8 @@ public final class JobActivity extends Activity {
     private void refreshBilling() {
         if (billingLoaded && !billingPending && !billingDamaged) invoiceEdited = true;
         if (billingPending || billingDamaged || !billingLoaded || state == null) return;
+        // Keep per-keystroke estimates quiet; only explicit save results are live.
+        billingStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);
         if (billingError != null) {
             EditText field = billingInput(billingError.field);
             if (!billingErrorInput.contentEquals(field.getText()) || billingErrorOverflow != billingOverflow(field))
@@ -680,6 +682,7 @@ public final class JobActivity extends Activity {
         billingPending = true;
         billingEnabled(false);
         updateHandoff();
+        billingStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         billingStatus.setText("Saving invoice draft locally…");
         DISK.execute(() -> {
             boolean saved = false;
