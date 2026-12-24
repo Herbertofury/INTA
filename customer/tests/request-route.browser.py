@@ -76,7 +76,8 @@ def check_route(context, url, served_root, width, mode):
     page = context.new_page()
     page.on('pageerror', lambda _: blocked.append('page error'))
     page.goto(url + '#home')
-    page.get_by_role('button', name='Let’s get it working', exact=True).press('Enter')
+    opener = page.get_by_role('button', name='Let’s get it working', exact=True)
+    opener.press('Enter')
     dialog = page.get_by_role('dialog', name='Let’s get it sorted.', exact=True)
     expect(dialog).to_be_visible()
     # At Step 1 this hidden button's initial label is "Send request"; refreshApi replaces it.
@@ -124,6 +125,39 @@ def check_route(context, url, served_root, width, mode):
     if mode == 'ready':
         expect(sign_in).to_have_attribute('href', '/fixture-sign-in')
     expect(dialog.get_by_role('checkbox')).not_to_be_checked()
+    if mode == 'storage unavailable':
+        # Revisit Contact with the keyboard. Preserve the issue and previous email,
+        # keep native autocomplete, and return to the revised review without consent.
+        back = dialog.locator('#request-back')
+        back.press('Space')
+        name = dialog.get_by_role('textbox', name='Your name', exact=True)
+        email = dialog.get_by_role('textbox', name='Email', exact=True)
+        expect(name).to_be_focused()
+        expect(name).to_be_in_viewport(ratio=1)
+        expect(name).to_have_attribute('autocomplete', 'name')
+        expect(name).to_have_value('Preview Fixture')
+        page.keyboard.press('ControlOrMeta+a')
+        page.keyboard.type('Revised Fixture')
+        page.keyboard.press('Tab')
+        expect(email).to_be_focused()
+        expect(email).to_have_attribute('autocomplete', 'email')
+        expect(email).to_have_value('preview@example.invalid')
+        back.press('Enter')
+        expect(back).to_be_hidden()
+        expect(picker).to_be_focused()
+        expect(picker).to_have_value('Computers & Windows')
+        expect(dialog.get_by_role('textbox', name='What’s going on?')).to_have_value(message)
+        dialog.get_by_role('button', name='A good time', exact=True).press('Enter')
+        expect(name).to_have_value('Revised Fixture')
+        dialog.get_by_role('button', name='Review request', exact=True).press('Enter')
+        expect(dialog.locator('#request-review')).to_contain_text('Revised Fixture')
+        expect(dialog.locator('#request-review')).to_contain_text('preview@example.invalid')
+        expect(dialog.get_by_role('checkbox')).not_to_be_checked()
+        print(f'PASS Customer Back: edits and values preserved through Review and Contact at {width}px', flush=True)
+    page.keyboard.press('Escape')
+    expect(dialog).to_be_hidden()
+    expect(opener).to_be_focused()
+    print(f'PASS Customer Escape: focus returns to request opener at {width}px', flush=True)
     assert api_calls == (['config'] if mode == 'config unavailable' else ['config', 'session']), api_calls
     assert page.url == url + '#home' and opened == [page] and context.pages == [page]
     assert not page.evaluate('fixtureBlockedAction') and not blocked, blocked
