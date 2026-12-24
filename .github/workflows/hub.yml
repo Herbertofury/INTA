@@ -67,6 +67,7 @@ jobs:
           python3 tests/browser_rogue_game.py --screenshot reports/online-runtime/defense-boss-report.png
           python3 tests/browser_packet_duel.py --html site/index.html
           python3 tests/browser_training_feedback.py --html site/index.html
+          python3 tests/browser_checklist_contrast.py --html site/index.html
           mkdir -p site/validation
           cp -R reports/online-runtime site/validation/online-runtime
       - name: Preserve browser verification evidence
