@@ -53,6 +53,7 @@ public final class JobActivity extends Activity {
     private static final int CREATE_HANDOFF = 31;
     private static final int SELECT_JOB = 32;
     private static final String HANDOFF_INCOMPLETE = "Complete the job to export its recorded time and checklist.";
+    private static final String CHECKLIST_FAILURE = "Could not save this checklist change. Previous selections are unchanged.";
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final CheckBox[] checks = new CheckBox[STEPS.length];
     private TextView clock, detail, progress, jobTitle, checklistFeedback;
@@ -81,6 +82,7 @@ public final class JobActivity extends Activity {
     private JobTimeline timeline;
     private boolean timelineSaving, timelineFailed;
     private TimelineReceipt timelineReceipt;
+    private ChecklistReceipt checklistReceipt;
     private JobStore store;
     private JobTimer state;
     private int boot;
@@ -150,7 +152,11 @@ public final class JobActivity extends Activity {
         heading(timelineCard, "PC status", 21);
         label(timelineCard, JobTimeline.CONNECTION, 14, ACCENT, true);
         Object receipt = getLastNonConfigurationInstance();
-        if (receipt instanceof TimelineReceipt) timelineReceipt = (TimelineReceipt) receipt;
+        if (receipt instanceof RetainedReceipts) {
+            RetainedReceipts retained = (RetainedReceipts) receipt;
+            timelineReceipt = retained.timeline;
+            checklistReceipt = retained.checklist;
+        }
         timelineSummary = label(timelineCard, "Opening local timeline…", 15, WHITE, false);
         timelineSummary.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         timelineTime = label(timelineCard, "", 13, MUTED, false);
@@ -273,7 +279,48 @@ public final class JobActivity extends Activity {
         }
     }
 
-    @Override public Object onRetainNonConfigurationInstance() { return timelineReceipt; }
+    // Checklist warnings are scoped to the previously confirmed selection of
+    // this job. No desired new mask, write request or Activity is retained.
+    private static final class ChecklistReceipt {
+        final String job;
+        final int previousSteps;
+        volatile boolean failed;
+        ChecklistReceipt(String job, int previousSteps) {
+            this.job = job;
+            this.previousSteps = previousSteps;
+        }
+    }
+
+    private static final class RetainedReceipts {
+        final TimelineReceipt timeline;
+        final ChecklistReceipt checklist;
+        RetainedReceipts(TimelineReceipt timeline, ChecklistReceipt checklist) {
+            this.timeline = timeline;
+            this.checklist = checklist;
+        }
+    }
+
+    @Override public Object onRetainNonConfigurationInstance() {
+        return new RetainedReceipts(timelineReceipt, checklistReceipt);
+    }
+
+    private void renderChecklistFeedback() {
+        boolean same = checklistReceipt != null && book != null && state != null
+                && checklistReceipt.job.equals(book.current) && checklistReceipt.previousSteps == state.steps;
+        if (book != null && state != null && !pending && checklistReceipt != null
+                && (!same || !checklistReceipt.failed)) {
+            checklistReceipt = null;
+            same = false;
+        }
+        boolean warn = same && checklistReceipt.failed;
+        if (warn) {
+            if (!CHECKLIST_FAILURE.contentEquals(checklistFeedback.getText())) checklistFeedback.setText(CHECKLIST_FAILURE);
+            checklistFeedback.setVisibility(View.VISIBLE);
+        } else {
+            checklistFeedback.setVisibility(View.GONE);
+            if (checklistFeedback.length() != 0) checklistFeedback.setText("");
+        }
+    }
 
     private void renderTimeline() {
         if (book != null && !timelineSaving && timelineReceipt != null
@@ -492,22 +539,19 @@ public final class JobActivity extends Activity {
 
     private void save(JobTimer next, boolean checklistChange) {
         if (pending || state == null || next == state) return;
-        if (checklistChange && checklistFeedback.getVisibility() == View.VISIBLE) {
-            checklistFeedback.setVisibility(View.GONE);
-            checklistFeedback.setText("");
-        }
+        ChecklistReceipt receipt = checklistChange ? new ChecklistReceipt(book.current, state.steps) : null;
+        if (receipt != null) checklistReceipt = receipt;
         pending = true;
         render();
         DISK.execute(() -> {
             boolean ok = write(store, next);
+            // The replacement Activity loads behind this same disk operation.
+            // Publish the outcome before its reload, not from the old UI callback.
+            if (receipt != null) receipt.failed = !ok;
             ui.post(() -> {
                 if (isDestroyed()) return;
                 if (ok) state = next;
                 if (ok || !checklistChange) failed = !ok;
-                if (!ok && checklistChange) {
-                    checklistFeedback.setVisibility(View.VISIBLE);
-                    checklistFeedback.setText("Could not save this checklist change. Previous selections are unchanged.");
-                }
                 pending = false;
                 render();
             });
@@ -528,6 +572,7 @@ public final class JobActivity extends Activity {
             checks[index].setChecked((steps & (1 << index)) != 0);
         }
         updating = false;
+        renderChecklistFeedback();
         progress.setText(loaded ? Integer.bitCount(steps) + " of " + STEPS.length + " complete"
                 : failed ? "Checklist unavailable. Progress could not be read." : "Opening local checklist…");
         timer.setText(running ? "Pause timer" : finished ? "Job complete" : "Start timer");

@@ -148,7 +148,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 evidence = "Native job switch storage failure: private path hidden, unchanged index and explicit retry.\n";
             } else if ("jobs-checklist-save-failure".equals(stage)) {
                 verifyChecklistSaveFailure(activity, checklistFixture);
-                evidence = "Native checklist save failure: denied write, prior selections and bytes intact, warning survives recreation, explicit retry confirmed.\n";
+                evidence = "Native checklist save failure: denied write, prior selections and bytes intact, warning survives recreation, explicit retry confirmed, no warning leak to another job.\n";
             } else if ("jobs-timeline-save-failure".equals(stage)) {
                 verifyTimelineSaveFailure(activity, timelineFixture);
                 evidence = "Native timeline save failure: denied write, unchanged prior bytes, recreated warning, explicit retry confirmed.\n";
@@ -1054,6 +1054,9 @@ public final class OfflineJobAcceptance extends Instrumentation {
         }
         require(android.system.Os.access(dir.toString(), android.system.OsConstants.W_OK),
                 "fixture permissions were not restored");
+        Bundle deniedProof = new Bundle();
+        deniedProof.putString("stream", "\nChecklist save denial confirmed prior selections and unchanged bytes before recreation.\n");
+        sendStatus(1, deniedProof);
         Activity fresh = recreateLiteralDraft(activity);
         find(fresh, "Synthetic checklist save failure", false);
         find(fresh, "1 of 6 complete", false);
@@ -1070,6 +1073,50 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 && !notice.isShown(), "explicit retry did not commit and clear warning"));
         require(checked(fresh) && !Arrays.equals(old, Files.readAllBytes(file)),
                 "explicit retry did not update synthetic saved selections");
+
+        // A later warning must not leak to a different saved job, even though
+        // the old screen is recreated after real job-selector navigation.
+        byte[] twoChecks = Files.readAllBytes(file);
+        try {
+            android.system.Os.chmod(dir.toString(), mode & ~0222);
+            press(fresh, "Diagnose and repair the reported issue");
+            find(fresh, warning, false);
+            find(fresh, "2 of 6 complete", false);
+            require(Arrays.equals(twoChecks, Files.readAllBytes(file)),
+                    "second failure altered the confirmed checklist");
+        } finally {
+            android.system.Os.chmod(dir.toString(), mode);
+        }
+        AtomicReference<Activity> replacement = new AtomicReference<>();
+        var watch = new Application.ActivityLifecycleCallbacks() {
+            @Override public void onActivityResumed(Activity a) {
+                if (a != fresh && a.getClass() == fresh.getClass()) replacement.set(a);
+            }
+            @Override public void onActivityCreated(Activity a, Bundle state) { }
+            @Override public void onActivityStarted(Activity a) { }
+            @Override public void onActivityPaused(Activity a) { }
+            @Override public void onActivityStopped(Activity a) { }
+            @Override public void onActivitySaveInstanceState(Activity a, Bundle state) { }
+            @Override public void onActivityDestroyed(Activity a) { }
+        };
+        fresh.getApplication().registerActivityLifecycleCallbacks(watch);
+        ActivityMonitor monitor = addMonitor("com.inta.mobile.JobsActivity", null, false);
+        try {
+            press(fresh, "Switch or create job");
+            Activity list = waitForMonitorWithTimeout(monitor, 10000);
+            require(list != null, "synthetic job selector did not open");
+            press(list, "Repair job");
+            awaitDiagnostic("different job after checklist failure", () -> replacement.get() != null && fresh.isDestroyed());
+            Activity other = replacement.get();
+            find(other, "Completed. Review recorded time before billing.", false);
+            require("original".equals(readJobNameFixture().id), "did not select the original synthetic job");
+            runOnMainSync(() -> require(search(other.getWindow().getDecorView(), warning, false) == null,
+                    "checklist failure warning leaked into a different job"));
+            require(Arrays.equals(twoChecks, Files.readAllBytes(file)), "job switch replayed failed checklist change");
+        } finally {
+            removeMonitor(monitor);
+            fresh.getApplication().unregisterActivityLifecycleCallbacks(watch);
+        }
     }
 
     private void verifyTimelineSaveFailure(Activity activity, java.nio.file.Path dir) throws Exception {
