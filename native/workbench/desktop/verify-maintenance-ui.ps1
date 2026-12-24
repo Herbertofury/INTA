@@ -157,6 +157,19 @@ try {
     $mismatch = 'Public: Reported disabled {0} Expected enabled {0} Reported value differs from stated expectation (value present in report)' -f $dot
     $null = Wait-Until { Find-Name $mismatch } 'The unverified pasted report did not render the supported comparison.'
     if ($reportBox.GetCurrentPattern($valuePattern).Current.Value -ne '') { throw 'Manual report input was retained.' }
+    # UI Automation SetValue is not a clipboard paste. Exercise the actual
+    # review at the ASCII parser boundary without using any external report.
+    $exactFirewall = $report.Insert(1, (' ' * (4096 - $report.Length)))
+    $reportBox.GetCurrentPattern($valuePattern).SetValue($exactFirewall)
+    if ($reportBox.GetCurrentPattern($valuePattern).Current.Value.Length -ne 4096) { throw 'Firewall exact-limit fixture was changed.' }
+    $submit.GetCurrentPattern($invokePattern).Invoke()
+    $null = Wait-Until { Find-Name $mismatch } 'Exact-limit firewall report was refused.'
+    $reportBox.GetCurrentPattern($valuePattern).SetValue($exactFirewall + '  ')
+    if ($reportBox.GetCurrentPattern($valuePattern).Current.Value.Length -le 4096) { throw 'Firewall overflow fixture was silently clipped to the parser limit.' }
+    $submit.GetCurrentPattern($invokePattern).Invoke()
+    $null = Wait-Until { Find-Name 'Needs review: no valid report. Paste fresh, complete Local Agent JSON.' } 'Over-limit firewall report was accepted.'
+    if ((Find-Name $mismatch) -or $reportBox.GetCurrentPattern($valuePattern).Current.Value -ne '') { throw 'Over-limit firewall report survived refusal.' }
+    Write-Host 'Firewall report exact-limit and overflow UI Automation readback passed.'
     $reportBox.GetCurrentPattern($valuePattern).SetValue($report.Replace('"readOnly":true','"readOnly":false,"readOnly":true'))
     $submit.GetCurrentPattern($invokePattern).Invoke()
     $null = Wait-Until { Find-Name 'Needs review: no valid report. Paste fresh, complete Local Agent JSON.' } 'Duplicate JSON members were not refused.'
@@ -191,6 +204,21 @@ try {
     $null = Wait-Until { Find-Name $width } 'The sanitized width did not render.'
     if ($imageBox.GetCurrentPattern($valuePattern).Current.Value -ne '') { throw 'Image report input was retained.' }
     $refused = 'Needs review: paste a complete, supported CLI Anything image report.'
+    $imageReview.GetCurrentPattern($invokePattern).Invoke()
+    $null = Wait-Until { Find-Name $refused } 'An empty repeat review was not refused.'
+    if ((Find-Name $width) -or (Find-Name 'Reported image type: PNG')) { throw 'Image rows survived an empty repeat review.' }
+    Write-Host 'Empty image re-review cleared the previous report.'
+    $exactImage = $png.Insert(1, (' ' * (16384 - $png.Length)))
+    $imageBox.GetCurrentPattern($valuePattern).SetValue($exactImage)
+    if ($imageBox.GetCurrentPattern($valuePattern).Current.Value.Length -ne 16384) { throw 'Image exact-limit fixture was changed.' }
+    $imageReview.GetCurrentPattern($invokePattern).Invoke()
+    $null = Wait-Until { Find-Name $width } 'Exact-limit image report was refused.'
+    $imageBox.GetCurrentPattern($valuePattern).SetValue($exactImage + '  ')
+    if ($imageBox.GetCurrentPattern($valuePattern).Current.Value.Length -le 16384) { throw 'Image overflow fixture was silently clipped to the parser limit.' }
+    $imageReview.GetCurrentPattern($invokePattern).Invoke()
+    $null = Wait-Until { Find-Name $refused } 'Over-limit image report was accepted.'
+    if ((Find-Name $width) -or (Find-Name 'Reported image type: PNG') -or $imageBox.GetCurrentPattern($valuePattern).Current.Value -ne '') { throw 'Over-limit image report survived refusal.' }
+    Write-Host 'Image report exact-limit and overflow UI Automation readback passed.'
     foreach ($invalid in @($png.Replace('"schema":1','"schema":1,"schema":1'),
         $png.Replace('"value":120','"value":true'), $png.Replace('"value":120','"value":120,"GPS":"private"'),
         ($png + '{}'), $png.Replace('"tag":"ImageHeight"','"tag":"ImageWidth"'))) {
