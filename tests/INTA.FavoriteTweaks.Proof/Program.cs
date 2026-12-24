@@ -26,6 +26,23 @@ try
     File.WriteAllText(Path.Combine(path, "state", "favorite-tweak-taskbar-end-task.v1"), "not a valid marker");
     Require(new FavoriteTweaks(path).Pinned(end), "A corrupt marker falls back to the default.");
 
+    // A portable state location can become available during enumeration.
+    // The old two-pass loop returned End task twice and omitted Take Ownership
+    // when the first two reads fell back to defaults, then found opposite pins.
+    var fluctuatingRoot = Directory.CreateDirectory(Path.Combine(path, "fluctuating")).FullName;
+    var fluctuatingState = Directory.CreateDirectory(Path.Combine(fluctuatingRoot, "state")).FullName;
+    File.WriteAllText(Path.Combine(fluctuatingState, "favorite-tweak-taskbar-end-task.v1"), "0");
+    File.WriteAllText(Path.Combine(fluctuatingState, "favorite-tweak-take-ownership.v1"), "1");
+    var resolutions = 0;
+    var fluctuating = FavoriteTweaks.ForStateDirectory(() => ++resolutions <= 2 ? null! : fluctuatingState);
+    Require(fluctuating.Rows().SequenceEqual([end, ownership]) && resolutions == 2,
+        "One observation per card retains the full default order while state is unavailable.");
+    Require(fluctuating.Rows().SequenceEqual([ownership, end]) && resolutions == 4,
+        "The next enumeration observes both persisted pins when state becomes available.");
+    Require(File.ReadAllText(Path.Combine(fluctuatingState, "favorite-tweak-taskbar-end-task.v1")) == "0"
+        && File.ReadAllText(Path.Combine(fluctuatingState, "favorite-tweak-take-ownership.v1")) == "1",
+        "Enumerating fluctuating preferences never rewrites the stored bookmarks.");
+
     var blockedRoot = Directory.CreateDirectory(Path.Combine(path, "blocked")).FullName;
     File.WriteAllText(Path.Combine(blockedRoot, "state"), "existing data");
     var blocked = new FavoriteTweaks(blockedRoot);

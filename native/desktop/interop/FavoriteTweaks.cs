@@ -53,8 +53,15 @@ namespace Inta.Desktop.Tweaks
 
         internal IEnumerable<FavoriteTweak> Rows()
         {
-            foreach (var card in Cards) if (Pinned(card)) yield return card;
-            foreach (var card in Cards) if (!Pinned(card)) yield return card;
+            // The state directory may become available between reads. Take one
+            // pin observation per card so changing availability cannot duplicate
+            // or omit a card across two passes.
+            var pinned = new List<FavoriteTweak>();
+            var unpinned = new List<FavoriteTweak>();
+            foreach (var card in Cards)
+                (Pinned(card) ? pinned : unpinned).Add(card);
+            foreach (var card in pinned) yield return card;
+            foreach (var card in unpinned) yield return card;
         }
 
         internal bool Pinned(FavoriteTweak card)
