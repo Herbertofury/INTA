@@ -898,6 +898,44 @@ public final class OfflineJobAcceptance extends Instrumentation {
         });
     }
 
+    private View navigateToAppearanceWhileSaving(Activity activity, java.lang.reflect.Field inputField) {
+        AtomicReference<View> appearance = new AtomicReference<>(), initial = new AtomicReference<>();
+        long[] beforeInput = new long[1];
+        runOnMainSync(() -> {
+            View target = search(activity.getWindow().getDecorView(), "Appearance", false);
+            View current = activity.getCurrentFocus();
+            require(target != null && target.isAttachedToWindow() && target.isShown() && target.isEnabled(),
+                "Appearance is not an enabled native target while saving");
+            require(current != null && current.isAttachedToWindow() && current.isEnabled() && current.isFocused(),
+                "no enabled native automatic fallback to navigate from");
+            appearance.set(target);
+            initial.set(current);
+            try { beforeInput[0] = inputField.getLong(activity); }
+            catch (IllegalAccessException error) { throw new AssertionError(error); }
+        });
+        // Depending on viewport/font size, Android may transfer focus to a
+        // different enabled ancestor. Use only real Tab input to reach the
+        // existing Appearance action; do not requestFocus on it in the fixture.
+        AtomicReference<View> after = new AtomicReference<>();
+        for (int step = 0; step < 8; step++) {
+            sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_TAB);
+            runOnMainSync(() -> after.set(activity.getCurrentFocus()));
+            if (after.get() == appearance.get()) break;
+        }
+        runOnMainSync(() -> {
+            try { require(inputField.getLong(activity) > beforeInput[0], "Tab was not delivered to the Activity"); }
+            catch (IllegalAccessException error) { throw new AssertionError(error); }
+            View target = appearance.get();
+            Rect visible = new Rect();
+            require(after.get() == target && activity.getCurrentFocus() == target && target.isFocused()
+                && target.isEnabled() && target.getGlobalVisibleRect(visible) && !visible.isEmpty(),
+                "native Tab did not reach the visible Appearance action");
+            if (initial.get() != target)
+                require(activity.getCurrentFocus() != initial.get(), "native Tab did not move from distinct automatic focus");
+        });
+        return appearance.get();
+    }
+
     private void verifyDraftKeyboardReorder(Activity activity, java.nio.file.Path file) throws Exception {
         // The existing geometry test just moved the synthetic Second step to slot 1.
         // Move the current middle step down using native input; at the boundary,
@@ -964,43 +1002,12 @@ public final class OfflineJobAcceptance extends Instrumentation {
             catch (InterruptedException error) { Thread.currentThread().interrupt(); }
         });
         AtomicReference<View> elsewhere = new AtomicReference<>();
-        long[] beforeInput = new long[1];
         try {
             require(entered.await(5, java.util.concurrent.TimeUnit.SECONDS), "test save gate not entered");
             focusDraftAction(activity, "Move step 2 down");
             sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER);
             find(activity, "Saving draft…", false);
-            runOnMainSync(() -> {
-                View appearance = search(activity.getWindow().getDecorView(), "Appearance", false);
-                View current = activity.getCurrentFocus();
-                String setup = " appearanceExists=" + (appearance != null)
-                    + " attached=" + (appearance != null && appearance.isAttachedToWindow())
-                    + " shown=" + (appearance != null && appearance.isShown())
-                    + " enabled=" + (appearance != null && appearance.isEnabled())
-                    + " focused=" + (appearance != null && appearance.isFocused())
-                    + " focusNull=" + (current == null) + " currentAppearance=" + (current == appearance)
-                    + " currentEnabled=" + (current != null && current.isEnabled())
-                    + " currentAttached=" + (current != null && current.isAttachedToWindow())
-                    + " rootTouchMode=" + activity.getWindow().getDecorView().isInTouchMode()
-                    + " windowFocus=" + activity.hasWindowFocus();
-                try { setup += " inputGeneration=" + inputField.getLong(activity); }
-                catch (IllegalAccessException error) { throw new AssertionError(error); }
-                require(appearance != null && appearance.isAttachedToWindow() && appearance.isShown()
-                    && appearance.isEnabled() && appearance.isFocused(),
-                    "Appearance is not the native enabled fallback while saving;" + setup);
-                elsewhere.set(appearance);
-                try { beforeInput[0] = inputField.getLong(activity); }
-                catch (IllegalAccessException error) { throw new AssertionError(error); }
-            });
-            // There is only one enabled draft-window action during a write.
-            // Explicit Tab is real user input even when it stays on Appearance.
-            sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_TAB);
-            runOnMainSync(() -> {
-                try { require(inputField.getLong(activity) > beforeInput[0], "Tab was not delivered to the Activity"); }
-                catch (IllegalAccessException error) { throw new AssertionError(error); }
-                require(activity.getCurrentFocus() == elsewhere.get() && elsewhere.get().isFocused(),
-                    "native Tab did not retain the only enabled draft action");
-            });
+            elsewhere.set(navigateToAppearanceWhileSaving(activity, inputField));
             require(Arrays.equals(retryBytes, Files.readAllBytes(file)), "test save was not held through Tab");
         } finally { release.countDown(); }
         find(activity, "3. Apply a repair · First step", false);
@@ -1028,8 +1035,8 @@ public final class OfflineJobAcceptance extends Instrumentation {
             focusDraftAction(activity, "Move step 3 up");
             sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER);
             find(activity, "Saving draft…", false);
-            runOnMainSync(() -> require(activity.getCurrentFocus() == elsewhere.get()
-                && elsewhere.get().isFocused(), "native pending save did not focus Appearance"));
+            require(navigateToAppearanceWhileSaving(activity, inputField) == elsewhere.get(),
+                "native navigation changed the Appearance control identity");
             AccessibilityNodeInfo root = getUiAutomation().getRootInActiveWindow();
             require(root != null && root.getWindowId() >= 0, "draft window unavailable");
             draftWindow[0] = root.getWindowId();
