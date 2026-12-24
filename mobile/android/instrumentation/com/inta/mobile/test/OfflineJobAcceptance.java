@@ -48,11 +48,14 @@ public final class OfflineJobAcceptance extends Instrumentation {
         try {
             if ("interrupted-billing".equals(stage)) seedInterruptedBilling();
             java.nio.file.Path timelineFixture = "jobs-timeline-save-failure".equals(stage) ? seedTimelineFailureJob() : null;
+            if (stage.startsWith("jobs-name-")) jobNameProgress("starting name screen");
             Activity activity = startActivitySync(new Intent()
                 .setClassName(getTargetContext(), "diagnostic-import".equals(stage)
-                    ? "com.inta.mobile.DiagnosticHandoffActivity" : stage.startsWith("draft")
+                    ? "com.inta.mobile.DiagnosticHandoffActivity" : stage.startsWith("jobs-name-")
+                    ? "com.inta.mobile.JobsActivity" : stage.startsWith("draft")
                     ? "com.inta.mobile.RepairDraftActivity" : "com.inta.mobile.JobActivity")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            if (stage.startsWith("jobs-name-")) jobNameProgress("name screen launched");
             require(getTargetContext().checkSelfPermission("android.permission.INTERNET")
                 == PackageManager.PERMISSION_DENIED, "unexpected network access");
             if ("diagnostic-import".equals(stage)) {
@@ -106,7 +109,10 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 }
             } else if ("jobs-name-boundary".equals(stage)) {
                 verifyJobNameBoundary(activity);
-                evidence = "Native job name boundary: literal overlength paste, extreme replacement refused, exact corrected name saved, existing job selection retained.\n";
+                evidence = "Native job name boundary: literal overlength paste, extreme replacement refused, exact corrected name saved.\n";
+            } else if ("jobs-name-existing".equals(stage)) {
+                verifyExistingJobWithInvalidName(activity);
+                evidence = "Native job name boundary: existing job selection retained despite invalid new name.\n";
             } else if ("jobs-timeline-save-failure".equals(stage)) {
                 verifyTimelineSaveFailure(activity, timelineFixture);
                 evidence = "Native timeline save failure: denied write, unchanged prior bytes, recreated warning, explicit retry confirmed.\n";
@@ -305,41 +311,59 @@ public final class OfflineJobAcceptance extends Instrumentation {
         return actual.get();
     }
 
-    private void verifyJobNameBoundary(Activity job) throws Exception {
+    private void jobNameProgress(String checkpoint) {
+        Bundle detail = new Bundle();
+        detail.putString("stream", "\nNative name fixture: " + checkpoint + "\n");
+        sendStatus(1, detail);
+    }
+
+    private void verifyJobNameBoundary(Activity list) throws Exception {
         var index = getTargetContext().getNoBackupFilesDir().toPath().resolve("job-book.v1");
         byte[] before = Files.readAllBytes(index);
         FixtureSelection original = readJobNameFixture();
-        Activity list = openFrom(job, "Switch or create job", "com.inta.mobile.JobsActivity");
         String tooLong = "試".repeat(79) + "🎧";
         String exact = "試".repeat(78) + "🎧";
         try {
             find(list, "Create job", true);
+            jobNameProgress("job list loaded");
             require(tooLong.equals(pasteBoundaryName(list, tooLong)), "long paste shortened");
+            jobNameProgress("81-unit paste retained");
             press(list, "Create job");
             TextView warning = find(list, "Shorten the job name to 80 characters or fewer. Some symbols count as two.", false);
             runOnMainSync(() -> require(warning.isShown(), "missing name-length warning"));
             require(!list.isFinishing() && Arrays.equals(before, Files.readAllBytes(index)), "long paste created a job");
+            jobNameProgress("creation refused without index change");
             require(tooLong.equals(pasteBoundaryName(list, "Z".repeat(321))), "extreme replacement changed previous text");
             press(list, "Create job");
             find(list, "Edit not applied. Re-enter a job name of up to 80 characters.", false);
             require(!list.isFinishing() && Arrays.equals(before, Files.readAllBytes(index)), "extreme edit created a job");
+            jobNameProgress("extreme replacement refused");
             require(exact.equals(pasteBoundaryName(list, exact)), "valid correction lost characters");
             runOnMainSync(() -> require(!warning.isShown(), "correction did not clear warning"));
             press(list, "Create job");
             awaitDiagnostic("corrected job created", () -> list.isFinishing() || list.isDestroyed());
             FixtureSelection after = readJobNameFixture();
             require(after.confirms(original, exact, true, after), "corrected name not saved exactly");
-            // Start a new screen for the now selected synthetic job; no client profile is involved.
-            Activity selected = startActivitySync(new Intent().setClassName(getTargetContext(), "com.inta.mobile.JobActivity")
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            find(selected, exact, false);
-            Activity other = openFrom(selected, "Switch or create job", "com.inta.mobile.JobsActivity");
-            find(other, "Create job", true);
-            require(tooLong.equals(pasteBoundaryName(other, tooLong)), "second long paste shortened");
-            press(other, "Repair job");
-            awaitDiagnostic("existing job selected", () -> other.isFinishing() || other.isDestroyed());
-            FixtureSelection resumed = readJobNameFixture();
-            require("original".equals(resumed.id) && resumed.names.equals(after.names),
+            jobNameProgress("exact new job confirmed");
+        } finally {
+            if (android.os.Build.VERSION.SDK_INT >= 28)
+                runOnMainSync(() -> getTargetContext().getSystemService(ClipboardManager.class).clearPrimaryClip());
+        }
+    }
+
+    private void verifyExistingJobWithInvalidName(Activity list) throws Exception {
+        FixtureSelection before = readJobNameFixture();
+        String exact = "試".repeat(78) + "🎧";
+        require(before.id.equals(before.uniqueId(exact)), "exact corrected job not current after reopen");
+        try {
+            find(list, "Create job", true);
+            String tooLong = "試".repeat(79) + "🎧";
+            require(tooLong.equals(pasteBoundaryName(list, tooLong)), "second long paste shortened");
+            jobNameProgress("existing job selection with invalid name");
+            press(list, "Repair job");
+            awaitDiagnostic("existing job selected", () -> list.isFinishing() || list.isDestroyed());
+            FixtureSelection after = readJobNameFixture();
+            require("original".equals(after.id) && after.names.equals(before.names),
                     "invalid creation text blocked or changed an existing job selection");
         } finally {
             if (android.os.Build.VERSION.SDK_INT >= 28)
