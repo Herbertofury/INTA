@@ -297,6 +297,38 @@ def daemon():
                 )
 
 
+def rollback():
+    with lock("build.lock"):
+        previous = (HOME / "previous.txt").read_text().strip()
+        if not re.fullmatch("[a-f0-9]{64}", previous):
+            raise ValueError("Invalid previous revision")
+        subprocess.run(
+            [
+                str(Path(__file__).parent / "INTA Verify.exe"),
+                str(HOME / "revisions" / previous),
+                previous,
+            ],
+            check=True,
+        )
+        atomic(HOME / "active.txt", previous + "\n")
+        # Selection already succeeded. A receipt error must not retry or undo it.
+        try:
+            atomic(
+                HOME / "status.json",
+                json.dumps(
+                    {
+                        "state": "rolled-back",
+                        "sourceDigest": previous,
+                        "updated": int(time.time()),
+                    }
+                ),
+            )
+        except OSError as exc:
+            raise RuntimeError(
+                "Rollback saved active.txt, but status.json could not be updated."
+            ) from exc
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["watch", "sync", "rollback"])
@@ -306,16 +338,4 @@ if __name__ == "__main__":
     elif args.action == "sync":
         sync()
     else:
-        with lock("build.lock"):
-            previous = (HOME / "previous.txt").read_text().strip()
-            if not re.fullmatch("[a-f0-9]{64}", previous):
-                raise ValueError("Invalid previous revision")
-            subprocess.run(
-                [
-                    str(Path(__file__).parent / "INTA Verify.exe"),
-                    str(HOME / "revisions" / previous),
-                    previous,
-                ],
-                check=True,
-            )
-            atomic(HOME / "active.txt", previous + "\n")
+        rollback()
