@@ -144,3 +144,64 @@ class AgentPackageTests(unittest.TestCase):
                 self.assertNotEqual(package(source, output).returncode, 0)
                 self.assertEqual(output.read_bytes(), b"previous ZIP")
                 self.assertEqual(sidecar.read_bytes(), b"previous digest")
+
+    @unittest.skipIf(os.name == "nt", "Test symlinks can require special permission on Windows")
+    def test_linked_source_members_refuse_before_creating_or_replacing_outputs(self):
+        for kind in ("outside-file", "inside-file", "outside-directory", "dangling"):
+            for prior in (False, True):
+                with self.subTest(kind=kind, prior=prior), tempfile.TemporaryDirectory() as temp:
+                    root = Path(temp)
+                    source = root / "publish"
+                    source.mkdir()
+                    (source / "inta-agent").write_bytes(b"inert host")
+                    (source / "data").mkdir()
+                    (source / "data" / "readme.txt").write_bytes(b"inert help")
+                    outside = root / "outside.txt"
+                    outside.write_bytes(b"never package this synthetic marker")
+                    external = root / "external"
+                    external.mkdir()
+                    (external / "marker.txt").write_bytes(b"inert external marker")
+                    link = source / "data" / "linked"
+                    targets = {"outside-file": outside, "inside-file": source / "inta-agent",
+                               "outside-directory": external, "dangling": root / "missing"}
+                    link.symlink_to(targets[kind], target_is_directory=kind == "outside-directory")
+                    output = root / "dist" / "inta-agent-linux-x64.zip"
+                    checksum = Path(str(output) + ".sha256")
+                    if prior:
+                        output.parent.mkdir()
+                        output.write_bytes(b"prior archive")
+                        checksum.write_bytes(b"prior receipt")
+                    result = package(source, output)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("link or reparse entry", result.stderr)
+                    self.assertEqual(outside.read_bytes(), b"never package this synthetic marker")
+                    self.assertEqual((external / "marker.txt").read_bytes(), b"inert external marker")
+                    self.assertTrue(link.is_symlink())
+                    if prior:
+                        self.assertEqual(output.read_bytes(), b"prior archive")
+                        self.assertEqual(checksum.read_bytes(), b"prior receipt")
+                    else:
+                        self.assertFalse(output.parent.exists())
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "POSIX FIFO fixture only")
+    def test_nonregular_nested_node_is_not_silently_omitted(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / "publish"
+            source.mkdir()
+            (source / "inta-agent").write_bytes(b"inert host")
+            os.mkfifo(source / "fixture-pipe")
+            output = Path(temp) / "dist" / "inta-agent-linux-x64.zip"
+            result = package(source, output)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("non-regular entry", result.stderr)
+            self.assertFalse(output.parent.exists())
+
+    def test_directory_only_custom_publish_creates_no_empty_archive(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / "publish"
+            (source / "nested").mkdir(parents=True)
+            output = Path(temp) / "dist" / "custom.zip"
+            result = package(source, output)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("no regular files", result.stderr)
+            self.assertFalse(output.parent.exists())
