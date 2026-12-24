@@ -48,7 +48,8 @@ public final class OfflineJobAcceptance extends Instrumentation {
         try {
             if ("interrupted-billing".equals(stage)) seedInterruptedBilling();
             java.nio.file.Path timelineFixture = "jobs-timeline-save-failure".equals(stage) ? seedTimelineFailureJob() : null;
-            java.nio.file.Path unicodeDraft = "draft-unicode-compatibility".equals(stage) ? seedUnicodeDraft() : null;
+            java.nio.file.Path unicodeDraft = "draft-unicode-compatibility".equals(stage) ? seedUnicodeDraft(false)
+                : "draft-literal-labels".equals(stage) ? seedUnicodeDraft(true) : null;
             if (stage.startsWith("jobs-name-")) jobNameProgress("starting name screen");
             Activity activity = startActivitySync(new Intent()
                 .setClassName(getTargetContext(), "diagnostic-import".equals(stage)
@@ -147,6 +148,9 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 press(activity, "Appearance");
                 tapOption("Full Prism");
                 awaitProfile(activity, 0);
+            } else if ("draft-literal-labels".equals(stage)) {
+                verifyLiteralDraftLabels(activity, unicodeDraft);
+                evidence = "Native draft literal labels: paste/IME, bounded overage, whole-edit refusal across recreation, exact correction and reviewed export.\n";
             } else if ("draft-unicode-compatibility".equals(stage)) {
                 verifyUnicodeDraft(activity, unicodeDraft);
                 evidence = "Native draft Unicode: legacy bytes preserved, incompatible new label refused, explicit corrections and exact reviewed export.\n";
@@ -381,7 +385,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
         }
     }
 
-    private java.nio.file.Path seedUnicodeDraft() throws Exception {
+    private java.nio.file.Path seedUnicodeDraft(boolean literal) throws Exception {
         var root = getTargetContext().getNoBackupFilesDir().toPath().toRealPath();
         Class<?> type = getTargetContext().getClassLoader().loadClass("com.inta.mobile.JobBook");
         var create = type.getDeclaredMethod("create", java.nio.file.Path.class, String.class);
@@ -389,7 +393,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
         var directory = type.getDeclaredMethod("directory");
         create.setAccessible(true); read.setAccessible(true); directory.setAccessible(true);
         FixtureSelection before = fixtureSelection(read.invoke(null, root));
-        String title = "Synthetic Unicode draft";
+        String title = literal ? "Synthetic literal draft" : "Synthetic Unicode draft";
         require(before.uniqueId(title) == null, "Unicode fixture already exists");
         create.invoke(null, root, title);
         Object book = read.invoke(null, root);
@@ -402,11 +406,130 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 "not a new target-owned fixture");
         var file = dir.resolve("repair-plan-draft.v1");
         try (var out = new java.io.DataOutputStream(Files.newOutputStream(file, java.nio.file.StandardOpenOption.CREATE_NEW))) {
-            out.writeInt(0x44520100); out.writeByte(2);
+            out.writeInt(0x44520100); out.writeByte(literal ? 1 : 2);
             out.writeUTF("FIX"); out.writeUTF("Legacy\u2028label");
-            out.writeUTF("SCAN"); out.writeUTF("Legacy\ud834label");
+            if (!literal) { out.writeUTF("SCAN"); out.writeUTF("Legacy\ud834label"); }
         }
         return file;
+    }
+
+    private EditText literalEditor(Activity activity, boolean dialog) throws Exception {
+        var field = activity.getClass().getDeclaredField(dialog ? "correctionField" : "label");
+        field.setAccessible(true);
+        AtomicReference<EditText> result = new AtomicReference<>();
+        awaitDiagnostic("native draft editor focus", () -> {
+            runOnMainSync(() -> {
+                try {
+                    EditText input = (EditText) field.get(activity);
+                    if (input != null && input.isAttachedToWindow() && input.isShown() &&
+                            input.isEnabled() && input.hasWindowFocus() && input.requestFocus()) result.set(input);
+                } catch (IllegalAccessException e) { throw new AssertionError(e); }
+            });
+            return result.get() != null;
+        });
+        return result.get();
+    }
+
+    private void replaceLiteralLabel(EditText input, String value, boolean paste, String expected) {
+        AtomicReference<String> actual = new AtomicReference<>();
+        runOnMainSync(() -> {
+            input.selectAll();
+            if (paste) {
+                input.getContext().getSystemService(ClipboardManager.class)
+                    .setPrimaryClip(ClipData.newPlainText("Synthetic step", value));
+                require(input.onTextContextMenuItem(android.R.id.paste), "native paste not handled");
+            } else {
+                var connection = input.onCreateInputConnection(new EditorInfo());
+                require(connection != null, "native input connection unavailable");
+                try { require(connection.commitText(value, 1), "IME commit not handled"); }
+                finally { connection.closeConnection(); }
+            }
+            actual.set(input.getText().toString());
+        });
+        require(expected.equals(actual.get()), "unexpected draft text after " + (paste ? "paste" : "IME"));
+    }
+
+    private Activity recreateLiteralDraft(Activity initial) {
+        AtomicReference<Activity> replacement = new AtomicReference<>();
+        var watch = new Application.ActivityLifecycleCallbacks() {
+            @Override public void onActivityResumed(Activity a) {
+                if (a != initial && a.getClass() == initial.getClass()) replacement.set(a);
+            }
+            @Override public void onActivityCreated(Activity a, Bundle state) { }
+            @Override public void onActivityStarted(Activity a) { }
+            @Override public void onActivityPaused(Activity a) { }
+            @Override public void onActivityStopped(Activity a) { }
+            @Override public void onActivitySaveInstanceState(Activity a, Bundle state) { }
+            @Override public void onActivityDestroyed(Activity a) { }
+        };
+        initial.getApplication().registerActivityLifecycleCallbacks(watch);
+        try {
+            runOnMainSync(initial::recreate);
+            awaitDiagnostic("draft recreated", () -> initial.isDestroyed() && replacement.get() != null);
+            return replacement.get();
+        } finally { initial.getApplication().unregisterActivityLifecycleCallbacks(watch); }
+    }
+
+    private void verifyLiteralDraftLabels(Activity draft, java.nio.file.Path file) throws Exception {
+        require(file != null, "missing literal draft fixture");
+        String exact = "試".repeat(118) + "🎧";
+        String longLabel = exact + " - only after approval";
+        String oversized = "x".repeat(479) + "🎧";
+        byte[] old = Files.readAllBytes(file);
+        try {
+            jobNameProgress("draft correction starting");
+            press(draft, "Correct label on step 1");
+            EditText correction = literalEditor(draft, true);
+            replaceLiteralLabel(correction, longLabel, true, longLabel);
+            runOnMainSync(() -> require(correction.getRootView().findViewById(android.R.id.button1).performClick(), "save correction not handled"));
+            runOnMainSync(() -> require(correction.getError() != null, "no label correction guidance"));
+            require(Arrays.equals(old, Files.readAllBytes(file)), "over-limit correction changed legacy draft");
+            jobNameProgress("draft overlimit refused, recreating correction");
+            Activity restoredCorrection = recreateLiteralDraft(draft);
+            EditText retainedCorrection = literalEditor(restoredCorrection, true);
+            runOnMainSync(() -> require(longLabel.contentEquals(retainedCorrection.getText())
+                && retainedCorrection.getError() != null, "correction overage lost after recreation"));
+            runOnMainSync(() -> require(retainedCorrection.getRootView().findViewById(android.R.id.button2).performClick(), "cancel correction not handled"));
+            require(Arrays.equals(old, Files.readAllBytes(file)), "correction cancel changed legacy draft");
+            press(restoredCorrection, "Correct label on step 1");
+            EditText fresh = literalEditor(restoredCorrection, true);
+            runOnMainSync(() -> require("Legacy\u2028label".contentEquals(fresh.getText()), "cancel lost original label"));
+            replaceLiteralLabel(fresh, exact, false, exact);
+            runOnMainSync(() -> require(fresh.getRootView().findViewById(android.R.id.button1).performClick(), "valid correction not handled"));
+            find(restoredCorrection, "1. Apply a repair · " + exact, false);
+            find(restoredCorrection, "Review draft export", true);
+            byte[] corrected = Files.readAllBytes(file);
+            jobNameProgress("draft exact correction saved");
+
+            EditText entry = literalEditor(restoredCorrection, false);
+            replaceLiteralLabel(entry, longLabel, false, longLabel);
+            press(restoredCorrection, "Add to draft");
+            find(restoredCorrection, "Shorten the label to 120 characters or fewer. Some symbols count as two.", false);
+            require(!enabled(restoredCorrection, "Review draft export") && Arrays.equals(corrected, Files.readAllBytes(file)),
+                    "over-limit add changed or offered the prior draft");
+            replaceLiteralLabel(entry, "Pending", true, "Pending");
+            replaceLiteralLabel(entry, oversized, true, "Pending");
+            jobNameProgress("draft extreme replacement refused, recreating add editor");
+            Activity restored = recreateLiteralDraft(restoredCorrection);
+            EditText retained = literalEditor(restored, false);
+            runOnMainSync(() -> require("Pending".contentEquals(retained.getText()), "rejected replacement lost previous text"));
+            press(restored, "Add to draft");
+            find(restored, "Edit not applied. Re-enter a label of up to 120 characters.", false);
+            require(!enabled(restored, "Review draft export") && Arrays.equals(corrected, Files.readAllBytes(file)),
+                    "recreation saved or offered a rejected replacement");
+            String valid = "確認 · Café";
+            replaceLiteralLabel(retained, valid, true, valid);
+            runOnMainSync(() -> byType(restored.getWindow().getDecorView(), Spinner.class).setSelection(3));
+            press(restored, "Add to draft");
+            find(restored, "2. Run a malware scan · " + valid, false);
+            jobNameProgress("draft corrected add saved");
+            verifyTextExport(restored, "Review draft export", "Reviewed draft saved.", report ->
+                require(report.equals("INTA repair plan draft\nNot approved. Nothing in this document runs or grants access.\n\n"
+                    + "1. Apply a repair — " + exact + "\n2. Run a malware scan — " + valid + "\n"), "unexpected corrected export"));
+        } finally {
+            if (android.os.Build.VERSION.SDK_INT >= 28)
+                runOnMainSync(() -> getTargetContext().getSystemService(ClipboardManager.class).clearPrimaryClip());
+        }
     }
 
     private void setCorrection(Activity activity, String text) throws Exception {
