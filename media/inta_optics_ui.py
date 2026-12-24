@@ -64,11 +64,13 @@ def system_accessibility():
         base = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
         try:
             channel = ElementTree.parse(base / "xfce4/xfconf/xfce-perchannel-xml/xsettings.xml")
+        except (OSError, ElementTree.ParseError, LookupError, ValueError):
+            # Unknown or unsupported XML encodings must not block the launcher.
+            pass
+        else:
             values = {p.get("name"): p.get("value", "") for p in channel.iter("property")}
             contrast |= "highcontrast" in values.get("ThemeName", "").replace("-", "").lower()
             reduced |= values.get("EnableAnimations", "true").lower() in ("false", "0")
-        except (OSError, ElementTree.ParseError):
-            pass
     if os.name == "nt":
         class HighContrast(ctypes.Structure):
             _fields_ = [("size", ctypes.c_uint), ("flags", ctypes.c_uint), ("scheme", ctypes.c_void_p)]
