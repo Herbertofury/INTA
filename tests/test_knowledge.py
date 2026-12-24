@@ -3,6 +3,9 @@ from datetime import date
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,9 +71,11 @@ class OrganizedKnowledge(unittest.TestCase):
         self.policy['duplicateOfficialPageAllowlist'] = [{'toolIds': ['example-tool', 'other-product'],
                                                          'reason': 'Distinct supported products sharing a publisher page.'}]
         self.validate()
-        self.policy['duplicateOfficialPageAllowlist'][0]['reason'] = ''
-        with self.assertRaisesRegex(ValueError, 'known tools and a reason'):
-            self.validate()
+        for invalid in ('', '  ', None, False, 0, [], {}):
+            with self.subTest(reason=invalid):
+                self.policy['duplicateOfficialPageAllowlist'][0]['reason'] = invalid
+                with self.assertRaisesRegex(ValueError, 'known tools and a reason'):
+                    self.validate()
 
     def test_a_new_job_cannot_be_left_without_specific_fixes(self):
         self.jobs.append({'id': 'new-job', 'title': 'New task'})
@@ -113,6 +118,29 @@ class OrganizedKnowledge(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'completed research needs a result'):
             self.validate()
 
+    def test_research_sources_require_a_nonempty_url_list(self):
+        item = self.queue['items'][0]
+        urls = ['https://example.test/docs', 'https://example.test/reference']
+        item['sourceUrls'] = urls.copy()
+        self.validate()
+        self.assertEqual(item['sourceUrls'], urls)
+        for invalid in ({urls[0]: urls[1]}, urls[0], [], 42, None, [None]):
+            with self.subTest(source_type=type(invalid).__name__):
+                item['sourceUrls'] = invalid
+                with self.assertRaisesRegex(ValueError, 'job-review: official research starting sources'):
+                    self.validate()
+
+    def test_research_priority_is_an_integer_not_bool_or_float(self):
+        for valid in (1, 2, 3):
+            with self.subTest(priority=valid):
+                self.queue['items'][0]['priority'] = valid
+                self.validate()
+        for invalid in (True, False, 1.0, 2.0, 3.0, 1.5, '1', 0, 4, None):
+            with self.subTest(priority=invalid):
+                self.queue['items'][0]['priority'] = invalid
+                with self.assertRaisesRegex(ValueError, 'research priority'):
+                    self.validate()
+
     def test_freshness_is_complete_and_never_rewrites_source_dates(self):
         before = json.dumps([self.tools, self.jobs, self.notes, self.workspaces, self.access], sort_keys=True)
         report = self.report('2026-12-10')
@@ -149,6 +177,21 @@ class OrganizedKnowledge(unittest.TestCase):
         quick = json.loads((ROOT / 'data/quick-start.json').read_text())['items']
         for item in quick:
             self.assertIn(f"#job/{item['jobId']}/quick/{item['id']}?section=fixes", output[f"wiki/{item['wikiPage']}.md"])
+
+
+class KnowledgeReportCli(unittest.TestCase):
+    def test_directory_output_fails_with_a_report_write_message(self):
+        with TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            result = subprocess.run(
+                [sys.executable, '-B', str(ROOT / 'scripts/check-knowledge.py'), '--output', str(output)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertTrue(output.is_dir())
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn('Knowledge report write failed:', result.stderr)
+        self.assertNotIn('Traceback', result.stderr)
+        self.assertEqual(result.stdout, '')
 
 
 if __name__ == '__main__':

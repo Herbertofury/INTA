@@ -4,7 +4,7 @@ on:
     branches: [main]
     # Publication must match the current main commit, including source-only changes.
   pull_request:
-    paths: ['data/**', 'assets/**', 'portal/**', 'site/**', 'customer/**', 'native/inta-companion-core/**', 'scripts/build-customer.mjs', 'scripts/customer-dev-server.mjs', 'drizzle/**', '.openai/hosting.json', 'package.json', '.github/workflows/customer-site.yml', 'wiki/**', 'docs/**', 'scripts/build-hub.py', 'scripts/refresh-news.py', 'scripts/brand*', 'scripts/online_tools.py', 'scripts/refresh-brand-icons.py', 'scripts/refresh-inta-brand.py', 'scripts/wiki*', 'scripts/check-wiki.py', 'scripts/check-online-runtime.py', 'scripts/check-tool-cli.py', 'scripts/*knowledge*', 'tests/**', 'AGENTS.md', 'CONTRIBUTING.md', 'README.md', 'native/workbench/desktop/inta.ico', '.github/workflows/hub.yml', '.github/workflows/knowledge-health.yml']
+    paths: ['data/**', 'assets/**', 'portal/**', 'site/**', 'customer/**', 'native/inta-companion-core/**', 'scripts/build-customer.mjs', 'scripts/customer-dev-server.mjs', 'drizzle/**', '.openai/hosting.json', 'package.json', '.github/workflows/customer-site.yml', 'wiki/**', 'docs/**', 'scripts/build-hub.py', 'scripts/refresh-news.py', 'scripts/brand*', 'scripts/online_tools.py', 'scripts/refresh-brand-icons.py', 'scripts/refresh-inta-brand.py', 'scripts/wiki*', 'scripts/check-wiki.py', 'scripts/check-online-runtime.py', 'scripts/check-tool-cli.py', 'scripts/install-hub-chromium.sh', 'scripts/*knowledge*', 'tests/**', 'AGENTS.md', 'CONTRIBUTING.md', 'README.md', 'native/workbench/desktop/inta.ico', '.github/workflows/hub.yml', '.github/workflows/knowledge-health.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -51,17 +51,23 @@ jobs:
           node --check portal/threat-catalog.js
           node --check portal/cyber-survivors.js
           node --check portal/training-audio.js
-          node --test tests/rogue_game.test.cjs tests/test_packet_duel.cjs tests/cyber_survivors.test.cjs
+          node --test tests/rogue_game.test.cjs tests/test_packet_duel.cjs tests/cyber_survivors.test.cjs tests/test_training_audio.cjs
           python3 scripts/check-wiki.py
           python3 scripts/check-knowledge.py --output reports/knowledge-health.json
       - name: Verify desktop, mobile and offline online-tool workflows
         run: |
           python3 -m pip install --disable-pip-version-check playwright==1.62.0
-          python3 -m playwright install --with-deps chromium
+          bash scripts/install-hub-chromium.sh
           python3 scripts/check-online-runtime.py --html site/index.html --output reports/online-runtime
+          python3 tests/browser_product_releases.py --html site/index.html --proof-dir reports/online-runtime
+          python3 tests/browser_hub_navigation.py --html site/index.html
+          python3 tests/browser_hub_offline.py --html site/index.html
+          # Source companion only; Pages uses the retained customer build below.
+          python3 tests/browser_hub_companion_viewport.py --html site/index.html
           python3 tests/browser_rogue_game.py --screenshot reports/online-runtime/defense-boss-report.png
           python3 tests/browser_packet_duel.py --html site/index.html
           python3 tests/browser_training_feedback.py --html site/index.html
+          python3 tests/browser_checklist_contrast.py --html site/index.html
           mkdir -p site/validation
           cp -R reports/online-runtime site/validation/online-runtime
       - name: Preserve browser verification evidence
@@ -90,7 +96,7 @@ jobs:
           node scripts/build-customer.mjs --pages
       - name: Preserve the already-published customer site while refreshing the Hub
         env:
-          INTA_PUBLIC_CUSTOMER_SHA: 58a9b102cd18d50f7a68e1ab643bfca252349a8e
+          INTA_PUBLIC_CUSTOMER_SHA: fd3d759a89897baab526a3b157306c83e60de477
         run: |
           set -euo pipefail
           [[ "$INTA_PUBLIC_CUSTOMER_SHA" =~ ^[0-9a-f]{40}$ ]]
@@ -102,7 +108,13 @@ jobs:
           (cd "$preserved"; node scripts/build-customer.mjs --pages)
           test -s "$preserved/site/customer/index.html"
           test -s "$preserved/site/customer/petz-release.json"
-          test ! -e "$preserved/site/customer/assets/wallpapers"
+          # Permit only the exact independently qualified AOSP image and notice set.
+          python3 scripts/check-customer-wallpapers.py "$preserved/site/customer/assets/wallpapers"
+          # Verify the exact outgoing pinned bundle, not only current main.
+          browser=$(python3 -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          for check in dialog-tools companion-request discovery contact-copy request-route wallpaper; do
+            python3 "$preserved/customer/tests/$check.browser.py" --browser "$browser" --served-root "$preserved/site/customer"
+          done
           mv site/customer "$preserved/current-customer-for-review"
           mv "$preserved/site/customer" site/customer
       - name: Add the original Catz release to the customer site

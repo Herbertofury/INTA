@@ -34,11 +34,36 @@ def pin(value):
     return value.lower()
 
 
+def package_identity(root):
+    ns = "{http://schemas.microsoft.com/appx/manifest/foundation/windows10}"
+    identities = list(root.iter(ns + "Identity"))
+    if (root.tag != ns + "Package" or len(identities) != 1
+            or identities[0] not in root or not identities[0].get("Version")):
+        raise ValueError("Expected one direct MSIX Package/Identity with a Version")
+    return identities[0]
+
+
 def manifest(version):
     if (not re.fullmatch(r"(?:0|[1-9][0-9]{0,4})(?:\.(?:0|[1-9][0-9]{0,4})){3}", version)
             or any(int(part) > 65535 for part in version.split(".")) or version == "0.0.0.0"):
         raise ValueError("MSIX requires a nonzero four-part version with fields from 0 to 65535")
-    return (HERE / MANIFEST).read_bytes().replace(b'Version="0.1.0.0"', f'Version="{version}"'.encode("ascii"))
+    template = (HERE / MANIFEST).read_bytes()
+    expected = ET.fromstring(template)
+    identity = package_identity(expected)
+    baseline = identity.attrib["Version"]
+    if baseline != "0.1.0.0":
+        raise ValueError(f"MSIX template Identity must start at 0.1.0.0; actual {baseline[:32]!r}, requested {version}")
+    identity.set("Version", version)
+
+    # Preserve the exact XML bytes and namespace prefixes used by MakeAppx.
+    # Only accept a rendering equal to the parsed, versioned template.
+    rendered, count = re.subn(
+        rb"""(?<=\s)Version\s*=\s*(['"])0\.1\.0\.0\1""",
+        lambda match: match[0].replace(b"0.1.0.0", version.encode("ascii")), template,
+    )
+    if count != 1 or xml_contents(ET.fromstring(rendered)) != xml_contents(expected):
+        raise ValueError("Cannot update only the MSIX Identity version")
+    return rendered
 
 
 def sdk(tool):
@@ -156,7 +181,11 @@ def verify(package, executable_sha256, version, publisher_sha256=None):
         sizes = {entry.filename: entry.file_size for entry in archive.infolist()}
         if sum(sizes.values()) > LIMIT or any(size > 1024 * 1024 for name, size in sizes.items() if name != EXE):
             raise ValueError("Unexpected uncompressed installer content size")
-        if xml_contents(ET.fromstring(archive.read(MANIFEST))) != xml_contents(expected_manifest):
+        actual_manifest = ET.fromstring(archive.read(MANIFEST))
+        actual_version = package_identity(actual_manifest).attrib["Version"]
+        if actual_version != version:
+            raise ValueError(f"MSIX Identity version mismatch: requested {version}, actual {actual_version[:32]!r}")
+        if xml_contents(actual_manifest) != xml_contents(expected_manifest):
             raise ValueError("Installer identity, version, assets or declared application differs from source")
         for item in LOGOS:
             if archive.read("Assets/" + item) != (HERE / item).read_bytes():
@@ -174,7 +203,7 @@ def verify(package, executable_sha256, version, publisher_sha256=None):
     elif signed:
         raise ValueError("Supply --publisher-sha256 to verify the signed installer")
     with package.open("rb") as stream:
-        return {"file": package.name, "version": version, "bytes": package.stat().st_size, "sha256": digest(stream),
+        return {"file": package.name, "version": actual_version, "bytes": package.stat().st_size, "sha256": digest(stream),
                 "executableSha256": expected, "publisherVerified": signed}
 
 
