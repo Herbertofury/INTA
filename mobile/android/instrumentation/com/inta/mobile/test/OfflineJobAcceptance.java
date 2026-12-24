@@ -2465,6 +2465,9 @@ public final class OfflineJobAcceptance extends Instrumentation {
         private final boolean create;
         private final FixtureSelection before;
         private final AtomicReference<Activity> resumed = new AtomicReference<>();
+        private final java.util.concurrent.atomic.AtomicInteger freshResumes = new java.util.concurrent.atomic.AtomicInteger();
+        private final java.util.concurrent.atomic.AtomicInteger originalResumes = new java.util.concurrent.atomic.AtomicInteger();
+        private final java.util.concurrent.atomic.AtomicInteger freshPauses = new java.util.concurrent.atomic.AtomicInteger();
 
         UpgradeSelectionObserver(Activity original, String name, boolean create) {
             this.original = original;
@@ -2499,11 +2502,16 @@ public final class OfflineJobAcceptance extends Instrumentation {
         }
 
         void confirm(long deadline) {
+            long initialRemaining = deadline - SystemClock.elapsedRealtime();
+            AtomicReference<String> latest = new AtomicReference<>("no observation");
             while (SystemClock.elapsedRealtime() < deadline) {
                 Activity next = resumed.get();
+                if (next == null) latest.set("no resumed fresh Activity");
                 if (next != null) {
                     AtomicReference<FixtureSelection> observed = new AtomicReference<>();
                     runOnMainSync(() -> {
+                        latest.set("stillResumed=" + (resumed.get() == next) + " finishing=" + next.isFinishing()
+                            + " destroyed=" + next.isDestroyed() + " window=" + next.hasWindowFocus());
                         if (resumed.get() != next || next.isFinishing() || next.isDestroyed()
                                 || !next.hasWindowFocus()) return;
                         try {
@@ -2513,6 +2521,9 @@ public final class OfflineJobAcceptance extends Instrumentation {
                             title.setAccessible(true);
                             TextView view = (TextView) title.get(next);
                             Object loaded = book.get(next);
+                            latest.set(latest.get() + " bookLoaded=" + (loaded != null) + " titleExists=" + (view != null)
+                                + " titleShown=" + (view != null && view.isShown()) + " exactTitle="
+                                + (view != null && name.contentEquals(view.getText())));
                             if (loaded != null && view != null && view.isShown() && name.contentEquals(view.getText()))
                                 observed.set(fixtureSelection(loaded));
                         } catch (ReflectiveOperationException incompatible) {
@@ -2527,14 +2538,30 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 }
                 SystemClock.sleep(50);
             }
-            throw new AssertionError("a fresh JobActivity did not resume with the selected synthetic fixture");
+            boolean indexExists = Files.isRegularFile(getTargetContext().getNoBackupFilesDir().toPath().resolve("job-book.v1"));
+            String diskState = "not checked";
+            try {
+                var after = savedSelection(false);
+                String expected = after.uniqueId(name);
+                diskState = "selectedExists=" + (expected != null) + " selectedMatches=" + (expected != null && expected.equals(after.id))
+                    + " expectedIndexSize=" + (after.names.size() == before.names.size() + (create ? 1 : 0));
+            } catch (AssertionError invalid) { diskState = "synthetic selection unreadable"; }
+            throw new AssertionError("a fresh JobActivity did not resume with the selected synthetic fixture; initialRemainingMs="
+                + initialRemaining + " remainingMs=" + (deadline - SystemClock.elapsedRealtime())
+                + " freshResumes=" + freshResumes.get() + " originalResumes=" + originalResumes.get()
+                + " freshPauses=" + freshPauses.get() + " indexExists=" + indexExists + " " + diskState + "; " + latest.get());
         }
 
         @Override public void onActivityResumed(Activity activity) {
-            if (activity != original && activity.getClass() == original.getClass()) resumed.set(activity);
+            if (activity == original) originalResumes.incrementAndGet();
+            if (activity != original && activity.getClass() == original.getClass()) {
+                freshResumes.incrementAndGet(); resumed.set(activity);
+            }
         }
 
-        @Override public void onActivityPaused(Activity activity) { resumed.compareAndSet(activity, null); }
+        @Override public void onActivityPaused(Activity activity) {
+            if (resumed.compareAndSet(activity, null)) freshPauses.incrementAndGet();
+        }
         @Override public void onActivityCreated(Activity activity, Bundle state) { }
         @Override public void onActivityStarted(Activity activity) { }
         @Override public void onActivityStopped(Activity activity) { }
