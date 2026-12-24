@@ -8,6 +8,7 @@ from email.utils import parsedate_to_datetime
 from hashlib import sha256
 from html import unescape
 from html.parser import HTMLParser
+from http.client import HTTPException
 import json
 import os
 from pathlib import Path
@@ -146,6 +147,8 @@ def fetch(url, hosts, limit, deadline, *, page=False):
             data.extend(chunk)
         if len(data) > limit:
             raise Unsafe("response too large")
+        if length is not None and len(data) != int(length):
+            raise Unsafe("incomplete declared response")
         return bytes(data), end_url
 
 class HeadMetadata(HTMLParser):
@@ -321,7 +324,10 @@ def parse_feed(source, data, base, *, latest_date=None):
     if tree.tag == ATOM + "feed":
         atom, nodes = True, tree.iterfind(ATOM + "entry")
     elif tree.tag == "rss":
-        atom, nodes = False, tree.iterfind("channel/item")
+        channels = tree.findall("channel")
+        if len(channels) != 1:
+            raise Unsafe("RSS must contain exactly one channel")
+        atom, nodes = False, channels[0].iterfind("item")
     else:
         raise Unsafe("unrecognized feed root")
     seen, items = set(), []
@@ -342,7 +348,7 @@ def parse_feed(source, data, base, *, latest_date=None):
                       "media": pick_media(source, feed_media(node, atom), url)})
     return items
 
-REJECT = (Unsafe, URLError, OSError, ET.ParseError, UnicodeError, ValueError)
+REJECT = (Unsafe, URLError, OSError, HTTPException, ET.ParseError, UnicodeError, ValueError)
 
 def refresh_source(source, *, page_media=False, fetcher=fetch, latest_date=None):
     deadline = time.monotonic() + SOURCE_SECONDS

@@ -1,6 +1,98 @@
 param([Parameter(Mandatory)][string]$Executable)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+# Compile and exercise the pure classifier before starting the disposable app.
+# No window enumeration or caption query occurs on a successful startup.
+if (-not ('IntaWorkspaceLifecycle' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class IntaWorkspaceLifecycle {
+    delegate bool WindowCallback(IntPtr window, IntPtr unused);
+    [DllImport("user32.dll")] static extern bool EnumWindows(WindowCallback callback, IntPtr unused);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr window, uint command);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
+    static extern int GetClassNameW(IntPtr window, StringBuilder text, int capacity);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
+    static extern int GetWindowTextW(IntPtr window, StringBuilder text, int capacity);
+
+    static bool BelongsTo(IntPtr window, uint expected) {
+        uint actual;
+        return window != IntPtr.Zero && GetWindowThreadProcessId(window, out actual) != 0 && actual == expected;
+    }
+    static string WindowClass(string text) {
+        if (String.IsNullOrEmpty(text)) return "unavailable";
+        if (text == "#32770") return "native-dialog";
+        if (text.StartsWith("HwndWrapper[", StringComparison.Ordinal)) return "wpf-wrapper";
+        return "other";
+    }
+    static string ExpectedCaption(string text) {
+        if (String.IsNullOrEmpty(text)) return "empty-or-unavailable";
+        if (text == "INTA Desktop") return "workspace";
+        if (text == "INTA Desktop could not start") return "startup-error";
+        return "other";
+    }
+    static string Observation(IntPtr window, string className, bool visible, IntPtr owner, string caption) {
+        // Never publish an arbitrary HWND caption or class name.
+        return "hwnd=" + window.ToInt64() + ", class=" + WindowClass(className)
+            + ", visible-style=" + (visible ? "yes" : "no")
+            + ", owner=" + (owner == IntPtr.Zero ? "none" : "present")
+            + ", title=" + ExpectedCaption(caption);
+    }
+    public static bool CheckClassifications() {
+        var hwnd = new IntPtr(42);
+        return Observation(hwnd, "HwndWrapper[fixture]", true, IntPtr.Zero, "INTA Desktop")
+                == "hwnd=42, class=wpf-wrapper, visible-style=yes, owner=none, title=workspace"
+            && Observation(hwnd, "#32770", false, new IntPtr(7), "INTA Desktop could not start")
+                == "hwnd=42, class=native-dialog, visible-style=no, owner=present, title=startup-error"
+            && Observation(hwnd, "PrivateSyntheticClass", true, IntPtr.Zero, "PrivateSyntheticTitle")
+                == "hwnd=42, class=other, visible-style=yes, owner=none, title=other"
+            && Observation(hwnd, "", false, IntPtr.Zero, "")
+                == "hwnd=42, class=unavailable, visible-style=no, owner=none, title=empty-or-unavailable";
+    }
+    public static string Describe(uint pid) {
+        // Cross-process GetWindowTextW reads the top-level caption without
+        // sending WM_GETTEXT to the target. Do not inspect controls, send
+        // messages, invoke actions or query a foreign PID's title/class.
+        using (var current = Process.GetCurrentProcess()) {
+            if (pid == 0 || pid == (uint)current.Id) return "unavailable";
+        }
+        var windows = new List<string>();
+        bool bounded = false;
+        int visited = 0;
+        var elapsed = Stopwatch.StartNew();
+        bool completed = EnumWindows(delegate(IntPtr window, IntPtr unused) {
+            if (++visited > 2048 || elapsed.ElapsedMilliseconds >= 500) {
+                bounded = true; return false;
+            }
+            if (!BelongsTo(window, pid)) return true;
+            if (windows.Count >= 16) { bounded = true; return false; }
+            var className = new StringBuilder(128);
+            var caption = new StringBuilder(128);
+            GetClassNameW(window, className, className.Capacity);
+            if (!BelongsTo(window, pid)) return true;
+            GetWindowTextW(window, caption, caption.Capacity);
+            bool visible = IsWindowVisible(window);
+            IntPtr owner = GetWindow(window, 4); // GW_OWNER
+            if (BelongsTo(window, pid))
+                windows.Add(Observation(window, className.ToString(), visible, owner, caption.ToString()));
+            return true;
+        }, IntPtr.Zero);
+        string state = bounded ? "current-desktop-bounded" : completed ? "current-desktop-complete" : "enumeration-unavailable";
+        return "snapshot=" + state + ", observed=" + windows.Count + " [" + String.Join(" | ", windows.ToArray()) + "]";
+    }
+}
+'@
+}
+if (-not [IntaWorkspaceLifecycle]::CheckClassifications()) {
+    throw 'Process-owned lifecycle classification fixture failed.'
+}
+Write-Host 'Verified process-owned lifecycle classifications without reading windows.'
 $app = (Resolve-Path -LiteralPath $Executable).Path
 $folder = Split-Path $app
 if (Test-Path -LiteralPath (Join-Path $folder 'state/maintenance-view.v1')) {
@@ -38,6 +130,17 @@ function Identified([string]$Id) {
 function Describe-Workspace {
     $p.Refresh()
     $identity = "PID=$($p.Id), original HWND=$script:workspaceHandle, current HWND=$($p.MainWindowHandle)"
+    if ($script:workspaceHandle -eq [IntPtr]::Zero) {
+        # The normal first-window deadline has already expired. The snapshot
+        # is failure evidence only and cannot adopt another HWND or pass CI.
+        try {
+            if ($p.HasExited) { return "$identity; main window not captured; process exited $($p.ExitCode)" }
+            $snapshot = [IntaWorkspaceLifecycle]::Describe([uint32]$p.Id)
+            $p.Refresh()
+            if ($p.HasExited) { return "$identity; main window not captured; process exited $($p.ExitCode)" }
+            return "$identity; main window not captured; owned lifecycle: $snapshot"
+        } catch { return "$identity; main window not captured; owned lifecycle unavailable ($($_.Exception.GetType().Name))" }
+    }
     try { $script:window = Read-OwnedWorkspace } catch { return "$identity; root error=$($_.Exception.Message)" }
     if ($null -eq $script:window) { return "$identity; main window not captured" }
     $identity += "; root title='$($script:window.Current.Name)', offscreen=$($script:window.Current.IsOffscreen)"

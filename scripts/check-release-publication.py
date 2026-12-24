@@ -29,6 +29,22 @@ def release_inventory(release, *, complete):
     return assets
 
 
+def publication_identity(release, assets):
+    release_id = release.get("id")
+    require(type(release_id) is int and release_id > 0,
+            "Published release metadata lacks an exact release identity")
+    identities = {}
+    for name, asset in assets.items():
+        asset_id = asset.get("id")
+        require(type(asset_id) is int and asset_id > 0,
+                "Published asset metadata lacks an exact asset identity: " + name)
+        identities[name] = (asset_id, asset.get("size"), asset.get("updated_at"),
+                            asset.get("digest"), asset.get("browser_download_url"))
+    require(len({row[0] for row in identities.values()}) == len(identities),
+            "Published assets have duplicate identity")
+    return release_id, identities
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("phase", choices=("freshness", "prepare", "before", "after"))
@@ -60,15 +76,18 @@ def main():
     if args.phase in ("prepare", "before"):
         require(current == source, "A newer main revision exists; this publication was stopped")
     release = api("releases/tags/" + tag, missing=True, require_draft_state=True)
-    reference = api("git/ref/tags/" + tag, missing=True)
-    target = reference["object"] if reference else None
-    for _ in range(8):
-        if not target or target["type"] == "commit":
-            break
-        require(target["type"] == "tag", "Release tag points to an unsupported Git object")
-        target = api("git/tags/" + target["sha"])["object"]
-    require(not target or target["type"] == "commit", "Annotated tag chain is too deep")
-    tagged_commit = target["sha"] if target else None
+    def tagged_source():
+        reference = api("git/ref/tags/" + tag, missing=True)
+        target = reference["object"] if reference else None
+        for _ in range(8):
+            if not target or target["type"] == "commit":
+                break
+            require(target["type"] == "tag", "Release tag points to an unsupported Git object")
+            target = api("git/tags/" + target["sha"])["object"]
+        require(not target or target["type"] == "commit", "Annotated tag chain is too deep")
+        return target["sha"] if target else None
+
+    tagged_commit = tagged_source()
     if args.phase == "prepare" and release and not release["draft"]:
         require(tagged_commit is not None, "Published release has no Git tag")
         output("pending", False)
@@ -96,6 +115,7 @@ def main():
     for name, url in urls.items():
         require(assets[name].get("browser_download_url") == url,
                 "Release download URL does not match the exact tagged asset: " + name)
+    initial_identity = publication_identity(release, assets)
     report = {"status": "success", "sourceCommit": source, "tag": tag, "releaseUrl": release["html_url"], "assets": []}
     for name in RELEASE_ASSET_NAMES:
         local = Path("dist/release") / name
@@ -118,6 +138,15 @@ def main():
                 and local.stat().st_size == expected_size,
                 "Downloaded release bytes differ: " + name)
         report["assets"].append({"name": name, "bytes": size, "sha256": expected, "url": url})
+    # Each download is a separate request. Verify the same public release,
+    # asset identities, and tag again before recording a successful readback.
+    final_release = api("releases/tags/" + tag, missing=True, require_draft_state=True)
+    final_commit = tagged_source()
+    require(final_release and not final_release["draft"] and final_commit == source,
+            "Published release/tag identity changed during asset readback")
+    final_assets = release_inventory(final_release, complete=True)
+    require(publication_identity(final_release, final_assets) == initial_identity,
+            "Published release asset identity changed during asset readback")
     Path("reports").mkdir(exist_ok=True)
     Path("reports/release-publish.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))
