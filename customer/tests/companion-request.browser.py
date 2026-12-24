@@ -244,7 +244,7 @@ def check_header_return(page, origin, touch):
 
     # A real focus visit beside this button parks the actor near the top of the viewport.
     maximum = page.evaluate('document.scrollingElement.scrollHeight - innerHeight')
-    delta = min(maximum, round(hero.bounding_box()['y']) - 37)
+    delta = min(maximum, round(hero.bounding_box()['y']) - (120 if page.viewport_size['width'] == 320 else 37))
     assert delta > 0
     page.mouse.wheel(0, delta)
     page.wait_for_function('y => Math.abs(scrollY - y) < 2', arg=delta)
