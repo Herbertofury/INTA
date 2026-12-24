@@ -99,3 +99,5 @@
 @media print{.help-contact,.help-topics,.help-outcomes,.help-issue-form,.help-close,.help-text-button,.help-footer{display:none!important}.help-body{padding:0}.help-step-layout{display:block}.help-steps{display:none}.help-current{padding:0;border:0}.inta-help{color:#000;background:#fff}.help-step-sources a:after,.help-tool a:after{content:" (" attr(href) ")"}}
 
 .help-share-result{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:.6rem;margin-block:.65rem}.help-share-result small{max-width:50ch}.help-share-result p{flex-basis:100%;margin:.2rem 0}.help-share-result p:empty{display:none}
+
+@media(max-width:620px){.help-dialog:has(.help-body :focus-visible){scroll-padding-block-start:7rem}}

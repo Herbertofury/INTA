@@ -1131,7 +1131,7 @@
       },
       {
         "title": "Retest the business workflow",
-        "detail": "Check the original site or app, local shares, printers, domain sign-in, and any VPN. For throughput questions, compare like-for-like endpoints and use upstream iperf3 on a supported Linux or macOS system rather than assuming a Windows build is official.",
+        "detail": "Check the original site or app, local shares, printers, domain sign-in, and any VPN. If the original failure was on Ethernet, compare the same workflow on a second approved device using the same cable and switch or router port, where policy permits. Record a pass on the second device or on Wi-Fi as a comparison only; confirm recovery on the affected PC over its intended Ethernet path. For throughput questions, compare like-for-like endpoints and use upstream iperf3 on a supported Linux or macOS system rather than assuming a Windows build is official.",
         "anchor": "step-06"
       }
     ],
@@ -1148,6 +1148,10 @@
       {
         "title": "Microsoft: Wi-Fi connection troubleshooting",
         "url": "https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-wi-fi-connection-issues-in-windows"
+      },
+      {
+        "title": "Microsoft: Ethernet connection troubleshooting",
+        "url": "https://support.microsoft.com/en-us/windows/experience/connectivity-networking/fix-ethernet-connection-problems-in-windows"
       },
       {
         "title": "Microsoft: Windows troubleshooters",
@@ -1307,7 +1311,7 @@
       },
       {
         "title": "Close and verify",
-        "detail": "Ask the user to perform the original task, end the session, and remove temporary access if it was created only for this case. Confirm any approved persistent agent remains assigned to the correct customer and that the user knows how to contact support again.",
+        "detail": "Ask the user to perform the original task, end the session, and remove temporary access if it was created only for this case. For Windows Quick Assist, have the person receiving help select **Leave** to end the session. **Cancel control** stops remote input but does not end screen sharing. Confirm sharing is no longer active before recording the session as ended. Confirm any approved persistent agent remains assigned to the correct customer and that the user knows how to contact support again.",
         "anchor": "step-06"
       },
       {
