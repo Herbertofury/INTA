@@ -1822,16 +1822,18 @@
       "symptom": "A work account is present, but the device does not receive expected management or sign-in behavior.",
       "firstAction": "Compare the intended enrollment/join design with Settings > Accounts > Access work or school.",
       "steps": [
-        "Distinguish adding an account to an app, registering a device and joining it to the organization’s directory.",
-        "Have the device-management owner verify the device record and required enrollment path before disconnecting or rejoining anything.",
-        "After the supported correction, test the intended user sign-in, policy delivery and required managed application."
+        "Distinguish adding an account to an app, registering a device and joining it to the organization’s directory. In the affected user’s normal, non-elevated Windows session, use dsregcmd /status to read Device State and User State; do not substitute the technician’s administrator session for the affected user.",
+        "With EnterpriseJoined set to NO, AzureAdJoined YES and DomainJoined NO indicates Microsoft Entra join; both AzureAdJoined and DomainJoined YES indicates hybrid join. DomainJoined YES alone does not establish hybrid join. WorkplaceJoined YES describes registration for the current user, not device join; unexpected or incomplete flags need the device-management owner.",
+        "Treat MDM URLs as configuration clues, not enrollment or compliance proof. Have the authorized device-management owner match the device to its private management record and verify the intended enrollment, policy and compliance status before any correction.",
+        "After the supported correction, test sign-in as the intended user, confirm actual delivery of the required policy and open the required managed application. Record only the join flags and relevant status/result in the case; do not share raw dsregcmd output, device or tenant IDs, certificate identifiers or token details."
       ],
-      "expected": "The device has the expected identity and management state, with a real policy/application result.",
-      "ifUnresolved": "Do not remove the only working account or destroy the user profile to force a different enrollment state.",
+      "expected": "The local join/registration evidence matches the authorized owner’s management record, and the intended user’s sign-in, required policy delivery and managed application all work.",
+      "ifUnresolved": "If any state is unknown, mismatched or not independently confirmed, hand the case to the device-management owner. Do not disconnect or rejoin, remove the only working account, or destroy the user profile to force enrollment.",
       "toolIds": [],
       "sourceUrls": [
         "https://learn.microsoft.com/en-us/entra/identity/devices/concept-device-registration",
-        "https://learn.microsoft.com/en-us/entra/identity/devices/concept-directory-join"
+        "https://learn.microsoft.com/en-us/entra/identity/devices/concept-directory-join",
+        "https://learn.microsoft.com/en-us/entra/identity/devices/troubleshoot-device-dsregcmd"
       ],
       "reviewedAt": "2026-11-26"
     },
