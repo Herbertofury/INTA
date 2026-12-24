@@ -232,6 +232,7 @@ jobs:
           $env:INTA_DATA_DIR = Join-Path $env:RUNNER_TEMP 'inta-case-fixture'
           native/release/verify-workspace.ps1 -Executable (Join-Path $copy 'base/inta-desktop.exe')
           native/workbench/desktop/verify-maintenance-ui.ps1 -Executable (Join-Path $copy 'base/inta-desktop.exe')
+          native/release/verify-installed-workspace.ps1 -VerifiedPortableProcessRoot $copy
           $package = Join-Path $out 'INTA-Desktop-x64.msi'
           $programs = [Environment]::GetFolderPath([Environment+SpecialFolder]::Programs, [Environment+SpecialFolderOption]::DoNotVerify)
           if ([string]::IsNullOrWhiteSpace($programs)) { throw 'The runner has no current-user Programs folder.' }
