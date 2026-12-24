@@ -51,6 +51,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
             java.nio.file.Path unicodeDraft = "draft-unicode-compatibility".equals(stage) ? seedUnicodeDraft(false)
                 : "draft-literal-labels".equals(stage) ? seedUnicodeDraft(true) : null;
             java.nio.file.Path saveDraft = stage.startsWith("draft-save-") ? seedDraftSaveFixture(stage) : null;
+            java.nio.file.Path reflowDraft = stage.startsWith("draft-action-reflow") ? seedReflowDraft(stage) : null;
             if (stage.startsWith("jobs-name-")) jobNameProgress("starting name screen");
             Activity activity = startActivitySync(new Intent()
                 .setClassName(getTargetContext(), "diagnostic-import".equals(stage)
@@ -149,6 +150,10 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 press(activity, "Appearance");
                 tapOption("Full Prism");
                 awaitProfile(activity, 0);
+            } else if (reflowDraft != null) {
+                verifyDraftActionReflow(activity, reflowDraft, stage.endsWith("-large"));
+                evidence = "Native repair draft actions: narrow/wide LTR and isolated RTL geometry, complete labels, retained focus, touch cancel and reorder at "
+                    + (stage.endsWith("-large") ? "200%" : "100%") + " font scale.\n";
             } else if (saveDraft != null) {
                 boolean correcting = stage.endsWith("-correction");
                 boolean stale = stage.contains("-stale-");
@@ -672,6 +677,154 @@ public final class OfflineJobAcceptance extends Instrumentation {
         } finally {
             if (correcting && android.os.Build.VERSION.SDK_INT >= 28)
                 runOnMainSync(() -> getTargetContext().getSystemService(ClipboardManager.class).clearPrimaryClip());
+        }
+    }
+
+    private java.nio.file.Path seedReflowDraft(String stageName) throws Exception {
+        var file = seedDraftSaveFixture(stageName);
+        // Only the fresh synthetic job produced by the fixture is populated.
+        try (var out = new java.io.DataOutputStream(Files.newOutputStream(file))) {
+            out.writeInt(0x44520100); out.writeByte(3);
+            out.writeUTF("FIX"); out.writeUTF("First step");
+            out.writeUTF("SCAN"); out.writeUTF("Second step");
+            out.writeUTF("OPTIMIZE"); out.writeUTF("Third step");
+        }
+        return file;
+    }
+
+    private static void layoutDraftRow(android.widget.LinearLayout row, int width) {
+        for (int i = 0; i < 2; i++) {
+            row.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            row.layout(0, 0, width, row.getMeasuredHeight());
+        }
+    }
+
+    private static void requireDraftActionFits(android.widget.LinearLayout row, TextView button, String title) {
+        var layout = button.getLayout();
+        require(title.contentEquals(button.getText()) && button.getLeft() >= 0 && button.getRight() <= row.getWidth()
+            && button.getTop() >= 0 && button.getBottom() <= row.getHeight() && layout != null
+            && layout.getLineCount() > 0 && layout.getLineEnd(layout.getLineCount()-1) == title.length()
+            && layout.getHeight() <= button.getHeight() - button.getCompoundPaddingTop() - button.getCompoundPaddingBottom() + 1,
+            "action bounds or complete label missing: " + title);
+        for (int i = 0; i < layout.getLineCount(); i++)
+            require(layout.getEllipsisCount(i) == 0, "action label ellipsized: " + title);
+    }
+
+    private static void tapDraftRow(android.widget.LinearLayout row, View child) {
+        float x = (child.getLeft() + child.getRight()) / 2f;
+        float y = (child.getTop() + child.getBottom()) / 2f;
+        long time = SystemClock.uptimeMillis();
+        MotionEvent down = MotionEvent.obtain(time, time, MotionEvent.ACTION_DOWN, x, y, 0);
+        MotionEvent up = MotionEvent.obtain(time, time + 10, MotionEvent.ACTION_UP, x, y, 0);
+        try {
+            require(row.dispatchTouchEvent(down) && row.dispatchTouchEvent(up), "narrow row did not handle touch");
+        } finally { down.recycle(); up.recycle(); }
+    }
+
+    private void verifyDraftActionReflow(Activity activity, java.nio.file.Path file, boolean large) throws Exception {
+        byte[] old = Files.readAllBytes(file);
+        require(Math.abs(activity.getResources().getConfiguration().fontScale - (large ? 2f : 1f)) < .02f,
+            "unexpected native guest font scale");
+        find(activity, "2. Run a malware scan · Second step", false);
+        find(activity, "Add to draft", true);
+        AtomicReference<View> move = new AtomicReference<>();
+        runOnMainSync(() -> {
+            View root = activity.getWindow().getDecorView();
+            TextView up = (TextView) byDescription(root, "Move step 2 up");
+            TextView down = (TextView) byDescription(root, "Move step 2 down");
+            TextView remove = (TextView) byDescription(root, "Remove step 2");
+            require(up != null && down != null && remove != null && up.isEnabled() && down.isEnabled() && remove.isEnabled(),
+                    "middle repair row not fully actionable");
+            var row = (android.widget.LinearLayout) up.getParent();
+            require(row == down.getParent() && row == remove.getParent(), "action row children not shared");
+            int left=row.getLeft(), top=row.getTop(), right=row.getRight(), bottom=row.getBottom();
+            int width=row.getMeasuredWidth(), height=row.getMeasuredHeight(), direction=row.getLayoutDirection();
+            float dp=row.getResources().getDisplayMetrics().density;
+            int narrow=Math.round(160*dp), wide=Math.round(560*dp);
+            try {
+                row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                layoutDraftRow(row, wide);
+                require(row.getOrientation() == android.widget.LinearLayout.HORIZONTAL &&
+                    up.getRight() <= down.getLeft() && down.getRight() <= remove.getLeft(), "wide row not horizontal");
+                require(down.requestFocusFromTouch() && down.isFocused(), "native focus not established");
+                layoutDraftRow(row, narrow);
+                require(row.getOrientation() == android.widget.LinearLayout.VERTICAL
+                    && up.getBottom() <= down.getTop() && down.getBottom() <= remove.getTop()
+                    && down.isFocused(), "narrow stack or focus failed");
+                requireDraftActionFits(row, up, "Up");
+                requireDraftActionFits(row, down, "Down");
+                requireDraftActionFits(row, remove, "Remove");
+                layoutDraftRow(row, wide);
+                require(row.getOrientation() == android.widget.LinearLayout.HORIZONTAL && down.isFocused()
+                    && row.getChildAt(0) == up && row.getChildAt(1) == down && row.getChildAt(2) == remove,
+                    "reflow replaced controls or lost focus");
+                requireDraftActionFits(row, up, "Up");
+                requireDraftActionFits(row, down, "Down");
+                requireDraftActionFits(row, remove, "Remove");
+                // Android ignores explicit RTL direction unless the application
+                // advertises RTL support. The shipped app currently does not.
+                // Verify that baseline, then opt in only this in-process test
+                // instance long enough to exercise the real row's RTL layout.
+                var info = row.getContext().getApplicationInfo();
+                int oldFlags = info.flags;
+                require((oldFlags & android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL) == 0,
+                    "shipped RTL policy changed; qualify the application-wide layout separately");
+                row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+                layoutDraftRow(row, wide);
+                require(row.getLayoutDirection() == View.LAYOUT_DIRECTION_LTR &&
+                    up.getRight() <= down.getLeft() && down.getRight() <= remove.getLeft(),
+                    "current manifest compatibility mode did not retain LTR");
+                try {
+                    info.flags = oldFlags | android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL;
+                    row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                    layoutDraftRow(row, wide);
+                    row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+                    layoutDraftRow(row, wide);
+                    require(row.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
+                        && row.getOrientation() == android.widget.LinearLayout.HORIZONTAL
+                        && remove.getRight() <= down.getLeft() && down.getRight() <= up.getLeft(),
+                        "isolated RTL wide order invalid; resolved=" + row.getLayoutDirection()
+                            + " positions=" + up.getLeft() + "/" + down.getLeft() + "/" + remove.getLeft());
+                    layoutDraftRow(row, narrow);
+                    require(row.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
+                        && row.getOrientation() == android.widget.LinearLayout.VERTICAL
+                        && up.getBottom() <= down.getTop() && down.getBottom() <= remove.getTop(),
+                        "isolated RTL narrow order invalid");
+                    requireDraftActionFits(row, up, "Up");
+                    requireDraftActionFits(row, down, "Down");
+                    requireDraftActionFits(row, remove, "Remove");
+                } finally {
+                    info.flags = oldFlags;
+                    row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                }
+                layoutDraftRow(row, narrow);
+                require(row.getLayoutDirection() == View.LAYOUT_DIRECTION_LTR &&
+                    row.getOrientation() == android.widget.LinearLayout.VERTICAL,
+                    "shipped direction or narrow layout not restored");
+                tapDraftRow(row, remove);
+                move.set(up);
+            } finally {
+                row.setLayoutDirection(direction);
+                row.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+                row.layout(left, top, right, bottom);
+                row.requestLayout();
+            }
+        });
+        clickDialog("Keep", "android:id/button2");
+        require(Arrays.equals(old, Files.readAllBytes(file)), "canceled narrow remove changed draft");
+        runOnMainSync(() -> require(move.get() != null && move.get().performClick(), "reflowed move action not handled"));
+        find(activity, "1. Run a malware scan · Second step", false);
+        find(activity, "2. Apply a repair · First step", false);
+        find(activity, "3. Apply an optimization · Third step", false);
+        find(activity, "Saved on this phone.", false);
+        try (var in = new java.io.DataInputStream(Files.newInputStream(file))) {
+            require(in.readInt() == 0x44520100 && in.readUnsignedByte() == 3
+                && "SCAN".equals(in.readUTF()) && "Second step".equals(in.readUTF())
+                && "FIX".equals(in.readUTF()) && "First step".equals(in.readUTF())
+                && "OPTIMIZE".equals(in.readUTF()) && "Third step".equals(in.readUTF()) && in.read() == -1,
+                "reflowed action persisted wrong ordering");
         }
     }
 

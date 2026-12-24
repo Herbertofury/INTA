@@ -184,6 +184,23 @@ test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage draft-save-correcti
 test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage draft-save-add 120
 test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage draft-save-stale-correction 120
 test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage draft-save-stale-add 120
+# Only this script's newly booted, disposable test guest changes font scale.
+old_font=$("$adb" -s "$serial" shell settings get system font_scale | tr -d '\r')
+"$adb" -s "$serial" shell settings put system font_scale 1.0
+sleep 1
+reflow_status=0
+run_stage draft-action-reflow-normal 120 || reflow_status=$?
+if (( reflow_status == 0 )); then
+  "$adb" -s "$serial" shell settings put system font_scale 2.0
+  sleep 1
+  run_stage draft-action-reflow-large 120 || reflow_status=$?
+fi
+if [[ "$old_font" == null || -z "$old_font" ]]; then
+  "$adb" -s "$serial" shell settings delete system font_scale
+else
+  "$adb" -s "$serial" shell settings put system font_scale "$old_font"
+fi
+(( reflow_status == 0 ))
 printf 'commit=%s tree=%s unsigned=%s disposable_signed=%s\n' "$revision" \
   "$(git -C "$root" rev-parse 'HEAD^{tree}')" "${expected%% *}" \
   "$(sha256sum < "$scratch/signed/INTA-Mobile-Android.apk" | cut -d' ' -f1)" >> "$out/jobs-real-picker.log"

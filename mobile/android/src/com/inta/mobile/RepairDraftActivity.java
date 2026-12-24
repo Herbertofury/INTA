@@ -296,6 +296,30 @@ public final class RepairDraftActivity extends Activity {
         for (Button action : stepActions) action.setEnabled(editable);
     }
 
+    private final class StepControls extends LinearLayout {
+        private int rowWidth;
+
+        StepControls() { super(RepairDraftActivity.this); }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            // The three labels are fixed for this row. Measure them once with
+            // the actual font and padding, before the last button can be squeezed.
+            if (rowWidth == 0) {
+                super.onMeasure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), heightSpec);
+                rowWidth = getMeasuredWidth();
+            }
+            boolean stack = MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED
+                    && MeasureSpec.getSize(widthSpec) < rowWidth;
+            int direction = stack ? VERTICAL : HORIZONTAL;
+            if (direction != getOrientation()) {
+                setOrientation(direction);
+                int width = stack ? LayoutParams.MATCH_PARENT : LayoutParams.WRAP_CONTENT;
+                for (int i = 0; i < getChildCount(); i++) getChildAt(i).getLayoutParams().width = width;
+            }
+            super.onMeasure(widthSpec, heightSpec);
+        }
+    }
+
     // Keep the same row views (and accessibility focus) while a save or picker is in flight.
     private void renderSteps() {
         rows.removeAllViews();
@@ -308,7 +332,7 @@ public final class RepairDraftActivity extends Activity {
                 text(rows, "This label has a line break or incomplete character. Correct it before exporting.", 15, DIM, false);
                 stepActions.add(button(rows, "Correct label on step " + (slot + 1), () -> correctLabel(slot, null)));
             }
-            var controls = new LinearLayout(this);
+            var controls = new StepControls();
             controls.setOrientation(LinearLayout.HORIZONTAL);
             rows.addView(controls);
             Button up = button(controls, "Up", () -> save(draft.move(slot, -1), false));
