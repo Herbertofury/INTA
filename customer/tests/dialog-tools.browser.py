@@ -272,6 +272,99 @@ def check_printer_handoff(page,url,width,touch,case):
     assert not errors and not blocked,(errors,blocked)
     print(f'PASS {width}px: {case}, request, review, email draft and edit',flush=True)
 
+def check_pending_guide(page,url,touch,offline):
+    """Hold the lazy module. Neither Help nor the companion may gate a request."""
+    pending=[];errors=[]
+    page.on('pageerror',lambda e: errors.append(str(e)))
+    def local(route):
+        req=route.request
+        if req.method!='GET' or not req.url.startswith(url):
+            errors.append('Unexpected request');return route.abort()
+        path=urlsplit(req.url).path
+        if path.endswith('/api/config'):return route.abort('internetdisconnected')
+        if '/api/' in path:
+            errors.append('Unexpected API request');return route.abort()
+        if path.endswith('/help.js'):pending.append(route);return
+        return route.fallback()
+    page.route('**/*',local)
+    page.goto(url)
+    root=page.locator('#help-root')
+    request=root.get_by_role('button',name='Request help',exact=True)
+    close=root.get_by_role('button',name='Close',exact=True)
+    def start(issue):
+        page.locator('#home-problem-text').fill(issue)
+        find=page.locator('#home-problem button')
+        find.tap() if touch else find.press('Enter')
+        expect(root.get_by_role('status')).to_be_visible()
+        expect(request).to_be_visible();expect(close).to_be_visible()
+        if not touch:
+            page.keyboard.press('Tab')
+            expect(request).to_be_focused()
+    try:
+        start('Synthetic notebook issue')
+        if touch:close.tap()
+        else:
+            page.keyboard.press('Tab');expect(close).to_be_focused()
+            page.keyboard.press('Space')
+        expect(page.locator('#help-dialog')).to_be_hidden()
+        expect(page.locator('#home-problem button')).to_be_focused()
+        start('A different synthetic issue')
+        assert len(pending)==1
+        if offline:
+            pending.pop().abort('internetdisconnected')
+            expect(root.get_by_role('link',name='Message INTA')).to_be_visible()
+            if not touch:expect(request).to_be_focused()
+        request.tap() if touch else page.keyboard.press('Enter')
+        message=page.locator('#request-message')
+        expect(message).to_be_visible();expect(message).to_have_value('')
+        message.fill('My own unsent notes')
+        if not offline:
+            lazy=pending.pop()
+            with page.expect_request_finished(lambda r:r==lazy.request):
+                lazy.fallback()
+            page.wait_for_load_state('networkidle')
+        expect(page.locator('#help-dialog')).to_be_hidden()
+        expect(message).to_be_focused();expect(message).to_have_value('My own unsent notes')
+        expect(page.locator('[name=consent]')).not_to_be_checked()
+        assert not pending and not errors,errors
+        print(f'PASS pending guide: touch={touch}, offline={offline}, close/reopen and unsent request retained',flush=True)
+    finally:
+        for route in pending:route.abort()
+
+def check_exact_service(page,url):
+    """A real keyboard-only selection must stay editable and never submit a request."""
+    blocked=[];errors=[]
+    page.on('pageerror',lambda error:errors.append(str(error)))
+    def local_only(route):
+        request=route.request
+        if request.method!='GET' or not request.url.startswith(url):
+            blocked.append(request.method);return route.abort()
+        if '/api/' in urlsplit(request.url).path:
+            return route.fulfill(status=404,json={})
+        return route.continue_()
+    page.route('**/*',local_only)
+    page.goto(url)
+    page.get_by_role('button',name='Let’s get it working',exact=True).press('Enter')
+    box=page.get_by_role('combobox',name='What can we help with?')
+    native=page.locator('#request-service')
+    label=native.locator('option[value="printer"]').text_content()
+    before=native.input_value()
+    assert before!='printer' and label
+    box.fill(label[:3])
+    box.press('Enter')
+    expect(native).to_have_value(before)
+    box.fill(label.lower())
+    box.press('Enter')
+    expect(native).to_have_value('printer')
+    expect(box).to_have_value(label)
+    expect(box).to_have_attribute('aria-expanded','false')
+    box.press('Tab')
+    expect(page.locator('#request-message')).to_be_visible()
+    expect(page.locator('[name=consent]')).not_to_be_checked()
+    assert not blocked and not errors,(blocked,errors)
+    print('PASS exact service keyboard choice: partial refused, exact accepted, request unsent',flush=True)
+
+
 def main():
     p=argparse.ArgumentParser();p.add_argument('--browser',required=True);p.add_argument('--served-root',type=Path,default=Path(__file__).resolve().parents[1]);args=p.parse_args()
     service=ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Handler,directory=str(args.served_root)))
@@ -290,7 +383,13 @@ def main():
                 page=ctxt.new_page()
                 check(page,f'http://127.0.0.1:{service.server_port}/',width,touch)
                 ctxt.close()
+            with browser.new_context(viewport={'width':1280,'height':900},reduced_motion='reduce',service_workers='block') as keyboard_context:
+                check_exact_service(keyboard_context.new_page(),f'http://127.0.0.1:{service.server_port}/')
             for width,height,touch in [(1280,900,False),(390,844,True)]:
+                for offline in (False,True):
+                    ctxt=browser.new_context(viewport={'width':width,'height':height},has_touch=touch,reduced_motion='reduce',service_workers='block')
+                    check_pending_guide(ctxt.new_page(),f'http://127.0.0.1:{service.server_port}/',touch,offline)
+                    ctxt.close()
                 for case in ('new brand without model','same brand new model','same printer reworded','model field then message','model field then schedule'):
                     ctxt=browser.new_context(viewport={'width':width,'height':height},has_touch=touch,reduced_motion='reduce',service_workers='block')
                     check_printer_handoff(ctxt.new_page(),f'http://127.0.0.1:{service.server_port}/',width,touch,case)
