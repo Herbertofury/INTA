@@ -96,6 +96,8 @@ def validate(tools: list[dict], jobs: list[dict]) -> None:
                 raise ValueError(f"Tracking parameter: {tool['id']}.{field}")
         if not isinstance(tool["platforms"], list) or not isinstance(tool["tags"], list):
             raise ValueError(f"List expected: {tool['id']}")
+        if any(not isinstance(platform, str) or not platform.strip() for platform in tool["platforms"]):
+            raise ValueError(f"{tool['id']}: supported platforms must be nonempty text")
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", tool["reviewedAt"]):
             raise ValueError(f"Invalid review date: {tool['id']}")
     for job in jobs:
@@ -106,9 +108,14 @@ def validate(tools: list[dict], jobs: list[dict]) -> None:
         missing = set(job["tools"]) - tool_ids
         if missing:
             raise ValueError(f"{job['id']}: unknown tools {sorted(missing)}")
-        missing = set(job.get("related", [])) - job_ids
+        related = job.get("related", [])
+        missing = set(related) - job_ids
         if missing:
             raise ValueError(f"{job['id']}: unknown related jobs {sorted(missing)}")
+        if job["id"] in related:
+            raise ValueError(f"{job['id']}: related jobs cannot include this playbook")
+        if len(related) != len(set(related)):
+            raise ValueError(f"{job['id']}: duplicate related jobs")
         step_ids = []
         command_count = 0
         for number, step in enumerate(job["steps"], 1):
@@ -138,7 +145,11 @@ def validate(tools: list[dict], jobs: list[dict]) -> None:
             raise ValueError(f"{job['id']}: every playbook needs at least one copy-ready diagnostic or action command")
         if len(set(step_ids)) != len(step_ids):
             raise ValueError(f"{job['id']}: duplicate step anchors")
-        for source in job["sources"]:
+        if not isinstance(job["sources"], list):
+            raise ValueError(f"{job['id']}: sources must be a list")
+        for number, source in enumerate(job["sources"], 1):
+            if not isinstance(source, dict):
+                raise ValueError(f"{job['id']}: source reference {number} must be an object")
             required(source, ["title", "url"])
             if urlparse(source["url"]).scheme != "https":
                 raise ValueError(f"Non-HTTPS source: {job['id']}")
@@ -322,7 +333,7 @@ def validate_tool_access(access: dict, tools: list[dict]) -> None:
                 raise ValueError(f"{identity}: acquisition review date is required") from None
             if action["kind"] == "file" and not all(action.get(k) for k in ("platform", "format")):
                 raise ValueError(f"{identity}: direct files must identify platform and format")
-            if action["kind"] != "file" and re.search(r"\bdirect download\b", label, re.I):
+            if action["kind"] != "file" and re.search(r"\bdirect\s+download\b", label, re.I):
                 raise ValueError(f"{identity}: a non-file route cannot claim a direct download")
             if "id" in action:
                 action_id = action["id"]
@@ -400,7 +411,9 @@ def validate_job_workspaces(workspaces: dict, jobs: list[dict], tools: list[dict
                 raise ValueError(f"{identity}: resource review date is required") from None
         if not entry["decisions"] or not entry["doneWhen"] or not entry["escalateWhen"]:
             raise ValueError(f"{identity}: decision, completion and escalation evidence are required")
-        for decision in entry["decisions"]:
+        for index, decision in enumerate(entry["decisions"], 1):
+            if not isinstance(decision, dict):
+                raise ValueError(f"{identity}: workspace decision {index} must be an object")
             for field in ("symptom", "action", "expected"):
                 text_field(decision.get(field), identity)
         for value in [*entry["doneWhen"], *entry["escalateWhen"]]:
@@ -690,6 +703,8 @@ def product_release_links(config: dict) -> list[dict]:
         for key in ("name", "version", "platform", "summary", "tested"):
             if not isinstance(product.get(key), str) or not product[key].strip():
                 raise ValueError(f"{identity}: missing release {key}")
+        if "requirements" in product and not isinstance(product["requirements"], str):
+            raise ValueError(f"{identity}: release requirements must be text")
         downloads = product.get("downloads")
         if not isinstance(downloads, list) or not downloads:
             raise ValueError(f"{identity}: missing release downloads")
@@ -783,7 +798,11 @@ def validate_layout(layout: dict, jobs: list[dict], tools: list[dict] | None = N
         if "https://" in diagram:
             raise ValueError(f"{identity}: put linked references outside the diagram")
     for identity, config in layout["jobs"].items():
-        if len(config.get("checkpoints", {})) != 3:
+        checkpoints = config.get("checkpoints")
+        if (not isinstance(checkpoints, dict) or len(checkpoints) != 3
+                or any(not isinstance(label, str) or not label.strip()
+                       or not isinstance(detail, str) or not detail.strip()
+                       for label, detail in checkpoints.items())):
             raise ValueError(f"{identity}: before, during, and handoff checkpoints are required")
 
 
@@ -1240,6 +1259,8 @@ def validate_updates_center(catalog: dict) -> None:
         workflow_ids.add(identity)
         if not workflow.get("commandIds") or any(command_id not in commands for command_id in workflow["commandIds"]):
             raise ValueError(f"{identity}: workflow references an unknown command")
+        if not isinstance(workflow.get("title"), str) or not workflow["title"].strip():
+            raise ValueError(f"{identity}: update workflow requires title text")
 
 
     platform_ids = set()
@@ -1603,8 +1624,51 @@ def build_outputs() -> dict[str, str]:
     pwa_icon = brand_assets.app_svg((ROOT / "assets/inta-brand/application-512.png").read_bytes(), 512).decode("ascii")
     service_worker = """const CACHE = "inta-shell-BRAND_VERSION";
 const ROOT = self.registration.scope;
+// A waiting worker must not share its HTML slot with the outgoing worker.
+const DOCUMENT_PREFIX = "inta-hub-document:" + ROOT + "@";
+const DOCUMENTS = DOCUMENT_PREFIX + "WORKER_VERSION";
 const INDEX = new URL("index.html", ROOT).href;
 const ASSETS = ["./manifest.webmanifest", "./inta-app-icon.svg", "./inta-touch-icon.png"];
+let currentEntry;
+let issued = 0, lastReply = 0, lastSave = 0;
+let entryWrite = Promise.resolve();
+const pendingEntries = new Set();
+async function loadEntry(request) {
+  // The two addresses share one offline shell, but the HTTP cache keys them separately.
+  // A still-warm hit must not outrank a fresh response pending on the other address.
+  const address = request.url.split("#", 1)[0];
+  const overlap = [...pendingEntries].some(other => other.url.split("#", 1)[0] !== address);
+  pendingEntries.add(request);
+  try {
+    if (request.cache !== "default") return await fetch(request);
+    if (!currentEntry) {
+      const stored = await caches.match(ROOT, { cacheName: DOCUMENTS }).catch(() => null);
+      currentEntry ||= stored?.url;
+    }
+    if (!overlap && address === currentEntry) return await fetch(request);
+    // Reusing a navigation Request can reuse its older response after a worker restart.
+    return await fetch(address, { cache: "no-cache", mode: "same-origin" });
+  } finally {
+    pendingEntries.delete(request);
+  }
+}
+function saveEntry(order, response) {
+  if (order < lastSave || !isDocument(response)) return;
+  // Only valid replies advance the HTTP alias. An older tab may finish last.
+  if (order > lastReply) {
+    currentEntry = response.url.split("#", 1)[0];
+    lastReply = order;
+  }
+  const copy = response.clone();
+  // Serialize body writes, not fetches. A failed write must not block the next save.
+  entryWrite = entryWrite.then(async () => {
+    if (order < lastSave) return;
+    const cache = await caches.open(DOCUMENTS);
+    await cache.put(ROOT, copy);
+    lastSave = order;
+  }).catch(() => {});
+  return entryWrite;
+}
 function isEntry(url) {
   const address = new URL(url);
   address.hash = "";
@@ -1612,7 +1676,8 @@ function isEntry(url) {
 }
 function isDocument(response) {
   const type = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-  return response.status === 200 && type === "text/html" && isEntry(response.url);
+  // A locally constructed HTML Response may have no URL. It is not our shell.
+  return response.status === 200 && type === "text/html" && !!response.url && isEntry(response.url);
 }
 self.addEventListener("install", event => {
   event.waitUntil((async () => {
@@ -1624,12 +1689,31 @@ self.addEventListener("install", event => {
       // Pages includes the companion; a standalone Hub can install without it.
       cache.add("./customer/mascot.css").catch(() => {}),
     ]);
-    await cache.put(ROOT, home);
+    await (await caches.open(DOCUMENTS)).put(ROOT, home);
+    currentEntry = ROOT;
     await self.skipWaiting();
   })());
 });
 self.addEventListener("activate", event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith("inta-shell-") && key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim()));
+  event.waitUntil((async () => {
+    // Retire only this scope's HTML. Keep the warm companion and other app caches.
+    await (await caches.open(CACHE)).delete(ROOT);
+    const legacy = "inta-shell-bf18da83ce1195dc"; // Pre-v3 worker cached any navigation as ROOT.
+    for (const key of await caches.keys()) {
+      const prior = key !== DOCUMENTS && key.startsWith(DOCUMENT_PREFIX) &&
+        /^[a-f0-9]{16}$/.test(key.slice(DOCUMENT_PREFIX.length));
+      if (!prior && key !== legacy) continue;
+      const cache = await caches.open(key);
+      const old = await cache.match(ROOT);
+      if (old && (key === legacy || isDocument(old))) await cache.delete(ROOT);
+      const remaining = await cache.keys();
+      const shell = ASSETS.map(path => new URL(path, ROOT).href);
+      if (!remaining.length || (key === legacy && remaining.every(request => shell.includes(request.url)))) {
+        await caches.delete(key);
+      }
+    }
+    await self.clients.claim();
+  })());
 });
 self.addEventListener("fetch", event => {
   const request = event.request;
@@ -1637,21 +1721,23 @@ self.addEventListener("fetch", event => {
   const entry = isEntry(request.url);
   // A catalog, customer page or another document must never become the Hub.
   if (request.mode === "navigate" && !entry) return;
-  const key = entry ? ROOT : request;
-  const network = fetch(request);
+  const order = entry ? ++issued : 0;
+  const network = entry ? loadEntry(request) : fetch(request);
   // Keep refreshes alive without blocking the response on a cache write.
   event.waitUntil(network.then(response => {
-    if (entry ? !isDocument(response) : !response.ok) return;
+    if (entry) return saveEntry(order, response);
+    if (!response.ok) return;
     const copy = response.clone();
-    return caches.open(CACHE).then(cache => cache.put(key, copy));
+    return caches.open(CACHE).then(cache => cache.put(request, copy));
   }).catch(() => {}));
   event.respondWith(network.catch(async () => {
-    const cache = await caches.open(CACHE);
-    return (await cache.match(key)) || Response.error();
+    const cache = await caches.open(entry ? DOCUMENTS : CACHE);
+    return (await cache.match(entry ? ROOT : request)) || Response.error();
   }));
 });
 """
     service_worker = service_worker.replace("BRAND_VERSION", brand_assets.brand_cache_version(brand_assets.canonical_inputs(ROOT)))
+    service_worker = service_worker.replace("WORKER_VERSION", hashlib.sha256(service_worker.encode()).hexdigest()[:16])
     outputs = {"site/news-digest.json": json.dumps(news_digest, ensure_ascii=False, indent=2) + "\n", "site/index.html": template, "site/.nojekyll": "", "site/catalog.json": data_json + "\n",
                "site/knowledge-health.json": json.dumps(health_report, ensure_ascii=False, indent=2) + "\n",
                "site/manifest.webmanifest": json.dumps(pwa_manifest, ensure_ascii=False, indent=2) + "\n",

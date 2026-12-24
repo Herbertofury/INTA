@@ -34,6 +34,32 @@ class PreviewWorkflowTests(unittest.TestCase):
                 self.assertEqual(shared - filters, set())
 
 
+class StorageStatusTests(unittest.TestCase):
+    def test_live_name_is_current_when_storage_text_changes(self):
+        source = Path(__file__).with_name("StorageWindow.cs").read_text(encoding="utf-8")
+        source = re.sub(r"//[^\n]*|/\*.*?\*/", "", source, flags=re.DOTALL)
+        self.assertRegex(source, r"\bLabel\s+_status\s*=[^;]*\bLiveSetting\s*=\s*AutomationLiveSetting\.Polite\b")
+        setter = re.search(r"\bvoid\s+SetStatus\s*\(\s*string\s+(\w+)\s*\)\s*\{([^{}]*)\}", source)
+        self.assertIsNotNone(setter)
+        parameter, body = setter.groups()
+        write = re.compile(r"_status\s*\.\s*(Text|AccessibleName)\s*=\s*" + re.escape(parameter) + r"\s*;")
+        self.assertEqual(write.sub("", body).strip(), "", "Expected direct status label assignments")
+        order = write.findall(body)
+        self.assertCountEqual(order, ["Text", "AccessibleName"])
+
+        # WinForms raises a live-region event inside the Text setter. Replay the
+        # two writes on a fake label; checking only the final name misses stale events.
+        label = {"Text": "Ready", "AccessibleName": "Ready"}
+        names = []
+        for message in ("Reading", "Reading", "Complete", "Ready"):
+            for field in order:
+                previous = label["Text"]
+                label[field] = message
+                if label["Text"] != previous:
+                    names.append(label["AccessibleName"])
+        self.assertEqual(names, ["Reading", "Complete", "Ready"])
+
+
 class PreviewPackageTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

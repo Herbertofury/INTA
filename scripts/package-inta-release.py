@@ -20,6 +20,33 @@ def require(condition, message):
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 
+def require_browser_evidence(runtime, html):
+    require(isinstance(runtime, dict) and runtime.get("status") == "passed"
+            and runtime.get("sha256") == sha(html),
+            "Browser evidence does not cover this exact HTML")
+    require(runtime.get("javascriptErrors") == [] and runtime.get("externalRequests") == [],
+            "Runtime evidence must record empty JavaScript error and external request lists")
+    browser = runtime.get("browser")
+    require(isinstance(browser, str) and bool(browser.strip()),
+            "Runtime evidence must record a browser version")
+
+
+def require_wiki_evidence(wiki, expected, commit):
+    require(wiki.get("status") == "success" and wiki.get("source_head") == commit,
+            "Wiki readback does not cover this source commit")
+    require(wiki.get("expected_pages") == len(expected) == wiki.get("verified_pages"),
+            "Wiki readback is incomplete")
+    rows = wiki["files"]
+    require(len(rows) == len(expected), "Wiki report file inventory differs")
+    reported = {row["name"]: row for row in rows}
+    require(set(reported) == set(expected), "Wiki report file inventory differs")
+    require(all(reported[name]["sha256"] == sha(data) for name, data in expected.items()),
+            "Wiki report hashes differ from source")
+    require(all(type(reported[name].get("bytes")) is int and reported[name]["bytes"] == len(data)
+                for name, data in expected.items()),
+            "Wiki report byte counts differ from source")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path("dist/release"))
@@ -55,19 +82,9 @@ def main():
                 time.sleep(10)
         require(actual_hash == sha(expected_bytes), "Deployed bytes do not yet match the verified source: " + name)
         deployment[name] = {"url": url, "sha256": actual_hash, "bytes": len(expected_bytes)}
-    require(runtime.get("status") == "passed" and runtime.get("sha256") == sha(html),
-            "Browser evidence does not cover this exact HTML")
-    require(not runtime.get("javascriptErrors") and not runtime.get("externalRequests"),
-            "Runtime evidence reports an error or unexpected request")
+    require_browser_evidence(runtime, html)
     expected = {p.name: p.read_bytes() for p in sorted((root / "wiki").glob("*.md"))}
-    require(wiki.get("status") == "success" and wiki.get("source_head") == commit,
-            "Wiki readback does not cover this source commit")
-    require(wiki.get("expected_pages") == len(expected) == wiki.get("verified_pages"),
-            "Wiki readback is incomplete")
-    reported = {row["name"]: row for row in wiki["files"]}
-    require(set(reported) == set(expected), "Wiki report file inventory differs")
-    require(all(reported[name]["sha256"] == sha(data) for name, data in expected.items()),
-            "Wiki report hashes differ from source")
+    require_wiki_evidence(wiki, expected, commit)
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     stem = "INTA-online-toolbox-2026-11-26"

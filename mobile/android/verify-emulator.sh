@@ -96,7 +96,7 @@ fi
 bash "$root/build-preview.sh" "$jar" "$tools" "$scratch/app" > "$out/build.log"
 mkdir "$scratch"/{classes,dex}
 javac --release 11 -Xlint:all -Werror -cp "$jar" -d "$scratch/classes" \
-  "$root"/instrumentation/com/inta/mobile/test/{OfflineJobAcceptance,DraftPickerAcceptance,InvoiceTaskAcceptance}.java
+  "$root"/instrumentation/com/inta/mobile/test/{OfflineJobAcceptance,DraftPickerAcceptance,InvoiceTaskAcceptance,StalledDiagnosticProvider}.java
 mapfile -d '' -t classes < <(find "$scratch/classes" -name '*.class' -print0 | sort -z)
 "$tools/d8" --release --min-api 26 --lib "$jar" --output "$scratch/dex" "${classes[@]}"
 "$tools/aapt2" link --manifest "$root/instrumentation/AndroidManifest.xml" -I "$jar" -o "$scratch/test-unsigned.apk"
@@ -173,6 +173,38 @@ test_id=com.inta.mobile.test/.InvoiceTaskAcceptance run_stage jobs-invoice-resto
 # Real DocumentsUI, not the existing interception test. Only on the disposable test identity.
 test_id=com.inta.mobile.test/.DraftPickerAcceptance run_stage jobs-service-picker 150
 test_id=com.inta.mobile.test/.DraftPickerAcceptance run_stage jobs-real-picker 180
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage jobs-timeline-save-failure 120
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage jobs-name-boundary 120
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage jobs-name-existing 120
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage jobs-name-create-storage 120
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage jobs-name-switch-storage 120
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage draft-unicode-compatibility 120
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage draft-literal-labels 150
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage draft-save-correction 120
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage draft-save-add 120
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage draft-save-stale-correction 120
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage draft-save-stale-add 120
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage diagnostic-stalled-read 150
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage diagnostic-picker-denied 120
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage draft-picker-denied 120
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage handoff-picker-denied 120
+# Only this script's newly booted, disposable test guest changes font scale.
+old_font=$("$adb" -s "$serial" shell settings get system font_scale | tr -d '\r')
+"$adb" -s "$serial" shell settings put system font_scale 1.0
+sleep 1
+reflow_status=0
+run_stage draft-action-reflow-normal 120 || reflow_status=$?
+if (( reflow_status == 0 )); then
+  "$adb" -s "$serial" shell settings put system font_scale 2.0
+  sleep 1
+  run_stage draft-action-reflow-large 120 || reflow_status=$?
+fi
+if [[ "$old_font" == null || -z "$old_font" ]]; then
+  "$adb" -s "$serial" shell settings delete system font_scale
+else
+  "$adb" -s "$serial" shell settings put system font_scale "$old_font"
+fi
+(( reflow_status == 0 ))
 printf 'commit=%s tree=%s unsigned=%s disposable_signed=%s\n' "$revision" \
   "$(git -C "$root" rev-parse 'HEAD^{tree}')" "${expected%% *}" \
   "$(sha256sum < "$scratch/signed/INTA-Mobile-Android.apk" | cut -d' ' -f1)" >> "$out/jobs-real-picker.log"

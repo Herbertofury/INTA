@@ -10,6 +10,27 @@ Require(!MaintenanceTaxonomy.FindView("Technician Desk").HasValue && !Maintenanc
 Require(MaintenanceTaxonomy.Matches(MaintenanceTaxonomy.Terms("    LARGE  fiLe "), "Large files", "read-only"), "Scoped multi-term match");
 Require(!MaintenanceTaxonomy.Matches(MaintenanceTaxonomy.Terms("large privacy"), "Large files", "read-only"), "No broadening across routes");
 
+int inspectionCalls = 0;
+Action verify = () => inspectionCalls++;
+Action probe = () => inspectionCalls++;
+foreach (var (state, expected) in new (object State, bool Expected)[]
+{
+    ("present", true), ("missing", false), ("blocked", false), ("unknown", false),
+    (null, false), (true, false), ("Present", false)
+})
+{
+    var controls = new List<(string Label, Action Callback, bool Enabled)>();
+    bool present = ManagedPackageDetail.AddInspectionActions(state,
+        (label, callback, enabled) => controls.Add((label, callback, enabled)), verify, probe);
+    Require(present == expected && controls.Count == 2 && controls.All(c => c.Enabled == expected),
+        "Only a present Toolbox file enables its inspection actions");
+    Require(controls[0].Label == "Verify package" && ReferenceEquals(controls[0].Callback, verify)
+        && controls[1].Label == "Run version probe" && ReferenceEquals(controls[1].Callback, probe),
+        "Toolbox details preserve the two exact action labels and callbacks");
+}
+Require(inspectionCalls == 0, "Showing package details does not invoke an inspection");
+Console.WriteLine("PASS: Toolbox package inspection controls match a fictional package state without calling their actions.");
+
 var largest = new object[] { new Dictionary<string, object> { ["path"] = "fixture.bin", ["sizeBytes"] = 11 } };
 var dupes = new object[] { new Dictionary<string, object> { ["sha256"] = new string('a', 64), ["sizeBytes"] = 5, ["files"] = new[] { "a", "b" } } };
 var report = new Dictionary<string, object> {

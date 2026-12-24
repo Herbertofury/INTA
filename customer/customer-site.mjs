@@ -274,7 +274,7 @@ function openActivity(){
     else location.hash='account';
   }));
 }
-function openContact(){companion?.setContext('contact');openInfo('A real person. Right here.',`<p>Tell us what’s happening, ask a question, or just start with “my computer is being weird.” That works too.</p><div class="contact-options"><div class="contact-option"><span aria-hidden="true">☎</span><a href="tel:+17206219202"><b>720-621-9202</b><small>Call INTA Computer Services</small></a><button class="text-button" data-copy="720-621-9202" aria-label="Copy phone number">Copy</button></div><div class="contact-option"><span aria-hidden="true">✉</span><a href="mailto:herb@intacomputerservices.com"><b>herb@intacomputerservices.com</b><small>Email us in your own words</small></a><button class="text-button" data-copy="herb@intacomputerservices.com" aria-label="Copy email address">Copy</button></div></div><p class="field-note">Request help anytime. Responses and visits are arranged personally; this page does not show a live availability status.</p><button class="button primary" id="contact-request">Start a request</button>`,'LET’S TALK');$('#contact-request').addEventListener('click',()=>{hideDialog(infoDialog);openRequest();});}
+function openContact(){companion?.setContext('contact');openInfo('A real person. Right here.',`<p>Tell us what’s happening, ask a question, or just start with “my computer is being weird.” That works too.</p><div class="contact-options"><div class="contact-option"><span aria-hidden="true">☎</span><a href="tel:+17206219202"><b>720-621-9202</b><small>Call INTA Computer Services</small></a><button class="text-button" data-copy="720-621-9202" aria-label="Copy phone number">Copy</button></div><div class="contact-option"><span aria-hidden="true">✉</span><a href="mailto:herb@intacomputerservices.com"><b>herb@intacomputerservices.com</b><small>Email us in your own words</small></a><button class="text-button" data-copy="herb@intacomputerservices.com" aria-label="Copy email address">Copy</button></div></div><div id="contact-copy-fallback" hidden><label for="contact-copy-value">Contact detail to copy</label><textarea id="contact-copy-value" readonly rows="2" aria-describedby="contact-copy-instructions"></textarea><p id="contact-copy-instructions" class="field-note">Select the text and use your device’s Copy command.</p></div><p class="field-note">Request help anytime. Responses and visits are arranged personally; this page does not show a live availability status.</p><button class="button primary" id="contact-request">Start a request</button>`,'LET’S TALK');$('#contact-request').addEventListener('click',()=>{hideDialog(infoDialog);openRequest();});}
 async function openRecentActivity(){
   openInfo('Recent site activity.','<p id="shared-activity-reading" role="status">Checking recent anonymous updates…</p>','AROUND INTA');
   const output=$('#shared-activity-reading'),items=await sharedActivity.recent();
@@ -289,7 +289,7 @@ let albumIndex=0,albumImages=null,testimonialsLoaded=false;
 async function openPhotoAlbum(index=albumIndex,focusId=''){
   let generation=null;
   try{
-    if(!albumImages){openInfo('The INTA photo album.','<p role="status">Opening a few familiar memories…</p>','A LITTLE BIT OF HOME');generation=infoGeneration;const response=await fetch('assets/original/manifest.json');if(!response.ok)throw new Error('Album unavailable');albumImages=(await response.json()).images;if(generation!==infoGeneration||!infoDialog.open)return;}
+    if(!albumImages){openInfo('The INTA photo album.','<p role="status">Opening a few familiar memories…</p>','A LITTLE BIT OF HOME');generation=infoGeneration;const response=await fetch('assets/original/manifest.json');if(!response.ok)throw new Error('Album unavailable');const {images}=await response.json();if(!Array.isArray(images)||!images.length)throw new Error('Album unavailable');albumImages=images;if(generation!==infoGeneration||!infoDialog.open)return;}
     albumIndex=(index+albumImages.length)%albumImages.length;const photo=albumImages[albumIndex];
     const caption=photo.file==='Apt-Business-fliers-5.jpg'?'An original INTA flyer, kept as a little piece of history. The printed $15 price is historical; see How we help for current starting rates.':photo.file==='DSCN2515.JPG'?'A mountain moment: the person and mountain goat from the original About page.':photo.role+'.';
     openInfo('The INTA photo album.',`<p>Familiar people, places and pictures from our original website.</p><figure class="album-frame"><img id="album-image" src="assets/original/${esc(photo.displayFile)}" alt="${esc(caption)}"><figcaption>${esc(caption)}</figcaption></figure><div class="album-controls"><button class="button secondary" id="album-previous">Previous</button><span aria-live="polite">${albumIndex+1} / ${albumImages.length}</span><button class="button secondary" id="album-next">Next</button></div><p class="field-note"><a href="assets/original/${esc(photo.file)}" target="_blank" rel="noopener">Open the original image</a></p>`,'A LITTLE BIT OF HOME');
@@ -300,6 +300,10 @@ infoDialog.addEventListener('keydown',event=>{if(!$('#album-image'))return;if(ev
 async function renderTestimonials(){
   if(testimonialsLoaded)return;testimonialsLoaded=true;
   try{const response=await fetch('assets/original/testimonials.json');if(!response.ok)throw new Error('Stories unavailable');const {testimonials}=await response.json();
+    if(Array.isArray(testimonials)&&testimonials.length===0){
+      $('#testimonial-grid').innerHTML='<p class="field-note">No customer stories are listed here right now.</p>';
+      return;
+    }
     const stories={
       'kerr-panel':'Mary’s manufacturing business turned to Herb for help connecting its CNC router, recovering files and getting its software working.',
       'daniels':'The Daniels team described dependable support and a computer professional they could count on over the years.',
@@ -518,12 +522,55 @@ function renderFormStep(){
   renderRequestTip();
   if(formStep===2){companion?.setRequestState?.('review');const d=formData();$('#request-review').innerHTML=`<dl><dt>${d.service==='web-design'?'Your project':d.service==='feedback'?'Your feedback':'Your issue'}</dt><dd>${esc(SERVICES.find(s=>s.id===d.service)?.name)}</dd>${['web-design','feedback'].includes(d.service)?'':`<dt>Help</dt><dd>${d.mode==='onsite'?'On-site in Colorado':'Remote session'} · ${esc(d.customerType)}</dd>`}<dt>Your name</dt><dd>${esc(d.name)}</dd><dt>Contact</dt><dd>${esc(d.contactMethod==='phone'?d.phone:d.email)}</dd><dt>Best time</dt><dd>${esc(formatDate(d.preferredDate))}, ${esc(d.preferredTime)} (Mountain Time)</dd>${d.service==='feedback'?'':`<dt>${d.service==='web-design'?'Pricing':'Starting rate'}</dt><dd>${d.service==='web-design'||d.mode==='onsite'?'Quoted individually':`From $${d.customerType==='business'?30:20}/hour · agreed before work`}</dd>`}</dl><p>${esc(d.message)}</p>`;renderRouteNote();}
 }
-function renderRouteNote(){const live=onlineAvailable();$('#request-submit').textContent=live?'Save request':'Prepare email request';$('#request-route-note').innerHTML=live?'This private preview saves your request to My space. It does not notify a technician. For service, call or email INTA.':`Next, open your email app with this request ready to review. <strong>You choose when to send.</strong> Preparing a draft does not book an appointment.${apiConfig&&!session?.authenticated?` You can also <a href="${esc(session.signInUrl)}" target="_top">sign in</a> to save it to My space.`:''}`;}
+function renderRouteNote(){const live=onlineAvailable();$('#request-submit').textContent=live?'Save request':'Prepare email request';$('#request-route-note').innerHTML=live?'This private preview saves your request to My space. It does not notify a technician. For service, call or email INTA.':`Next, open your email app with this request ready to review. <strong>You choose when to send.</strong> Preparing a draft does not book an appointment.${apiConfig?.booking?.available&&!session?.authenticated?` You can also <a href="${esc(session.signInUrl)}" target="_top">sign in</a> to save it to My space.`:''}`;}
 function validateStep(step){const visible=$(`.form-step[data-step="${step}"]`);for(const control of $$('input,select,textarea',visible)){if(control.required&&!String(control.value).trim()&&control.type!=='checkbox'){control.focus();return 'Please fill in the highlighted field.';}if(!control.checkValidity()){control.reportValidity();return 'Please check the highlighted field.';}}
   const d=formData();if(step===0&&d.message.length<10){$('#request-message').focus();return 'A little more detail helps—please use at least 10 characters.';}if(step===1&&d.contactMethod==='phone'&&!d.phone){$('#request-phone').focus();return 'Please add a phone number for your callback.';}if(step===1&&d.preferredDate&&d.preferredDate<mountainDate()){return 'Choose today or a future date for your request.';}if(step===1&&d.preferredDate&&new Date(d.preferredDate+'T12:00:00Z')>new Date(Date.now()+366*86400000)){return 'Please choose a date within the next year.';}if(step===1&&d.phone&&(!/^[+()\d\s.\-]+$/.test(d.phone)||d.phone.replace(/\D/g,'').length<7)){return 'Please enter a phone number with at least seven digits, or leave it blank for email.';}return '';}
 function formError(message){$('#form-error').textContent=message;$('#form-error').hidden=false;}
-$('#request-next').addEventListener('click',()=>{const error=validateStep(formStep);if(error){formError(error);return;}formStep++;renderFormStep();$('.form-step:not([hidden]) input,.form-step:not([hidden]) select,.form-step:not([hidden]) textarea')?.focus({preventScroll:true});});
-$('#request-back').addEventListener('click',()=>{if(formStep>0){companion?.setRequestState?.('edit');formStep--;renderFormStep();}});
+$('#request-next').addEventListener('click',()=>{
+  const error = validateStep(formStep);
+  if (error) { formError(error); return; }
+  formStep++;
+  renderFormStep();
+  const entry = $('.form-step:not([hidden]) input,.form-step:not([hidden]) select,.form-step:not([hidden]) textarea');
+  if (formStep === 1 && entry) {
+    // Keep the existing scroll position if the newly focused Contact field fits.
+    entry.focus({preventScroll:true});
+    const rect = entry.getBoundingClientRect();
+    const dialogTop = requestDialog.getBoundingClientRect().top + requestDialog.clientTop;
+    const viewport = window.visualViewport;
+    const top = Math.max(dialogTop, viewport?.offsetTop ?? 0);
+    const bottom = Math.min(dialogTop + requestDialog.clientHeight,
+      viewport ? viewport.offsetTop + viewport.height : window.innerHeight);
+    if (rect.top < top || rect.bottom > bottom) {
+      // Center only a clipped field: nearest can leave a fractional edge clipped.
+      entry.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'});
+    }
+    return;
+  }
+  if (formStep === 2 && entry) {
+    const review = $('#request-review');
+    const {top, bottom} = requestDialog.getBoundingClientRect();
+    const visible = rect => rect.top >= top && rect.bottom <= bottom;
+    const atStart = visible(review.querySelector('dt').getBoundingClientRect());
+    if (!atStart || !visible(entry.getBoundingClientRect())) {
+      // Start at the summary rather than an offscreen checkbox. Tab reaches consent.
+      review.tabIndex = -1;
+      review.focus({preventScroll:true});
+      if (!atStart) review.scrollIntoView({block:'start', behavior:'instant'});
+      return;
+    }
+  }
+  entry?.focus({preventScroll:true});
+});
+$('#request-back').addEventListener('click',()=>{
+  if (formStep === 0) return;
+  companion?.setRequestState?.('edit');
+  formStep--;
+  renderFormStep();
+  // Back disappears on the first step. Focus the editable picker, not its hidden select.
+  const entry = formStep === 0 ? (requestPicker?.field ?? form.elements.service) : form.elements.name;
+  entry.focus();
+});
 form.addEventListener('input',event=>{if(!submitting){companion?.setRequestState?.('edit');requestKey=crypto.randomUUID();$('#form-error').hidden=true;if(event.target.name==='service')renderRequestKind();if(['message','service'].includes(event.target.name))renderRequestTip();}});
 $('#request-service').addEventListener('change',()=>{
   if(submitting)return;
@@ -570,8 +617,23 @@ function showEmailHandoff(data){
 }
 function showSavedReceipt(request){companion?.setRequestState?.('confirm');form.hidden=true;$('.form-progress').hidden=true;$('#request-success').hidden=false;$('#request-title').textContent='One less thing on your mind.';$('#request-success').innerHTML=`<div class="success-mark" aria-hidden="true">✓</div><h3 class="success-title">Your request is saved.</h3><p class="receipt-note">You can find it in My space. This is a request receipt, not a confirmed appointment. This private preview does not send a technician notification; please call or email INTA when you’re ready to arrange service.</p><div class="success-reference"><span>YOUR REFERENCE</span><b>${esc(request.reference)}</b></div><div class="success-actions"><button class="button primary" id="receipt-account">View my requests</button><button class="button secondary" id="receipt-download">Save a copy</button><a class="button secondary" href="${esc(emailRequestURL(request))}">Email INTA</a></div>`;$('#receipt-account').addEventListener('click',()=>{hideDialog(requestDialog);location.hash='account';if(currentView==='account')renderAccount();});$('#receipt-download').addEventListener('click',()=>downloadText(`INTA-${request.reference}.txt`,receiptText(request)));companion?.setContext('success');}
 function downloadText(filename,text){const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'})),link=document.createElement('a');link.href=url;link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-async function copyText(text){try{await navigator.clipboard.writeText(text);toast('Copied.');}catch{openInfo('Copy this when you’re ready.',`<textarea readonly rows="6" aria-label="Text to copy">${esc(text)}</textarea><p class="field-note">Select the text and use your device’s Copy command.</p>`);}}
-document.addEventListener('click',event=>{const button=event.target.closest('[data-copy]');if(button)copyText(button.dataset.copy);});
+let copyAttempt=0;
+async function copyText(text,button){
+  const attempt=++copyAttempt,inInfo=infoDialog.contains(button);
+  const current=()=>attempt===copyAttempt&&button.isConnected&&(!inInfo||(infoDialog.open&&infoDialog.contains(button)));
+  const fallback=inInfo&&button.closest('.contact-option')?$('#contact-copy-fallback'):null;
+  try{await navigator.clipboard.writeText(text);if(current())toast('Copied.');}
+  catch{
+    if(!current())return;
+    if(!fallback){openInfo('Copy this when you’re ready.',`<textarea readonly rows="6" aria-label="Text to copy">${esc(text)}</textarea><p class="field-note">Select the text and use your device’s Copy command.</p>`);return;}
+    const field=$('#contact-copy-value');
+    field.value=text;
+    fallback.hidden=false;
+    if(document.activeElement===button){field.focus();field.select();}
+    else toast('Automatic copying is unavailable. Use the Contact detail to copy field.');
+  }
+}
+document.addEventListener('click',event=>{const button=event.target.closest('[data-copy]');if(button)copyText(button.dataset.copy,button);});
 window.addEventListener('pagehide',()=>{arcade?.pause?.();discovery?.pause?.();workstation?.pause?.();homeSaver?.pause?.();companion?.pause();});
 window.addEventListener('pageshow',event=>{if(event.persisted){syncCompanionLifecycle();if(currentView==='account')renderAccount();}});
 route();

@@ -68,6 +68,65 @@ class CreatorCardTests(unittest.TestCase):
                         self.assertEqual(reason, "release-pins-inconsistent")
 
 
+class RecoveryCardTests(unittest.TestCase):
+    def test_channel_conflict_refuses_before_a_local_byte_check(self):
+        main = runpy.run_path(str(ROOT / CHECK))["main"]
+        catalog = json.loads((ROOT / CATALOG).read_text(encoding="utf-8"))
+        guide = (ROOT / GUIDE).read_text(encoding="utf-8")
+        recovery, = [product for product in catalog["products"] if product["id"] == "rescue"]
+        for channel, reason in (("stable", "unreadable-file"),
+                                ("preview", "release-pins-inconsistent")):
+            recovery["channel"] = channel
+            records = {ROOT / CATALOG: json.dumps(catalog), ROOT / GUIDE: guide}
+            check = mock.Mock(return_value="unreadable-file")
+            with (
+                self.subTest(channel=channel),
+                mock.patch.object(Path, "read_text", lambda path, **_: records[path]),
+                mock.patch.dict(main.__globals__, check=check),
+                mock.patch("builtins.print") as output,
+            ):
+                self.assertEqual(main(["--recovery", RECOVERY, RECOVERY_ISO]), 2)
+                output.assert_called_once()
+                self.assertEqual(json.loads(output.call_args.args[0]),
+                                 {"status": "refused", "reason": reason})
+                if channel == "stable":
+                    check.assert_called_once()
+                    path, pin = check.call_args.args
+                    self.assertEqual((path.name, pin["tag"]), (RECOVERY_ISO, RECOVERY))
+                else:
+                    check.assert_not_called()
+
+
+class ReleaseMetadataTests(unittest.TestCase):
+    def test_duplicate_json_fields_refuse_before_listing_or_checking(self):
+        main = runpy.run_path(str(ROOT / CHECK))["main"]
+        clean = {path: (ROOT / path).read_text(encoding="utf-8") for path in (CATALOG, ANDROID)}
+        for path, field, ignored in (
+            (CATALOG, '"schemaVersion":', '99'),
+            (CATALOG, '"tag":', '"not-the-reviewed-release"'),
+            (CATALOG, '"file":', '"wrong-file.msi"'),
+            (ANDROID, '"apkSha256":', '"' + '0' * 64 + '"'),
+            (ANDROID, '"package":', '"com.example.fixture"'),
+            (ANDROID, '"tag":', '"not-the-reviewed-release"'),
+        ):
+            records = {ROOT / item: value for item, value in clean.items()}
+            self.assertIn(field, records[ROOT / path])
+            records[ROOT / path] = records[ROOT / path].replace(field, field + ignored + ', ' + field, 1)
+            for arg in ("--list", MSI, ZIP, APK):
+                check = mock.Mock(return_value="unreadable-file")
+                with (
+                    self.subTest(path=path, field=field, arg=arg),
+                    mock.patch.object(Path, "read_text", lambda file, **_: records[file]),
+                    mock.patch.dict(main.__globals__, check=check),
+                    mock.patch("builtins.print") as output,
+                ):
+                    self.assertEqual(main([arg]), 2)
+                    check.assert_not_called()
+                    output.assert_called_once()
+                    self.assertEqual(json.loads(output.call_args.args[0]),
+                                     {"status": "refused", "reason": "release-pins-inconsistent"})
+
+
 class DownloadTests(unittest.TestCase):
     def setUp(self):
         work = tempfile.TemporaryDirectory()

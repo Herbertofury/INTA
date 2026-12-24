@@ -175,6 +175,9 @@ internal sealed class MaintenanceWindow : Form
     private void Open(MaintenanceView id, bool user)
     {
         if (_active == id) return;
+        // The filters are live while the first route preference is loading.
+        if (_active is null && (_search.TextLength != 0 || _recommended.Checked))
+            _filters.TryAdd(id, (_search.Text, _recommended.Checked));
         _active = id;
         _changed |= user;
         var view = MaintenanceCatalog.Get(id);
@@ -254,7 +257,9 @@ internal sealed class MaintenanceWindow : Form
         _toolCount.Text = count switch
         {
             0 when reference => "1 reference · no native tool",
-            0 when _clear.Enabled => "No tools match. Clear filters to see this category's available paths.",
+            0 when _clear.Enabled && _active is { } id &&
+                (MaintenanceCatalog.Get(id).Related is not null || MaintenanceCatalog.Operations.Any(operation => operation.Home == id))
+                => "No tools match. Clear filters to see this category's available paths.",
             0 => "No native tool yet",
             1 when hasHidden => "1 matching tool · select to open",
             1 => "1 matching tool",
