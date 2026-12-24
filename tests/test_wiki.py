@@ -123,6 +123,36 @@ class WikiLinkDiagnostics(unittest.TestCase):
         ])
 
 
+class WikiAuthoredTokens(unittest.TestCase):
+    registry = [
+        {"name": name, "url": "https://example.org/" + name.lower()}
+        for name in ("TestDisk", "GParted", "PowerShell")
+    ]
+
+    def test_code_span_closes_only_at_complete_matching_backtick_run(self):
+        cases = (
+            ("Before ``TestDisk ``` GParted`` use `PowerShell` then TestDisk.",
+             "Before ``TestDisk ``` GParted`` use `PowerShell` then [TestDisk](https://example.org/testdisk)."),
+            ("Use ``unclosed `TestDisk` then GParted.",
+             "Use ``unclosed `TestDisk` then [GParted](https://example.org/gparted)."),
+        )
+        for authored, expected in cases:
+            with self.subTest(authored=authored):
+                output = links.link_markdown(authored, self.registry)
+                self.assertEqual(output, expected)
+                self.assertEqual(links.link_markdown(output, self.registry), expected)
+
+    def test_bare_http_schemes_are_case_insensitive_and_never_rewritten(self):
+        authored = (
+            "Copy HTTPS://example.org/TestDisk and HtTpS://example.org/GParted "
+            "or HTTP://example.org/PowerShell; open TestDisk."
+        )
+        expected = authored.removesuffix("TestDisk.") + "[TestDisk](https://example.org/testdisk)."
+        output = links.link_markdown(authored, self.registry)
+        self.assertEqual(output, expected)
+        self.assertEqual(links.link_markdown(output, self.registry), expected)
+
+
 class LinkedKnowledge(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
