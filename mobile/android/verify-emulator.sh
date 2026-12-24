@@ -176,6 +176,8 @@ test_id=com.inta.mobile.test/.DraftPickerAcceptance run_stage jobs-real-picker 1
 test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage jobs-timeline-save-failure 120
 test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage jobs-name-boundary 120
 test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage jobs-name-existing 120
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage jobs-name-create-storage 120
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage jobs-name-switch-storage 120
 printf 'commit=%s tree=%s unsigned=%s disposable_signed=%s\n' "$revision" \
   "$(git -C "$root" rev-parse 'HEAD^{tree}')" "${expected%% *}" \
   "$(sha256sum < "$scratch/signed/INTA-Mobile-Android.apk" | cut -d' ' -f1)" >> "$out/jobs-real-picker.log"

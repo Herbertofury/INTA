@@ -106,7 +106,7 @@ public final class JobsActivity extends Activity {
                     status.setText("Current job · " + book.jobs.get(book.current));
                     create.setEnabled(true);
                 });
-            } catch (IOException e) { showError("Could not open the saved job index."); }
+            } catch (IOException | SecurityException e) { showError("Could not open the saved job index."); }
         });
     }
 
@@ -152,7 +152,12 @@ public final class JobsActivity extends Activity {
             try {
                 if (id == null) JobBook.create(root, entered); else JobBook.choose(root, id);
                 runOnUiThread(() -> { if (!isDestroyed()) { setResult(RESULT_OK); finish(); } });
-            } catch (IOException problem) { showError(problem.getMessage()); }
+            } catch (JobBook.Rejected invalid) {
+                showError(invalid.getMessage());
+            } catch (IOException | SecurityException storage) {
+                String action = id == null ? "create the job" : "switch jobs";
+                showError("Could not " + action + ". Check storage and try again.");
+            }
         });
     }
     private void showError(String message) {

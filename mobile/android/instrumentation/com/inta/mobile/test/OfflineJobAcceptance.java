@@ -113,6 +113,12 @@ public final class OfflineJobAcceptance extends Instrumentation {
             } else if ("jobs-name-existing".equals(stage)) {
                 verifyExistingJobWithInvalidName(activity);
                 evidence = "Native job name boundary: existing job selection retained despite invalid new name.\n";
+            } else if ("jobs-name-create-storage".equals(stage)) {
+                verifyJobStorageError(activity, true);
+                evidence = "Native job create storage failure: trusted validation, private path hidden, unchanged index and explicit retry.\n";
+            } else if ("jobs-name-switch-storage".equals(stage)) {
+                verifyJobStorageError(activity, false);
+                evidence = "Native job switch storage failure: private path hidden, unchanged index and explicit retry.\n";
             } else if ("jobs-timeline-save-failure".equals(stage)) {
                 verifyTimelineSaveFailure(activity, timelineFixture);
                 evidence = "Native timeline save failure: denied write, unchanged prior bytes, recreated warning, explicit retry confirmed.\n";
@@ -367,6 +373,90 @@ public final class OfflineJobAcceptance extends Instrumentation {
                     "invalid creation text blocked or changed an existing job selection");
         } finally {
             if (android.os.Build.VERSION.SDK_INT >= 28)
+                runOnMainSync(() -> getTargetContext().getSystemService(ClipboardManager.class).clearPrimaryClip());
+        }
+    }
+
+    // Only the disposable fixture is made read-only. The real app index and
+    // existing job directories stay writable and are not changed by this test.
+    private void verifyJobStorageError(Activity list, boolean create) throws Exception {
+        var root = getTargetContext().getNoBackupFilesDir().toPath().toRealPath();
+        var appIndex = root.resolve("job-book.v1");
+        byte[] appBefore = Files.readAllBytes(appIndex);
+        var fixture = Files.createTempDirectory(getTargetContext().getCacheDir().toPath(), "job-error-").toRealPath();
+        var index = fixture.resolve("job-book.v1");
+        Files.copy(appIndex, index);
+        Class<?> type = getTargetContext().getClassLoader().loadClass("com.inta.mobile.JobBook");
+        var read = type.getDeclaredMethod("read", java.nio.file.Path.class);
+        read.setAccessible(true);
+        FixtureSelection before = fixtureSelection(read.invoke(null, fixture));
+        var parent = Files.createDirectory(fixture.resolve("repair-jobs"));
+        for (String id : before.names.keySet())
+            if (!"original".equals(id)) Files.createDirectory(parent.resolve(id));
+        var deniedDir = create ? parent : fixture;
+        require(android.system.Os.getuid() != 0
+                && android.system.Os.getuid() == getTargetContext().getApplicationInfo().uid
+                && android.system.Os.stat(deniedDir.toString()).st_uid == android.system.Os.getuid(),
+                "not a disposable target-owned fixture");
+        int mode = android.system.Os.stat(deniedDir.toString()).st_mode & 07777;
+        byte[] old = Files.readAllBytes(index);
+        String target = create ? "Synthetic retry after storage failure" : "試".repeat(78) + "🎧";
+        String action = create ? "Create job" : target;
+        String message = create ? "Could not create the job. Check storage and try again."
+                                : "Could not switch jobs. Check storage and try again.";
+        try {
+            find(list, "Create job", true);
+            if (!create) {
+                require(before.uniqueId(target) != null && !before.id.equals(before.uniqueId(target)),
+                        "switch fixture needs a distinct known job");
+                find(list, target, true);
+            }
+            // Point the already loaded native screen at an independent copy of
+            // its synthetic index. No test hook exists in production.
+            var field = list.getClass().getDeclaredField("root");
+            field.setAccessible(true);
+            runOnMainSync(() -> {
+                try { field.set(list, fixture); }
+                catch (IllegalAccessException e) { throw new AssertionError(e); }
+            });
+            if (create) {
+                require("Repair job".equals(pasteBoundaryName(list, "Repair job")), "duplicate input changed");
+                press(list, action);
+                find(list, "A job with that name already exists.", false);
+                require(Arrays.equals(old, Files.readAllBytes(index)), "duplicate changed index");
+                require(target.equals(pasteBoundaryName(list, target)), "retry name changed");
+            }
+            try {
+                android.system.Os.chmod(deniedDir.toString(), mode & ~0222);
+                boolean denied;
+                try { denied = !android.system.Os.access(deniedDir.toString(), android.system.OsConstants.W_OK); }
+                catch (android.system.ErrnoException e) {
+                    if (e.errno != android.system.OsConstants.EACCES) throw e;
+                    denied = true;
+                }
+                require(denied && Files.isReadable(index), "write denial not isolated");
+                press(list, action);
+                TextView warning = find(list, message, false);
+                runOnMainSync(() -> require(warning.isShown() &&
+                    warning.getAccessibilityLiveRegion() == View.ACCESSIBILITY_LIVE_REGION_POLITE,
+                    "storage warning not visible or announced"));
+                require(!list.isFinishing() && Arrays.equals(old, Files.readAllBytes(index)),
+                        "failed storage operation changed the index");
+                if (create) runOnMainSync(() -> {
+                    EditText input = (EditText) byDescription(list.getWindow().getDecorView(), "New job name");
+                    require(input != null && target.contentEquals(input.getText()), "retry input lost");
+                });
+            } finally { android.system.Os.chmod(deniedDir.toString(), mode); }
+            require(android.system.Os.access(deniedDir.toString(), android.system.OsConstants.W_OK),
+                    "fixture write access not restored");
+            require(Arrays.equals(old, Files.readAllBytes(index)), "failure was replayed automatically");
+            press(list, action);
+            awaitDiagnostic("explicit storage retry completed", () -> list.isFinishing() || list.isDestroyed());
+            FixtureSelection after = fixtureSelection(read.invoke(null, fixture));
+            require(after.confirms(before, target, create, after), "retry did not preserve job identity");
+            require(Arrays.equals(appBefore, Files.readAllBytes(appIndex)), "real fixture index was changed");
+        } finally {
+            if (create && android.os.Build.VERSION.SDK_INT >= 28)
                 runOnMainSync(() -> getTargetContext().getSystemService(ClipboardManager.class).clearPrimaryClip());
         }
     }
