@@ -61,19 +61,22 @@ export function mountHelp(container,{onRequest=()=>{},onSpeak=()=>{},onResolved=
       <p class="help-boundary">This guide uses reviewed steps and the details you provide. It does not inspect or change your device. Sources reviewed ${HELP_REVIEWED}; vendor pages determine current downloads and compatibility.</p>
     </section>`;
   }
+  // Blurring a detail can rerender between pointerdown and click. Keep the
+  // header and contact buttons mounted so the first press still lands.
+  container.innerHTML=`<section class="inta-help" aria-label="INTA guided troubleshooting">
+      <header class="help-header"><div class="help-companion-face" aria-hidden="true" hidden></div><div class="help-heading-copy"><p class="help-kicker">YOUR FRIENDLY COMPUTER GUIDE</p><h2>Let’s work it out.</h2><p class="help-companion-name" hidden></p></div><button type="button" class="help-close" data-help-action="close" aria-label="Close guided help" title="Return to the site; this guide stays here until you start another problem">×</button></header>
+      ${contact()}
+      <div class="help-body"></div><footer class="help-footer"><a href="tel:+17206219202" title="Open your calling app for INTA Computer Services">Call 720-621-9202</a><span>Request a time; INTA confirms it personally.</span></footer></section>`;
+  const body=q(container,'.help-body');
   function render({focus=null}={}){
     if(destroyed)return;
     const focused=container.contains(document.activeElement)?document.activeElement:null;
     const savedFocus=focused?.dataset.choiceFor||focused?.getAttribute('name');
     const selection=focused?.selectionStart;
-    container.innerHTML=`<section class="inta-help" aria-label="INTA guided troubleshooting">
-      <header class="help-header"><div class="help-companion-face" aria-hidden="true" hidden></div><div class="help-heading-copy"><p class="help-kicker">YOUR FRIENDLY COMPUTER GUIDE</p><h2>Let’s work it out.</h2><p class="help-companion-name" hidden></p></div><button type="button" class="help-close" data-help-action="close" aria-label="Close guided help" title="Return to the site; this guide stays here until you start another problem">×</button></header>
-      ${contact()}
-      <div class="help-body"><form class="help-issue-form"><label for="help-issue">What’s giving you trouble?</label><div class="help-issue-input"><textarea id="help-issue" name="helpIssue" rows="2" maxlength="1200" placeholder="My Brother HL-L2350DW says offline on Windows 11…">${esc(draftIssue)}</textarea><button type="submit" class="help-message" title="Match the details you typed to a reviewed troubleshooting guide">Find my next step</button></div><p>Describe the symptom in your own words. Leave out passwords and recovery codes.</p><aside class="issue-tip help-issue-tip" aria-label="Suggested next step" role="status" hidden></aside></form>
+    body.innerHTML=`<form class="help-issue-form"><label for="help-issue">What’s giving you trouble?</label><div class="help-issue-input"><textarea id="help-issue" name="helpIssue" rows="2" maxlength="1200" placeholder="My Brother HL-L2350DW says offline on Windows 11…">${esc(draftIssue)}</textarea><button type="submit" class="help-message" title="Match the details you typed to a reviewed troubleshooting guide">Find my next step</button></div><p>Describe the symptom in your own words. Leave out passwords and recovery codes.</p><aside class="issue-tip help-issue-tip" aria-label="Suggested next step" role="status" hidden></aside></form>
       <div class="help-topics" aria-label="Choose a help topic">${HELP_CATEGORIES.map(category=>`<button type="button" data-help-category="${category.id}"${started&&category.id===state.context.category?' aria-pressed="true"':' aria-pressed="false"'}>${esc(category.label)}</button>`).join('')}</div>
       <p class="help-notice" role="status"${notice?'':' hidden'}>${esc(notice)}</p>
-      ${started?guideHTML():`<div class="help-welcome"><div class="help-welcome-glyph" aria-hidden="true">?</div><div><h3>No technical vocabulary needed.</h3><p>Tell me what you see, or choose a topic. I’ll give you a manageable next step, the official links and a way to bring INTA in whenever you need.</p><p class="help-boundary">Your description stays in this tab until you choose to include it in a service request.</p></div></div>`}
-      </div><footer class="help-footer"><a href="tel:+17206219202" title="Open your calling app for INTA Computer Services">Call 720-621-9202</a><span>Request a time; INTA confirms it personally.</span></footer></section>`;
+      ${started?guideHTML():`<div class="help-welcome"><div class="help-welcome-glyph" aria-hidden="true">?</div><div><h3>No technical vocabulary needed.</h3><p>Tell me what you see, or choose a topic. I’ll give you a manageable next step, the official links and a way to bring INTA in whenever you need.</p><p class="help-boundary">Your description stays in this tab until you choose to include it in a service request.</p></div></div>`}`;
     enhanceChoice(q(container,'[name=helpOS]'),markedOptions(HELP_OS,DEVICE_MARKS),{label:'Device with the problem'});
     enhanceChoice(q(container,'[name=helpBrowser]'),markedOptions(HELP_BROWSERS,BROWSER_MARKS),{label:'Browser'});
     enhanceChoice(q(container,'[name=helpApp]'),APP_CHOICES,{label:'App name',placeholder:'Search apps or enter another name',allowCustom:true});

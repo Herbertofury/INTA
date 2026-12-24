@@ -12,15 +12,32 @@ namespace Inta.Desktop
 {
     internal sealed partial class Workspace
     {
+        private long draftReviewVersion;
+
         private async void ReviewPhoneRepairDraft()
         {
+            if (pageRequest == null || pageRequest.IsCancellationRequested || lifetime.IsCancellationRequested) return;
+            // The picker itself can dispatch older completions, even when cancelled.
+            long version = ++draftReviewVersion;
+            var page = pageRequest.Token;
+            var selection = detailRequest;
+            Func<bool> current = delegate {
+                return version == draftReviewVersion && !page.IsCancellationRequested && !lifetime.IsCancellationRequested
+                    && Object.ReferenceEquals(selection, detailRequest);
+            };
+            const string reading = "Reading the selected draft. Nothing will run.";
             var file = new OpenFileDialog { Title = "Choose an unchanged INTA Mobile draft",
                 Filter = "INTA Mobile repair draft (*.txt)|*.txt", CheckFileExists = true, Multiselect = false };
-            if (file.ShowDialog(window) != true) return;
-            Status("Reading the selected draft. Nothing will run.");
+            if (file.ShowDialog(window) != true) {
+                if (current() && status.Text == reading) Status("Draft review canceled. Nothing will run.");
+                return;
+            }
+            if (!current()) return;
+            string path = file.FileName;
+            Status(reading);
             try {
-                var rows = await Task.Run(delegate { return MobileDraftReader.ReadFile(file.FileName); });
-                if (lifetime.IsCancellationRequested) return;
+                var rows = await Task.Run(delegate { return MobileDraftReader.ReadFile(path); }, page);
+                if (!current()) return;
                 var panel = new StackPanel { Margin = new Thickness(18) };
                 var dialog = new Window { Owner = window, Title = "Review phone repair draft",
                     Background = (Brush)window.FindResource("Surface"), Foreground = (Brush)window.FindResource("Text"),
@@ -41,9 +58,9 @@ namespace Inta.Desktop
                 panel.Children.Add(list);
                 dialog.ContentRendered += delegate { close.Focus(); };
                 dialog.ShowDialog();
-                Status("Draft review closed. No job was queued and no file changed.");
+                if (current()) Status("Draft review closed. No job was queued and no file changed.");
             } catch (Exception) {
-                if (!lifetime.IsCancellationRequested) Status("Draft not opened. Select an unchanged local INTA Mobile export.");
+                if (current()) Status("Draft not opened. Select an unchanged local INTA Mobile export.");
             }
         }
 

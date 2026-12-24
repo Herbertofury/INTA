@@ -71,14 +71,21 @@ impl Catalog {
         let mut found = Vec::new();
         for (id, row) in &self.rows {
             let name = row["name"].as_str().unwrap_or("").to_lowercase();
-            let mut corpus =
-                format!("{} {} {} {}", id, name, row["category"], row["summary"]).to_lowercase();
-            if let Some(tags) = row["tags"].as_array() {
-                for tag in tags.iter().filter_map(Value::as_str) {
-                    corpus.push(' ');
-                    corpus.push_str(&tag.to_lowercase());
+            // Search the field text, not JSON delimiters, escapes or missing-value nulls.
+            let mut corpus = format!(
+                "{id} {name} {} {}",
+                row["category"].as_str().unwrap_or_default(),
+                row["summary"].as_str().unwrap_or_default()
+            );
+            for field in ["tags", "aliases"] {
+                if let Some(values) = row[field].as_array() {
+                    for text in values.iter().filter_map(Value::as_str) {
+                        corpus.push(' ');
+                        corpus.push_str(text);
+                    }
                 }
             }
+            let corpus = corpus.to_lowercase();
             if terms.iter().all(|t| corpus.contains(t)) {
                 let priority = if id == &q || name == q {
                     0
@@ -117,5 +124,35 @@ impl Catalog {
             json!({"tool":tool,"origin":self.origin(id),"coverage":coverage,"publisherAccess":self.access["tools"].get(id),
             "operations":registry::all().into_iter().filter(|v|v["catalogIds"].as_array().is_some_and(|a|a.iter().any(|v|v==id))).collect::<Vec<_>>()}),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn literal_fields_keep_punctuation_and_canonical_matches_rank_above_aliases() -> Result<()> {
+        let catalog = Catalog {
+            rows: BTreeMap::from([
+                (
+                    "other".into(),
+                    json!({"name":"Another", "aliases":["Widget"], "summary":r#"The "blue" edition"#}),
+                ),
+                ("widget".into(), json!({"name":"Widget", "category":"blue"})),
+            ]),
+            public: BTreeSet::new(),
+            coverage: Value::Null,
+            access: Value::Null,
+        };
+        let matches = catalog.search("widget", 1)?;
+        assert_eq!(matches["total"], 2);
+        assert_eq!(matches["returned"], 1);
+        assert_eq!(matches["items"][0]["id"], "widget");
+        let quoted = catalog.search(r#""blue""#, 10)?;
+        assert_eq!(quoted["total"], 1);
+        assert_eq!(quoted["items"][0]["id"], "other");
+        assert_eq!(catalog.search("null", 10)?["total"], 0);
+        Ok(())
     }
 }

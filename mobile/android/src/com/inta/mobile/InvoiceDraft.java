@@ -12,6 +12,18 @@ final class InvoiceDraft {
     private static final int MAGIC = 0x494E5601;
     private static final long MAX_MINUTES = 31 * 24 * 60;
     enum Profile { RESIDENTIAL, BUSINESS }
+    enum Field { RATE, MINUTES }
+
+    static final class FieldError extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
+        final Field field;
+
+        FieldError(Field field, String message) {
+            super(message);
+            this.field = field;
+        }
+    }
+
     final long recordedMs;
     final long minutes;
     final long rateCents;
@@ -31,11 +43,11 @@ final class InvoiceDraft {
         String hourly = rate.trim();
         String override = duration.trim();
         if (!hourly.matches("[0-9]{1,5}(\\.[0-9]{1,2})?"))
-            throw new IllegalArgumentException("Enter a USD hourly rate, e.g. 95.00.");
+            throw new FieldError(Field.RATE, "Enter a USD hourly rate with 1–5 whole digits and up to 2 decimal digits (e.g. 95.00).");
         if (!override.isEmpty() && !override.matches("[0-9]{1,5}"))
-            throw new IllegalArgumentException("Enter whole billable minutes or leave blank.");
+            throw new FieldError(Field.MINUTES, "Enter whole billable minutes (0–44,640, up to 5 digits) or leave blank.");
         long minutes = override.isEmpty() ? -1 : Long.parseLong(override);
-        if (minutes > MAX_MINUTES) throw new IllegalArgumentException("Enter at most 44,640 minutes.");
+        if (minutes > MAX_MINUTES) throw new FieldError(Field.MINUTES, "Enter at most 44,640 minutes.");
         return new InvoiceDraft(job.recordedMs, minutes,
                 new BigDecimal(hourly).movePointRight(2).longValueExact(), profile);
     }
