@@ -143,6 +143,17 @@ class DesktopMainVerification(unittest.TestCase):
         self.assertLess(package, start)
         self.assertIn("python -I -B native/release/test_devsync.py --check-portable -v", block)
 
+    def test_development_staging_runs_in_real_windows_python_311(self):
+        original = self.source.index("      - name: Check fresh and existing Desktop development staging")
+        setup = self.source.index("          python-version: '3.11'")
+        start = self.source.index("      - name: Check packaged development staging with Windows Python 3.11")
+        self.assertLess(original, setup)
+        self.assertLess(setup, start)
+        block = self.source[start:]
+        self.assertIn("os.name == 'nt' and sys.version_info[:2] == (3, 11)", block)
+        self.assertIn("python -I -B native/release/test_devsync.py --check-portable -v", block)
+        self.assertIn("if ($LASTEXITCODE) { exit $LASTEXITCODE }", block)
+
     def test_exact_event_revision_is_checked_before_fixture(self):
         proof = self.source.index("      - name: Verify the exact workflow event checkout")
         package = self.source.index("      - name: Build a signed fixture and exercise the entire package")
