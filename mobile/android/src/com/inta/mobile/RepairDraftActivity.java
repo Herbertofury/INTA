@@ -33,6 +33,7 @@ public final class RepairDraftActivity extends Activity {
     private static final int WHITE = 0xfff5f7fa, DIM = 0xffa8b1c1, ACCENT = 0xff9af4d8;
     private LinearLayout rows;
     private final List<Button> stepActions = new ArrayList<>();
+    private final List<Button> moveUpActions = new ArrayList<>(), moveDownActions = new ArrayList<>();
     private TextView status;
     private LabelField label;
     private static final int EDIT_LIMIT = 4 * RepairDraft.LABEL_LIMIT;
@@ -180,6 +181,10 @@ public final class RepairDraftActivity extends Activity {
     }
 
     private void save(RepairDraft next, boolean clearInput) {
+        save(next, clearInput, null);
+    }
+
+    private void save(RepairDraft next, boolean clearInput, java.util.function.Consumer<Boolean> onSaved) {
         if (busy()) return;
         pending = true;
         // Keep the editor available to saved state until the write actually commits.
@@ -211,6 +216,7 @@ public final class RepairDraftActivity extends Activity {
                 adding = null;
                 pending = false;
                 updateControls(ok ? "Saved on this phone." : SAVE_FAILED, true);
+                if (onSaved != null) onSaved.accept(ok);
             });
         });
     }
@@ -338,10 +344,28 @@ public final class RepairDraftActivity extends Activity {
         }
     }
 
+    // Keep keyboard focus with the same step after its committed reorder. Touch
+    // actions, explicit focus moves, and unrelated saves keep their normal behavior.
+    private void moveStep(int slot, int direction) {
+        Button source = (direction < 0 ? moveUpActions : moveDownActions).get(slot);
+        boolean followFocus = source.isFocused() && !rows.isInTouchMode();
+        save(draft.move(slot, direction), false, ok -> {
+            if (!followFocus || !hasWindowFocus() || rows.isInTouchMode()) return;
+            View current = getCurrentFocus();
+            if (current != null && current != source) return;
+            int newSlot = ok ? slot + direction : slot;
+            Button preferred = (direction < 0 ? moveUpActions : moveDownActions).get(newSlot);
+            Button alternate = (direction < 0 ? moveDownActions : moveUpActions).get(newSlot);
+            Button target = preferred.isEnabled() ? preferred : alternate;
+            if (target.isEnabled()) target.requestFocus();
+        });
+    }
+
     // Keep the same row views (and accessibility focus) while a save or picker is in flight.
     private void renderSteps() {
         rows.removeAllViews();
         stepActions.clear();
+        moveUpActions.clear(); moveDownActions.clear();
         for (int i = 0; i < draft.steps.size(); ++i) {
             int slot = i;
             RepairDraft.Step step = draft.steps.get(i);
@@ -353,10 +377,12 @@ public final class RepairDraftActivity extends Activity {
             var controls = new StepControls();
             controls.setOrientation(LinearLayout.HORIZONTAL);
             rows.addView(controls);
-            Button up = button(controls, "Up", () -> save(draft.move(slot, -1), false));
+            Button up = button(controls, "Up", () -> moveStep(slot, -1));
+            moveUpActions.add(up);
             up.setContentDescription("Move step " + (i + 1) + " up");
             if (i > 0) stepActions.add(up); else up.setEnabled(false);
-            Button down = button(controls, "Down", () -> save(draft.move(slot, 1), false));
+            Button down = button(controls, "Down", () -> moveStep(slot, 1));
+            moveDownActions.add(down);
             down.setContentDescription("Move step " + (i + 1) + " down");
             if (i + 1 < draft.steps.size()) stepActions.add(down); else down.setEnabled(false);
             Button remove = button(controls, "Remove", () -> new AlertDialog.Builder(this)

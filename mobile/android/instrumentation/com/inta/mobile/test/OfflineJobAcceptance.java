@@ -947,6 +947,36 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 && "OPTIMIZE".equals(in.readUTF()) && "Third step".equals(in.readUTF()) && in.read() == -1,
                 "explicit retry persisted wrong ordering");
         }
+
+        // Hold only the isolated test Activity's disk executor briefly so a
+        // focus change during the save is deterministic, not a timing race.
+        var diskField = activity.getClass().getDeclaredField("DISK");
+        diskField.setAccessible(true);
+        var disk = (java.util.concurrent.Executor) diskField.get(null);
+        var entered = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        disk.execute(() -> {
+            entered.countDown();
+            try { release.await(10, java.util.concurrent.TimeUnit.SECONDS); }
+            catch (InterruptedException error) { Thread.currentThread().interrupt(); }
+        });
+        AtomicReference<View> elsewhere = new AtomicReference<>();
+        try {
+            require(entered.await(5, java.util.concurrent.TimeUnit.SECONDS), "test save gate not entered");
+            focusDraftAction(activity, "Move step 2 down");
+            sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER);
+            find(activity, "Saving draft…", false);
+            runOnMainSync(() -> {
+                View appearance = search(activity.getWindow().getDecorView(), "Appearance", true);
+                require(appearance != null && appearance.requestFocusFromTouch() && appearance.isFocused(),
+                    "test could not deliberately move focus during pending save");
+                elsewhere.set(appearance);
+            });
+        } finally { release.countDown(); }
+        find(activity, "3. Apply a repair · First step", false);
+        find(activity, "Saved on this phone.", false);
+        runOnMainSync(() -> require(activity.getCurrentFocus() == elsewhere.get()
+            && elsewhere.get().isFocused(), "reorder stole focus from another control"));
     }
 
     private void setCorrection(Activity activity, String text) throws Exception {
