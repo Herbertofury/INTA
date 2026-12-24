@@ -75,6 +75,67 @@ def check_discovery_quiz_focus(page, url, width):
     print(f'PASS {width}px Discovery: keyboard question and cutaway focus', flush=True)
 
 
+def check_discovery_navigation_focus(page, url, width):
+    """Keyboard exercise navigation must not park focus outside the viewport."""
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+
+    def local_only(route):
+        if route.request.method == 'GET' and route.request.url.startswith(url):
+            route.continue_()
+        else:
+            errors.append('Unexpected nonlocal request')
+            route.abort()
+
+    page.route('**/*', local_only)
+    # Isolate Discovery layout; the separate Classic companion fixture owns
+    # overlay-hit behavior and is intentionally not exercised here.
+    page.add_init_script("""localStorage.setItem('inta.customer.preferences.v1',JSON.stringify({
+      companion:false,voice:false,sound:false,characterSounds:false,motion:'off',hints:false,
+      screensavers:false,activityBubbles:false
+    }))""")
+    page.goto(url + '#discover')
+    page.wait_for_load_state('networkidle')
+
+    def activate(selector):
+        control = page.locator(selector).first
+        control.evaluate("el=>el.scrollIntoView({block:'center'})")
+        control.press('Enter')
+
+    def onscreen(control):
+        assert control.evaluate("""el=>{const r=el.getBoundingClientRect();
+            const x=r.left+r.width/2,y=r.top+r.height/2;
+            return x>=0&&x<innerWidth&&y>=0&&y<innerHeight&&el.contains(document.elementFromPoint(x,y));
+        }"""), (width, control, control.bounding_box())
+
+    activate('[role="tab"][data-value="network"]')
+    activate('[data-disc-action="network-node"][data-value="device"]')
+    activate('[data-disc-action="network-node"][data-value="router"]')
+    activate('[data-disc-action="network-choice"][data-value="wifi"]')
+    following = page.locator('[data-disc-action="network-next"]')
+    expect(following).to_be_focused()
+    onscreen(following)
+    activate('[data-disc-action="network-next"]')
+    case = page.locator('[data-disc-action="network-case"][data-value="loose-cable"]')
+    expect(case).to_have_attribute('aria-pressed', 'true')
+    expect(case).to_be_focused()
+    onscreen(case)
+
+    activate('[role="tab"][data-value="messages"]')
+    activate('[data-disc-action="message-choice"][data-value="verify"]')
+    following = page.locator('[data-disc-action="message-continue"]')
+    expect(following).to_be_focused()
+    onscreen(following)
+    activate('[data-disc-action="message-continue"]')
+    paper = page.locator('.disc-message-paper')
+    expect(paper).to_be_focused()
+    subject = paper.locator('h4')
+    expect(subject).to_have_text('Keep your photo account open')
+    onscreen(subject)
+    assert not errors, errors
+    print(f'PASS {width}px Discovery: network and practice-message keyboard destinations remain onscreen', flush=True)
+
+
 def check_design_preview_description(page, url, width):
     def local_only(route):
         if route.request.method == 'GET' and route.request.url.startswith(url):
@@ -317,6 +378,10 @@ def main():
                 with browser.new_context(viewport={'width': width, 'height': height},
                                          reduced_motion='reduce', service_workers='block') as context:
                     check_discovery_quiz_focus(
+                        context.new_page(), f'http://127.0.0.1:{service.server_port}/', width)
+                with browser.new_context(viewport={'width': width, 'height': height},
+                                         reduced_motion='reduce', service_workers='block') as context:
+                    check_discovery_navigation_focus(
                         context.new_page(), f'http://127.0.0.1:{service.server_port}/', width)
                 with browser.new_context(viewport={'width': width, 'height': height},
                                          reduced_motion='reduce', service_workers='block') as context:
