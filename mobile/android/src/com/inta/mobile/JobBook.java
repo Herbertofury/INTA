@@ -51,12 +51,18 @@ final class JobBook {
         return ORIGINAL.equals(current) ? root : root.resolve("repair-jobs").resolve(current);
     }
 
+    // Only explicitly authored validation messages may be shown to the user.
+    static final class Rejected extends IOException {
+        private static final long serialVersionUID = 1L;
+        private Rejected(String message) { super(message); }
+    }
+
     static synchronized void create(Path root, String name) throws IOException {
         name = name.trim();
-        if (!validName(name)) throw new IOException("Enter a job name of 1–80 characters.");
+        if (!validName(name)) throw new Rejected("Enter a job name of 1–80 characters.");
         JobBook book = read(root);
         for (String existing : book.jobs.values())
-            if (existing.equalsIgnoreCase(name)) throw new IOException("A job with that name already exists.");
+            if (existing.equalsIgnoreCase(name)) throw new Rejected("A job with that name already exists.");
         String id = UUID.randomUUID().toString();
         Files.createDirectories(root.resolve("repair-jobs"));
         Files.createDirectory(root.resolve("repair-jobs").resolve(id));
@@ -67,9 +73,9 @@ final class JobBook {
 
     static synchronized void choose(Path root, String id) throws IOException {
         JobBook book = read(root);
-        if (!book.jobs.containsKey(id)) throw new IOException("The selected job is unavailable.");
+        if (!book.jobs.containsKey(id)) throw new Rejected("The selected job is unavailable.");
         book.current = id;
-        if (!Files.isDirectory(book.directory())) throw new IOException("Job storage is unavailable.");
+        if (!Files.isDirectory(book.directory())) throw new Rejected("Job storage is unavailable.");
         book.persist();
     }
 

@@ -2,6 +2,7 @@
 """Verify pinned Downloads cards from built INTA Resources, hosted and file://."""
 import argparse
 import functools
+import re
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
@@ -14,34 +15,74 @@ class QuietHandler(SimpleHTTPRequestHandler):
         pass
 
 
-def check(page):
-    cover = page.get_by_role("region", name="Download INTA")
+def check_link(container, label, url):
+    # Check both the accessible name and painted text. A URL inventory alone
+    # accepts an installer and a checksum link with swapped destinations.
+    link = container.get_by_role("link", name=label, exact=True)
+    expect(link).to_be_visible()
+    expect(link).to_have_text(label, use_inner_text=True)
+    expect(link).to_have_js_property("href", url)
+    expect(link).to_have_js_property("tabIndex", 0)
+    link.click(trial=True)  # Test actionability without leaving the fixture.
+
+
+def check(page, mode):
+    cover = page.get_by_role("region", name="Download INTA", exact=True)
     expect(cover).to_be_visible()
+    root = "https://github.com/Herbertofury/INTA/releases"
     expected = {
-        "desktop": ("desktop-0.2-preview.1", "Preview", ["INTA-Desktop-x64.msi", "INTA-Desktop-portable-x64.zip"]),
-        "mobile": ("mobile-0.2-preview.3", "Preview", ["INTA-Mobile-Android.apk", "verification.txt"]),
-        "rescue": ("rescue-recovery-20261128.2", "Stable", ["inta-rescue-recovery-amd64.iso", "INTA-Media-Creator.pyz", "verification.json"]),
+        "desktop": ("INTA Desktop", "desktop-0.2-preview.1", "Preview", {
+            "Windows installer (.msi)": "INTA-Desktop-x64.msi",
+            "Portable app (.zip)": "INTA-Desktop-portable-x64.zip",
+        }),
+        "mobile": ("INTA Mobile", "mobile-0.2-preview.3", "Preview", {
+            "Signed Android app (.apk)": "INTA-Mobile-Android.apk",
+            "APK verification": "verification.txt",
+        }),
+        "rescue": ("INTA Rescue Recovery", "rescue-recovery-20261128.2", "Stable", {
+            "Recovery ISO (.iso)": "inta-rescue-recovery-amd64.iso",
+            "Media Creator (.pyz)": "INTA-Media-Creator.pyz",
+            "ISO verification": "verification.json",
+        }),
     }
-    assert cover.locator("article").count() == len(expected)
-    assert cover.locator(".product-release-actions .brand-icon").count() == 0
-    for product, (tag, channel, assets) in expected.items():
+    expect(cover.locator("article")).to_have_count(len(expected))
+    expect(cover.locator(".product-release-actions .brand-icon")).to_have_count(0)
+    for product, (name, tag, channel, assets) in expected.items():
         card = cover.locator(f'[data-product-release="{product}"]')
         expect(card.get_by_text(channel, exact=True)).to_be_visible()
-        urls = card.locator("a").evaluate_all("(links) => links.map(a => a.href)")
-        root = "https://github.com/Herbertofury/INTA/releases"
-        assert {url for url in urls if url.startswith(f"{root}/")} == {
-            f"{root}/tag/{tag}",
-            *(f"{root}/download/{tag}/{asset}" for asset in [*assets, "SHA256SUMS"]),
-        }, (product, urls)
+        check_link(card.locator("header"), name, f"{root}/tag/{tag}")
+        actions = card.locator(".product-release-actions")
+        downloads = {**assets, "SHA-256 checksums": "SHA256SUMS"}
+        links = actions.locator("a")
+        expect(links).to_have_count(len(downloads))
+        # Each card promotes its main shipped package, not a ZIP alternative or verification file.
+        first_package = next(iter(assets.values()))
+        expect(links.first).to_have_js_property("href", f"{root}/download/{tag}/{first_package}")
+        expect(card.locator(f'a[href^="{root}/"]')).to_have_count(len(downloads) + 1)
+        for label, filename in downloads.items():
+            check_link(actions, label, f"{root}/download/{tag}/{filename}")
+        links.first.press("Shift+Tab")
+        for link in links.all():
+            page.keyboard.press("Tab")
+            expect(link).to_be_focused()
     expect(cover.get_by_text("No antivirus scanner", exact=False)).to_be_visible()
     expect(cover.get_by_text("does not control Desktop or Rescue live", exact=False)).to_be_visible()
     expect(cover.get_by_text("file downloads need a connection", exact=False)).to_be_visible()
     expect(cover.get_by_role("link", name="Connected release status")).to_have_attribute(
         "href", "https://github.com/Herbertofury/INTA/issues/76")
-    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
-    assert page.locator(".secondary-nav a").evaluate_all(
-        "(links) => links.filter(a => a.textContent.includes('Install INTA Mobile')).map(a => a.href)") == [
-            "https://github.com/Herbertofury/INTA/releases/tag/mobile-0.2-preview.3"]
+    dimensions = page.evaluate("""() => {
+      const documentWidth = document.documentElement.scrollWidth;
+      const viewportWidth = window.innerWidth;
+      return { documentWidth, viewportWidth, overflow: documentWidth > viewportWidth + 1 };
+    }""")
+    if dimensions["overflow"]:
+        raise AssertionError(
+            f"{mode}: Resources document overflow "
+            f"(document {dimensions['documentWidth']}px, viewport {dimensions['viewportWidth']}px)"
+        )
+    expect(page.locator(".secondary-nav a", has_text="Install INTA Mobile")).to_have_js_property(
+        "href", f"{root}/tag/{expected['mobile'][1]}")
+    return cover
 
 
 def main():
@@ -57,29 +98,41 @@ def main():
         thread.start()
         browser = runtime.chromium.launch(executable_path=args.browser, args=["--no-sandbox"])
         try:
-            urls = [f"http://127.0.0.1:{server.server_port}/{html.name}", html.as_uri()]
-            for mode, width, url in [("hosted", 1280, urls[0]), ("offline-file", 390, urls[1])]:
-                with browser.new_context(viewport={"width": width, "height": 1000}, reduced_motion="reduce") as context:
+            origin = f"http://127.0.0.1:{server.server_port}/"
+            for mode, width, url in [("hosted", 1280, origin + html.name), ("offline-file", 390, html.as_uri())]:
+                with browser.new_context(viewport={"width": width, "height": 1000},
+                                         reduced_motion="reduce", service_workers="block") as context:
                     if mode == "offline-file":
                         context.set_offline(True)
-                    page = context.new_page()
                     errors, remote = [], []
+
+                    def local_only(route):
+                        if mode == "hosted" and route.request.url.startswith(origin):
+                            return route.continue_()
+                        remote.append(route.request.url)
+                        route.abort()
+
+                    context.route(re.compile(r"^https?://"), local_only)
+                    page = context.new_page()
                     page.on("pageerror", lambda error: errors.append(str(error)))
-                    page.on("request", lambda request: remote.append(request.url) if request.url.startswith("https://") else None)
                     page.goto(f"{url}#resources")
-                    check(page)
-                    assert not errors, errors
-                    if mode == "offline-file":
-                        assert not remote, remote
+                    cover = check(page, mode)
                     if args.proof_dir:
                         args.proof_dir.mkdir(parents=True, exist_ok=True)
-                        page.get_by_role("region", name="Download INTA").screenshot(
-                            path=args.proof_dir / f"product-releases-{mode}.png")
+                        # After the real viewport checks, fit the whole region in
+                        # one frame so sticky navigation does not split the proof.
+                        bottom = cover.evaluate("el => Math.ceil(el.getBoundingClientRect().bottom + scrollY)")
+                        page.set_viewport_size({"width": width, "height": max(1000, bottom + 100)})
+                        page.evaluate("window.scrollTo(0, 0)")
+                        cover.screenshot(path=args.proof_dir / f"product-releases-{mode}.png")
+                    if errors or remote:
+                        raise AssertionError(f"{mode}: JS errors {errors}, unexpected requests {remote}")
         finally:
             browser.close()
             server.shutdown()
             thread.join()
-    print("PASS the three Resources cards, exact product/file links, scope, badges and no overflow: 1280px hosted and 390px standalone offline.")
+    print("PASS Desktop, Mobile and Rescue: visible, keyboard-focusable labels match pinned release and file links; "
+          "scope, badges and overflow checked at 1280px hosted and 390px standalone offline.")
 
 
 if __name__ == "__main__":

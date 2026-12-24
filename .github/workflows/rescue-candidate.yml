@@ -1,10 +1,16 @@
-name: Publish verified INTA Rescue candidate
+name: Verify or publish INTA Rescue candidate
 on:
   push:
     branches: [main]
     paths: ['.github/rescue-candidate.json']
   workflow_dispatch:
     inputs:
+      intent:
+        description: Select an exact action (default does nothing)
+        type: choice
+        required: true
+        default: no-action
+        options: [no-action, proof-only, publish]
       candidate_run_id:
         description: Original completed Rescue build run ID
         required: true
@@ -31,31 +37,53 @@ on:
         type: string
       boot_proof_run_id:
         description: Completed run whose BIOS and UEFI gates passed
-        required: true
+        required: false
         type: string
       boot_proof_artifact_id:
         description: Immutable inta-candidate-verification artifact ID
-        required: true
+        required: false
         type: string
       boot_proof_source_sha:
         description: Full source SHA of the successful boot harness
-        required: true
+        required: false
         type: string
       boot_proof_sha256:
         description: Immutable boot proof ZIP SHA256
-        required: true
+        required: false
         type: string
 
 permissions:
   contents: read
   actions: read
-concurrency:
-  group: inta-rescue-candidate
-  cancel-in-progress: false
-
 jobs:
-  publish:
+  select:
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions: {}
+    outputs:
+      action: ${{ steps.intent.outputs.action }}
+    steps:
+      - id: intent
+        shell: python
+        env:
+          EVENT: ${{ github.event_name }}
+          INTENT: ${{ inputs.intent }}
+        run: |
+          import os
+          event, intent = os.environ["EVENT"], os.environ["INTENT"]
+          action = "publish" if event == "push" else ""
+          if event == "workflow_dispatch" and intent in ("proof-only", "publish"):
+              action = intent
+          if action:
+              with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+                  print(f"action={action}", file=output)
+
+  publish:
+    needs: select
+    if: needs.select.outputs.action == 'publish'
+    concurrency:
+      group: inta-rescue-candidate
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -215,7 +243,7 @@ jobs:
       - name: Require an exact reviewed scanner in the verified ISO
         run: |
           test -f .github/rescue-scanner-review.json || {
-            echo "::error::Scanner review not present. Keep this boot-verified image as a candidate only."
+            echo "::error::Scanner review not present. Keep this boot-verified image as a candidate only. Independent review evidence: https://github.com/Herbertofury/INTA/blob/main/docs/rescue-scanner-release-review.md"
             exit 1
           }
           sudo apt-get update
@@ -266,3 +294,93 @@ jobs:
           gh release create "$tag" "$RUNNER_TEMP"/inta-release/* --target "$GITHUB_SHA" --draft \
             --title "INTA Rescue $(date -u +%F)" --notes-file "$notes"
           gh release edit "$tag" --draft=false --latest
+
+  retest:
+    needs: select
+    if: needs.select.outputs.action == 'proof-only' && github.event_name == 'workflow_dispatch' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    env:
+      CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+      CANDIDATE_ARTIFACT_ID: ${{ inputs.candidate_artifact_id }}
+      CANDIDATE_SOURCE_SHA: ${{ inputs.candidate_source_sha }}
+      CANDIDATE_ARCHIVE_SHA256: ${{ inputs.candidate_archive_sha256 }}
+      ORIGINAL_ISO_SHA256: ${{ inputs.iso_sha256 }}
+      ORIGINAL_ISO_BYTES: ${{ inputs.iso_bytes }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify original build and unchanged native source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          test "$GITHUB_WORKFLOW_REF" = "$GH_REPO/.github/workflows/rescue-candidate.yml@refs/heads/main"
+          test "$GITHUB_WORKFLOW_SHA" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          for variable in CANDIDATE_RUN_ID CANDIDATE_ARTIFACT_ID ORIGINAL_ISO_BYTES; do
+            [[ "${!variable}" =~ ^[1-9][0-9]*$ ]]
+          done
+          [[ "$CANDIDATE_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          for variable in CANDIDATE_ARCHIVE_SHA256 ORIGINAL_ISO_SHA256; do
+            [[ "${!variable}" =~ ^[0-9a-f]{64}$ ]]
+          done
+          metadata="$RUNNER_TEMP/inta-candidate-proof"
+          mkdir -p "$metadata"
+          gh api "repos/$GH_REPO/actions/runs/$CANDIDATE_RUN_ID" > "$metadata/run.json"
+          gh api "repos/$GH_REPO/actions/artifacts/$CANDIDATE_ARTIFACT_ID" > "$metadata/artifact.json"
+          gh api "repos/$GH_REPO/actions/runs/$CANDIDATE_RUN_ID/jobs?per_page=100" > "$metadata/jobs.json"
+          PYTHONPATH=scripts python3 - "$metadata" "$GH_REPO" "$CANDIDATE_RUN_ID" "$CANDIDATE_ARTIFACT_ID" "$CANDIDATE_SOURCE_SHA" "$CANDIDATE_ARCHIVE_SHA256" <<'PY'
+          import json
+          import runpy
+          import sys
+          from pathlib import Path
+          verifier = runpy.run_path("scripts/verify-rescue-candidate.py")
+          path, repo, run, artifact, source, digest = sys.argv[1:]
+          records = [json.loads((Path(path) / (name + ".json")).read_text()) for name in ("run", "artifact", "jobs")]
+          verifier["validate_provenance"](*records, repo, int(run), int(artifact), source, digest)
+          verifier["verify_native_inputs"](source)
+          PY
+      - name: Validate current source and boot harness
+        run: |
+          python3 -m unittest discover -s tests
+          bash -n scripts/build-iso
+          bash -n scripts/smoke-iso
+      - name: Retrieve the exact existing candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          umask 077
+          gh api "repos/$GH_REPO/actions/artifacts/$CANDIDATE_ARTIFACT_ID/zip" > "$RUNNER_TEMP/inta-original-candidate.zip"
+      - name: Verify candidate checksums
+        run: |
+          python3 scripts/stage-rescue-candidate-iso.py "$RUNNER_TEMP/inta-original-candidate.zip" \
+            "$RUNNER_TEMP/inta-dist" "$CANDIDATE_ARCHIVE_SHA256" "$ORIGINAL_ISO_SHA256" "$ORIGINAL_ISO_BYTES"
+      - name: Verify BIOS and UEFI boot to XFCE
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf
+          iso="$RUNNER_TEMP/inta-dist/inta-rescue-amd64.iso"
+          scripts/smoke-iso "$iso" bios "$RUNNER_TEMP/inta-diagnostics"
+          scripts/smoke-iso "$iso" uefi "$RUNNER_TEMP/inta-diagnostics"
+          test -s "$RUNNER_TEMP/inta-diagnostics/bios-serial.log"
+          test -s "$RUNNER_TEMP/inta-diagnostics/uefi-serial.log"
+      - name: Preserve runtime proof and candidate provenance
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: inta-candidate-verification
+          path: |
+            ${{ runner.temp }}/inta-diagnostics/bios-serial.log
+            ${{ runner.temp }}/inta-diagnostics/uefi-serial.log
+            ${{ runner.temp }}/inta-candidate-proof/run.json
+            ${{ runner.temp }}/inta-candidate-proof/artifact.json
+            ${{ runner.temp }}/inta-candidate-proof/jobs.json
+          if-no-files-found: error
+          retention-days: 7

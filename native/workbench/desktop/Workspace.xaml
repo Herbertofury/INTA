@@ -129,7 +129,7 @@
      </Grid.ColumnDefinitions>
       <Border x:Name="EntryBorder" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0">
        <ListBox x:Name="Entries" ItemTemplate="{StaticResource EntryTemplate}" AutomationProperties.Name="Workspace results">
-        <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}"><Setter Property="AutomationProperties.Name" Value="{Binding Title}"/></Style></ListBox.ItemContainerStyle>
+        <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}"><Setter Property="AutomationProperties.Name" Value="{Binding Title}"/><Setter Property="AutomationProperties.HelpText" Value="{Binding Subtitle, TargetNullValue='', FallbackValue=''}"/></Style></ListBox.ItemContainerStyle>
        </ListBox>
       </Border>
       <Grid x:Name="DetailGrid" Grid.Column="2"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
