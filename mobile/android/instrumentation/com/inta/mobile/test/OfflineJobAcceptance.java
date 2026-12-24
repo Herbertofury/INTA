@@ -50,6 +50,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
             java.nio.file.Path timelineFixture = "jobs-timeline-save-failure".equals(stage) ? seedTimelineFailureJob() : null;
             java.nio.file.Path unicodeDraft = "draft-unicode-compatibility".equals(stage) ? seedUnicodeDraft(false)
                 : "draft-literal-labels".equals(stage) ? seedUnicodeDraft(true) : null;
+            java.nio.file.Path saveDraft = stage.startsWith("draft-save-") ? seedDraftSaveFixture(stage) : null;
             if (stage.startsWith("jobs-name-")) jobNameProgress("starting name screen");
             Activity activity = startActivitySync(new Intent()
                 .setClassName(getTargetContext(), "diagnostic-import".equals(stage)
@@ -148,6 +149,12 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 press(activity, "Appearance");
                 tapOption("Full Prism");
                 awaitProfile(activity, 0);
+            } else if (saveDraft != null) {
+                boolean correcting = stage.endsWith("-correction");
+                boolean stale = stage.contains("-stale-");
+                verifyDraftSaveRetry(activity, saveDraft, correcting, stale);
+                evidence = "Native draft save refusal: " + (correcting ? "correction" : "add")
+                    + (stale ? ", changed revision refused across recreation.\n" : ", retained input across recreation and explicit retry.\n");
             } else if ("draft-literal-labels".equals(stage)) {
                 verifyLiteralDraftLabels(activity, unicodeDraft);
                 evidence = "Native draft literal labels: paste/IME, bounded overage, whole-edit refusal across recreation, exact correction and reviewed export.\n";
@@ -528,6 +535,142 @@ public final class OfflineJobAcceptance extends Instrumentation {
                     + "1. Apply a repair — " + exact + "\n2. Run a malware scan — " + valid + "\n"), "unexpected corrected export"));
         } finally {
             if (android.os.Build.VERSION.SDK_INT >= 28)
+                runOnMainSync(() -> getTargetContext().getSystemService(ClipboardManager.class).clearPrimaryClip());
+        }
+    }
+
+    private java.nio.file.Path seedDraftSaveFixture(String stageName) throws Exception {
+        var root = getTargetContext().getNoBackupFilesDir().toPath().toRealPath();
+        Class<?> type = getTargetContext().getClassLoader().loadClass("com.inta.mobile.JobBook");
+        var read = type.getDeclaredMethod("read", java.nio.file.Path.class);
+        var create = type.getDeclaredMethod("create", java.nio.file.Path.class, String.class);
+        var directory = type.getDeclaredMethod("directory");
+        read.setAccessible(true); create.setAccessible(true); directory.setAccessible(true);
+        FixtureSelection before = fixtureSelection(read.invoke(null, root));
+        String title = "Synthetic " + stageName;
+        require(before.uniqueId(title) == null, "save fixture already exists");
+        create.invoke(null, root, title);
+        Object book = read.invoke(null, root);
+        FixtureSelection after = fixtureSelection(book);
+        require(after.confirms(before, title, true, after), "not a new save fixture");
+        var dir = ((java.nio.file.Path) directory.invoke(book)).toRealPath();
+        require(dir.equals(root.resolve("repair-jobs").resolve(after.id)) &&
+                android.system.Os.getuid() != 0 &&
+                android.system.Os.getuid() == getTargetContext().getApplicationInfo().uid &&
+                android.system.Os.stat(dir.toString()).st_uid == android.system.Os.getuid(),
+                "not a new target-owned save fixture");
+        var file = dir.resolve("repair-plan-draft.v1");
+        writeDraftSaveFixture(file, stageName.endsWith("-correction") ? "Legacy\u2028label" : "Existing label");
+        return file;
+    }
+
+    private void writeDraftSaveFixture(java.nio.file.Path file, String text) throws Exception {
+        // This writes only the disposable test's explicitly-created draft.
+        var temp = Files.createTempFile(file.getParent(), "fixture-draft-", ".tmp");
+        try {
+            try (var out = new java.io.DataOutputStream(Files.newOutputStream(temp))) {
+                out.writeInt(0x44520100); out.writeByte(1);
+                out.writeUTF("FIX"); out.writeUTF(text);
+            }
+            Files.move(temp, file, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } finally { Files.deleteIfExists(temp); }
+    }
+
+    private void verifyDraftSaveRetry(Activity activity, java.nio.file.Path file,
+            boolean correcting, boolean stale) throws Exception {
+        final String retry = "Retry exact · 東京 🎧";
+        final String failed = "Draft could not be saved. Previous steps are unchanged.";
+        final String retryLabel = "Label not saved. Tap Save label to try again.";
+        byte[] before = Files.readAllBytes(file);
+        var dir = file.getParent();
+        int mode = android.system.Os.stat(dir.toString()).st_mode & 07777;
+        EditText input;
+        if (correcting) {
+            press(activity, "Correct label on step 1");
+            input = literalEditor(activity, true);
+            replaceLiteralLabel(input, retry, true, retry);
+        } else {
+            edit(activity, 3, retry);
+            input = literalEditor(activity, false);
+        }
+        try {
+            try {
+                android.system.Os.chmod(dir.toString(), mode & ~0222);
+                boolean denied;
+                try { denied = !android.system.Os.access(dir.toString(), android.system.OsConstants.W_OK); }
+                catch (android.system.ErrnoException e) {
+                    if (e.errno != android.system.OsConstants.EACCES) throw e;
+                    denied = true;
+                }
+                require(denied && Files.isReadable(file), "draft write failure not isolated");
+                if (correcting) runOnMainSync(() -> require(input.getRootView()
+                    .findViewById(android.R.id.button1).performClick(), "correction save not handled"));
+                else press(activity, "Add to draft");
+                find(activity, failed, false);
+                require(Arrays.equals(before, Files.readAllBytes(file)), "failed save changed previous draft");
+                runOnMainSync(() -> {
+                    require(input.isShown() && input.isEnabled() && retry.contentEquals(input.getText()),
+                            "failed save lost the editor or entered text");
+                    if (correcting) require(retryLabel.contentEquals(input.getError())
+                        && input.getRootView().findViewById(android.R.id.button1).isEnabled(),
+                        "failed correction not ready for explicit retry");
+                });
+            } finally { android.system.Os.chmod(dir.toString(), mode); }
+            require(android.system.Os.access(dir.toString(), android.system.OsConstants.W_OK),
+                    "test fixture permission not restored");
+            require(Arrays.equals(before, Files.readAllBytes(file)), "failed save retried automatically");
+            jobNameProgress("draft save refused, fixture write access restored");
+            if (stale) writeDraftSaveFixture(file, correcting ? "Changed\u2028legacy" : "Changed saved label");
+            byte[] expected = Files.readAllBytes(file);
+            Activity restored = recreateLiteralDraft(activity);
+            if (stale) {
+                if (correcting) {
+                    find(restored, "Correct label on step 1", true);
+                    var field = restored.getClass().getDeclaredField("correction");
+                    field.setAccessible(true);
+                    runOnMainSync(() -> {
+                        try {
+                            android.app.AlertDialog dialog = (android.app.AlertDialog) field.get(restored);
+                            require(dialog == null || !dialog.isShowing(), "stale correction dialog revived");
+                        } catch (IllegalAccessException e) { throw new AssertionError(e); }
+                    });
+                    press(restored, "Correct label on step 1");
+                    EditText fresh = literalEditor(restored, true);
+                    runOnMainSync(() -> {
+                        require("Changed\u2028legacy".contentEquals(fresh.getText()), "new revision reused old correction text");
+                        require(fresh.getRootView().findViewById(android.R.id.button2).performClick(), "cancel not handled");
+                    });
+                } else {
+                    find(restored, "The saved plan changed. Review it before adding another step.", false);
+                    find(restored, "1. Apply a repair · Changed saved label", false);
+                    EditText fresh = literalEditor(restored, false);
+                    runOnMainSync(() -> require(fresh.length() == 0, "stale add text revived"));
+                }
+                require(Arrays.equals(expected, Files.readAllBytes(file)), "stale editor overwrote changed revision");
+                return;
+            }
+            find(restored, failed, false);
+            EditText retained = literalEditor(restored, correcting);
+            runOnMainSync(() -> {
+                require(retry.contentEquals(retained.getText()), "recreation lost unsaved input");
+                if (correcting) require(retryLabel.contentEquals(retained.getError()), "recreation lost correction retry warning");
+            });
+            require(Arrays.equals(before, Files.readAllBytes(file)), "recreation replayed failed save");
+            if (correcting) runOnMainSync(() -> require(retained.getRootView()
+                .findViewById(android.R.id.button1).performClick(), "explicit correction retry not handled"));
+            else press(restored, "Add to draft");
+            find(restored, correcting ? "1. Apply a repair · " + retry : "2. Run a malware scan · " + retry, false);
+            find(restored, "Saved on this phone.", false);
+            try (var in = new java.io.DataInputStream(Files.newInputStream(file))) {
+                require(in.readInt() == 0x44520100 && in.readUnsignedByte() == (correcting ? 1 : 2)
+                    && "FIX".equals(in.readUTF()), "retry draft structure changed");
+                if (!correcting) require("Existing label".equals(in.readUTF()) && "SCAN".equals(in.readUTF()),
+                    "retry changed previous step or type");
+                require(retry.equals(in.readUTF()) && in.read() == -1, "retry not saved exactly once");
+            }
+        } finally {
+            if (correcting && android.os.Build.VERSION.SDK_INT >= 28)
                 runOnMainSync(() -> getTargetContext().getSystemService(ClipboardManager.class).clearPrimaryClip());
         }
     }

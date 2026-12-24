@@ -180,6 +180,10 @@ test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage jobs-name-create-st
 test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage jobs-name-switch-storage 120
 test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage draft-unicode-compatibility 120
 test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage draft-literal-labels 150
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage draft-save-correction 120
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage draft-save-add 120
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage draft-save-stale-correction 120
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage draft-save-stale-add 120
 printf 'commit=%s tree=%s unsigned=%s disposable_signed=%s\n' "$revision" \
   "$(git -C "$root" rev-parse 'HEAD^{tree}')" "${expected%% *}" \
   "$(sha256sum < "$scratch/signed/INTA-Mobile-Android.apk" | cut -d' ' -f1)" >> "$out/jobs-real-picker.log"
