@@ -365,6 +365,49 @@ def check_exact_service(page,url):
     print('PASS exact service keyboard choice: partial refused, exact accepted, request unsent',flush=True)
 
 
+def check_guide_topic_keyboard_focus(page,url,width):
+    """A real keyboard topic change must not drop focus into the dialog shell."""
+    errors=[];blocked=[]
+    page.on('pageerror',lambda error:errors.append(str(error)))
+    page.add_init_script("""localStorage.setItem('inta.customer.preferences.v1',JSON.stringify({
+        companion:false,voice:false,sound:false,motion:'off',hints:false,screensavers:false,activityBubbles:false
+    }));""")
+    def local_only(route):
+        request=route.request
+        if request.method=='GET' and request.url.startswith(url):
+            return route.continue_()
+        blocked.append(request.method);route.abort()
+    page.route('**/*',local_only)
+    page.goto(url)
+    page.wait_for_load_state('networkidle')
+    page.locator('#home-problem-text').fill('My application behaves differently at lunch')
+    page.locator('#home-problem button').press('Enter')
+    guide=page.locator('#help-dialog')
+    expect(guide).to_be_visible()
+    topic=guide.locator('[data-help-category=printer]')
+    expect(topic).to_have_attribute('aria-pressed','false')
+    topic.press('Enter')
+    expect(topic).to_have_attribute('aria-pressed','true')
+    expect(guide.locator('#help-guide-title')).to_be_visible()
+    expect(topic).to_be_focused()
+    assert topic.evaluate("""node=>{
+        const r=node.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+        const hit=document.elementFromPoint(x,y);
+        return x>=0&&x<innerWidth&&y>=0&&y<innerHeight&&(hit===node||node.contains(hit));
+    }"""),'Focused topic is outside the visible dialog'
+    adjacent=topic.evaluate("""node=>node.nextElementSibling?.dataset.helpCategory||null""")
+    if adjacent:
+        page.keyboard.press('Tab')
+        expect(guide.locator(f'[data-help-category="{adjacent}"]')).to_be_focused()
+    else:
+        previous=topic.evaluate("""node=>node.previousElementSibling?.dataset.helpCategory||null""")
+        assert previous,'Printer topic has no keyboard neighbor'
+        page.keyboard.press('Shift+Tab')
+        expect(guide.locator(f'[data-help-category="{previous}"]')).to_be_focused()
+    assert not errors and not blocked,(errors,blocked)
+    print(f'PASS {width}px guided-help keyboard topic selection retains visible focus and neighbor order',flush=True)
+
+
 def main():
     p=argparse.ArgumentParser();p.add_argument('--browser',required=True);p.add_argument('--served-root',type=Path,default=Path(__file__).resolve().parents[1]);args=p.parse_args()
     service=ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Handler,directory=str(args.served_root)))
@@ -394,6 +437,9 @@ def main():
                     ctxt=browser.new_context(viewport={'width':width,'height':height},has_touch=touch,reduced_motion='reduce',service_workers='block')
                     check_printer_handoff(ctxt.new_page(),f'http://127.0.0.1:{service.server_port}/',width,touch,case)
                     ctxt.close()
+            for width,height in [(320,568),(1280,900)]:
+                with browser.new_context(viewport={'width':width,'height':height},reduced_motion='reduce',service_workers='block') as topic_context:
+                    check_guide_topic_keyboard_focus(topic_context.new_page(),f'http://127.0.0.1:{service.server_port}/',width)
             browser.close()
     finally: service.shutdown();service.server_close()
 
