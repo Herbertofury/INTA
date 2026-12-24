@@ -263,7 +263,8 @@ awk '
   /^[[:space:]]*$/ { next }
   phase == 0 && $0 == "INSTRUMENTATION_RESULT: stream=" { phase=1; next }
   phase == 1 && $0 == "INTA_ANDROID_API26_LAUNCH_OK" { phase=2; next }
-  phase == 2 && $0 == "INSTRUMENTATION_CODE: -1" { phase=3; next }
+  phase == 2 && $0 == "INTA_ANDROID_API26_APPEARANCE_OK" { phase=3; next }
+  phase == 3 && $0 == "INSTRUMENTATION_CODE: -1" { phase=4; next }
   { failed=1 }
-  END { exit !(phase == 3 && !failed) }
+  END { exit !(phase == 4 && !failed) }
 ' "$scratch/result" || fail 'missing, ambiguous, or failed raw native startup result'
