@@ -229,9 +229,11 @@ public final class RepairDraftActivity extends Activity {
         Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .setType("text/plain").putExtra(Intent.EXTRA_TITLE, "INTA-repair-draft.txt");
         try { startActivityForResult(create, CREATE_DRAFT); }
-        catch (ActivityNotFoundException unavailable) {
+        catch (ActivityNotFoundException | SecurityException unavailable) {
             pendingExport = null;
-            updateControls("This device has no document picker.");
+            updateControls(unavailable instanceof SecurityException
+                    ? "This device blocked the document picker. Try again when access is available."
+                    : "This device has no document picker.");
         }
     }
 

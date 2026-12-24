@@ -52,6 +52,8 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 : "draft-literal-labels".equals(stage) ? seedUnicodeDraft(true) : null;
             java.nio.file.Path saveDraft = stage.startsWith("draft-save-") ? seedDraftSaveFixture(stage) : null;
             java.nio.file.Path reflowDraft = stage.startsWith("draft-action-reflow") ? seedReflowDraft(stage) : null;
+            java.nio.file.Path blockedDraft = "draft-picker-denied".equals(stage) ? seedDraftSaveFixture(stage) : null;
+            if ("handoff-picker-denied".equals(stage)) selectOriginalPickerFixture();
             if (stage.startsWith("jobs-name-")) jobNameProgress("starting name screen");
             Activity activity = startActivitySync(new Intent()
                 .setClassName(getTargetContext(), stage.startsWith("diagnostic-")
@@ -80,6 +82,12 @@ public final class OfflineJobAcceptance extends Instrumentation {
             } else if ("diagnostic-stalled-read".equals(stage)) {
                 verifyStalledDiagnosticProvider(activity);
                 evidence = "Native stalled diagnostic provider: remote open and cancellation held, UI timeout/revoke/reopen responsive, no queued read, explicit authenticated retry.\n";
+            } else if ("diagnostic-picker-denied".equals(stage)) {
+                verifyDiagnosticPickerDenial(activity);
+                evidence = "Native diagnostic picker: injected access denial and missing handler, original deadline retained, expiry respected and explicit retry authenticated.\n";
+            } else if ("handoff-picker-denied".equals(stage) || "draft-picker-denied".equals(stage)) {
+                verifyExportPickerDenial(activity, blockedDraft);
+                evidence = "Native reviewed export picker: injected access denial and missing handler cleared consent; stale result untouched and explicit new review saved.\n";
             } else if ("timeline-record".equals(stage)) {
                 find(activity, "Offline · No live connection to the PC", false);
                 find(activity, "No PC status recorded for this job.", false);
@@ -1595,6 +1603,141 @@ public final class OfflineJobAcceptance extends Instrumentation {
                     "provider release retried a file implicitly");
             verifyFreshDiagnosticReport(fresh);
         } finally { resolver.call(uri, "release", null, null); }
+    }
+
+    private static final String PICKER_BLOCKED = "This device blocked the document picker. Try again when access is available.";
+    private static final String PICKER_MISSING = "This device has no document picker.";
+
+    private void refusePicker(String action, boolean denied, Runnable before, Runnable choose) {
+        var hits = new java.util.concurrent.atomic.AtomicInteger();
+        ActivityMonitor monitor = new ActivityMonitor() {
+            @Override public ActivityResult onStartActivity(Intent intent) {
+                if (!action.equals(intent.getAction())) return null;
+                hits.incrementAndGet();
+                if (before != null) before.run();
+                if (denied) throw new SecurityException("Synthetic policy denial at the picker launch boundary");
+                throw new android.content.ActivityNotFoundException("Synthetic missing picker handler");
+            }
+        };
+        addMonitor(monitor);
+        try {
+            choose.run();
+            awaitDiagnostic("injected picker launch refusal", () -> hits.get() == 1);
+            waitForIdleSync();
+        } finally { removeMonitor(monitor); }
+        require(hits.get() == 1, "expected one explicit picker launch refusal");
+    }
+
+    private void selectOriginalPickerFixture() throws Exception {
+        // Original is the completed, synthetic job already exercised by this same guest runner.
+        var root = getTargetContext().getNoBackupFilesDir().toPath();
+        Class<?> type = getTargetContext().getClassLoader().loadClass("com.inta.mobile.JobBook");
+        var choose = type.getDeclaredMethod("choose", java.nio.file.Path.class, String.class);
+        choose.setAccessible(true);
+        choose.invoke(null, root, "original");
+        require("original".equals(readJobNameFixture().id), "not the synthetic original job");
+    }
+
+    private void verifyExportPickerDenial(Activity activity, java.nio.file.Path draft) throws Exception {
+        boolean repair = draft != null;
+        String button = repair ? "Review draft export" : "Review handoff export";
+        String completed = repair ? "Reviewed draft saved." : "Reviewed handoff saved.";
+        String absent = repair ? "No reviewed export was confirmed." : "No document destination was confirmed.";
+        var root = getTargetContext().getNoBackupFilesDir().toPath();
+        var local = repair ? draft : root.resolve("offline-job.v2");
+        byte[] old = Files.readAllBytes(local);
+        var invoice = root.resolve("offline-invoice-draft.v1");
+        byte[] oldInvoice = repair ? null : Files.readAllBytes(invoice);
+        var pending = activity.getClass().getDeclaredField(repair ? "pendingExport" : "pendingHandoff");
+        pending.setAccessible(true);
+        find(activity, button, true);
+        for (boolean denied : new boolean[]{true, false}) {
+            press(activity, button);
+            refusePicker(Intent.ACTION_CREATE_DOCUMENT, denied, null,
+                    () -> clickDialog("Choose save location", "android:id/button1"));
+            find(activity, denied ? PICKER_BLOCKED : PICKER_MISSING, false);
+            find(activity, button, true);
+            runOnMainSync(() -> {
+                try { require(pending.get(activity) == null, "picker refusal retained old consent"); }
+                catch (IllegalAccessException e) { throw new AssertionError(e); }
+            });
+            require(Arrays.equals(old, Files.readAllBytes(local)), "picker refusal changed saved source");
+        }
+        var resolver = getTargetContext().getContentResolver();
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Downloads.DISPLAY_NAME, "inta-picker-denial-" + SystemClock.elapsedRealtime() + ".txt");
+        values.put(MediaStore.Downloads.MIME_TYPE, "text/plain");
+        values.put(MediaStore.Downloads.IS_PENDING, 1);
+        Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        require(uri != null, "could not create disposable destination");
+        byte[] sentinel = "Unchanged synthetic destination".getBytes(StandardCharsets.UTF_8);
+        try {
+            try (OutputStream out = resolver.openOutputStream(uri, "wt")) {
+                require(out != null, "fixture stream unavailable"); out.write(sentinel);
+            }
+            var code = activity.getClass().getDeclaredField(repair ? "CREATE_DRAFT" : "CREATE_HANDOFF");
+            code.setAccessible(true);
+            int request = code.getInt(null);
+            var callback = activity.getClass().getDeclaredMethod("onActivityResult", int.class, int.class, Intent.class);
+            callback.setAccessible(true);
+            // A late result alone must not authorize writing to this fixture.
+            runOnMainSync(() -> {
+                try { callback.invoke(activity, request, Activity.RESULT_OK, new Intent().setData(uri)); }
+                catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+            });
+            find(activity, absent, false);
+            try (InputStream in = resolver.openInputStream(uri)) {
+                require(in != null && Arrays.equals(sentinel, in.readAllBytes()), "stale consent changed destination");
+            }
+        } finally { resolver.delete(uri, null, null); }
+        verifyTextExport(activity, button, completed, report -> require(repair
+                ? report.contains("1. Apply a repair — Existing label") && report.startsWith("INTA repair plan draft\nNot approved.")
+                : report.startsWith("INTA service handoff\n") && report.contains("Draft subtotal: 7.92"),
+                "fresh reviewed export changed expected synthetic report"));
+        require(Arrays.equals(old, Files.readAllBytes(local)) && (repair || Arrays.equals(oldInvoice, Files.readAllBytes(invoice))),
+                "denied or reviewed export mutated saved source");
+    }
+
+    private void verifyDiagnosticPickerDenial(Activity activity) throws Exception {
+        press(activity, "Create one-time pairing");
+        clickDialog("Create pairing", "android:id/button1");
+        find(activity, "Choose encrypted report", true);
+        var expiry = activity.getClass().getDeclaredField("expiresElapsed"); expiry.setAccessible(true);
+        long originalDeadline = expiry.getLong(activity);
+        var originalCode = new AtomicReference<String>();
+        var originalStatus = new AtomicReference<String>();
+        var field = activity.getClass().getDeclaredField("status"); field.setAccessible(true);
+        runOnMainSync(() -> {
+            originalCode.set(((TextView)activity.getWindow().getDecorView().findViewWithTag("pairing-code")).getText().toString());
+            try { originalStatus.set(((TextView)field.get(activity)).getText().toString()); }
+            catch (IllegalAccessException e) { throw new AssertionError(e); }
+        });
+        for (boolean denied : new boolean[]{true, false}) {
+            refusePicker(Intent.ACTION_OPEN_DOCUMENT, denied, null, () -> press(activity,"Choose encrypted report"));
+            find(activity, denied ? PICKER_BLOCKED : PICKER_MISSING, false);
+            require(enabled(activity,"Choose encrypted report") && enabled(activity,"Revoke pairing") &&
+                    expiry.getLong(activity) == originalDeadline, "valid pairing or original deadline lost");
+            runOnMainSync(() -> require(originalCode.get().contentEquals(((TextView)activity.getWindow()
+                    .getDecorView().findViewWithTag("pairing-code")).getText()), "pairing code changed after refusal"));
+        }
+        press(activity, "Choose encrypted report");
+        awaitDiagnostic("actual system picker after denial", this::inDocumentsUi);
+        cancelDiagnosticPicker(activity);
+        find(activity, originalStatus.get(), false);
+        require(enabled(activity,"Choose encrypted report") && expiry.getLong(activity) == originalDeadline,
+                "explicit picker retry reset deadline");
+        refusePicker(Intent.ACTION_OPEN_DOCUMENT, true, () -> {
+            try { expiry.setLong(activity, SystemClock.elapsedRealtime() - 1L); }
+            catch (IllegalAccessException e) { throw new AssertionError(e); }
+        }, () -> press(activity, "Choose encrypted report"));
+        find(activity, "Pairing expired. Create another pairing to receive a new report.", false);
+        require(!enabled(activity,"Choose encrypted report") && enabled(activity,"Create one-time pairing"),
+                "denied expired picker left pairing active");
+        runOnMainSync(() -> require(((TextView)activity.getWindow().getDecorView().findViewWithTag("pairing-code")).length() == 0,
+                "expired pairing code retained"));
+        press(activity, "Create one-time pairing");
+        clickDialog("Create pairing", "android:id/button1");
+        verifyFreshDiagnosticReport(activity);
     }
 
     private void clickDialog(String name, String buttonId) {

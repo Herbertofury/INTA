@@ -185,6 +185,9 @@ test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage draft-save-add 120
 test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage draft-save-stale-correction 120
 test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage draft-save-stale-add 120
 test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage diagnostic-stalled-read 150
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage diagnostic-picker-denied 120
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage draft-picker-denied 120
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage handoff-picker-denied 120
 # Only this script's newly booted, disposable test guest changes font scale.
 old_font=$("$adb" -s "$serial" shell settings get system font_scale | tr -d '\r')
 "$adb" -s "$serial" shell settings put system font_scale 1.0
