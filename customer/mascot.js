@@ -949,25 +949,6 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     offset = { x:Math.max(minX,Math.min(maxX,Number(x)||0)), y:Math.max(minY,Math.min(maxY,Number(y)||0)) };
     actor.style.translate = `${offset.x}px ${offset.y}px`;
   }
-  const siteHeader=roaming?document.querySelector('.site-header'):null;
-  function protectPageHeader(viewport,size){
-    if(!siteHeader||popup||drag||manualPlacement||siteHeader.getBoundingClientRect().bottom<=intended.y)return intended;
-    const {y}=intended, width=header.offsetWidth||90, top=y+size.height+3;
-    const boxesAt=x=>{
-      const left=x+(size.width-width)/2;
-      return [{left:x,top:y,right:x+size.width,bottom:y+size.height},
-        {left,top,right:left+width,bottom:top+(header.offsetHeight||32)}];
-    };
-    const targets=[...siteHeader.querySelectorAll('a[href],button')].map(node=>node.getBoundingClientRect())
-      .filter(r=>r.width&&r.height&&r.bottom>viewport.top);
-    if(safeOverlayOffset(boxesAt(intended.x),targets,viewport,{gap:0,inset:0,fixed:true}))return intended;
-    // Prefer the free edge of the navigation, away from the start of the page copy.
-    const x=viewport.right-size.width-8, boxes=boxesAt(x);
-    const {items,text}=visibleControlRects(viewport,true);
-    const fit=avoid=>safeOverlayOffset(boxes,avoid,viewport,{gap:3,inset:8});
-    const shift=fit([...items,...text])||fit(items)||fit(targets);
-    return shift?{x:x+shift.x,y:y+shift.y}:intended;
-  }
   const actionSelector='button,a[href],input:not([type=hidden]),textarea,select,summary,label,[contenteditable=true],[tabindex]:not([tabindex="-1"]),[role=button],[role=menuitem],[role=option],canvas,.emulator-display';
   function visibleControlRects(viewport, includeText=false) {
     const scope=popup?.open?popup:document.querySelector('dialog:modal')||document;
@@ -1072,9 +1053,39 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     if(classic&&(!supportPopup()||bubbleExpanded||drag)){
       if(actor.style.scale)actor.style.removeProperty('scale');
       root.removeAttribute('data-yield-actor');root.removeAttribute('data-yield-bubble');
-      offset=popup&&!drag?protectPopupControls(intended,viewport,size):protectPageHeader(viewport,size);
+      offset=popup&&!drag?protectPopupControls(intended,viewport,size):{...intended};
       actor.style.translate=`${offset.x}px ${offset.y}px`;
-      return layoutClassicOverlays();
+      const direction=layoutClassicOverlays();
+      if(!popup&&!drag&&!bubbleExpanded&&hintTarget?.matches('.hero-actions [data-action=schedule]')){
+        const target=hintTarget.getBoundingClientRect(),next=companionDestination(target,viewport,size);
+        const x=viewport.right-size.width-8,y=target.top-size.height-1,activeSlot=x===offset.x&&y===offset.y;
+        if(((next.x===offset.x&&next.y===offset.y)||activeSlot)&&next.x<target.right&&next.x+size.width>target.left&&next.y<target.bottom&&next.y+size.height>target.top){
+          const heading=header.getBoundingClientRect(),left=x+(size.width-heading.width)/2,top=y+size.height+3;
+          const controls=visibleControlRects(viewport),boxes=[
+            {left:x,top:y,right:x+size.width,bottom:y+size.height},
+            {left,top,right:left+heading.width,bottom:top+heading.height}
+          ];
+          const width=speechBubble.offsetWidth,cardLeft=viewport.right-width-12,cardBottom=y-2;
+          const height=speechBubble.scrollHeight+2;
+          const cardTop=Math.max(cardBottom-height,...controls.filter(r=>r.left<cardLeft+width&&r.right>cardLeft&&r.top<cardBottom).map(r=>r.bottom+2));
+          if(!speechBubble.hidden)boxes.push({left:cardLeft,top:cardTop,right:cardLeft+width,bottom:cardBottom});
+          if((speechBubble.hidden||cardBottom-cardTop>=height-parseFloat(getComputedStyle(speechBubble).paddingBottom))&&
+             safeOverlayOffset(boxes,controls,viewport,{fixed:true,gap:1})){
+            intended=offset={x,y};actor.style.translate=`${x}px ${y}px`;
+            header.style.left=`${left}px`;header.style.top=`${top}px`;
+            if(!speechBubble.hidden){
+              speechBubble.style.left=`${cardLeft}px`;speechBubble.style.top=`${cardTop}px`;
+              speechBubble.style.maxHeight=`${cardBottom-cardTop}px`;
+              bubblePointer.style.left=`${x+size.width/2}px`;bubblePointer.style.top=`${cardBottom}px`;
+              return speechBubble.dataset.direction='Up';
+            }
+          }else if(activeSlot){
+            intended=offset=next;actor.style.translate=`${next.x}px ${next.y}px`;
+            return layoutClassicOverlays();
+          }
+        }
+      }
+      return direction;
     }
     const measured=visibleControlRects(viewport,!manualPlacement);
     const controls=manualPlacement?measured:measured.items;
@@ -1101,28 +1112,18 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     const full=drag?{x:0,y:0}:safePlace([...actorBoxes,...bubbleBoxes]);
     let actorPlacement=full||safePlace(actorBoxes),actorScale='';
     if(!actorPlacement&&classic){
-      // Prefer the largest clear actor alongside a full-size More button.
-      // On short screens the actor can also fit in the gutter above or below it.
-      for(const edge of [60,52,44,34]){
-        const scale=Math.min(1,edge/Math.max(size.width,size.height));
-        const width=size.width*scale,height=size.height*scale;
-        const compactActor=box(offset.x,offset.y,width,height);
-        const layouts=[
-          [offset.x+width+3,offset.y+(height-headerHeight)/2],
-          [offset.x+(width-headerWidth)/2,offset.y+height+3],
-          [offset.x+width-headerWidth,offset.y+height+3],
-          [offset.x+width-headerWidth,offset.y-headerHeight-3]
-        ];
-        for(const [left,top] of layouts){
-          const pair=[compactActor,box(left,top,headerWidth,headerHeight)];
-          const fit=safeOverlayOffset(pair,avoid,viewport,{gap:2,inset:edge===34?4:6});
-          if(!fit)continue;
-          actorPlacement=fit;headerLeft=left;headerTop=top;
-          size.width=width;size.height=height;
-          actorScale=String(scale);
-          break;
-        }
-        if(actorPlacement)break;
+      // A dense phone form may only have room for a compact character and More.
+      // Keep the full-size button and scale only the artwork's hit region.
+      const scale=Math.min(1,60/Math.max(size.width,size.height));
+      const width=size.width*scale,height=size.height*scale;
+      const compactActor=box(offset.x,offset.y,width,height);
+      for(const [left,top] of [[offset.x+width+3,offset.y+(height-headerHeight)/2],[offset.x+(width-headerWidth)/2,offset.y+height+3]]){
+        const fit=safePlace([compactActor,box(left,top,headerWidth,headerHeight)]);
+        if(!fit)continue;
+        actorPlacement=fit;headerLeft=left;headerTop=top;
+        size.width=width;size.height=height;
+        actorScale=String(scale);
+        break;
       }
     }
     if(actor.style.scale!==actorScale)actor.style.scale=actorScale;
@@ -1139,13 +1140,11 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
       // The anchored pair can be impossible even when another side of the
       // actor has room. Try each side, then a smaller scrollable card.
       const ax=offset.x,ay=offset.y,gap=6;
-      const left=actorScale?Math.min(ax,headerLeft+placement.x):ax;
-      const top=actorScale?Math.min(ay,headerTop+placement.y):ay;
       const right=actorScale?Math.max(ax+size.width,headerLeft+placement.x+headerWidth):ax+size.width;
       const bottom=actorScale?Math.max(ay+size.height,headerTop+placement.y+headerHeight):headerTop+placement.y+headerHeight;
       const regions=[
-        ['above',{...viewport,bottom:top-gap}],
-        ['left',{...viewport,right:left-gap}],
+        ['above',{...viewport,bottom:ay-gap}],
+        ['left',{...viewport,right:ax-gap}],
         ['right',{...viewport,left:right+gap}],
         ['below',{...viewport,top:bottom+gap}]
       ];
@@ -1272,14 +1271,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   if(roaming)on(document,'pointerleave',()=>{pointerSample=null;if(travel){travel=null;scheduleLayout();}},{passive:true});
   on(document,'focusin',event=>{if(settings.followStyle==='classic')scheduleLayout({classicPopup:true});else if(!root.contains(event.target))scheduleLayout();});
   on(document,'input',event=>{if(!root.contains(event.target))scheduleLayout();});
-  on(document,'scroll',event=>{
-    if(settings.followStyle==='classic'){
-      if(popup?.contains(event.target))scheduleLayout({classicPopup:true});
-      // A fixed companion can overlap the header when it scrolls back into view.
-      else if(!popup&&!drag&&!manualPlacement&&event.target===document&&siteHeader?.getBoundingClientRect().bottom>offset.y)
-        scheduleLayout({force:true});
-    }else if(!root.contains(event.target))scheduleLayout();
-  },{capture:true,passive:true});
+  on(document,'scroll',event=>{if(settings.followStyle==='classic'){if(popup?.contains(event.target))scheduleLayout({classicPopup:true});}else if(!root.contains(event.target))scheduleLayout();},{capture:true,passive:true});
   const layoutObserver=roaming&&typeof MutationObserver==='function'?new MutationObserver(records=>{
     if(records.some(record=>!root.contains(record.target)))scheduleLayout();
   }):null;

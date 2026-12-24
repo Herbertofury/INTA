@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -99,9 +100,17 @@ def checked_config():
     return cfg, root
 
 
+def unredirected_directory(path):
+    # lstat checks the entry itself, including Windows junctions on Python 3.11.
+    info = path.lstat()
+    return stat.S_ISDIR(info.st_mode) and not (
+        os.name == "nt" and info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    )
+
+
 def guard_inputs(root):
     for p in root.parents:
-        if p.is_junction() or p.is_symlink():
+        if not unredirected_directory(p):
             raise ValueError("Source has a redirected ancestor")
 
 
@@ -136,7 +145,16 @@ def sync():
         if shutil.disk_usage(HOME).free < 512 * 1024**2:
             raise OSError("Less than 512 MiB available on installation volume")
         old = pointer.read_text().strip() if pointer.exists() else ""
-        with tempfile.TemporaryDirectory(dir=root / "target", prefix="sync-") as temp:
+        # The first sync needs a stage before build.py creates its output tree.
+        target = root / "target"
+        try:
+            target.mkdir()
+        except FileExistsError:
+            pass  # Check the existing entry without following it.
+        stack.enter_context(handle(target))
+        if not unredirected_directory(target):
+            raise ValueError("Development builds require a local, unredirected target directory")
+        with tempfile.TemporaryDirectory(dir=target, prefix="sync-") as temp:
             payload = Path(temp) / "payload"
             with (HOME / "last-build.log").open("w", encoding="utf8") as log:
                 subprocess.run(
@@ -279,6 +297,38 @@ def daemon():
                 )
 
 
+def rollback():
+    with lock("build.lock"):
+        previous = (HOME / "previous.txt").read_text().strip()
+        if not re.fullmatch("[a-f0-9]{64}", previous):
+            raise ValueError("Invalid previous revision")
+        subprocess.run(
+            [
+                str(Path(__file__).parent / "INTA Verify.exe"),
+                str(HOME / "revisions" / previous),
+                previous,
+            ],
+            check=True,
+        )
+        atomic(HOME / "active.txt", previous + "\n")
+        # Selection already succeeded. A receipt error must not retry or undo it.
+        try:
+            atomic(
+                HOME / "status.json",
+                json.dumps(
+                    {
+                        "state": "rolled-back",
+                        "sourceDigest": previous,
+                        "updated": int(time.time()),
+                    }
+                ),
+            )
+        except OSError as exc:
+            raise RuntimeError(
+                "Rollback saved active.txt, but status.json could not be updated."
+            ) from exc
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["watch", "sync", "rollback"])
@@ -288,16 +338,4 @@ if __name__ == "__main__":
     elif args.action == "sync":
         sync()
     else:
-        with lock("build.lock"):
-            previous = (HOME / "previous.txt").read_text().strip()
-            if not re.fullmatch("[a-f0-9]{64}", previous):
-                raise ValueError("Invalid previous revision")
-            subprocess.run(
-                [
-                    str(Path(__file__).parent / "INTA Verify.exe"),
-                    str(HOME / "revisions" / previous),
-                    previous,
-                ],
-                check=True,
-            )
-            atomic(HOME / "active.txt", previous + "\n")
+        rollback()

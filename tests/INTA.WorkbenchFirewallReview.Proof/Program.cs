@@ -22,6 +22,11 @@ foreach (var clock in new[] { now.AddMinutes(1), now.AddMinutes(-1) })
     review = FirewallReportPresentation.TryRead(Fresh, clock);
     Check(review != null && review.Timing.Contains("Needs review") && review.Rows.All(x => x.Contains("Needs review")),
         "A stale or future timestamp suppresses comparison.");
+    Check(review.Rows[1].EndsWith("(stale or future report; not configured)", StringComparison.Ordinal),
+        "A stale or future report retains the reason a value was not observed.");
+    Check(review.Rows[0].EndsWith("(stale or future report)", StringComparison.Ordinal)
+        && review.Rows[2].EndsWith("(stale or future report)", StringComparison.Ordinal),
+        "A stale or future report keeps the existing message for observed rows.");
 }
 const string Unknown = """
     {"schema":1,"readOnly":true,"source":"windows-firewall-active-store","policySource":"none",
