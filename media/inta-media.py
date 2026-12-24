@@ -307,7 +307,14 @@ def build_app():
             else:
                 responses.put(("ISO ready · SHA-256 checksum matched", None))
 
-        threading.Thread(target=worker, daemon=True).start()
+        transfer = None
+        try:
+            transfer = threading.Thread(target=worker, daemon=True)
+            transfer.start()
+        except (RuntimeError, OSError):
+            # A started worker owns its result. Its identifier survives even after it exits.
+            if transfer is None or transfer.ident is None:
+                responses.put(("", "The transfer could not start. Try again or restart this app."))
         root.after(150, collect)
 
     def download():
@@ -350,8 +357,8 @@ def build_app():
             names = ()
             url = "https://rufus.ie/en/"
         choice = messagebox.askyesnocancel(
-            f"Open {tool}", f"Yes: choose a downloaded official {tool} executable.\n"
-            f"No: open the official {tool} download page."
+            f"Open {tool}", f"Choose executable: select and run an official {tool} program you downloaded.\n"
+            f"Official download page: open the {tool} website in your browser."
         )
         if choice is None:
             return
@@ -387,7 +394,9 @@ def build_app():
         ("Historical Rescue", "Download the historical image selected by the bundled Rescue channel.", "Historical download", download),
         ("Ventoy", "Check the selected ISO against its adjacent SHA256SUMS and copy it to an existing Ventoy volume.", "Copy checked ISO", ventoy),
         ("Ventoy", "Open a downloaded executable, or get the official Ventoy download.", "Open / download", lambda: official_tool("Ventoy")),
-        ("Rufus", "Open a downloaded executable, or get the official Rufus download.", "Open / download", lambda: official_tool("Rufus")),
+        ("Rufus", ("Open a downloaded executable, or get the official Rufus download." if os.name == "nt"
+                   else "Open the official Rufus download page, not a local executable."),
+         "Open / download", lambda: official_tool("Rufus")),
     ]
     for name, description, label, callback in actions:
         row = ttk.Frame(panel, padding=(0, 11))
@@ -412,7 +421,21 @@ def build_app():
 
 
 def main():
-    build_app().mainloop()
+    try:
+        import tkinter as tk
+    except ImportError as error:
+        if error.name not in ("tkinter", "_tkinter"):
+            raise
+        raise SystemExit("Tk is unavailable. Run INTA Media Creator with Python 3.11+ and Tk.") from None
+
+    try:
+        app = build_app()
+    except tk.TclError as error:
+        if (str(error) != "no display name and no $DISPLAY environment variable"
+                and not str(error).startswith("couldn't connect to display ")):
+            raise
+        raise SystemExit("No display available. Run INTA Media Creator from a graphical desktop session.") from None
+    app.mainloop()
 
 
 if __name__ == "__main__":

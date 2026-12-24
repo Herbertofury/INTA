@@ -2,14 +2,15 @@ package com.inta.mobile;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
-import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.view.View;
+import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -21,6 +22,26 @@ final class PopupCleanupGuide {
     private static final String NOTE_ID = "malware-browser-notification-popups";
     private static final String ADGUARD = "https://microsoftedge.microsoft.com/addons/detail/pdffkfellgipmhklpdmokmckkkfcopbh";
     private PopupCleanupGuide() {}
+    // AlertDialog's default button callback dismisses even on failure. Keep the
+    // text available until the requested handoff succeeds or the user closes it.
+    private static void link(Activity activity, AlertDialog dialog, String url, Runnable unavailable) {
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
+            try {
+                activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+            } catch (ActivityNotFoundException | SecurityException blocked) {
+                unavailable.run();
+                return;
+            }
+            dialog.dismiss();
+        });
+    }
+
+    private static void explain(TextView notice, String message, View next) {
+        notice.setText(message);
+        notice.setVisibility(View.VISIBLE);
+        next.requestFocus();
+    }
+
     static void show(Activity activity) {
         try {
             StringBuilder json = new StringBuilder();
@@ -61,26 +82,41 @@ final class PopupCleanupGuide {
             content.setText(text);
             ScrollView scroll = new ScrollView(activity);
             scroll.addView(content);
-            new AlertDialog.Builder(activity).setTitle("Quick pop-up removal").setView(scroll)
+            TextView notice = new TextView(activity);
+            notice.setPadding(pad, pad, pad, 0);
+            notice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            notice.setVisibility(View.GONE);
+            LinearLayout panel = new LinearLayout(activity);
+            panel.setOrientation(LinearLayout.VERTICAL);
+            panel.addView(notice);
+            panel.addView(scroll);
+
+            AlertDialog dialog = new AlertDialog.Builder(activity).setTitle("Quick pop-up removal").setView(panel)
                 .setNegativeButton("Close", null)
-                .setNeutralButton("Copy guide", (dialog, which) -> {
-                    ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
-                    if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("INTA pop-up removal", text));
-                })
-                .setPositiveButton("AdGuard", (dialog, which) -> {
-                    try { activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(ADGUARD))); }
-                    catch (android.content.ActivityNotFoundException e) {
-                        Toast.makeText(activity, "No browser available. Copy the guide for the official link.", Toast.LENGTH_LONG).show();
+                .setNeutralButton("Copy guide", null)
+                .setPositiveButton("AdGuard", null).show();
+            View copy = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+            copy.setOnClickListener(button -> {
+                try {
+                    ClipboardManager clipboard = activity.getSystemService(ClipboardManager.class);
+                    if (clipboard != null) {
+                        clipboard.setPrimaryClip(ClipData.newPlainText("INTA pop-up removal", text));
+                        dialog.dismiss();
+                        return;
                     }
-                }).show();
+                } catch (SecurityException blocked) { /* Copying may be restricted on managed devices. */ }
+                explain(notice, "Copy is unavailable. You can still read and select the guide here.", content);
+            });
+            link(activity, dialog, ADGUARD, () ->
+                explain(notice, "Cannot open this link here. Copy the guide for the official link.", copy));
         } catch (Exception e) {
-            new AlertDialog.Builder(activity).setTitle("Quick pop-up removal")
-                .setMessage("The offline guide could not be loaded. Open the INTA malware removal guide when connected.")
-                .setNegativeButton("Close", null)
-                .setPositiveButton("Open guide", (dialog, which) -> {
-                    try { activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://herbertofury.github.io/INTA/#job/malware-removal"))); }
-                    catch (android.content.ActivityNotFoundException ignored) { }
-                }).show();
+            String message = "The offline guide could not be loaded. Open the INTA malware removal guide when connected.";
+            AlertDialog dialog = new AlertDialog.Builder(activity).setTitle("Quick pop-up removal")
+                .setMessage(message).setNegativeButton("Close", null).setPositiveButton("Open guide", null).show();
+            link(activity, dialog, "https://herbertofury.github.io/INTA/#job/malware-removal", () -> {
+                dialog.setMessage(message + "\n\nCannot open this link here. Try again when a browser is available.");
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).requestFocus();
+            });
         }
     }
 }

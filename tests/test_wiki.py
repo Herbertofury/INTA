@@ -22,6 +22,107 @@ build = module('build-hub.py')
 brand_markup = module('brand_markdown.py')
 
 
+class WikiRenderedAnchors(unittest.TestCase):
+    def test_code_examples_do_not_supply_wiki_link_destinations(self):
+        broken = 'Home: missing anchor Fixture-Guide#fixture-target'
+        tag = '<a id="fixture-target"></a>'
+        examples = (
+            ("standalone id", tag, False),
+            ("heading", "## Fixture target", False),
+            ("nested list id", "- Start here\n\n    " + tag, False),
+            ("backtick fence", "```html\n" + tag + "\n```", True),
+            ("tilde fence", "~~~html\n" + tag + "\n~~~", True),
+            ("inline code", "`" + tag + "`", True),
+            ("fence followed by name", "~~~html\n" + tag + '\n~~~\n<a name="fixture-target"></a>', False),
+        )
+        for description, body, missing in examples:
+            with self.subTest(description=description):
+                pages = {
+                    "wiki/Home.md": "[See the fixture](Fixture-Guide#fixture-target)\n",
+                    "wiki/Fixture-Guide.md": body + "\n",
+                }
+                self.assertEqual(audit.inspect(pages, [], [])["errors"], [broken] if missing else [])
+
+    def test_atx_closing_hashes_do_not_enter_wiki_destinations(self):
+        cases = (
+            ("plain", "## Fixture target\n", ("fixture-target",)),
+            ("closing hashes", "## Fixture target ###\n", ("fixture-target",)),
+            ("trailing spaces", "## Fixture target ###  \n", ("fixture-target",)),
+            ("tabs and CRLF", "## Fixture target\t###\t\r\n", ("fixture-target",)),
+            ("embedded hash", "## C# reference\n", ("c-reference",)),
+            ("adjacent hash", "## Fixture target###\n", ("fixture-target",)),
+            ("nonclosing hashes", "## Fixture### target\n", ("fixture-target",)),
+            ("duplicates", "## Fixture target ###\n## Fixture target\n",
+             ("fixture-target", "fixture-target-1")),
+        )
+        for description, heading, targets in cases:
+            with self.subTest(description=description):
+                pages = {
+                    "wiki/Home.md": "\n".join(f"[Fixture](Fixture-Guide#{target})" for target in targets),
+                    "wiki/Fixture-Guide.md": heading,
+                }
+                self.assertEqual(audit.anchors(heading), set(targets))
+                self.assertEqual(audit.inspect(pages, [], [])["errors"], [])
+
+
+class WikiDecisionLegend(unittest.TestCase):
+    def test_decision_legend_requires_a_link_outside_code(self):
+        graph = "```mermaid\nflowchart TD\n    A{Ready?} --> B[Continue]\n```\n\n"
+        link = "[Continue with the fixture](Fixture-Guide)"
+        cases = (
+            ("visible legend", "- " + link, False),
+            ("nested legend", "- Continue\n  - Decision options\n\n    - " + link, False),
+            ("exact 1600-character boundary", "   " + "x" * (1599 - len(link)) + " " + link, False),
+            ("beyond 1600-character boundary", "   " + "x" * (1600 - len(link)) + " " + link, True),
+            ("backtick code only", "```text\n" + link + "\n```", True),
+            ("tilde code only", "~~~text\n" + link + "\n~~~", True),
+            ("inline code only", "`" + link + "`", True),
+            ("fence before visible legend", "~~~text\n## Not a section\n~~~\n\n- " + link, False),
+            ("unrelated later section", "## Other work\n\n" + link, True),
+        )
+        problem = "Home: decision diagram needs an immediately following linked legend"
+        for label, following, missing in cases:
+            with self.subTest(label=label):
+                pages = {"wiki/Home.md": graph + following + "\n", "wiki/Fixture-Guide.md": "# Fixture Guide\n"}
+                result = audit.inspect(pages, [], [])
+                self.assertEqual(result["mermaidDiagrams"], 1)
+                self.assertEqual(result["errors"], [problem] if missing else [])
+
+    def test_decision_legend_respects_fence_scope_near_cutoff(self):
+        graph = "```mermaid\nflowchart TD\n    A{Ready?} --> B[Continue]\n```\n\n"
+        link = "[Continue with the fixture](Fixture-Guide)"
+        cases = (
+            ("closed at 1600", "~~~text\n", "\n~~~\n\n", 1600, False),
+            ("closed at 1601", "~~~text\n", "\n~~~\n\n", 1601, True),
+            ("unclosed document root", "~~~text\n", "\n\n", 1600, True),
+            ("short closer at root", "~~~~text\n", "\n~~~\n\n", 1600, True),
+            ("unclosed blockquote", "> ~~~text\n> ", "\n\n", 1600, False),
+            ("unclosed list item", "- Start\n\n  ~~~text\n  ", "\n\n", 1600, False),
+        )
+        problem = "Home: decision diagram needs an immediately following linked legend"
+        for label, prefix, ending, limit, missing in cases:
+            with self.subTest(label=label):
+                body = prefix + "x" * (limit - len(prefix) - len(ending) - len(link)) + ending + link
+                pages = {"wiki/Home.md": graph + body + "\n", "wiki/Fixture-Guide.md": "# Fixture Guide\n"}
+                result = audit.inspect(pages, [], [])
+                self.assertEqual(result["mermaidDiagrams"], 1)
+                self.assertEqual(result["errors"], [problem] if missing else [])
+
+
+class WikiLinkDiagnostics(unittest.TestCase):
+    def test_malformed_destination_does_not_skip_later_links(self):
+        pages = {"wiki/Fixture.md": (
+            "[Working reference](https://guide.example.invalid)\n"
+            "[Malformed pasted address](https://[guide.example.invalid)\n"
+            "[Missing guide](Missing-Guide)\n"
+        )}
+        errors = audit.inspect(pages, [], [])["errors"]
+        self.assertEqual(errors, [
+            "Fixture: malformed link destination",
+            "Fixture: missing Wiki page Missing-Guide",
+        ])
+
+
 class LinkedKnowledge(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -254,10 +355,23 @@ A["Windows"] --> B["PowerShell"]
     def test_linked_guides_preserve_every_canonical_command(self):
         output = build.build_outputs()
         for job in self.jobs:
-            for step in job['steps']:
+            for index, step in enumerate(job['steps'], 1):
                 if step.get('command'):
+                    anchor = build.step_anchor(step, index)
+                    marker = f'<a id="{anchor}"></a>'
+                    warning = f"> **Before running:** {build.cell(step['commandSafety'])}\n"
+                    warning = links.link_markdown(warning, self.registry)
+                    expected = '\n' + step['command'] + '\n```\n\n' + warning
                     for path in ['wiki/Job-' + job['id'] + '.md', 'docs/runbooks/' + job['id'] + '.md']:
-                        self.assertIn('\n' + step['command'] + '\n```', output[path], path)
+                        context = f'{path}#{anchor}'
+                        self.assertIn(marker, output[path], context)
+                        after = output[path].split(marker, 1)[1]
+                        heading = re.search(r"^### .+$", after, flags=re.M)
+                        self.assertIsNotNone(heading, context)
+                        section = re.split(r"^#{2,3} ", after[heading.end():], maxsplit=1, flags=re.M)[0]
+                        self.assertTrue(expected in brand_markup.strip_icons(section),
+                                        f'{context}: expected authored safety warning after the command')
+
 
     def test_published_step_destinations_survive_new_steps(self):
         # These destinations were published before the procedures grew.

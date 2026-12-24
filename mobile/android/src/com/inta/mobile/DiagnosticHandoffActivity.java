@@ -58,7 +58,8 @@ public final class DiagnosticHandoffActivity extends Activity {
         ScrollView scroll = new ScrollView(this); scroll.setFitsSystemWindows(true);
         OpticalField field = new OpticalField(this); field.addView(scroll);
         LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); panel.setPadding(dp(18),dp(26),dp(18),dp(22)); scroll.addView(panel);
-        label(panel, "PC diagnostics handoff", 26);
+        TextView title = label(panel, "PC diagnostics handoff", 26);
+        if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
         label(panel, "Create a one-time pairing and enter its code on the Windows PC. Transfer the encrypted .intadiag file separately, then choose it here. The pairing expires in ten minutes.", 16);
         create = button(panel, "Create one-time pairing", this::startPair);
         code = label(panel, "", 18); code.setTypeface(android.graphics.Typeface.MONOSPACE); code.setSaveEnabled(false); code.setTag("pairing-code");
