@@ -50,13 +50,17 @@ public final class OfflineJobAcceptance extends Instrumentation {
         String evidence = "";
         try {
             if ("interrupted-billing".equals(stage)) seedInterruptedBilling();
-            java.nio.file.Path timelineFixture = "jobs-timeline-save-failure".equals(stage) ? seedTimelineFailureJob() : null;
+            java.nio.file.Path timelineFixture = "jobs-timeline-save-failure".equals(stage) ? seedFailureJob("Synthetic timeline save failure") : null;
+            java.nio.file.Path checklistFixture = "jobs-checklist-save-failure".equals(stage) ? seedFailureJob("Synthetic checklist save failure") : null;
             java.nio.file.Path unicodeDraft = "draft-unicode-compatibility".equals(stage) ? seedUnicodeDraft(false)
                 : "draft-literal-labels".equals(stage) ? seedUnicodeDraft(true) : null;
             java.nio.file.Path saveDraft = stage.startsWith("draft-save-") ? seedDraftSaveFixture(stage) : null;
             java.nio.file.Path reflowDraft = stage.startsWith("draft-action-reflow") ? seedReflowDraft(stage) : null;
             java.nio.file.Path blockedDraft = "draft-picker-denied".equals(stage) ? seedDraftSaveFixture(stage) : null;
-            if ("handoff-picker-denied".equals(stage)) selectOriginalPickerFixture();
+            // The preceding draft-reflow stage creates and selects a fresh paused job.
+            // Use the already completed original synthetic job for both clock scales.
+            if ("handoff-picker-denied".equals(stage) || stage.startsWith("elapsed-clock-scale-"))
+                selectOriginalPickerFixture();
             if (stage.startsWith("jobs-name-")) jobNameProgress("starting name screen");
             Activity activity = startActivitySync(new Intent()
                 .setClassName(getTargetContext(), stage.startsWith("diagnostic-")
@@ -91,6 +95,11 @@ public final class OfflineJobAcceptance extends Instrumentation {
             } else if ("handoff-picker-denied".equals(stage) || "draft-picker-denied".equals(stage)) {
                 verifyExportPickerDenial(activity, blockedDraft);
                 evidence = "Native reviewed export picker: injected access denial and missing handler cleared consent; stale result untouched and explicit new review saved.\n";
+            } else if (stage.startsWith("elapsed-clock-scale-")) {
+                boolean large = stage.endsWith("-large");
+                verifyElapsedClockScale(activity, large);
+                evidence = "Native elapsed clock at " + (large ? "200%" : "100%")
+                    + ": fixed short and long values, narrow and wide widths, no clipped text or ellipsis, normal size restored.\n";
             } else if ("timeline-record".equals(stage)) {
                 find(activity, "Offline · No live connection to the PC", false);
                 find(activity, "No PC status recorded for this job.", false);
@@ -137,6 +146,9 @@ public final class OfflineJobAcceptance extends Instrumentation {
             } else if ("jobs-name-switch-storage".equals(stage)) {
                 verifyJobStorageError(activity, false);
                 evidence = "Native job switch storage failure: private path hidden, unchanged index and explicit retry.\n";
+            } else if ("jobs-checklist-save-failure".equals(stage)) {
+                verifyChecklistSaveFailure(activity, checklistFixture);
+                evidence = "Native checklist save failure: denied write, prior selections and bytes intact, warning survives recreation, explicit retry confirmed, no warning leak to another job.\n";
             } else if ("jobs-timeline-save-failure".equals(stage)) {
                 verifyTimelineSaveFailure(activity, timelineFixture);
                 evidence = "Native timeline save failure: denied write, unchanged prior bytes, recreated warning, explicit retry confirmed.\n";
@@ -189,7 +201,17 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 edit(activity, 3, "Scan the serviced PC");
                 press(activity, "Add to draft");
                 find(activity, "1. Run a malware scan · Scan the serviced PC", false);
+                requireRepairDraftLiveRegion(activity, "Saved on this phone.", View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                // A new valid edit stays quiet, and neither an invalid length
+                // message nor its correction should turn typing into announcements.
+                edit(activity, 1, "New draft text");
+                requireRepairDraftLiveRegion(activity, "Saved on this phone.", View.ACCESSIBILITY_LIVE_REGION_NONE);
+                edit(activity, 1, "x".repeat(121));
+                requireRepairDraftLiveRegion(activity,
+                    "Shorten the label to 120 characters or fewer. Some symbols count as two.", View.ACCESSIBILITY_LIVE_REGION_NONE);
+                require(!enabled(activity, "Review draft export"), "invalid draft label enabled export");
                 edit(activity, 1, "Review printer queue");
+                requireRepairDraftLiveRegion(activity, "Add the step when ready.", View.ACCESSIBILITY_LIVE_REGION_NONE);
                 press(activity, "Add to draft");
                 find(activity, "2. Apply a repair · Review printer queue", false);
                 find(activity, "Add to draft", true);
@@ -198,6 +220,8 @@ public final class OfflineJobAcceptance extends Instrumentation {
                     require(move != null && move.isEnabled() && move.performClick(), "cannot move second repair step");
                 });
                 find(activity, "1. Apply a repair · Review printer queue", false);
+                requireRepairDraftLiveRegion(activity, "Saved on this phone.", View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                evidence = "Native repair draft Save results are polite; valid, invalid and corrected typing stays quiet.\n";
             } else if ("draft-verify".equals(stage)) {
                 find(activity, "1. Apply a repair · Review printer queue", false);
                 find(activity, "2. Run a malware scan · Scan the serviced PC", false);
@@ -208,6 +232,8 @@ public final class OfflineJobAcceptance extends Instrumentation {
                         && report.indexOf("1. Apply a repair") < report.indexOf("2. Run a malware scan"),
                         "draft export preserves approval warning and saved order"));
                 find(activity, "1. Apply a repair · Review printer queue", false);
+                requireRepairDraftLiveRegion(activity, "Reviewed draft saved.", View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                evidence = "Native repair draft export confirmation is a polite live region.\n";
             } else if (stage.startsWith("interrupted-billing")) {
                 verifyInterruptedBilling(activity);
             } else if ("invoice".equals(stage)) {
@@ -631,6 +657,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
                     .findViewById(android.R.id.button1).performClick(), "correction save not handled"));
                 else press(activity, "Add to draft");
                 find(activity, failed, false);
+                if (!correcting) requireRepairDraftLiveRegion(activity, failed, View.ACCESSIBILITY_LIVE_REGION_POLITE);
                 require(Arrays.equals(before, Files.readAllBytes(file)), "failed save changed previous draft");
                 runOnMainSync(() -> {
                     require(input.isShown() && input.isEnabled() && retry.contentEquals(input.getText()),
@@ -987,7 +1014,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
 
     // End-of-suite fixture: the new job and every file are owned by this disposable
     // emulator's target app. Never change the app root or an existing job directory.
-    private java.nio.file.Path seedTimelineFailureJob() throws Exception {
+    private java.nio.file.Path seedFailureJob(String title) throws Exception {
         java.nio.file.Path root = getTargetContext().getNoBackupFilesDir().toPath().toRealPath();
         Class<?> type = getTargetContext().getClassLoader().loadClass("com.inta.mobile.JobBook");
         var read = type.getDeclaredMethod("read", java.nio.file.Path.class);
@@ -995,7 +1022,6 @@ public final class OfflineJobAcceptance extends Instrumentation {
         var directory = type.getDeclaredMethod("directory");
         read.setAccessible(true); create.setAccessible(true); directory.setAccessible(true);
         FixtureSelection before = fixtureSelection(read.invoke(null, root));
-        String title = "Synthetic timeline save failure";
         require(before.uniqueId(title) == null, "timeline fixture job already exists");
         create.invoke(null, root, title);
         Object book = read.invoke(null, root);
@@ -1008,6 +1034,104 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 && android.system.Os.getuid() == getTargetContext().getApplicationInfo().uid
                 && android.system.Os.getuid() != 0, "not a fresh target-owned timeline fixture");
         return dir;
+    }
+
+    private void verifyChecklistSaveFailure(Activity activity, java.nio.file.Path dir) throws Exception {
+        require(dir != null, "missing synthetic checklist fixture");
+        find(activity, "Synthetic checklist save failure", false);
+        find(activity, "0 of 6 complete", false);
+        press(activity, "Confirm scope and back up");
+        find(activity, "1 of 6 complete", false);
+        require(checked(activity), "initial checklist save missing");
+        var file = dir.resolve("offline-job.v2");
+        byte[] old = Files.readAllBytes(file);
+        int mode = android.system.Os.stat(dir.toString()).st_mode & 07777;
+        String warning = "Could not save this checklist change. Previous selections are unchanged.";
+        try {
+            android.system.Os.chmod(dir.toString(), mode & ~0222);
+            boolean denied;
+            try { denied = !android.system.Os.access(dir.toString(), android.system.OsConstants.W_OK); }
+            catch (android.system.ErrnoException e) {
+                if (e.errno != android.system.OsConstants.EACCES) throw e;
+                denied = true;
+            }
+            require(denied && Files.isReadable(file), "fixture did not isolate checklist write denial");
+            press(activity, "Scan and remove threats");
+            find(activity, warning, false);
+            find(activity, "1 of 6 complete", false);
+            TextView second = find(activity, "Scan and remove threats", true);
+            runOnMainSync(() -> require(second instanceof CheckBox && !((CheckBox)second).isChecked(),
+                    "rejected checkbox still checked"));
+            require(checked(activity) && Arrays.equals(old, Files.readAllBytes(file)),
+                    "failed checklist save altered prior selection or saved bytes");
+        } finally {
+            android.system.Os.chmod(dir.toString(), mode);
+        }
+        require(android.system.Os.access(dir.toString(), android.system.OsConstants.W_OK),
+                "fixture permissions were not restored");
+        Bundle deniedProof = new Bundle();
+        deniedProof.putString("stream", "\nChecklist save denial confirmed prior selections and unchanged bytes before recreation.\n");
+        sendStatus(1, deniedProof);
+        Activity fresh = recreateLiteralDraft(activity);
+        find(fresh, "Synthetic checklist save failure", false);
+        find(fresh, "1 of 6 complete", false);
+        TextView notice = find(fresh, warning, false);
+        runOnMainSync(() -> require(notice.isShown()
+                && notice.getAccessibilityLiveRegion() == View.ACCESSIBILITY_LIVE_REGION_POLITE,
+                "recreated checklist save warning is not a visible polite live region"));
+        require(checked(fresh) && Arrays.equals(old, Files.readAllBytes(file)),
+                "recreation replayed failed checklist write");
+        press(fresh, "Scan and remove threats");
+        find(fresh, "2 of 6 complete", false);
+        TextView committed = find(fresh, "Scan and remove threats", true);
+        runOnMainSync(() -> require(committed instanceof CheckBox && ((CheckBox)committed).isChecked()
+                && !notice.isShown(), "explicit retry did not commit and clear warning"));
+        require(checked(fresh) && !Arrays.equals(old, Files.readAllBytes(file)),
+                "explicit retry did not update synthetic saved selections");
+
+        // A later warning must not leak to a different saved job, even though
+        // the old screen is recreated after real job-selector navigation.
+        byte[] twoChecks = Files.readAllBytes(file);
+        try {
+            android.system.Os.chmod(dir.toString(), mode & ~0222);
+            press(fresh, "Diagnose and repair the reported issue");
+            find(fresh, warning, false);
+            find(fresh, "2 of 6 complete", false);
+            require(Arrays.equals(twoChecks, Files.readAllBytes(file)),
+                    "second failure altered the confirmed checklist");
+        } finally {
+            android.system.Os.chmod(dir.toString(), mode);
+        }
+        AtomicReference<Activity> replacement = new AtomicReference<>();
+        var watch = new Application.ActivityLifecycleCallbacks() {
+            @Override public void onActivityResumed(Activity a) {
+                if (a != fresh && a.getClass() == fresh.getClass()) replacement.set(a);
+            }
+            @Override public void onActivityCreated(Activity a, Bundle state) { }
+            @Override public void onActivityStarted(Activity a) { }
+            @Override public void onActivityPaused(Activity a) { }
+            @Override public void onActivityStopped(Activity a) { }
+            @Override public void onActivitySaveInstanceState(Activity a, Bundle state) { }
+            @Override public void onActivityDestroyed(Activity a) { }
+        };
+        fresh.getApplication().registerActivityLifecycleCallbacks(watch);
+        ActivityMonitor monitor = addMonitor("com.inta.mobile.JobsActivity", null, false);
+        try {
+            press(fresh, "Switch or create job");
+            Activity list = waitForMonitorWithTimeout(monitor, 10000);
+            require(list != null, "synthetic job selector did not open");
+            press(list, "Repair job");
+            awaitDiagnostic("different job after checklist failure", () -> replacement.get() != null && fresh.isDestroyed());
+            Activity other = replacement.get();
+            find(other, "Completed. Review recorded time before billing.", false);
+            require("original".equals(readJobNameFixture().id), "did not select the original synthetic job");
+            runOnMainSync(() -> require(search(other.getWindow().getDecorView(), warning, false) == null,
+                    "checklist failure warning leaked into a different job"));
+            require(Arrays.equals(twoChecks, Files.readAllBytes(file)), "job switch replayed failed checklist change");
+        } finally {
+            removeMonitor(monitor);
+            fresh.getApplication().unregisterActivityLifecycleCallbacks(watch);
+        }
     }
 
     private void verifyTimelineSaveFailure(Activity activity, java.nio.file.Path dir) throws Exception {
@@ -1211,6 +1335,16 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 + "Invoice Save verified native field error, rejection order, unchanged focus and clearing after correction.\n";
     }
 
+    private void requireRepairDraftLiveRegion(Activity activity, String text, int expected) {
+        TextView status = find(activity, text, false);
+        runOnMainSync(() -> {
+            AccessibilityNodeInfo node = status.createAccessibilityNodeInfo();
+            require(status.isAttachedToWindow() && status.isShown() && node != null
+                    && status.getAccessibilityLiveRegion() == expected && node.getLiveRegion() == expected,
+                    "Unexpected native repair draft live region: " + text);
+        });
+    }
+
     private void requireInvoiceLiveRegion(Activity activity, String text, int expected) {
         TextView status = find(activity, text, false);
         runOnMainSync(() -> {
@@ -1257,6 +1391,65 @@ public final class OfflineJobAcceptance extends Instrumentation {
                     && node.getLiveRegion() == View.ACCESSIBILITY_LIVE_REGION_POLITE,
                     "service handoff result is not a polite native live region");
         });
+        Activity confirmed = recreateLiteralDraft(activity);
+        find(confirmed, "Reviewed handoff saved.", false);
+        require(seconds(confirmed) == recorded, "confirmed handoff recreation changed time");
+        Activity failed = verifyServiceHandoffRecreation(confirmed, recorded, false);
+        verifyServiceHandoffRecreation(failed, recorded, true);
+        Bundle proof = new Bundle();
+        proof.putString("stream", "\nNative service handoff recreation retains confirmed outcome, and simulated lost receipt shows check-destination uncertainty; one provider open per explicit attempt.\n");
+        sendStatus(1, proof);
+    }
+
+    // Block the accepted output immediately before a provider would return
+    // its stream, recreate the real Activity, and then refuse the synthetic
+    // output. No actual document, client report or user account is touched.
+    private Activity verifyServiceHandoffRecreation(Activity activity, long recorded, boolean loseReceipt) throws Exception {
+        Uri uri = Uri.parse("content://com.inta.mobile.test.stalled/handoff-write");
+        var resolver = getTargetContext().getContentResolver();
+        require(resolver.call(uri, "prepare", null, null).getInt("opens") == 0,
+                "service handoff output fixture not fresh");
+        IntentFilter create = new IntentFilter(Intent.ACTION_CREATE_DOCUMENT, "text/plain");
+        create.addCategory(Intent.CATEGORY_OPENABLE);
+        var monitor = addMonitor(create, new ActivityResult(Activity.RESULT_OK, new Intent().setData(uri)), true);
+        try {
+            press(activity, "Review handoff export");
+            clickDialog("Choose save location", "android:id/button1");
+            awaitDiagnostic("service export output entered", () -> resolver.call(uri, "state", null, null).getInt("opens") == 1);
+            require(monitor.getHits() == 1 && !enabled(activity, "Review handoff export"),
+                    "service export was not pending at recreation");
+            if (loseReceipt) {
+                // Model process-death loss of only the in-memory receipt while
+                // retaining the real saved-state uncertainty flag. The original
+                // worker unwinds in the same owned emulator; this is not a true
+                // process-death acceptance claim.
+                var receipt = activity.getClass().getDeclaredField("handoffReceipt");
+                receipt.setAccessible(true);
+                runOnMainSync(() -> {
+                    try { receipt.set(activity, null); }
+                    catch (IllegalAccessException e) { throw new AssertionError(e); }
+                });
+            }
+            Activity replacement = recreateLiteralDraft(activity);
+            require(!enabled(replacement, "Review handoff export"),
+                    "replacement offered another export while provider still pending");
+            resolver.call(uri, "release", null, null);
+            find(replacement, "Completed. Review recorded time before billing.", false);
+            String refused = loseReceipt
+                    ? "A service handoff export was in progress. Check the chosen destination before retrying."
+                    : "Export failed. Check the chosen destination before retrying.";
+            TextView warning = find(replacement, refused, false);
+            runOnMainSync(() -> require(warning.isShown()
+                    && warning.getAccessibilityLiveRegion() == View.ACCESSIBILITY_LIVE_REGION_POLITE,
+                    "replacement lost the confirmed service handoff failure"));
+            require(enabled(replacement, "Review handoff export") && seconds(replacement) == recorded
+                    && resolver.call(uri, "state", null, null).getInt("opens") == 1
+                    && monitor.getHits() == 1, "recreated service export replayed or altered recorded time");
+            return replacement;
+        } finally {
+            resolver.call(uri, "release", null, null);
+            removeMonitor(monitor);
+        }
     }
 
     private void verifyTextExport(Activity activity, String button, String completed,
@@ -1492,6 +1685,40 @@ public final class OfflineJobAcceptance extends Instrumentation {
         });
     }
 
+    // Model a delayed duplicate Activity result after the real expired picker
+    // has returned and the user explicitly created a replacement pairing.
+    // Only the disposable CI provider is used; no external file is opened.
+    private void requireStaleDiagnosticResultRejected(Activity activity) {
+        Uri uri = Uri.parse("content://com.inta.mobile.test.stalled/stall");
+        var resolver = getTargetContext().getContentResolver();
+        require(resolver.call(uri, "prepare", null, null).getInt("opens") == 0,
+                "stale-result provider fixture not fresh");
+        var ready = new AtomicReference<Boolean>();
+        var code = new AtomicReference<String>();
+        try {
+            runOnMainSync(() -> {
+                try {
+                    var request = activity.getClass().getDeclaredField("PICK");
+                    request.setAccessible(true);
+                    var result = activity.getClass().getDeclaredMethod("onActivityResult", int.class, int.class, Intent.class);
+                    result.setAccessible(true);
+                    TextView label = activity.getWindow().getDecorView().findViewWithTag("pairing-code");
+                    code.set(label.getText().toString());
+                    result.invoke(activity, request.getInt(null), Activity.RESULT_OK, new Intent().setData(uri));
+                    ready.set(search(activity.getWindow().getDecorView(), "Choose encrypted report", false).isEnabled());
+                    require(code.get().contentEquals(label.getText()), "stale result changed the replacement pairing code");
+                } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
+            });
+            // Give an incorrectly scheduled provider read time to arrive.
+            SystemClock.sleep(650);
+            int opens = resolver.call(uri, "state", null, null).getInt("opens");
+            require(Boolean.TRUE.equals(ready.get()) && opens == 0,
+                    "stale unrequested picker result entered current pairing: opens=" + opens + ", choose-ready=" + ready.get());
+            require(enabled(activity, "Choose encrypted report") && enabled(activity, "Revoke pairing"),
+                    "fresh pairing requires an explicit new choice");
+        } finally { resolver.call(uri, "release", null, null); }
+    }
+
     private Activity verifyDiagnosticRecovery(Activity initial) {
         require(android.os.Build.VERSION.SDK_INT == 36 && "ranchu".equals(android.os.Build.HARDWARE),
                 "Requires the disposable API 36 emulator");
@@ -1499,6 +1726,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
         clickDialog("Create pairing", "android:id/button1");
         press(initial, "Choose encrypted report");
         awaitDiagnostic("system picker", this::inDocumentsUi);
+        require(!enabled(initial, "Choose encrypted report"), "second picker could launch before first result");
         cancelDiagnosticPicker(initial);
         require(enabled(initial, "Choose encrypted report") && enabled(initial, "Revoke pairing"),
                 "Ordinary cancel ended the pairing");
@@ -1528,8 +1756,9 @@ public final class OfflineJobAcceptance extends Instrumentation {
         clickDialog("Create pairing", "android:id/button1");
         require(enabled(initial, "Choose encrypted report") && enabled(initial, "Revoke pairing"),
                 "Fresh pairing did not recover after expiry");
+        requireStaleDiagnosticResultRejected(initial);
         Bundle expiryProof = new Bundle();
-        expiryProof.putString("stream", "\nAPI 36 diagnostic expired picker: simulated elapsed deadline, real cancel return, cleared code, fresh pairing ready.\n");
+        expiryProof.putString("stream", "\nAPI 36 diagnostic expired picker: simulated elapsed deadline, real cancel return, cleared code, fresh pairing ready, stale callback zero provider opens.\n");
         sendStatus(1, expiryProof);
 
         // Observe the original screen stopping under real DocumentsUI. Store no code, file or URI.
@@ -1537,7 +1766,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
             volatile boolean stopped, saved, destroyed;
             volatile Activity replacement;
             @Override public void onActivityPostSaveInstanceState(Activity a, Bundle state) {
-                if (a == initial) saved = state.getBoolean("pairing-ended");
+                if (a == initial) saved = state.getBoolean("pairing-ended") && state.getBoolean("picker-open");
             }
             @Override public void onActivityPostCreated(Activity a, Bundle state) {
                 if (a != initial && a.getClass() == initial.getClass()) replacement = a;
@@ -2320,6 +2549,61 @@ public final class OfflineJobAcceptance extends Instrumentation {
             }
         });
         waitForIdleSync();
+    }
+
+    // No timer starts and no job data is changed: only temporarily set strings on
+    // the actual attached elapsed-clock TextView in the disposable emulator.
+    private void verifyElapsedClockScale(Activity activity, boolean large) throws Exception {
+        require(Math.abs(activity.getResources().getConfiguration().fontScale - (large ? 2f : 1f)) < .02f,
+                "unexpected native clock font scale");
+        find(activity, "Completed. Review recorded time before billing.", false);
+        require("original".equals(readJobNameFixture().id), "clock proof is not using the completed synthetic job");
+        var record = getTargetContext().getNoBackupFilesDir().toPath().resolve("offline-job.v2");
+        byte[] saved = Files.readAllBytes(record);
+        long elapsed = seconds(activity);
+        runOnMainSync(() -> {
+            TextView clock = search(activity.getWindow().getDecorView(), "", true);
+            require(clock != null && clock.isAttachedToWindow(), "missing native elapsed clock");
+            CharSequence original = clock.getText();
+            int left = clock.getLeft(), top = clock.getTop();
+            int right = clock.getRight(), bottom = clock.getBottom();
+            int originalWidth = clock.getMeasuredWidth(), originalHeight = clock.getMeasuredHeight();
+            float density = clock.getResources().getDisplayMetrics().density;
+            int max = clock.getAutoSizeMaxTextSize();
+            float requested = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
+                    38f, clock.getResources().getDisplayMetrics());
+            require(clock.getAutoSizeTextType() == TextView.AUTO_SIZE_TEXT_TYPE_UNIFORM
+                    && Math.abs(max - requested) <= 1f, "clock did not preserve scaled normal text size");
+            try {
+                for (String value : new String[]{"00:00:00", "1234567890123:59:59"}) {
+                    clock.setText(value);
+                    layoutClock(clock, Math.round(160 * density));
+                    requireClockFits(clock, value);
+                    float narrowSize = clock.getTextSize();
+                    require(narrowSize < max, "expected narrow clock shrink: " + value);
+                    layoutClock(clock, Math.round(500 * density));
+                    requireClockFits(clock, value);
+                    require(clock.getTextSize() >= narrowSize, "widening reduced clock size: " + value);
+                    layoutClock(clock, Math.round(900 * density));
+                    requireClockFits(clock, value);
+                    require(Math.abs(clock.getTextSize() - max) <= 1f && clock.getTextSize() > narrowSize,
+                            "clock did not restore the scaled normal size: " + value);
+                    // Shrink again after expansion to catch cached layout state.
+                    layoutClock(clock, Math.round(160 * density));
+                    requireClockFits(clock, value);
+                    require(Math.abs(clock.getTextSize() - narrowSize) <= 1f, "clock narrow reflow was inconsistent");
+                }
+            } finally {
+                clock.setText(original);
+                clock.measure(View.MeasureSpec.makeMeasureSpec(originalWidth, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(originalHeight, View.MeasureSpec.EXACTLY));
+                clock.layout(left, top, right, bottom);
+                clock.requestLayout();
+            }
+        });
+        waitForIdleSync();
+        require(seconds(activity) == elapsed && Arrays.equals(saved, Files.readAllBytes(record)),
+                "clock layout proof changed recorded time or the synthetic job bytes");
     }
 
     private static void layoutClock(TextView clock, int width) {

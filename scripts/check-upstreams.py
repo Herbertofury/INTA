@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 import re
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,13 +17,40 @@ ROOT = Path(__file__).resolve().parents[1]
 def github_repo(tool):
     # Use only explicit publisher/repository URLs, never infer an unrelated owner from a docs URL.
     for key in ("sourceUrl", "homepage", "downloadUrl"):
-        parsed = urlparse(tool[key])
+        raw = tool.get(key)
+        if not isinstance(raw, str):
+            continue
+        try:
+            parsed = urlparse(raw)
+        except ValueError:
+            continue
         parts = parsed.path.strip("/").split("/")
-        if parsed.hostname == "github.com" and len(parts) >= 2:
+        if parsed.scheme == "https" and parsed.netloc.lower() == "github.com" and len(parts) >= 2:
             owner, repo = parts[:2]
-            if re.fullmatch(r"[\w.-]+", owner) and re.fullmatch(r"[\w.-]+", repo):
-                return owner + "/" + repo.removesuffix(".git")
+            repo = repo.removesuffix(".git")
+            if (re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", owner)
+                    and re.fullmatch(r"[A-Za-z0-9_.-]+", repo)
+                    and owner.lower() not in {"orgs", "users", "topics", "marketplace", "features",
+                                              "search", "sponsors", "settings", "collections", "explore"}
+                    and repo not in {".", ".."}):
+                return owner + "/" + repo
     return None
+
+
+def stable_release_url(release, repo):
+    raw = release.get("html_url")
+    if not isinstance(raw, str):
+        return False
+    try:
+        parsed = urlparse(raw)
+    except ValueError:
+        return False
+    owner, repository = repo.split("/")
+    prefix = f"/{owner}/{repository}/releases/tag/"
+    return (parsed.scheme == "https" and parsed.netloc.lower() == "github.com"
+            and not parsed.query and not parsed.fragment and not parsed.params
+            and parsed.path[:len(prefix)].lower() == prefix.lower()
+            and unquote(parsed.path[len(prefix):]) == release["tag_name"])
 
 
 def inspect(tool, timeout=15, opener=urlopen):
@@ -44,13 +71,20 @@ def inspect(tool, timeout=15, opener=urlopen):
             result["httpStatus"] = response.status
             result["resolvedUrl"] = response.geturl()
             if repo:
+                resolved = urlparse(result["resolvedUrl"])
+                if response.status != 200 or resolved.scheme != "https" or resolved.netloc.lower() != "api.github.com":
+                    raise ValueError("GitHub latest-release response is not a complete API response.")
                 release = json.load(response)
                 if not isinstance(release, dict):
                     raise ValueError("GitHub latest-release response is not an object.")
-                if release.get("draft") or release.get("prerelease"):
+                if type(release.get("draft")) is not bool or type(release.get("prerelease")) is not bool:
+                    raise ValueError("GitHub latest-release response lacks explicit release state.")
+                if release["draft"] or release["prerelease"]:
                     result.update(status="review-required", detail="The returned release is not a stable public release.")
                 elif not isinstance(release.get("tag_name"), str) or not release["tag_name"].strip():
                     raise ValueError("GitHub latest-release response has no version tag.")
+                elif not stable_release_url(release, repo):
+                    raise ValueError("GitHub latest-release URL does not match the requested repository and tag.")
                 else:
                     result.update(status="release-observed", version=release.get("tag_name"),
                                   publishedAt=release.get("published_at"), releaseUrl=release.get("html_url"),

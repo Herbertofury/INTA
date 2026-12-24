@@ -72,6 +72,14 @@ public final class StalledDiagnosticProvider extends ContentProvider {
     @Override public AssetFileDescriptor openAssetFile(Uri uri, String mode, CancellationSignal signal)
             throws FileNotFoundException {
         requireCaller();
+        // The owned service-handoff fixture blocks before obtaining an output
+        // stream, then refuses it. No bytes, actual file or account are used.
+        if ("/handoff-write".equals(uri.getPath()) && "wt".equals(mode)) {
+            Fixture f = fixture;
+            if (f.opens.incrementAndGet() != 1) throw new FileNotFoundException("fixture already opened");
+            block(f);
+            throw new FileNotFoundException("Synthetic service handoff output refused");
+        }
         if (!"/stall".equals(uri.getPath()) || !"r".equals(mode) || signal == null)
             throw new FileNotFoundException("fixture requires cancellable read");
         Fixture f = fixture;
