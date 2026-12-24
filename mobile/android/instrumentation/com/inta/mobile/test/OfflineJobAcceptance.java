@@ -201,7 +201,17 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 edit(activity, 3, "Scan the serviced PC");
                 press(activity, "Add to draft");
                 find(activity, "1. Run a malware scan · Scan the serviced PC", false);
+                requireRepairDraftLiveRegion(activity, "Saved on this phone.", View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                // A new valid edit stays quiet, and neither an invalid length
+                // message nor its correction should turn typing into announcements.
+                edit(activity, 1, "New draft text");
+                requireRepairDraftLiveRegion(activity, "Saved on this phone.", View.ACCESSIBILITY_LIVE_REGION_NONE);
+                edit(activity, 1, "x".repeat(121));
+                requireRepairDraftLiveRegion(activity,
+                    "Shorten the label to 120 characters or fewer. Some symbols count as two.", View.ACCESSIBILITY_LIVE_REGION_NONE);
+                require(!enabled(activity, "Review draft export"), "invalid draft label enabled export");
                 edit(activity, 1, "Review printer queue");
+                requireRepairDraftLiveRegion(activity, "Add the step when ready.", View.ACCESSIBILITY_LIVE_REGION_NONE);
                 press(activity, "Add to draft");
                 find(activity, "2. Apply a repair · Review printer queue", false);
                 find(activity, "Add to draft", true);
@@ -210,6 +220,8 @@ public final class OfflineJobAcceptance extends Instrumentation {
                     require(move != null && move.isEnabled() && move.performClick(), "cannot move second repair step");
                 });
                 find(activity, "1. Apply a repair · Review printer queue", false);
+                requireRepairDraftLiveRegion(activity, "Saved on this phone.", View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                evidence = "Native repair draft Save results are polite; valid, invalid and corrected typing stays quiet.\n";
             } else if ("draft-verify".equals(stage)) {
                 find(activity, "1. Apply a repair · Review printer queue", false);
                 find(activity, "2. Run a malware scan · Scan the serviced PC", false);
@@ -220,6 +232,8 @@ public final class OfflineJobAcceptance extends Instrumentation {
                         && report.indexOf("1. Apply a repair") < report.indexOf("2. Run a malware scan"),
                         "draft export preserves approval warning and saved order"));
                 find(activity, "1. Apply a repair · Review printer queue", false);
+                requireRepairDraftLiveRegion(activity, "Reviewed draft saved.", View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                evidence = "Native repair draft export confirmation is a polite live region.\n";
             } else if (stage.startsWith("interrupted-billing")) {
                 verifyInterruptedBilling(activity);
             } else if ("invoice".equals(stage)) {
@@ -643,6 +657,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
                     .findViewById(android.R.id.button1).performClick(), "correction save not handled"));
                 else press(activity, "Add to draft");
                 find(activity, failed, false);
+                if (!correcting) requireRepairDraftLiveRegion(activity, failed, View.ACCESSIBILITY_LIVE_REGION_POLITE);
                 require(Arrays.equals(before, Files.readAllBytes(file)), "failed save changed previous draft");
                 runOnMainSync(() -> {
                     require(input.isShown() && input.isEnabled() && retry.contentEquals(input.getText()),
@@ -1318,6 +1333,16 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 + "valid decimal preview and corrected Save passed, timer unchanged.\n"
                 + "4 empty IME commits/compositions kept the warning and saved bytes after Save; explicit re-entry restored the preview.\n"
                 + "Invoice Save verified native field error, rejection order, unchanged focus and clearing after correction.\n";
+    }
+
+    private void requireRepairDraftLiveRegion(Activity activity, String text, int expected) {
+        TextView status = find(activity, text, false);
+        runOnMainSync(() -> {
+            AccessibilityNodeInfo node = status.createAccessibilityNodeInfo();
+            require(status.isAttachedToWindow() && status.isShown() && node != null
+                    && status.getAccessibilityLiveRegion() == expected && node.getLiveRegion() == expected,
+                    "Unexpected native repair draft live region: " + text);
+        });
     }
 
     private void requireInvoiceLiveRegion(Activity activity, String text, int expected) {
