@@ -122,6 +122,17 @@ class DesktopMainVerification(unittest.TestCase):
         self.assertIn("Labels only, no operations.", block)
         self.assertIn("$result.Count -ne 1", block)
 
+    def test_signin_review_fixture_runs_on_pr_and_main(self):
+        for trigger in ("pull_request", "push"):
+            self.assertIn("      - 'tests/verify_startup_review.ps1'", paths(event(self.source, trigger)))
+        start = self.source.index("      - name: Verify sign-in review refresh with inert records")
+        end = self.source.index("      - name:", start + 1)
+        block = self.source[start:end]
+        self.assertIn("shell: pwsh", block)
+        self.assertIn("./tests/verify_startup_review.ps1", block)
+        self.assertIn("List-only fixture.", block)
+        self.assertIn("$result.Count -ne 1", block)
+
     def test_exact_event_revision_is_checked_before_fixture(self):
         proof = self.source.index("      - name: Verify the exact workflow event checkout")
         package = self.source.index("      - name: Build a signed fixture and exercise the entire package")
