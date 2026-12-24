@@ -195,9 +195,15 @@ sleep 1
 reflow_status=0
 run_stage draft-action-reflow-normal 120 || reflow_status=$?
 if (( reflow_status == 0 )); then
+  run_stage elapsed-clock-scale-normal 120 || reflow_status=$?
+fi
+if (( reflow_status == 0 )); then
   "$adb" -s "$serial" shell settings put system font_scale 2.0
   sleep 1
   run_stage draft-action-reflow-large 120 || reflow_status=$?
+  if (( reflow_status == 0 )); then
+    run_stage elapsed-clock-scale-large 120 || reflow_status=$?
+  fi
 fi
 if [[ "$old_font" == null || -z "$old_font" ]]; then
   "$adb" -s "$serial" shell settings delete system font_scale

@@ -56,7 +56,10 @@ public final class OfflineJobAcceptance extends Instrumentation {
             java.nio.file.Path saveDraft = stage.startsWith("draft-save-") ? seedDraftSaveFixture(stage) : null;
             java.nio.file.Path reflowDraft = stage.startsWith("draft-action-reflow") ? seedReflowDraft(stage) : null;
             java.nio.file.Path blockedDraft = "draft-picker-denied".equals(stage) ? seedDraftSaveFixture(stage) : null;
-            if ("handoff-picker-denied".equals(stage)) selectOriginalPickerFixture();
+            // The preceding draft-reflow stage creates and selects a fresh paused job.
+            // Use the already completed original synthetic job for both clock scales.
+            if ("handoff-picker-denied".equals(stage) || stage.startsWith("elapsed-clock-scale-"))
+                selectOriginalPickerFixture();
             if (stage.startsWith("jobs-name-")) jobNameProgress("starting name screen");
             Activity activity = startActivitySync(new Intent()
                 .setClassName(getTargetContext(), stage.startsWith("diagnostic-")
@@ -91,6 +94,11 @@ public final class OfflineJobAcceptance extends Instrumentation {
             } else if ("handoff-picker-denied".equals(stage) || "draft-picker-denied".equals(stage)) {
                 verifyExportPickerDenial(activity, blockedDraft);
                 evidence = "Native reviewed export picker: injected access denial and missing handler cleared consent; stale result untouched and explicit new review saved.\n";
+            } else if (stage.startsWith("elapsed-clock-scale-")) {
+                boolean large = stage.endsWith("-large");
+                verifyElapsedClockScale(activity, large);
+                evidence = "Native elapsed clock at " + (large ? "200%" : "100%")
+                    + ": fixed short and long values, narrow and wide widths, no clipped text or ellipsis, normal size restored.\n";
             } else if ("timeline-record".equals(stage)) {
                 find(activity, "Offline · No live connection to the PC", false);
                 find(activity, "No PC status recorded for this job.", false);
@@ -2320,6 +2328,61 @@ public final class OfflineJobAcceptance extends Instrumentation {
             }
         });
         waitForIdleSync();
+    }
+
+    // No timer starts and no job data is changed: only temporarily set strings on
+    // the actual attached elapsed-clock TextView in the disposable emulator.
+    private void verifyElapsedClockScale(Activity activity, boolean large) throws Exception {
+        require(Math.abs(activity.getResources().getConfiguration().fontScale - (large ? 2f : 1f)) < .02f,
+                "unexpected native clock font scale");
+        find(activity, "Completed. Review recorded time before billing.", false);
+        require("original".equals(readJobNameFixture().id), "clock proof is not using the completed synthetic job");
+        var record = getTargetContext().getNoBackupFilesDir().toPath().resolve("offline-job.v2");
+        byte[] saved = Files.readAllBytes(record);
+        long elapsed = seconds(activity);
+        runOnMainSync(() -> {
+            TextView clock = search(activity.getWindow().getDecorView(), "", true);
+            require(clock != null && clock.isAttachedToWindow(), "missing native elapsed clock");
+            CharSequence original = clock.getText();
+            int left = clock.getLeft(), top = clock.getTop();
+            int right = clock.getRight(), bottom = clock.getBottom();
+            int originalWidth = clock.getMeasuredWidth(), originalHeight = clock.getMeasuredHeight();
+            float density = clock.getResources().getDisplayMetrics().density;
+            int max = clock.getAutoSizeMaxTextSize();
+            float requested = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
+                    38f, clock.getResources().getDisplayMetrics());
+            require(clock.getAutoSizeTextType() == TextView.AUTO_SIZE_TEXT_TYPE_UNIFORM
+                    && Math.abs(max - requested) <= 1f, "clock did not preserve scaled normal text size");
+            try {
+                for (String value : new String[]{"00:00:00", "1234567890123:59:59"}) {
+                    clock.setText(value);
+                    layoutClock(clock, Math.round(160 * density));
+                    requireClockFits(clock, value);
+                    float narrowSize = clock.getTextSize();
+                    require(narrowSize < max, "expected narrow clock shrink: " + value);
+                    layoutClock(clock, Math.round(500 * density));
+                    requireClockFits(clock, value);
+                    require(clock.getTextSize() >= narrowSize, "widening reduced clock size: " + value);
+                    layoutClock(clock, Math.round(900 * density));
+                    requireClockFits(clock, value);
+                    require(Math.abs(clock.getTextSize() - max) <= 1f && clock.getTextSize() > narrowSize,
+                            "clock did not restore the scaled normal size: " + value);
+                    // Shrink again after expansion to catch cached layout state.
+                    layoutClock(clock, Math.round(160 * density));
+                    requireClockFits(clock, value);
+                    require(Math.abs(clock.getTextSize() - narrowSize) <= 1f, "clock narrow reflow was inconsistent");
+                }
+            } finally {
+                clock.setText(original);
+                clock.measure(View.MeasureSpec.makeMeasureSpec(originalWidth, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(originalHeight, View.MeasureSpec.EXACTLY));
+                clock.layout(left, top, right, bottom);
+                clock.requestLayout();
+            }
+        });
+        waitForIdleSync();
+        require(seconds(activity) == elapsed && Arrays.equals(saved, Files.readAllBytes(record)),
+                "clock layout proof changed recorded time or the synthetic job bytes");
     }
 
     private static void layoutClock(TextView clock, int width) {
