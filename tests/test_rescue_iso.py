@@ -3,11 +3,13 @@ import hashlib
 import importlib.util
 import json
 import os
+import stat
 from pathlib import Path
 import struct
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from unittest.mock import patch
 
@@ -97,6 +99,63 @@ class RescueIsoTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout, "")
         self.assertIn("checksum", json.loads(result.stderr)["error"])
+
+    @unittest.skipUnless(hasattr(os, "mkfifo") and hasattr(os, "O_NONBLOCK"), "POSIX FIFO required")
+    def test_fifo_selection_and_substitution_do_not_wait_for_a_writer(self):
+        # Exercise actual filesystem FIFOs in a disposable subprocess. The
+        # original blocking opener would otherwise hang on a real race.
+        original = image()
+        script = textwrap.dedent("""
+            import importlib.util
+            import os
+            from pathlib import Path
+            import sys
+            from unittest.mock import patch
+
+            media, filename, checksum, mode = sys.argv[1:]
+            spec = importlib.util.spec_from_file_location("rescue_iso", Path(media) / "rescue_iso.py")
+            iso = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(iso)
+            path = Path(filename)
+            actual_open = open
+
+            def replace():
+                path.unlink()
+                os.mkfifo(path)
+
+            def replace_at_open(name, *args, **kwargs):
+                if Path(name) == path:
+                    replace()
+                return actual_open(name, *args, **kwargs)
+
+            if mode == "selected":
+                replace()
+            try:
+                if mode == "selected":
+                    iso.verify_iso(path, checksum)
+                else:
+                    with patch("builtins.open", side_effect=replace_at_open), patch("io.open", side_effect=replace_at_open):
+                        iso.verify_iso(path, checksum)
+            except ValueError as error:
+                print(error)
+            else:
+                raise AssertionError("FIFO unexpectedly verified")
+        """)
+        for mode in ("selected", "substituted"):
+            with self.subTest(mode=mode):
+                self.path.write_bytes(original)
+                try:
+                    result = subprocess.run(
+                        [sys.executable, "-B", "-c", script, str(MEDIA), str(self.path),
+                         hashlib.sha256(original).hexdigest(), mode],
+                        capture_output=True, text=True, timeout=5,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.strip(), "ISO must be a regular file.")
+                    self.assertEqual(result.stderr, "")
+                    self.assertTrue(stat.S_ISFIFO(self.path.lstat().st_mode))
+                finally:
+                    self.path.unlink(missing_ok=True)
 
     @unittest.skipIf(os.name == "nt", "POSIX permits replacing a file while it is open")
     def test_replaced_path_cannot_inherit_the_original_file_result(self):

@@ -1,6 +1,7 @@
 """Inspect the ISO9660 primary descriptor and the El Torito boot catalog."""
 import hashlib
 import os
+import stat
 import struct
 
 
@@ -70,8 +71,21 @@ def inspect_iso(stream):
 
 
 def verify_iso(path, expected):
-    with path.open("rb") as stream:
+    selected = path.stat()
+    if not stat.S_ISREG(selected.st_mode):
+        raise ValueError("ISO must be a regular file.")
+
+    def open_image(name, flags):
+        # A selected regular file can become a FIFO before open. POSIX
+        # nonblocking open lets us reject the descriptor without waiting.
+        return os.open(name, flags | getattr(os, "O_NONBLOCK", 0))
+
+    with open(path, "rb", opener=open_image) as stream:
         before = os.fstat(stream.fileno())
+        if not stat.S_ISREG(before.st_mode):
+            raise ValueError("ISO must be a regular file.")
+        if not os.path.samestat(selected, before):
+            raise ValueError("ISO path changed before verification.")
         info = inspect_iso(stream)
         stream.seek(0)
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
