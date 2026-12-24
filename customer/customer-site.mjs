@@ -513,6 +513,21 @@ $('#request-next').addEventListener('click',()=>{
   formStep++;
   renderFormStep();
   const entry = $('.form-step:not([hidden]) input,.form-step:not([hidden]) select,.form-step:not([hidden]) textarea');
+  if (formStep === 1 && entry) {
+    // Keep the existing scroll position if the newly focused Contact field fits.
+    entry.focus({preventScroll:true});
+    const rect = entry.getBoundingClientRect();
+    const dialogTop = requestDialog.getBoundingClientRect().top + requestDialog.clientTop;
+    const viewport = window.visualViewport;
+    const top = Math.max(dialogTop, viewport?.offsetTop ?? 0);
+    const bottom = Math.min(dialogTop + requestDialog.clientHeight,
+      viewport ? viewport.offsetTop + viewport.height : window.innerHeight);
+    if (rect.top < top || rect.bottom > bottom) {
+      // Center only a clipped field: nearest can leave a fractional edge clipped.
+      entry.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'});
+    }
+    return;
+  }
   if (formStep === 2 && entry) {
     const review = $('#request-review');
     const {top, bottom} = requestDialog.getBoundingClientRect();
