@@ -14,7 +14,7 @@ class Handler(SimpleHTTPRequestHandler):
         pass
 
 
-def check_route(context, url, served_root, width, mode):
+def check_route(context, url, served_root, width, mode, touch=False):
     blocked, api_calls, opened = [], [], []
     origin = urlsplit(url).netloc
     static_suffixes = {'.html', '.css', '.js', '.mjs', '.json', '.wasm', '.ico',
@@ -82,6 +82,53 @@ def check_route(context, url, served_root, width, mode):
     expect(dialog).to_be_visible()
     # At Step 1 this hidden button's initial label is "Send request"; refreshApi replaces it.
     expect(dialog.locator('#request-submit')).to_have_text('Prepare email request')
+
+    def advance_to_contact():
+        # Capture the real focus event before the product's optional scroll correction.
+        dialog.evaluate("""d => {
+          window.fixtureContactLanding = null;
+          const name = d.querySelector('#request-name');
+          name.addEventListener('focus', () => {
+            const r = name.getBoundingClientRect();
+            const y = d.getBoundingClientRect().top + d.clientTop;
+            const v = window.visualViewport;
+            window.fixtureContactLanding = {
+              scroll: d.scrollTop,
+              visible: r.top >= Math.max(y, v?.offsetTop ?? 0)
+                && r.bottom <= Math.min(y+d.clientHeight, v ? v.offsetTop+v.height : innerHeight)
+            };
+          }, {once:true});
+        }""")
+        forward = dialog.get_by_role('button', name='A good time', exact=True)
+        forward.tap() if touch else forward.press('Enter')
+        name = dialog.get_by_role('textbox', name='Your name', exact=True)
+        expect(name).to_be_focused()
+        try:
+            expect(name).to_be_in_viewport(ratio=1)
+        except AssertionError:
+            # Geometry only: no entered values, page storage or private text.
+            print('CONTACT_LANDING_GEOMETRY', name.evaluate("""el => {
+              const d = el.closest('dialog'), v = window.visualViewport;
+              return {landing: window.fixtureContactLanding, field: el.getBoundingClientRect().toJSON(),
+                dialog: d.getBoundingClientRect().toJSON(), clientWidth: d.clientWidth,
+                clientHeight: d.clientHeight, clientTop: d.clientTop, scroll: d.scrollTop,
+                viewport: {width: v?.width ?? innerWidth, height: v?.height ?? innerHeight,
+                  top: v?.offsetTop ?? 0, left: v?.offsetLeft ?? 0}};
+            }"""), flush=True)
+            raise
+        assert name.evaluate("""el => {
+          const d = el.closest('dialog'), r = el.getBoundingClientRect();
+          const y = d.getBoundingClientRect().top + d.clientTop;
+          const v = window.visualViewport;
+          return r.top >= Math.max(y, v?.offsetTop ?? 0)
+            && r.bottom <= Math.min(y+d.clientHeight, v ? v.offsetTop+v.height : innerHeight);
+        }"""), page.viewport_size
+        landing = page.evaluate('window.fixtureContactLanding')
+        assert landing is not None, page.viewport_size
+        if landing['visible']:
+            assert abs(dialog.evaluate('d => d.scrollTop') - landing['scroll']) <= 1, page.viewport_size
+        print(f"PASS Customer Contact: focused visible field at {page.viewport_size['width']}x{page.viewport_size['height']} "
+              f"({'touch' if touch else 'keyboard'}, {'already visible' if landing['visible'] else 'scrolled'})", flush=True)
     picker = dialog.get_by_role('combobox', name='What can we help with?', exact=True)
     picker.press('ArrowDown')
     option = dialog.get_by_role('option', name='Computers & Windows', exact=True)
@@ -94,7 +141,7 @@ def check_route(context, url, served_root, width, mode):
     if width == 320:
         message = ' '.join([message] * 20)
     dialog.get_by_role('textbox', name='What’s going on?').fill(message)
-    dialog.get_by_role('button', name='A good time', exact=True).press('Enter')
+    advance_to_contact()
     if width == 390 and mode == 'storage unavailable':
         back = dialog.locator('#request-back')
         back.press('Enter')
@@ -103,7 +150,7 @@ def check_route(context, url, served_root, width, mode):
         expect(picker).to_have_value('Computers & Windows')
         expect(picker).to_have_attribute('aria-expanded', 'false')
         expect(dialog.locator('#request-service')).to_have_value('windows')
-        dialog.get_by_role('button', name='A good time', exact=True).press('Enter')
+        advance_to_contact()
     dialog.get_by_role('textbox', name='Your name', exact=True).fill('Preview Fixture')
     dialog.get_by_role('textbox', name='Email', exact=True).fill('preview@example.invalid')
     dialog.get_by_role('button', name='Review request', exact=True).press('Enter')
@@ -147,7 +194,7 @@ def check_route(context, url, served_root, width, mode):
         expect(picker).to_be_focused()
         expect(picker).to_have_value('Computers & Windows')
         expect(dialog.get_by_role('textbox', name='What’s going on?')).to_have_value(message)
-        dialog.get_by_role('button', name='A good time', exact=True).press('Enter')
+        advance_to_contact()
         expect(name).to_have_value('Revised Fixture')
         dialog.get_by_role('button', name='Review request', exact=True).press('Enter')
         expect(dialog.locator('#request-review')).to_contain_text('Revised Fixture')
@@ -189,6 +236,12 @@ def main():
                                      reduced_motion='reduce', service_workers='block') as context:
                 check_route(context, f'http://127.0.0.1:{service.server_port}/',
                             served_root, 320, 'storage unavailable')
+            for width, height in [(320, 568), (320, 376), (390, 844), (568, 320)]:
+                with browser.new_context(viewport={'width': width, 'height': height},
+                                         has_touch=True, reduced_motion='reduce',
+                                         service_workers='block') as context:
+                    check_route(context, f'http://127.0.0.1:{service.server_port}/',
+                                served_root, width, 'storage unavailable', touch=True)
             browser.close()
     finally:
         service.shutdown()
