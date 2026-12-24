@@ -164,7 +164,8 @@ def reload_probe(page):
         return page.evaluate(
             """() => {
               const note = document.querySelector('#progress-note')?.textContent || '';
-              const storage = note.startsWith('Progress stays on this browser.')
+              const storage = (note.startsWith('Progress stays on this browser.') ||
+                note.startsWith('Local-file storage is not guaranteed.'))
                 ? 'available'
                 : /^(Browser storage is unavailable|Progress lasts for this visit)/.test(note)
                   ? 'unavailable' : 'unknown';
