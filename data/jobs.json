@@ -1688,7 +1688,7 @@
       },
       {
         "title": "Investigate the driver or power path",
-        "detail": "Compare the failure with the installation timeline and use an OEM-supported driver update or rollback when evidence supports it. Review dumps with an appropriate debugger for persistent crashes. Event ID 41 records an unclean shutdown and must not be treated as a complete power-supply diagnosis.",
+        "detail": "Compare the failure with the installation timeline and use an OEM-supported driver update or rollback when evidence supports it. Review dumps with an appropriate debugger for persistent crashes. Event ID 41 records an unclean shutdown and must not be treated as a complete power-supply diagnosis. In the System event log, open the matching Kernel-Power 41 record’s Details view. A nonzero BugcheckCode is decimal; convert it to an eight-digit hexadecimal value for the bug-check reference (for example, 159 becomes 0x0000009F). A nonzero PowerButtonTimestamp can indicate a held power button but does not explain the initiating fault. Zero or absent bug-check evidence does not rule out a crash; check for a nearby volmgr Event ID 46 (dump initialization failure) and the available dump evidence before blaming the power supply. Do not force a restart or change dump settings just to obtain a code.",
         "anchor": "step-05"
       },
       {
@@ -1714,6 +1714,10 @@
       {
         "title": "Microsoft: interpreting Kernel-Power Event ID 41",
         "url": "https://learn.microsoft.com/en-us/troubleshoot/windows-client/performance/event-id-41-restart"
+      },
+      {
+        "title": "Microsoft: bug check code reference",
+        "url": "https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/bug-check-code-reference2"
       }
     ],
     "related": [
