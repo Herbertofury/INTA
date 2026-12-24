@@ -1541,6 +1541,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
         clickDialog("Create pairing", "android:id/button1");
         press(initial, "Choose encrypted report");
         awaitDiagnostic("system picker", this::inDocumentsUi);
+        require(!enabled(initial, "Choose encrypted report"), "second picker could launch before first result");
         cancelDiagnosticPicker(initial);
         require(enabled(initial, "Choose encrypted report") && enabled(initial, "Revoke pairing"),
                 "Ordinary cancel ended the pairing");
@@ -1580,7 +1581,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
             volatile boolean stopped, saved, destroyed;
             volatile Activity replacement;
             @Override public void onActivityPostSaveInstanceState(Activity a, Bundle state) {
-                if (a == initial) saved = state.getBoolean("pairing-ended");
+                if (a == initial) saved = state.getBoolean("pairing-ended") && state.getBoolean("picker-open");
             }
             @Override public void onActivityPostCreated(Activity a, Bundle state) {
                 if (a != initial && a.getClass() == initial.getClass()) replacement = a;
