@@ -19,10 +19,12 @@ import java.util.concurrent.Executors;
 
 public final class JobsActivity extends Activity {
     private static final Executor DISK = Executors.newSingleThreadExecutor();
+    private static final int NAME_LIMIT = 80, EDIT_LIMIT = 4 * NAME_LIMIT;
     private Path root;
     private LinearLayout jobs;
     private EditText name;
-    private TextView status;
+    private TextView status, nameWarning;
+    private boolean rejectedEdit;
     private Button create;
     private boolean busy;
 
@@ -42,6 +44,7 @@ public final class JobsActivity extends Activity {
         title.setText("Repair jobs");
         title.setTextSize(30);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
         LinearLayout banner = new LinearLayout(this);
         banner.setGravity(android.view.Gravity.CENTER_VERTICAL);
         ImageView mark = new ImageView(this);
@@ -53,12 +56,37 @@ public final class JobsActivity extends Activity {
         banner.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
         body.addView(banner);
         button(body, "Remove Edge / Windows pop-ups · quick guide", unused -> PopupCleanupGuide.show(this));
-        name = new EditText(this);
+        name = new EditText(this) {
+            @Override protected void onTextChanged(CharSequence text, int start, int before, int count) {
+                super.onTextChanged(text, start, before, count);
+                if (nameWarning != null) checkNameEdit();
+            }
+        };
         name.setSingleLine();
         name.setHint("New job name");
         name.setContentDescription("New job name");
-        name.setFilters(new InputFilter[] { new InputFilter.LengthFilter(80) });
         body.addView(name);
+        nameWarning = new TextView(this);
+        nameWarning.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        nameWarning.setVisibility(View.GONE);
+        body.addView(nameWarning);
+        // A length filter can turn a pasted work order into a different, valid name.
+        // Allow a bounded correction, or reject the whole edit, including replacements.
+        name.setFilters(new InputFilter[] { (source, start, end, dest, from, to) -> {
+            if (end - start > EDIT_LIMIT - (dest.length() - (to - from))) {
+                rejectedEdit = true;
+                checkNameEdit(); // An unchanged insertion may not call onTextChanged.
+                return dest.subSequence(from, to).toString();
+            }
+            if (start != end || from != to) rejectedEdit = false;
+            return null;
+        } });
+        if (saved != null) {
+            name.setText(saved.getString("new-job-name", ""));
+            rejectedEdit |= saved.getBoolean("name-edit-rejected");
+            name.setSelection(name.length());
+            checkNameEdit();
+        }
         create = button(body, "Create job", unused -> change(null));
         status = new TextView(this);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -78,7 +106,7 @@ public final class JobsActivity extends Activity {
                     status.setText("Current job · " + book.jobs.get(book.current));
                     create.setEnabled(true);
                 });
-            } catch (IOException e) { showError("Could not open the saved job index."); }
+            } catch (IOException | SecurityException e) { showError("Could not open the saved job index."); }
         });
     }
 
@@ -91,15 +119,45 @@ public final class JobsActivity extends Activity {
         return result;
     }
 
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        // Preserve only an unsubmitted correction, never replay a pending operation.
+        if (!busy) {
+            out.putString("new-job-name", name.getText().toString());
+            out.putBoolean("name-edit-rejected", rejectedEdit);
+        }
+    }
+
+    private boolean checkNameEdit() {
+        String warning = "";
+        if (rejectedEdit)
+            warning = "Edit not applied. Re-enter a job name of up to " + NAME_LIMIT + " characters.";
+        else if (name.length() > NAME_LIMIT)
+            warning = "Shorten the job name to " + NAME_LIMIT + " characters or fewer. Some symbols count as two.";
+        else if (name.getText().codePoints().anyMatch(cp -> Character.getType(cp) == Character.SURROGATE))
+            warning = "Replace the incomplete character in the job name.";
+        if (!warning.contentEquals(nameWarning.getText())) {
+            nameWarning.setText(warning);
+            nameWarning.setVisibility(warning.isEmpty() ? View.GONE : View.VISIBLE);
+        }
+        return warning.isEmpty();
+    }
+
     private void change(String id) {
         if (busy) return;
+        if (id == null && !checkNameEdit()) { name.requestFocus(); return; }
         busy = true;
         String entered = name.getText().toString();
         DISK.execute(() -> {
             try {
                 if (id == null) JobBook.create(root, entered); else JobBook.choose(root, id);
                 runOnUiThread(() -> { if (!isDestroyed()) { setResult(RESULT_OK); finish(); } });
-            } catch (IOException problem) { showError(problem.getMessage()); }
+            } catch (JobBook.Rejected invalid) {
+                showError(invalid.getMessage());
+            } catch (IOException | SecurityException storage) {
+                String action = id == null ? "create the job" : "switch jobs";
+                showError("Could not " + action + ". Check storage and try again.");
+            }
         });
     }
     private void showError(String message) {

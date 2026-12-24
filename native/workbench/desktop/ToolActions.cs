@@ -277,6 +277,34 @@ namespace Inta.Desktop
             RunOperation(label + " — " + name, ToolCommand(operation, id, file), true);
         }
 
+        private const int ConsoleAddressLimit = 2048;
+        private static readonly System.Text.Encoding ConsoleUtf8 = new System.Text.UTF8Encoding(false, true);
+
+        private static bool ConsoleTextFits(string text)
+        {
+            if (text.Length > ConsoleAddressLimit || text.Any(c => Char.IsWhiteSpace(c) || Char.IsControl(c))) return false;
+            try { return ConsoleUtf8.GetByteCount(text) <= ConsoleAddressLimit; }
+            catch (System.Text.EncoderFallbackException) { return false; }
+        }
+
+        private static bool IsConsoleAddress(string address)
+        {
+            // Match the core's tenant_url contract against the original text, not a normalized Uri.
+            const string prefix = "https://";
+            if (!ConsoleTextFits(address) || !address.StartsWith(prefix, StringComparison.Ordinal)
+                || address.IndexOfAny(new[] { '?', '#', '@', '\\', '"', '<', '>', '%' }) >= 0) return false;
+            string[] authority = address.Substring(prefix.Length).Split('/')[0].Split(':');
+            string host = authority[0];
+            ushort port;
+            if (authority.Length > 2 || (authority.Length == 2 && (!UInt16.TryParse(authority[1],
+                System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out port) || port == 0))) return false;
+            Uri uri;
+            return host.Length <= 253 && host.Split('.').All(label =>
+                Regex.IsMatch(label, @"\A[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\z"))
+                && Uri.TryCreate(address, UriKind.Absolute, out uri) && uri.Scheme == Uri.UriSchemeHttps
+                && String.Equals(uri.Host, host, StringComparison.OrdinalIgnoreCase);
+        }
+
         private string ChooseConsoleUrl(string name)
         {
             var dialog = new Window { Owner = window, Title = "Configure " + name + " console", Width = 490,
@@ -288,7 +316,7 @@ namespace Inta.Desktop
             dialog.SetResourceReference(Window.BackgroundProperty, "Canvas");
             var panel = new StackPanel { Margin = new Thickness(18) };
             panel.Children.Add(RowText("HTTPS console address", true, false));
-            var field = new TextBox { MaxLength = 2048, Margin = new Thickness(0, 8, 0, 7) };
+            var field = new TextBox { MaxLength = ConsoleAddressLimit, Margin = new Thickness(0, 8, 0, 7) };
             AutomationProperties.SetName(field, "HTTPS console address");
             var hint = RowText("Enter the organization’s console URL without credentials, query parameters or a fragment.", false, false);
             panel.Children.Add(field); panel.Children.Add(hint);
@@ -296,15 +324,36 @@ namespace Inta.Desktop
             var cancel = new Button { Content = "Cancel", IsCancel = true, Margin = new Thickness(0, 0, 6, 0) };
             var review = new Button { Content = "Review address", IsEnabled = false, IsDefault = true };
             string selected = null;
+            string guidance = hint.Text;
             field.TextChanged += delegate {
-                Uri uri;
-                string address = field.Text.Trim();
-                review.IsEnabled = address.StartsWith("https://", StringComparison.Ordinal) &&
-                    Uri.TryCreate(address, UriKind.Absolute, out uri) && uri.Scheme == Uri.UriSchemeHttps &&
-                    !String.IsNullOrEmpty(uri.Host) && uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0 &&
-                    !address.Any(c => Char.IsWhiteSpace(c) || Char.IsControl(c)) && address.IndexOfAny(new[] { '\\', '@', '"', '<', '>', '%' }) < 0;
+                hint.Text = guidance;
+                review.IsEnabled = IsConsoleAddress(field.Text);
             };
-            review.Click += delegate { selected = field.Text.Trim(); dialog.DialogResult = true; };
+            // TextBox can silently shorten a paste at a line break or MaxLength.
+            // Check the entire replacement before WPF changes the field.
+            DataObject.AddPastingHandler(field, delegate(object sender, DataObjectPastingEventArgs e) {
+                string part = null;
+                try {
+                    if (e.FormatToApply == DataFormats.UnicodeText || e.FormatToApply == DataFormats.Text)
+                        part = e.DataObject.GetData(e.FormatToApply) as string;
+                } catch (System.Runtime.InteropServices.ExternalException) { }
+                if (!String.IsNullOrEmpty(part) && part.Length <= ConsoleAddressLimit - (field.Text.Length - field.SelectionLength)) {
+                    string candidate = field.Text.Remove(field.SelectionStart, field.SelectionLength).Insert(field.SelectionStart, part);
+                    if (ConsoleTextFits(candidate)) {
+                        if (candidate == field.Text) { hint.Text = guidance; review.IsEnabled = IsConsoleAddress(candidate); }
+                        return;
+                    }
+                }
+                e.CancelCommand();
+                review.IsEnabled = false;
+                hint.Text = "Paste one plain-text address without spaces or line breaks, up to 2,048 UTF-8 bytes.";
+            });
+            review.Click += delegate {
+                string address = field.Text;
+                if (!review.IsEnabled || !IsConsoleAddress(address)) return;
+                selected = address;
+                dialog.DialogResult = true;
+            };
             buttons.Children.Add(cancel); buttons.Children.Add(review); panel.Children.Add(buttons);
             dialog.Content = panel; dialog.Loaded += delegate { field.Focus(); };
             return dialog.ShowDialog() == true ? selected : null;

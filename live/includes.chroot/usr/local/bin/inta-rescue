@@ -1,10 +1,29 @@
 #!/usr/bin/python3
+import errno
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 WORKSPACE = Path.home() / "INTA-AI"
 BIN = Path("/opt/inta-ai/node_modules/.bin")
+
+
+def launch_error(program, error):
+    # A missing working folder can fail startup too. Never show arguments or paths.
+    if program not in ("xfce4-terminal", "gsmartcontrol", "gparted", "firefox-esr"):
+        program = "the selected tool"
+    code = error.errno
+    if code == errno.ENOENT:
+        detail = "A required file or folder was not found. Check that the tool and its working folder are available."
+    elif code in (errno.EACCES, errno.EPERM):
+        detail = "Permission denied. Ask the session owner to check access to the tool and its working folder."
+    elif code in (errno.EAGAIN, errno.ENOMEM):
+        detail = "System resources are temporarily unavailable. Save your work, close unused apps and try again."
+    else:
+        detail = os.strerror(code) if code in errno.errorcode else "The system could not complete the request."
+    number = f" (error {code})" if isinstance(code, int) else ""
+    return f"Could not start {program}{number}. {detail}"
 
 
 def build_app():
@@ -46,7 +65,7 @@ def build_app():
         try:
             subprocess.Popen(args, cwd=cwd, start_new_session=True)
         except OSError as error:
-            messagebox.showerror("Could not open tool", str(error))
+            messagebox.showerror("Could not open tool", launch_error(args[0], error))
 
     def ai(client, *args):
         if not messagebox.askokcancel(
