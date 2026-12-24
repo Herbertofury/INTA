@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'tests/browser_checklist_storage_matrix.py'
+      - 'tests/browser_checklist_preapp_probe.py'
       - 'tests/browser_checklist_contrast.py'
       - '.github/workflows/hub-storage-diagnostics.yml'
 permissions:
@@ -19,8 +20,12 @@ jobs:
         with:
           persist-credentials: false
       - name: Install the same Chromium engines used by Hub CI
+        id: chromium
         run: |
           python3 -m pip install --disable-pip-version-check playwright==1.62.0
           bash scripts/install-hub-chromium.sh
       - name: Compare fresh scratch file and HTTP profiles; no publish
         run: python3 tests/browser_checklist_storage_matrix.py --html site/index.html
+      - name: Localize storage loss before theme and application startup; no publish
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        run: python3 tests/browser_checklist_preapp_probe.py --html site/index.html
