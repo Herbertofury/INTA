@@ -640,6 +640,33 @@ public final class OfflineJobAcceptance extends Instrumentation {
         runOnMainSync(() -> require(((TextView) initial.getWindow().getDecorView().findViewWithTag("pairing-code"))
                 .length() > 0, "Ordinary cancel cleared the pairing code"));
 
+        // Advance only the disposable Activity's monotonic deadline while the
+        // real picker owns focus. Never change guest/host clocks or read a key.
+        press(initial, "Choose encrypted report");
+        awaitDiagnostic("system picker before simulated expiry", this::inDocumentsUi);
+        runOnMainSync(() -> {
+            try {
+                java.lang.reflect.Field expiry = initial.getClass().getDeclaredField("expiresElapsed");
+                expiry.setAccessible(true);
+                expiry.setLong(initial, SystemClock.elapsedRealtime() - 1L);
+            } catch (ReflectiveOperationException error) {
+                throw new AssertionError("Could not simulate the diagnostic deadline", error);
+            }
+        });
+        cancelDiagnosticPicker(initial);
+        find(initial, "Pairing expired. Create another pairing to receive a new report.", false);
+        require(!enabled(initial, "Choose encrypted report") && !enabled(initial, "Revoke pairing")
+                && enabled(initial, "Create one-time pairing"), "Expired picker return left controls active");
+        runOnMainSync(() -> require(((TextView) initial.getWindow().getDecorView().findViewWithTag("pairing-code"))
+                .length() == 0, "Expired picker return left the code visible"));
+        press(initial, "Create one-time pairing");
+        clickDialog("Create pairing", "android:id/button1");
+        require(enabled(initial, "Choose encrypted report") && enabled(initial, "Revoke pairing"),
+                "Fresh pairing did not recover after expiry");
+        Bundle expiryProof = new Bundle();
+        expiryProof.putString("stream", "\nAPI 36 diagnostic expired picker: simulated elapsed deadline, real cancel return, cleared code, fresh pairing ready.\n");
+        sendStatus(1, expiryProof);
+
         // Observe the original screen stopping under real DocumentsUI. Store no code, file or URI.
         var watch = new android.app.Application.ActivityLifecycleCallbacks() {
             volatile boolean stopped, saved, destroyed;
