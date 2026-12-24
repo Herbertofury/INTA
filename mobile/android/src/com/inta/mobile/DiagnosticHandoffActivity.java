@@ -32,18 +32,15 @@ public final class DiagnosticHandoffActivity extends Activity {
     private static final int PICK = 831;
     private final ExecutorService disk = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
+    private static final String INSTRUCTIONS = "Create a one-time pairing and enter its code on the Windows PC. Transfer the encrypted .intadiag file separately, then choose it here. The pairing expires in ten minutes.";
     private DiagnosticHandoff pairing;
+    private boolean pairingEnded;
+    private TextView instructions;
     private TextView code, status, results;
     private Button create, open, revoke;
     private CancellationSignal pending;
-    private final Runnable expire = () -> {
-        if (pairing != null) {
-            pairing.revoke(); pairing = null;
-            if (pending != null) pending.cancel();
-            status.setText("Pairing expired. Create another pairing to receive a new report.");
-            refresh();
-        }
-    };
+    private long expiresElapsed;
+    private final Runnable expire = this::refresh;
     private static long now() { return System.currentTimeMillis() / 1000L; }
     private int dp(int n) { return Math.round(getResources().getDisplayMetrics().density * n); }
     private TextView label(LinearLayout panel, String text, int size) {
@@ -58,11 +55,16 @@ public final class DiagnosticHandoffActivity extends Activity {
         ScrollView scroll = new ScrollView(this); scroll.setFitsSystemWindows(true);
         OpticalField field = new OpticalField(this); field.addView(scroll);
         LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); panel.setPadding(dp(18),dp(26),dp(18),dp(22)); scroll.addView(panel);
-        label(panel, "PC diagnostics handoff", 26);
-        label(panel, "Create a one-time pairing and enter its code on the Windows PC. Transfer the encrypted .intadiag file separately, then choose it here. The pairing expires in ten minutes.", 16);
+        TextView title = label(panel, "PC diagnostics handoff", 26);
+        if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
+        pairingEnded = state != null && state.getBoolean("pairing-ended");
+        instructions = label(panel, pairingEnded
+                ? "The previous pairing ended when this screen reopened. Create a new pairing, then export a new report on the PC."
+                : INSTRUCTIONS, 16);
         create = button(panel, "Create one-time pairing", this::startPair);
         code = label(panel, "", 18); code.setTypeface(android.graphics.Typeface.MONOSPACE); code.setSaveEnabled(false); code.setTag("pairing-code");
         open = button(panel, "Choose encrypted report", () -> {
+            if (!refresh()) return;
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
             i.putExtra(Intent.EXTRA_LOCAL_ONLY,true);
             try { startActivityForResult(i,PICK); } catch (android.content.ActivityNotFoundException unavailable) { status.setText("This device has no document picker."); }
@@ -74,13 +76,24 @@ public final class DiagnosticHandoffActivity extends Activity {
         results = label(panel, "", 17); results.setSaveEnabled(false);
         field.addAppearanceButton(panel); setContentView(field); refresh();
     }
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        // Only remember why the controls reset. Never retain the code, report or picker URI.
+        if (pairing != null || pairingEnded) out.putBoolean("pairing-ended", true);
+    }
     private void startPair() {
         new AlertDialog.Builder(this).setTitle("Pair with the attended Windows PC?")
             .setMessage("Anyone who receives this code can make a report for this pairing. Read it directly to the technician. Keep the code separate from the report.")
             .setNegativeButton("Cancel", null).setPositiveButton("Create pairing", (d,w) -> {
-                clearPair(); pairing = new DiagnosticHandoff(now(),SystemClock.elapsedRealtime()); results.setText("");
+                clearPair();
+                long elapsed = SystemClock.elapsedRealtime();
+                pairing = new DiagnosticHandoff(now(), elapsed);
+                expiresElapsed = elapsed + DiagnosticHandoff.SECONDS * 1000L;
+                results.setText("");
+                pairingEnded = false;
+                instructions.setText(INSTRUCTIONS);
                 status.setText("Enter this code in the Windows handoff tool. Expires " + time(pairing.expires()) + ".");
-                ui.postDelayed(expire,DiagnosticHandoff.SECONDS*1000L); refresh();
+                refresh();
             }).show();
     }
     private static String time(long seconds) { return DateFormat.getDateTimeInstance().format(new Date(seconds * 1000L)); }
@@ -112,28 +125,52 @@ public final class DiagnosticHandoffActivity extends Activity {
         if(offset!=DiagnosticHandoff.SIZE)throw new EOFException();
         return Arrays.copyOf(packet,offset);
     }
-    private void refresh() {
-        long wall=now(),elapsed=SystemClock.elapsedRealtime();
-        boolean valid = pairing != null && pairing.active(wall,elapsed);
-        code.setText(valid ? pairing.code(wall,elapsed) : "");
-        open.setEnabled(valid && pending == null); revoke.setEnabled(valid); create.setEnabled(pending == null);
+    private boolean refresh() {
+        // Handler delays exclude deep sleep. Re-arm for the original remaining
+        // lifetime on resume, never a fresh ten minutes from the last interaction.
+        ui.removeCallbacks(expire);
+        long wallMillis = System.currentTimeMillis(), elapsed = SystemClock.elapsedRealtime();
+        long wall = wallMillis / 1000L;
+        boolean valid = pairing != null && pairing.active(wall, elapsed);
+        if (pairing != null) {
+            long remaining = Math.min(expiresElapsed - elapsed, pairing.expires() * 1000L - wallMillis);
+            // A successful worker may have consumed the pairing just before its
+            // result reaches the UI. Do not treat that as a timeout.
+            if (remaining <= 0 || (!valid && pending == null)) {
+                clearPair();
+                status.setText("Pairing expired. Create another pairing to receive a new report.");
+                valid = false;
+            } else ui.postDelayed(expire, remaining);
+        }
+        if (!valid) code.setText("");
+        else if (pending == null) code.setText(pairing.code(wall, elapsed));
+        boolean ready = valid && pending == null;
+        open.setEnabled(ready); revoke.setEnabled(valid); create.setEnabled(pending == null);
+        return ready;
     }
     @Override protected void onActivityResult(int req,int result,Intent data) {
         super.onActivityResult(req,result,data);
-        if (req!=PICK || result!=RESULT_OK || data==null || data.getData()==null || pairing==null || pending!=null) return;
+        // The picker result can arrive before onResume, after the pairing expired.
+        if (req != PICK || !refresh() || result != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri=data.getData();
         if (!"content".equals(uri.getScheme())) {status.setText("Choose a document from the local file picker."); return;}
-        DiagnosticHandoff selected=pairing; CancellationSignal signal=new CancellationSignal();pending=signal;refresh();status.setText("Authenticating selected report…");
+        DiagnosticHandoff selected = pairing;
+        CancellationSignal signal = new CancellationSignal();
+        pending = signal;
+        open.setEnabled(false); create.setEnabled(false);
+        status.setText("Authenticating selected report…");
         Runnable timeout=signal::cancel;
         ui.postDelayed(timeout,10000);
         disk.execute(() -> {
             DiagnosticHandoff.Snapshot snapshot=null;
-            try(AssetFileDescriptor fd=getContentResolver().openAssetFileDescriptor(uri,"r",signal)) {
-                if(fd==null) throw new EOFException();
-                byte[] packet=readPacket(fd,signal);
-                signal.throwIfCanceled();
-                snapshot=selected.read(packet,now(),SystemClock.elapsedRealtime());Arrays.fill(packet,(byte)0);
-            } catch(Exception ignored) { /* The UI deliberately reports no provider paths or secret material. */ }
+            if (!signal.isCanceled() && selected.active(now(), SystemClock.elapsedRealtime())) {
+                try(AssetFileDescriptor fd=getContentResolver().openAssetFileDescriptor(uri,"r",signal)) {
+                    if(fd==null) throw new EOFException();
+                    byte[] packet=readPacket(fd,signal);
+                    signal.throwIfCanceled();
+                    snapshot=selected.read(packet,now(),SystemClock.elapsedRealtime());Arrays.fill(packet,(byte)0);
+                } catch(Exception ignored) { /* The UI deliberately reports no provider paths or secret material. */ }
+            }
             DiagnosticHandoff.Snapshot observed=snapshot;
             ui.post(() -> {
                 ui.removeCallbacks(timeout);
