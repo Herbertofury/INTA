@@ -2526,8 +2526,37 @@ ${item.code}
   });
   window.addEventListener('hashchange', render);
   window.addEventListener('storage', event => {
-    if (event.key === savedKey) { const next = load(savedKey, []); favorites = new Set(Array.isArray(next) ? next.filter(id => toolMap.has(id)) : []); updateCounts(); if (parseRoute().name === 'saved') filterTools(); else if (parseRoute().name === 'online') filterOnline(); }
-    if (event.key === checksKey) { const next = load(checksKey, {}); if (next && typeof next === 'object' && !Array.isArray(next)) checklists = next; migrateChecklistState(); if (['job','checklist'].includes(parseRoute().name)) render(); }
+    // A clear() from another document has a null key. It is an explicit
+    // deletion, not permission to write back this tab's previously cached data.
+    try { if (event.storageArea !== localStorage) return; } catch (_) { return; }
+    const cleared = event.key === null;
+    if (cleared || event.key === savedKey) {
+      const next = load(savedKey, []);
+      favorites = new Set(Array.isArray(next) ? next.filter(id => toolMap.has(id)) : []);
+      updateCounts();
+      if (parseRoute().name === 'saved') filterTools();
+      else if (parseRoute().name === 'online') filterOnline();
+    }
+    if (cleared || event.key === checksKey) {
+      const removed = cleared || event.newValue === null;
+      const next = load(checksKey, {});
+      if (next && typeof next === 'object' && !Array.isArray(next)) checklists = next;
+      else if (removed) checklists = {};
+      if (removed) {
+        // A previously offered Undo or pending file preview could otherwise
+        // restore progress the operator deliberately cleared in another tab.
+        pendingCheckpoint = null;
+        if (undoAction) {
+          clearTimeout(toastTimer);
+          undoAction = null;
+          const toast = $('#toast');
+          toast.hidden = true;
+          toast.replaceChildren();
+        }
+      }
+      migrateChecklistState();
+      if (['job','checklist'].includes(parseRoute().name)) render();
+    }
   });
   $$('[data-icon]').forEach(element => { element.innerHTML = icon(element.dataset.icon); });
   migrateChecklistState(); setTheme(); render();

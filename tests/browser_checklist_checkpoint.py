@@ -124,6 +124,83 @@ def check(browser,base,route,denied):
         print(f'PASS portable checkpoint {local.scheme} {route} denied={denied}: preview, refusal, explicit restore, Undo and scope',flush=True)
 
 
+def cross_tab_explicit_clear(browser,base):
+    # HTTP loopback supplies a defined same-origin localStorage event. The
+    # existing strict file/HTTP persistence cases above remain unchanged.
+    key='inta:job-checklists:v1'
+    sentinel='inta-ci:clear-unrelated'
+    remote=[]
+    local=urlsplit(base)
+    with tempfile.TemporaryDirectory(prefix='inta-cross-tab-clear-') as tmp, \
+            browser.new_context(service_workers='block',accept_downloads=True,
+                                reduced_motion='reduce',viewport={'width':1280,'height':844}) as ctx:
+        def route_only(intercept):
+            address=urlsplit(intercept.request.url)
+            if (address.scheme,address.netloc)==(local.scheme,local.netloc) and intercept.request.method=='GET':
+                return intercept.continue_()
+            remote.append('remote request');intercept.abort()
+        ctx.route('**/*',route_only)
+        page=ctx.new_page()
+        peer=ctx.new_page()
+
+        def favorite():
+            page.goto(base+'#tools')
+            page.locator('#tool-results [data-save]').first.click()
+            expect(page.locator('#saved-count')).to_have_text('1')
+            page.goto(base+'#checklist')
+
+        def select(index):
+            box=page.locator('.mission-check > input').nth(index)
+            box.focus();page.keyboard.press('Space');expect(box).to_be_checked()
+
+        favorite()
+        peer.goto(base+'#checklist')
+        select(0)
+        expect(peer.locator('.mission-check > input').first).to_be_checked()
+        # The other document clears the origin; the first tab must not
+        # reintroduce the old mark on the next user-initiated write.
+        peer.evaluate('localStorage.clear()')
+        expect(page.locator('#progress-count')).to_have_text('0 of 9 checks')
+        expect(page.locator('#saved-count')).to_have_text('0')
+        expect(page.locator('.mission-check > input').first).not_to_be_checked()
+        select(3)
+        raw=page.evaluate('key=>JSON.parse(localStorage.getItem(key))',key)
+        values=list(raw['client-handoff'].values())
+        assert values.count(True)==1,raw
+        assert raw['client-handoff'].get('step:anchor:step-closeout-protect') is not True
+
+        # Explicit clear also invalidates an offered Undo and a file preview.
+        checkpoint,payload=save(page,Path(tmp))
+        page.locator('[data-reset-checklist]').click()
+        expect(page.get_by_role('button',name='Undo',exact=True)).to_be_visible()
+        upload(page,checkpoint)
+        expect(page.locator('[data-checkpoint-preview]')).to_contain_text('Review restore:')
+        peer.evaluate('localStorage.clear()')
+        expect(page.locator('#progress-count')).to_have_text('0 of 9 checks')
+        expect(page.get_by_role('button',name='Undo',exact=True)).to_be_hidden()
+        expect(page.locator('[data-checkpoint-apply]')).to_have_count(0)
+        assert page.evaluate('key=>localStorage.getItem(key)',key) is None
+
+        # Explicit new restore after deletion is still a valid operator action.
+        upload(page,checkpoint)
+        page.locator('[data-checkpoint-apply]').click()
+        expect(page.locator('.mission-check > input').nth(3)).to_be_checked()
+        assert marks(page,'.mission-check > input')==[entry[1] for entry in payload['entries']]
+
+        # Removing only the checklist key must not discard saved tools or
+        # any unrelated storage. It must still revoke the stale checklist Undo.
+        favorite()
+        peer.evaluate('([key,sentinel])=>{localStorage.setItem(sentinel,"retained");localStorage.removeItem(key)}',[key,sentinel])
+        expect(page.locator('#progress-count')).to_have_text('0 of 9 checks')
+        expect(page.locator('#saved-count')).to_have_text('1')
+        select(7)
+        assert page.evaluate('key=>localStorage.getItem(key)',sentinel)=='retained'
+        raw=page.evaluate('key=>JSON.parse(localStorage.getItem(key))',key)
+        assert list(raw['client-handoff'].values()).count(True)==1,raw
+        assert not remote,remote
+        print('PASS explicit cross-tab storage clear/removal invalidates cached marks, favorites, Undo and preview without blocking new progress or restore',flush=True)
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--html',type=Path,default=Path('site/index.html'))
@@ -137,6 +214,7 @@ def main():
                     for route in ('#checklist','#job/client-handoff'):
                         for denied in (False,True):
                             check(browser,base,route,denied)
+                cross_tab_explicit_clear(browser,origin+'/'+quote(html.name))
         finally:
             browser.close()
 
