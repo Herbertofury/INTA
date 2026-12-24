@@ -68,6 +68,7 @@ jobs:
           python3 tests/browser_packet_duel.py --html site/index.html
           python3 tests/browser_training_feedback.py --html site/index.html
           python3 tests/browser_checklist_storage_guidance.py --html site/index.html
+          python3 tests/browser_checklist_checkpoint.py --html site/index.html
           python3 tests/browser_checklist_contrast.py --html site/index.html
           mkdir -p site/validation
           cp -R reports/online-runtime site/validation/online-runtime
