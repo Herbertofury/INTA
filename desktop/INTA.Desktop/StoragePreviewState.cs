@@ -45,27 +45,46 @@ internal sealed record FolderSnapshot(
     {
         var report = JsonSerializer.Deserialize<FolderSnapshot>(json, JsonSerializerOptions.Web);
         if (report is null || report.SchemaVersion != 1 || report.ResultType != "storage-preview" ||
-            report.MinimumAgeDays != days || report.EntryLimit != limit || (report.Allocation is not null) != allocation)
+            report.MinimumAgeDays != days || report.EntryLimit != limit || (report.Allocation is not null) != allocation ||
+            !report.HasConsistentTotals())
             throw new InvalidDataException("Unexpected storage inventory result.");
         return report;
     }
 
+    // Keep the native receipt's aggregate relationships aligned with the
+    // pinned CLI's existing storage-preview contract. Special entries are
+    // excluded from traversal Partial but still disclosed in Desktop.
+    private bool HasConsistentTotals()
+    {
+        return ObservedAt.Offset == TimeSpan.Zero && MinimumAgeDays is >= 1 and <= 3650 &&
+            EntryLimit is >= 1 and <= MaximumEntryLimit &&
+            EntriesScanned >= 0 && EntriesScanned <= EntryLimit &&
+            FilesScanned >= 0 && LogicalBytes >= 0 && OlderFiles >= 0 && OlderLogicalBytes >= 0 &&
+            SpecialEntriesSkipped >= 0 && ReadErrors >= 0 && DepthLimitedDirectories >= 0 &&
+            (long)FilesScanned + SpecialEntriesSkipped + DepthLimitedDirectories <= EntriesScanned &&
+            OlderFiles <= FilesScanned && OlderLogicalBytes <= LogicalBytes &&
+            (OlderFiles != FilesScanned || OlderLogicalBytes == LogicalBytes) &&
+            (FilesScanned != 0 || LogicalBytes == 0) && (OlderFiles != 0 || OlderLogicalBytes == 0) &&
+            ReadErrors <= (long)EntriesScanned + 1 &&
+            (!EntryLimitReached || EntriesScanned == EntryLimit) &&
+            Partial == (EntryLimitReached || ReadErrors > 0 || DepthLimitedDirectories > 0);
+    }
+
     internal string Summary()
     {
-        var note = this switch
-        {
-            { EntryLimitReached: true, EntryLimit: >= MaximumEntryLimit } => $"Entry limit reached ({EntryLimit:N0}). Choose a smaller folder.",
-            { EntryLimitReached: true } => $"Entry limit reached ({EntryLimit:N0}). Increase Maximum entries or choose a smaller folder.",
-            { ReadErrors: > 0 } => "Some entries could not be read.",
-            { DepthLimitedDirectories: > 0 } => "Depth limit reached. Preview a deeper folder separately.",
-            { SpecialEntriesSkipped: > 0 } => "Special entries were skipped.",
-            { Allocation.Partial: true } => "Disk allocation could not be fully measured.",
-            { Partial: true } => "Not all entries were examined.",
-            _ => ""
-        };
+        var notes = new List<string>();
+        if (EntryLimitReached)
+            notes.Add(EntryLimit >= MaximumEntryLimit
+                ? $"Entry limit reached ({EntryLimit:N0}). Choose a smaller folder."
+                : $"Entry limit reached ({EntryLimit:N0}). Increase Maximum entries or choose a smaller folder.");
+        if (ReadErrors > 0) notes.Add("Some entries could not be read.");
+        if (DepthLimitedDirectories > 0) notes.Add("Depth limit reached. Preview a deeper folder separately.");
+        if (SpecialEntriesSkipped > 0) notes.Add("Special entries were skipped.");
+        if (Allocation?.Partial == true) notes.Add("Disk allocation could not be fully measured.");
+        if (notes.Count == 0 && Partial) notes.Add("Not all entries were examined.");
         string totals = $"{FilesScanned} {(FilesScanned == 1 ? "file" : "files")}, {LogicalBytes} logical bytes.";
-        return note.Length == 0 ? $"Preview complete: {totals} Nothing changed."
-            : $"Partial preview: {totals} {note} Nothing changed.";
+        return notes.Count == 0 ? $"Preview complete: {totals} Nothing changed."
+            : $"Partial preview: {totals} {String.Join(" ", notes)} Nothing changed.";
     }
 }
 
