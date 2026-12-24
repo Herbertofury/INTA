@@ -127,6 +127,19 @@ def main():
                 local_digest.update(chunk)
                 expected_size += len(chunk)
         expected = local_digest.hexdigest()
+        # GitHub's asset size is an integer byte count; its SHA-256 digest
+        # may be unavailable. Neither may contradict the independently
+        # hashed local bytes when the server provides a value.
+        metadata_size = assets[name].get("size")
+        require(type(metadata_size) is int and metadata_size >= 0
+                and metadata_size == expected_size,
+                "Release asset size metadata differs: " + name)
+        metadata_digest = assets[name].get("digest")
+        require(metadata_digest is None or (
+                isinstance(metadata_digest, str)
+                and re.fullmatch(r"sha256:[0-9a-fA-F]{64}", metadata_digest)
+                and metadata_digest[7:].lower() == expected),
+                "Release asset digest metadata differs: " + name)
         url = urls[name]
         digest, size = hashlib.sha256(), 0
         with urllib.request.urlopen(url, timeout=60) as response:
