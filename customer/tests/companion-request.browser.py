@@ -244,11 +244,17 @@ def check_header_return(page, origin, touch):
 
     # A real focus visit beside this button parks the actor near the top of the viewport.
     maximum = page.evaluate('document.scrollingElement.scrollHeight - innerHeight')
-    delta = min(maximum, round(hero.bounding_box()['y']) - (120 if page.viewport_size['width'] == 320 else 37))
+    delta = min(maximum, round(hero.bounding_box()['y']) - 37)
     assert delta > 0
     page.mouse.wheel(0, delta)
     page.wait_for_function('y => Math.abs(scrollY - y) < 2', arg=delta)
-    activate(hero)
+    # The affected 390px path opens by touch. At 320px, opening via the
+    # keyboard also exercises focus restoration before returning to touch nav;
+    # the separate check_home_return covers the first touch activation at 320px.
+    if page.viewport_size['width'] == 320:
+        hero.press('Enter')
+    else:
+        activate(hero)
     expect(dialog).to_be_visible()
     expect(dialog.locator('[name=consent]')).not_to_be_checked()
     page.keyboard.press('Escape')

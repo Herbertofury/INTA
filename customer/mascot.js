@@ -1091,7 +1091,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
       if(!popup&&!drag&&!bubbleExpanded&&hintTarget?.matches('.hero-actions [data-action=schedule]')){
         const target=hintTarget.getBoundingClientRect(),next=companionDestination(target,viewport,size);
         const x=viewport.right-size.width-8,y=target.top-size.height-1,activeSlot=x===offset.x&&y===offset.y;
-        if(((next.x===intended.x&&next.y===intended.y)||(next.x===offset.x&&next.y===offset.y)||activeSlot)&&next.x<target.right&&next.x+size.width>target.left&&next.y<target.bottom&&next.y+size.height>target.top){
+        if(((next.x===offset.x&&next.y===offset.y)||activeSlot)&&next.x<target.right&&next.x+size.width>target.left&&next.y<target.bottom&&next.y+size.height>target.top){
           const heading=header.getBoundingClientRect(),left=x+(size.width-heading.width)/2,top=y+size.height+3;
           const controls=visibleControlRects(viewport),boxes=[
             {left:x,top:y,right:x+size.width,bottom:y+size.height},
