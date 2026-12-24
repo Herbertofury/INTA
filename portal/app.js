@@ -928,9 +928,106 @@
     if (location.protocol === 'file:') return 'Local-file storage is not guaranteed. Export your checklist after important checks and before reloading, closing or moving this file.';
     return focused ? 'Progress stays on this browser. Export to retain a copy.' : 'Progress stays in this browser. Start a fresh checklist for each new job.';
   }
+  // Portable checklist progress is opt-in. It contains catalog identities and
+  // Boolean marks only, not customer notes, and never restores automatically.
+  let pendingCheckpoint = null;
+  const checkpointLimit = 32768;
+  function checkpointRows(job, scope) {
+    const entries = checklistIdentities.get(job.id)?.entries || [];
+    if (scope === 'full') return entries;
+    const focused = new Set(closeoutRows(job).map(({index})=>index));
+    return entries.filter(entry=>entry.type==='step' && focused.has(entry.index));
+  }
+  function checkpointRoute() {
+    const route = parseRoute();
+    if (route.name === 'checklist') return {job:jobMap.get('client-handoff'),scope:'focused'};
+    if (route.name === 'job') return {job:jobMap.get(route.id),scope:'full'};
+    return {};
+  }
+  function checkpointControls(job, scope) {
+    return `<details class="progress-note" data-checkpoint-controls>
+      <summary>Save or resume progress</summary>
+      <p>Save a small progress file to resume this exact checklist. It contains marks only, not customer records. Your existing Markdown export is still for handoff.</p>
+      <div class="detail-actions"><button type="button" class="button ghost" data-checkpoint-save>${icon('download')}Save progress file</button><button type="button" class="button ghost" data-checkpoint-open>Restore progress file</button></div>
+      <input type="file" accept=".json,application/json" aria-label="Choose a saved checklist progress file" data-checkpoint-file hidden>
+      <div data-checkpoint-preview hidden></div>
+      </details>`;
+  }
+  function checkpointEntries(job,scope) {
+    return checkpointRows(job,scope).map(({key})=>[key,checklists[job.id]?.[key]===true]);
+  }
+  function validateCheckpoint(value, job, scope) {
+    if (!value || typeof value!=='object' || Array.isArray(value) ||
+        Object.keys(value).sort().join('|')!=='entries|format|jobId|scope|version' ||
+        value.format!=='inta-checklist-progress' || value.version!==1 ||
+        value.jobId!==job.id || value.scope!==scope || !Array.isArray(value.entries)) return null;
+    const keys = new Set(checkpointRows(job,scope).map(row=>row.key)), found=new Map();
+    if (value.entries.length!==keys.size || !keys.size) return null;
+    for (const entry of value.entries) {
+      if (!Array.isArray(entry) || entry.length!==2 || !keys.has(entry[0]) ||
+          found.has(entry[0]) || typeof entry[1]!=='boolean') return null;
+      found.set(entry[0],entry[1]);
+    }
+    return checkpointRows(job,scope).map(row=>[row.key,found.get(row.key)]);
+  }
+  function saveCheckpoint() {
+    const {job,scope}=checkpointRoute();
+    if (!job) return;
+    const value={format:'inta-checklist-progress',version:1,jobId:job.id,scope,entries:checkpointEntries(job,scope)};
+    download(`INTA-${job.id}-${scope}-progress.json`,JSON.stringify(value,null,2)+'\n','application/json;charset=utf-8');
+    notify('Progress file downloaded. Keep it with your private job records.');
+  }
+  async function previewCheckpoint(input) {
+    const file=input.files?.[0], panel=input.closest('[data-checkpoint-controls]'), preview=panel?.querySelector('[data-checkpoint-preview]');
+    const {job,scope}=checkpointRoute();
+    if (!file || !job || !preview) return;
+    input.value='';
+    const claim={job,scope,preview,hash:location.hash}; pendingCheckpoint=claim;
+    preview.hidden=true; preview.replaceChildren();
+    const showError=()=>{if(pendingCheckpoint===claim && preview.isConnected){pendingCheckpoint=null;preview.hidden=false;preview.textContent='This progress file does not match this exact checklist or is invalid. Nothing changed.';}};
+    if (file.size>checkpointLimit) return showError();
+    let entries;
+    try { const raw=await file.text(); if(raw.length>checkpointLimit) return showError();
+      entries=validateCheckpoint(JSON.parse(raw),job,scope);
+    } catch (_) { return showError(); }
+    if (pendingCheckpoint!==claim || !preview.isConnected || location.hash!==claim.hash) return;
+    if (!entries) return showError();
+    const before=checkpointEntries(job,scope), count=rows=>rows.filter(([,value])=>value).length;
+    const changed=entries.filter(([key,value],i)=>value!==before[i][1]);
+    const titles=new Map(checkpointRows(job,scope).map(row=>[row.key,row.title]));
+    Object.assign(claim,{entries,before});
+    preview.hidden=false;
+    preview.innerHTML=`<p role="status">Review restore: ${count(before)} of ${before.length} current marks → ${count(entries)} of ${entries.length} saved marks. This replaces marks for this checklist view only; other jobs and out-of-scope marks remain unchanged. Marks are from your file, not independent verification.</p>
+      ${changed.length?`<ul>${changed.map(([key,value])=>`<li>${value?'Mark':'Unmark'}: ${esc(titles.get(key))}</li>`).join('')}</ul>`:'<p>No marks would change.</p>'}
+      <button type="button" class="button primary" data-checkpoint-apply>Apply saved marks</button>
+      <button type="button" class="button ghost" data-checkpoint-cancel>Cancel</button>`;
+    preview.querySelector('[data-checkpoint-apply]').focus({preventScroll:true});
+  }
+  function applyCheckpoint(target) {
+    const claim=pendingCheckpoint, {job,scope}=checkpointRoute();
+    if (!claim || !job || claim.job!==job || claim.scope!==scope || location.hash!==claim.hash ||
+        !claim.preview.isConnected || !claim.preview.contains(target) || !claim.entries ||
+        JSON.stringify(checkpointEntries(job,scope))!==JSON.stringify(claim.before)) {
+      pendingCheckpoint=null; render(); notify('The checklist changed. Choose the progress file again.'); return;
+    }
+    const current={...(checklists[job.id] || {})}, previous={...current};
+    for (const [key,value] of claim.entries) current[key]=value;
+    checklists[job.id]=current;
+    pendingCheckpoint=null;
+    store(checksKey,checklists);render();
+    $('[data-checkpoint-controls] summary')?.focus({preventScroll:true});
+    notify(storageAvailable?'Saved marks restored.':'Saved marks restored for this visit; browser storage is unavailable.',()=>{
+      const latest={...(checklists[job.id] || {})};
+      for (const [key,value] of claim.entries) {
+        if (!Object.hasOwn(latest,key) || latest[key]!==value) continue;
+        if (Object.hasOwn(previous,key)) latest[key]=previous[key]; else delete latest[key];
+      }
+      checklists[job.id]=latest;store(checksKey,checklists);render();notify('Previous marks restored where unchanged.');
+    });
+  }
   function progressCard(job) {
     const state = progress(job);
-    return `<h3>Your checklist</h3><div class="progress-top"><strong id="progress-percentage">${state.percentage}%</strong><span id="progress-count">${state.done} of ${state.total} checks</span></div><div class="progress-track" role="progressbar" aria-label="Playbook completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${state.percentage}"><span style="width:${state.percentage}%"></span></div><p class="progress-note" id="progress-note">${checklistStorageNote(false)}</p><button class="checklist-reset" data-reset-checklist="${esc(job.id)}">Start a fresh checklist</button>`;
+    return `<h3>Your checklist</h3><div class="progress-top"><strong id="progress-percentage">${state.percentage}%</strong><span id="progress-count">${state.done} of ${state.total} checks</span></div><div class="progress-track" role="progressbar" aria-label="Playbook completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${state.percentage}"><span style="width:${state.percentage}%"></span></div><p class="progress-note" id="progress-note">${checklistStorageNote(false)}</p>${checkpointControls(job,'full')}<button class="checklist-reset" data-reset-checklist="${esc(job.id)}">Start a fresh checklist</button>`;
   }
   function sourceList(sources) {
     return `<ul class="source-list">${array(sources).filter(source => safeUrl(source.url || source)).map(source => `<li>${external(source.url || source, `${esc(source.title || source.url || source)}${icon('external')}`)}</li>`).join('')}</ul>`;
@@ -1066,6 +1163,7 @@
           <div class="progress-track" role="progressbar" aria-label="Checklist completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${total.percentage}"><span style="width:${total.percentage}%"></span></div>
           <ol class="mission-milestones">${stages.map(([id,title])=>`<li data-mission-milestone="${id}">${icon('checkCircle')}<span>${title}</span><small></small></li>`).join('')}</ol>
           <p class="progress-note" id="progress-note">${checklistStorageNote(true)}</p>
+          ${checkpointControls(job,'focused')}
           <div class="mission-meter-actions"><button class="button primary" data-mission-next>Next unchecked ${icon('arrow')}</button><button class="checklist-reset" data-reset-checklist="${job.id}">Start a fresh checklist</button></div>
           <div class="mission-finish" data-mission-finish hidden>${icon('checkCircle')}<div><strong>Handoff ready</strong><p>Keep the verified record and note anything deferred in your private ticket.</p></div></div>
           </section><section class="mission-training"><p class="mission-kicker">OFF THE CLOCK / TRAINING</p><h2>Practice the playbooks</h2><p>Separate simulations. They never change your service checklist.</p><a href="#cyber-survivors">${icon('shield')} Cyber Survivors ${icon('arrow')}</a><a href="#defense-circuit">${icon('shield')} Defense Circuit ${icon('arrow')}</a><a href="#packet-duel">${icon('layers')} Packet Duel ${icon('arrow')}</a></section></aside>
@@ -2168,6 +2266,16 @@
       filterOnline(); $('#online-search').focus(); return;
     }
     const save = target.closest('[data-save]'); if (save) return toggleFavorite(save.dataset.save);
+    if (target.closest('[data-checkpoint-save]')) return saveCheckpoint();
+    const checkpointOpen=target.closest('[data-checkpoint-open]');
+    if (checkpointOpen) { const input=checkpointOpen.closest('[data-checkpoint-controls]')?.querySelector('[data-checkpoint-file]'); input?.click(); return; }
+    const checkpointApply=target.closest('[data-checkpoint-apply]');
+    if (checkpointApply) return applyCheckpoint(checkpointApply);
+    const checkpointCancel=target.closest('[data-checkpoint-cancel]');
+    if (checkpointCancel) {
+      const panel=checkpointCancel.closest('[data-checkpoint-controls]'),preview=panel.querySelector('[data-checkpoint-preview]');
+      pendingCheckpoint=null;preview.hidden=true;preview.replaceChildren();panel.querySelector('[data-checkpoint-open]').focus();return;
+    }
     const exportButton = target.closest('[data-export-job]'); if (exportButton) return exportJob(exportButton.dataset.exportJob);
     if (target.closest('[data-download-offline]')) return downloadOffline();
     if (target.closest('[data-print]')) return window.print();
@@ -2356,6 +2464,7 @@ ${item.code}
     if (event.target.matches('[data-mission-search]')) refreshMission(event.target.closest('[data-mission-board]'),true);
   });
   document.addEventListener('change', event => {
+    if (event.target.matches('[data-checkpoint-file]')) { void previewCheckpoint(event.target); return; }
     if (['command-center-shell', 'command-center-risk'].includes(event.target.id)) filterCommandCenter();
     else if (['updates-shell','updates-risk'].includes(event.target.id)) filterUpdatesCenter();
     else if (['online-group', 'online-task-only', 'online-saved-only'].includes(event.target.id)) filterOnline();
