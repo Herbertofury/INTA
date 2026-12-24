@@ -169,6 +169,15 @@ mod tests {
         marked(&root.join("child"), "direct");
         marked(&root.join("child/deeper"), "deep");
         marked(&outside, "outside");
+        fs::create_dir(root.join("bad-marker"))?;
+        fs::write(root.join("bad-marker/.inta-toolbox.json"), b"not JSON")?;
+        fs::create_dir_all(root.join("directory-marker/.inta-toolbox.json"))?;
+        #[cfg(unix)]
+        {
+            let folder = root.join("linked-marker");
+            fs::create_dir(&folder)?;
+            std::os::unix::fs::symlink(outside.join(".inta-toolbox.json"), folder.join(".inta-toolbox.json"))?;
+        }
         #[cfg(unix)]
         std::os::unix::fs::symlink(&outside, root.join("linked"))?;
         let scoped = discover(&["--root", root.to_str().unwrap()], no_defaults)?;

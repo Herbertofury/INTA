@@ -390,8 +390,8 @@ fn collect_candidates(anchor: &Path, paths: &mut BTreeSet<PathBuf>) -> Result<()
 fn candidate_markers(paths: BTreeSet<PathBuf>) -> Answer {
     let mut roots = vec![];
     for p in paths {
-        if fs::symlink_metadata(p.join(MARKER)).is_ok_and(|m| m.is_file() && !linked(&m))
-            && checked_root(&p).is_ok()
+        if checked_root(&p).is_ok()
+            && fs::symlink_metadata(p.join(MARKER)).is_ok_and(|m| m.is_file() && !linked(&m))
         {
             if let Ok(m) = marker(&p) {
                 roots.push(json!({"path":p,"toolboxId":m.toolbox_id,"displayName":m.display_name}));

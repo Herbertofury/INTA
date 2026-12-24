@@ -1,8 +1,11 @@
 package com.inta.mobile.test;
 
 import android.app.Activity;
+import android.app.Application;
 import android.app.Instrumentation;
 import android.accessibilityservice.AccessibilityServiceInfo;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -12,6 +15,8 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.provider.MediaStore;
+import android.text.InputType;
+import android.view.inputmethod.EditorInfo;
 import android.view.View;
 import android.view.MotionEvent;
 import android.view.ViewGroup;
@@ -23,6 +28,7 @@ import android.widget.TextView;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -38,6 +44,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
 
     @Override public void onStart() {
         Bundle result = new Bundle();
+        String evidence = "";
         try {
             if ("interrupted-billing".equals(stage)) seedInterruptedBilling();
             Activity activity = startActivitySync(new Intent()
@@ -48,10 +55,27 @@ public final class OfflineJobAcceptance extends Instrumentation {
             require(getTargetContext().checkSelfPermission("android.permission.INTERNET")
                 == PackageManager.PERMISSION_DENIED, "unexpected network access");
             if ("diagnostic-import".equals(stage)) {
+                if (android.os.Build.VERSION.SDK_INT >= 28) {
+                    TextView title = find(activity, "PC diagnostics handoff", false);
+                    runOnMainSync(() -> {
+                        AccessibilityNodeInfo node = title.createAccessibilityNodeInfo();
+                        require(title.isAttachedToWindow() && title.isShown()
+                                && search(activity.getWindow().getDecorView(), "PC diagnostics handoff", false) == title
+                                && node != null && node.getText() != null
+                                && "PC diagnostics handoff".contentEquals(node.getText())
+                                && node.isImportantForAccessibility() && node.isEnabled()
+                                && !node.isClickable() && !node.isFocusable() && node.isHeading(),
+                                "PC diagnostics handoff title is not a plain native heading");
+                    });
+                }
                 verifyDiagnosticImport(activity);
             } else if ("timeline-record".equals(stage)) {
                 find(activity, "Offline · No live connection to the PC", false);
                 find(activity, "No PC status recorded for this job.", false);
+                if (android.os.Build.VERSION.SDK_INT >= 28) {
+                    verifyJobHeadings(activity);
+                    evidence = "Native job headings verified: 3 headings, 2 plain labels.\n";
+                }
                 press(activity, "Record PC status");
                 tapOption("Waiting for the PC");
                 find(activity, "Last recorded on this phone: Waiting for the PC", false);
@@ -63,6 +87,8 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 find(activity, "Last recorded on this phone: Progress unknown · no percentage available", false);
                 find(activity, "0 of 6 complete", false);
                 find(activity, "Paused on this phone.", false);
+                verifyElapsedClockLayout(activity);
+                evidence += "Native elapsed clock text fits narrow width and restores its normal size.\n";
             } else if ("timeline-reopen".equals(stage)) {
                 find(activity, "Offline · No live connection to the PC", false);
                 find(activity, "Last recorded on this phone: Progress unknown · no percentage available", false);
@@ -73,6 +99,10 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 find(activity, "Paused on this phone.", false);
             } else if (stage.startsWith("upgrade-")) {
                 verifyUpgrade(activity);
+                if ("upgrade-select-a".equals(stage) && android.os.Build.VERSION.SDK_INT >= 28) {
+                    require(repairJobsHeadingVerified, "Repair jobs heading assertion did not run");
+                    evidence = "Native Repair jobs title verified as a plain accessibility heading.\n";
+                }
             } else if (stage.startsWith("jobs-")) {
                 verifyJobSwitch(activity);
             } else if ("optics".equals(stage)) {
@@ -126,6 +156,18 @@ public final class OfflineJobAcceptance extends Instrumentation {
             } else if ("invoice".equals(stage)) {
                 find(activity, "Completed. Review recorded time before billing.", false);
                 find(activity, "Save invoice draft", true);
+                if (android.os.Build.VERSION.SDK_INT >= 28) {
+                    TextView view = find(activity, "Invoice draft", false);
+                    runOnMainSync(() -> {
+                        AccessibilityNodeInfo node = view.createAccessibilityNodeInfo();
+                        require(view.isShown() && view.isAttachedToWindow() && node != null
+                                && node.getText() != null && "Invoice draft".contentEquals(node.getText())
+                                && node.isImportantForAccessibility() && node.isEnabled()
+                                && !node.isClickable() && !node.isFocusable() && node.isHeading(),
+                                "Invoice draft is not a plain native heading");
+                    });
+                    evidence = "Native Invoice draft heading verified.\n";
+                }
                 long frozen=seconds(activity);
                 runOnMainSync(() -> {
                     View root=activity.getWindow().getDecorView();
@@ -136,12 +178,29 @@ public final class OfflineJobAcceptance extends Instrumentation {
                     minutes.setText("5");
                 });
                 press(activity, "Business billing (unchecked: residential)");
-                find(activity, "Unsaved preview · Draft subtotal US$7.92", false);
+                requireInvoiceLiveRegion(activity, "Unsaved preview · Draft subtotal US$7.92",
+                        View.ACCESSIBILITY_LIVE_REGION_NONE);
                 press(activity, "Save invoice draft");
-                find(activity, "Saved on this phone · Draft subtotal US$7.92 · 5 billable min", false);
+                requireInvoiceLiveRegion(activity, "Saved on this phone · Draft subtotal US$7.92 · 5 billable min",
+                        View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                var invoice = getTargetContext().getNoBackupFilesDir().toPath().resolve("offline-invoice-draft.v1");
+                byte[] savedBytes = Files.readAllBytes(invoice);
+                require("96.00".equals(enterAmount(activity, "Hourly rate (USD)", "96.00", false)),
+                        "Invoice preview edit rejected");
+                requireInvoiceLiveRegion(activity, "Unsaved preview · Draft subtotal US$8.00",
+                        View.ACCESSIBILITY_LIVE_REGION_NONE);
+                require("95.00".equals(enterAmount(activity, "Hourly rate (USD)", "95.00", false)),
+                        "Invoice preview re-entry rejected");
+                requireInvoiceLiveRegion(activity, "Unsaved preview · Draft subtotal US$7.92",
+                        View.ACCESSIBILITY_LIVE_REGION_NONE);
+                require(Arrays.equals(savedBytes, Files.readAllBytes(invoice)), "Preview changed the saved invoice");
                 require(seconds(activity)==frozen, "billing cannot rewrite recorded time");
+                evidence += "Native invoice Save result is a polite live region; previews are quiet and saved bytes unchanged.\n";
+            } else if ("invoice-input".equals(stage)) {
+                evidence = verifyInvoiceInput(activity);
             } else if ("invoice-verify".equals(stage)) {
-                find(activity, "Saved on this phone · Draft subtotal US$7.92 · 5 billable min", false);
+                requireInvoiceLiveRegion(activity, "Saved on this phone · Draft subtotal US$7.92 · 5 billable min",
+                        View.ACCESSIBILITY_LIVE_REGION_NONE);
                 runOnMainSync(() -> {
                     View root=activity.getWindow().getDecorView();
                     EditText rate=(EditText)byDescription(root, "Hourly rate (USD)");
@@ -152,7 +211,21 @@ public final class OfflineJobAcceptance extends Instrumentation {
                     require(profile != null && profile.isChecked(), "business category did not survive");
                 });
             } else if ("handoff".equals(stage)) {
+                if (android.os.Build.VERSION.SDK_INT >= 28) {
+                    TextView view = find(activity, "Service handoff", false);
+                    runOnMainSync(() -> {
+                        AccessibilityNodeInfo node = view.createAccessibilityNodeInfo();
+                        require(view.isAttachedToWindow() && node != null && node.getText() != null
+                                && "Service handoff".contentEquals(node.getText())
+                                && node.isImportantForAccessibility() && node.isEnabled()
+                                && !node.isClickable() && !node.isFocusable() && node.isHeading(),
+                                "Service handoff is not a plain native heading");
+                    });
+                    evidence = "Native Service handoff heading verified.\n";
+                }
                 verifyHandoff(activity);
+                evidence += "Handoff review warned for unsaved invoice edits; export matched the unedited review bytes.\n"
+                        + "Native service handoff result exposes a polite live region.\n";
             } else if ("start".equals(stage)) {
                 find(activity, "Paused on this phone.", false);
                 TextView billing=find(activity,"Invoice draft",false);
@@ -189,7 +262,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
             } else {
                 throw new IllegalArgumentException("unknown acceptance stage");
             }
-            result.putString("stream", "\nINTA_ANDROID_ACCEPTANCE_OK " + stage + "\n");
+            result.putString("stream", "\n" + evidence + "INTA_ANDROID_ACCEPTANCE_OK " + stage + "\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {
             result.putString("stream", "\nINTA_ANDROID_ACCEPTANCE_FAILED " + stage + " " + failure + "\n");
@@ -197,17 +270,201 @@ public final class OfflineJobAcceptance extends Instrumentation {
         }
     }
 
+    // Synthetic plaintext only. Exercise Android's editing paths instead of setText,
+    // which bypasses the numeric key listener during programmatic field updates.
+    private String enterAmount(Activity activity, String field, String value, boolean paste) {
+        AtomicReference<String> visible = new AtomicReference<>();
+        runOnMainSync(() -> {
+            EditText edit = (EditText) byDescription(activity.getWindow().getDecorView(), field);
+            if (edit == null || !edit.isEnabled() || !edit.requestFocus()) return;
+            edit.selectAll();
+            if (paste) {
+                ClipboardManager clipboard = activity.getSystemService(ClipboardManager.class);
+                clipboard.setPrimaryClip(ClipData.newPlainText("INTA test amount", value));
+                if (!edit.onTextContextMenuItem(android.R.id.paste)) return;
+            } else {
+                EditorInfo info = new EditorInfo();
+                var connection = edit.onCreateInputConnection(info);
+                if (connection == null) return;
+                try {
+                    if ((info.inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_NUMBER
+                            || !connection.commitText(value, 1)) return;
+                } finally { connection.closeConnection(); }
+            }
+            visible.set(edit.getText().toString());
+        });
+        require(visible.get() != null, "Unavailable edit route: " + (paste ? "clipboard" : "IME"));
+        return visible.get();
+    }
+
+    // The unsaved preview must differ from the saved invoice so a stale Save is observable.
+    private void verifyEmptyInvoiceEdits(Activity activity, String hourly, String minutes, String save,
+            java.nio.file.Path file, byte[] original) throws Exception {
+        String preview = "Unsaved preview · Draft subtotal US$25.50";
+        require("25.50".equals(enterAmount(activity, hourly, "25.50", false))
+                && "60".equals(enterAmount(activity, minutes, "60", false)), "Unsaved setup failed");
+        find(activity, preview, false);
+        for (String field : new String[]{hourly, minutes}) {
+            String prior = field.equals(hourly) ? "25.50" : "60";
+            String warning = (field.equals(hourly) ? "Rate" : "Minutes") + " too long. Re-enter up to 10 characters.";
+            for (boolean compose : new boolean[]{false, true}) {
+                require(prior.equals(enterAmount(activity, field, "99999999999", false)), "Oversize edit changed text");
+                find(activity, warning, false);
+                AtomicReference<String> visible = new AtomicReference<>();
+                runOnMainSync(() -> {
+                    EditText edit = (EditText) byDescription(activity.getWindow().getDecorView(), field);
+                    edit.setSelection(edit.length());
+                    var connection = edit.onCreateInputConnection(new EditorInfo());
+                    if (connection == null) return;
+                    try {
+                        if (compose ? connection.setComposingText("", 1) : connection.commitText("", 1))
+                            visible.set(edit.getText().toString());
+                    } finally { connection.closeConnection(); }
+                });
+                require(prior.equals(visible.get()), "Empty IME edit failed or changed text");
+                find(activity, warning, false);
+                press(activity, save);
+                find(activity, save, true);
+                require(Arrays.equals(original, Files.readAllBytes(file)), "Empty IME edit allowed a stale invoice save");
+                find(activity, warning, false);
+                requireInvoiceFieldError(activity, hourly, minutes, field, warning);
+                require(prior.equals(enterAmount(activity, field, prior, false)), "Literal re-entry failed");
+                find(activity, preview, false);
+                requireInvoiceFieldError(activity, hourly, minutes, null, null);
+            }
+        }
+    }
+
+    private String verifyInvoiceInput(Activity activity) throws Exception {
+        final String hourly = "Hourly rate (USD)", minutes = "Billable minutes (optional)";
+        final String save = "Save invoice draft";
+        final String saved = "Saved on this phone · Draft subtotal US$7.92 · 5 billable min";
+        find(activity, saved, false);
+        find(activity, save, true);
+        long frozen = seconds(activity);
+        var file = getTargetContext().getNoBackupFilesDir().toPath().resolve("offline-invoice-draft.v1");
+        byte[] original = Files.readAllBytes(file);
+        String[][] rejected = {{"95,50", "60"}, {"95.50", "1.5"}, {"-12.35", "60"},
+                {"95.50", "-10"}, {"12.34.56", "60"}};
+        int changedText = 0, changedFile = 0, missingErrors = 0;
+        String firstDifference = "";
+        try {
+            for (boolean paste : new boolean[]{true, false}) {
+                require("95.50".equals(enterAmount(activity, hourly, "95.50", paste))
+                        && "60".equals(enterAmount(activity, minutes, "60", paste)), "Valid route failed");
+                find(activity, "Unsaved preview · Draft subtotal US$95.50", false);
+                for (String[] sample : rejected) {
+                    byte[] prior = Files.readAllBytes(file);
+                    String rate = enterAmount(activity, hourly, sample[0], paste);
+                    String duration = enterAmount(activity, minutes, sample[1], paste);
+                    if (!sample[0].equals(rate) || !sample[1].equals(duration)) {
+                        if (changedText++ == 0) firstDifference = "; " + sample[0] + " at " + sample[1]
+                                + " min became " + rate + " at " + duration + " min";
+                    }
+                    press(activity, save);
+                    find(activity, save, true); // Wait for any erroneous background write to finish.
+                    if (!Arrays.equals(prior, Files.readAllBytes(file))) changedFile++;
+                    String message = "95.50".equals(sample[0]) ? "Enter whole billable minutes (0–44,640, up to 5 digits) or leave blank."
+                            : "Enter a USD hourly rate with 1–5 whole digits and up to 2 decimal digits (e.g. 95.00).";
+                    AtomicReference<TextView> error = new AtomicReference<>();
+                    runOnMainSync(() -> error.set(search(activity.getWindow().getDecorView(), message, false)));
+                    if (error.get() == null) missingErrors++;
+                    requireInvoiceFieldError(activity, hourly, minutes, "95.50".equals(sample[0]) ? minutes : hourly, message);
+                }
+            }
+        } finally {
+            if (android.os.Build.VERSION.SDK_INT >= 28)
+                runOnMainSync(() -> activity.getSystemService(ClipboardManager.class).clearPrimaryClip());
+        }
+        require(changedText == 0 && changedFile == 0 && missingErrors == 0,
+                "10 synthetic paste/InputConnection attempts: altered text=" + changedText
+                + ", changed saved records=" + changedFile + ", missing validation=" + missingErrors + firstDifference);
+        require(Arrays.equals(original, Files.readAllBytes(file)), "Invalid amount overwrote the saved invoice");
+        verifyEmptyInvoiceEdits(activity, hourly, minutes, save, file, original);
+        require("95,50".equals(enterAmount(activity, hourly, "95,50", false))
+                && "1.5".equals(enterAmount(activity, minutes, "1.5", false)), "Rejection-order setup changed");
+        var focused = new AtomicReference<View>();
+        runOnMainSync(() -> focused.set(activity.getCurrentFocus()));
+        press(activity, save);
+        requireInvoiceFieldError(activity, hourly, minutes, hourly, "Enter a USD hourly rate with 1–5 whole digits and up to 2 decimal digits (e.g. 95.00).");
+        runOnMainSync(() -> require(focused.get() != null && activity.getCurrentFocus() == focused.get(),
+                "Validation moved input focus"));
+        require("0.5".equals(enterAmount(activity, minutes, "0.5", false)), "Unrelated edit rejected");
+        requireInvoiceFieldError(activity, hourly, minutes, hourly, "Enter a USD hourly rate with 1–5 whole digits and up to 2 decimal digits (e.g. 95.00).");
+        require("95.00".equals(enterAmount(activity, hourly, "95.00", false)), "Rate correction rejected");
+        requireInvoiceFieldError(activity, hourly, minutes, null, null);
+        press(activity, save);
+        requireInvoiceFieldError(activity, hourly, minutes, minutes, "Enter whole billable minutes (0–44,640, up to 5 digits) or leave blank.");
+        require(Arrays.equals(original, Files.readAllBytes(file)), "Ordered validation changed the saved invoice");
+        require("95.00".equals(enterAmount(activity, hourly, "95.00", false))
+                && "5".equals(enterAmount(activity, minutes, "5", false)), "Valid correction failed");
+        find(activity, "Unsaved preview · Draft subtotal US$7.92", false);
+        requireInvoiceFieldError(activity, hourly, minutes, null, null);
+        press(activity, save);
+        find(activity, saved, false);
+        require(Arrays.equals(original, Files.readAllBytes(file)) && seconds(activity) == frozen,
+                "Valid corrected invoice or recorded time changed");
+        return "Clipboard paste and InputConnection: 10 invalid attempts kept literal values and prior bytes; "
+                + "valid decimal preview and corrected Save passed, timer unchanged.\n"
+                + "4 empty IME commits/compositions kept the warning and saved bytes after Save; explicit re-entry restored the preview.\n"
+                + "Invoice Save verified native field error, rejection order, unchanged focus and clearing after correction.\n";
+    }
+
+    private void requireInvoiceLiveRegion(Activity activity, String text, int expected) {
+        TextView status = find(activity, text, false);
+        runOnMainSync(() -> {
+            AccessibilityNodeInfo node = status.createAccessibilityNodeInfo();
+            require(status.isAttachedToWindow() && status.isShown() && node != null
+                    && status.getAccessibilityLiveRegion() == expected && node.getLiveRegion() == expected,
+                    "Unexpected native invoice live region: " + text);
+        });
+    }
+
+    private void requireInvoiceFieldError(Activity activity, String hourly, String minutes, String invalid, String message) {
+        runOnMainSync(() -> {
+            View root = activity.getWindow().getDecorView();
+            for (String field : new String[]{hourly, minutes}) {
+                EditText edit = (EditText) byDescription(root, field);
+                require(edit != null && edit.isAttachedToWindow(), "Missing native invoice field");
+                AccessibilityNodeInfo node = edit.createAccessibilityNodeInfo();
+                boolean expected = field.equals(invalid);
+                CharSequence error = node == null ? null : node.getError();
+                require(node != null && node.isEditable() && field.equals(node.getContentDescription())
+                        && node.isContentInvalid() == expected
+                        && (expected ? error != null && message.contentEquals(error) : error == null),
+                        "Unexpected native invoice field error: " + field);
+            }
+        });
+    }
+
     private void verifyHandoff(Activity activity) throws Exception {
         long recorded = seconds(activity);
         verifyTextExport(activity, "Review handoff export", "Reviewed handoff saved.", report ->
             require(report.startsWith("INTA service handoff\n") && report.contains("[x] Confirm scope and back up")
                 && report.contains("Billing profile: Business") && report.contains("Billable minutes: 5")
-                && report.contains("Draft subtotal: 7.92"), "unexpected handoff contents"));
+                && report.contains("Draft subtotal: 7.92"), "unexpected handoff contents"), () -> {
+            runOnMainSync(() -> ((EditText) byDescription(activity.getWindow().getDecorView(),
+                    "Hourly rate (USD)")).setText("120.00"));
+            find(activity, "Unsaved preview · Draft subtotal US$10.00", false);
+        });
         require(seconds(activity) == recorded, "export altered the source timer");
+        TextView status = find(activity, "Reviewed handoff saved.", false);
+        runOnMainSync(() -> {
+            AccessibilityNodeInfo node = status.createAccessibilityNodeInfo();
+            require(status.isAttachedToWindow() && node != null
+                    && status.getAccessibilityLiveRegion() == View.ACCESSIBILITY_LIVE_REGION_POLITE
+                    && node.getLiveRegion() == View.ACCESSIBILITY_LIVE_REGION_POLITE,
+                    "service handoff result is not a polite native live region");
+        });
     }
 
     private void verifyTextExport(Activity activity, String button, String completed,
             java.util.function.Consumer<String> checkReport) throws Exception {
+        verifyTextExport(activity, button, completed, checkReport, null);
+    }
+
+    private void verifyTextExport(Activity activity, String button, String completed,
+            java.util.function.Consumer<String> checkReport, Runnable editAfterReviewCancel) throws Exception {
         var resolver = getTargetContext().getContentResolver();
         ContentValues file = new ContentValues();
         file.put(MediaStore.Downloads.DISPLAY_NAME, "inta-ci-handoff-" + SystemClock.elapsedRealtime() + ".txt");
@@ -222,29 +479,60 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 bytes.write(original);
             }
             press(activity, button);
+            String savedPreview = editAfterReviewCancel == null ? null : handoffReviewMessage();
+            if (savedPreview != null) {
+                require(savedPreview.startsWith("INTA service handoff\n"), "unedited handoff review added a warning");
+                checkReport.accept(savedPreview);
+            }
             clickDialog("Cancel", "android:id/button2");
             find(activity, button, true);
             try (InputStream bytes = resolver.openInputStream(uri)) {
                 require(bytes != null && Arrays.equals(bytes.readAllBytes(), original), "cancel changed the test file");
             }
+            if (editAfterReviewCancel != null) editAfterReviewCancel.run();
             IntentFilter create = new IntentFilter(Intent.ACTION_CREATE_DOCUMENT, "text/plain");
             create.addCategory(Intent.CATEGORY_OPENABLE);
             var monitor = addMonitor(create,
                     new ActivityResult(Activity.RESULT_OK, new Intent().setData(uri)), true);
             try {
                 press(activity, button);
+                if (savedPreview != null) {
+                    require(("Unsaved invoice edits are not included in this export.\n\n" + savedPreview)
+                            .equals(handoffReviewMessage()), "handoff warning or saved preview differs after an unsaved edit");
+                }
                 clickDialog("Choose save location", "android:id/button1");
                 find(activity, completed, false);
                 require(monitor.getHits() == 1, "Android create-document action was not launched");
             } finally { removeMonitor(monitor); }
             try (InputStream bytes = resolver.openInputStream(uri)) {
                 require(bytes != null, "document provider did not return an export");
-                String report = new String(bytes.readAllBytes(), StandardCharsets.UTF_8);
-                checkReport.accept(report);
+                byte[] exported = bytes.readAllBytes();
+                if (savedPreview != null)
+                    require(Arrays.equals(exported, savedPreview.getBytes(StandardCharsets.UTF_8)),
+                            "a review-only warning or unsaved invoice edits changed the exported bytes");
+                checkReport.accept(new String(exported, StandardCharsets.UTF_8));
             }
         } finally {
             resolver.delete(uri, null, null);
         }
+    }
+
+    private String handoffReviewMessage() {
+        var automation = getUiAutomation();
+        var service = automation.getServiceInfo();
+        service.flags |= AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
+        automation.setServiceInfo(service);
+        long deadline = SystemClock.uptimeMillis() + 8000;
+        do {
+            AccessibilityNodeInfo root = automation.getRootInActiveWindow();
+            if (root != null) {
+                for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByViewId("android:id/message")) {
+                    if (node.getText() != null) return node.getText().toString();
+                }
+            }
+            SystemClock.sleep(100);
+        } while (SystemClock.uptimeMillis() < deadline);
+        throw new AssertionError("missing service handoff review message");
     }
 
     private void awaitProfile(Activity activity, int expected) {
@@ -306,10 +594,121 @@ public final class OfflineJobAcceptance extends Instrumentation {
         throw new AssertionError("appearance option was not visible: " + name);
     }
 
-    private void verifyDiagnosticImport(Activity activity) throws Exception {
+    private static final String PAIRING_ENDED = "The previous pairing ended when this screen reopened. "
+            + "Create a new pairing, then export a new report on the PC.";
+
+    private boolean inDocumentsUi() {
+        var root = getUiAutomation().getRootInActiveWindow();
+        if (root == null) return false;
+        String name = String.valueOf(root.getPackageName());
+        return "com.android.documentsui".equals(name) || "com.google.android.documentsui".equals(name);
+    }
+
+    private static void awaitDiagnostic(String what, java.util.function.BooleanSupplier ready) {
+        long deadline = SystemClock.uptimeMillis() + 12_000;
+        do {
+            if (ready.getAsBoolean()) return;
+            SystemClock.sleep(100);
+        } while (SystemClock.uptimeMillis() < deadline);
+        throw new AssertionError("Timed out: " + what);
+    }
+
+    private void cancelDiagnosticPicker(Activity activity) {
+        require(inDocumentsUi(), "No system picker to cancel");
+        for (int i = 0; i < 4 && inDocumentsUi(); i++) {
+            require(getUiAutomation().performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK),
+                    "Could not cancel the system picker");
+            SystemClock.sleep(650);
+        }
+        awaitDiagnostic("diagnostics screen after cancellation", () -> {
+            var focused = new AtomicReference<Boolean>();
+            runOnMainSync(() -> focused.set(activity.hasWindowFocus()));
+            return focused.get();
+        });
+    }
+
+    private Activity verifyDiagnosticRecovery(Activity initial) {
+        require(android.os.Build.VERSION.SDK_INT == 36 && "ranchu".equals(android.os.Build.HARDWARE),
+                "Requires the disposable API 36 emulator");
+        press(initial, "Create one-time pairing");
+        clickDialog("Create pairing", "android:id/button1");
+        press(initial, "Choose encrypted report");
+        awaitDiagnostic("system picker", this::inDocumentsUi);
+        cancelDiagnosticPicker(initial);
+        require(enabled(initial, "Choose encrypted report") && enabled(initial, "Revoke pairing"),
+                "Ordinary cancel ended the pairing");
+        runOnMainSync(() -> require(((TextView) initial.getWindow().getDecorView().findViewWithTag("pairing-code"))
+                .length() > 0, "Ordinary cancel cleared the pairing code"));
+
+        // Advance only the disposable Activity's monotonic deadline while the
+        // real picker owns focus. Never change guest/host clocks or read a key.
+        press(initial, "Choose encrypted report");
+        awaitDiagnostic("system picker before simulated expiry", this::inDocumentsUi);
+        runOnMainSync(() -> {
+            try {
+                java.lang.reflect.Field expiry = initial.getClass().getDeclaredField("expiresElapsed");
+                expiry.setAccessible(true);
+                expiry.setLong(initial, SystemClock.elapsedRealtime() - 1L);
+            } catch (ReflectiveOperationException error) {
+                throw new AssertionError("Could not simulate the diagnostic deadline", error);
+            }
+        });
+        cancelDiagnosticPicker(initial);
+        find(initial, "Pairing expired. Create another pairing to receive a new report.", false);
+        require(!enabled(initial, "Choose encrypted report") && !enabled(initial, "Revoke pairing")
+                && enabled(initial, "Create one-time pairing"), "Expired picker return left controls active");
+        runOnMainSync(() -> require(((TextView) initial.getWindow().getDecorView().findViewWithTag("pairing-code"))
+                .length() == 0, "Expired picker return left the code visible"));
+        press(initial, "Create one-time pairing");
+        clickDialog("Create pairing", "android:id/button1");
+        require(enabled(initial, "Choose encrypted report") && enabled(initial, "Revoke pairing"),
+                "Fresh pairing did not recover after expiry");
+        Bundle expiryProof = new Bundle();
+        expiryProof.putString("stream", "\nAPI 36 diagnostic expired picker: simulated elapsed deadline, real cancel return, cleared code, fresh pairing ready.\n");
+        sendStatus(1, expiryProof);
+
+        // Observe the original screen stopping under real DocumentsUI. Store no code, file or URI.
+        var watch = new android.app.Application.ActivityLifecycleCallbacks() {
+            volatile boolean stopped, saved, destroyed;
+            volatile Activity replacement;
+            @Override public void onActivityPostSaveInstanceState(Activity a, Bundle state) {
+                if (a == initial) saved = state.getBoolean("pairing-ended");
+            }
+            @Override public void onActivityPostCreated(Activity a, Bundle state) {
+                if (a != initial && a.getClass() == initial.getClass()) replacement = a;
+            }
+            @Override public void onActivityStopped(Activity a) { if (a == initial) stopped = true; }
+            @Override public void onActivityDestroyed(Activity a) { if (a == initial) destroyed = true; }
+            @Override public void onActivityCreated(Activity a, Bundle state) { }
+            @Override public void onActivityStarted(Activity a) { }
+            @Override public void onActivityResumed(Activity a) { }
+            @Override public void onActivityPaused(Activity a) { }
+            @Override public void onActivitySaveInstanceState(Activity a, Bundle state) { }
+        };
+        initial.getApplication().registerActivityLifecycleCallbacks(watch);
+        try {
+            press(initial, "Choose encrypted report");
+            awaitDiagnostic("stopped pairing under picker", () -> watch.stopped && watch.saved && inDocumentsUi());
+            runOnMainSync(initial::recreate);
+            awaitDiagnostic("replacement diagnostic screen", () -> watch.destroyed && watch.replacement != null);
+            Activity fresh = watch.replacement;
+            cancelDiagnosticPicker(fresh);
+            find(fresh, PAIRING_ENDED, false);
+            require(!enabled(fresh, "Choose encrypted report") && !enabled(fresh, "Revoke pairing")
+                    && enabled(fresh, "Create one-time pairing"), "Previous pairing remained active");
+            runOnMainSync(() -> require(((TextView) fresh.getWindow().getDecorView().findViewWithTag("pairing-code"))
+                    .length() == 0, "Previous code remained visible"));
+            return fresh;
+        } finally { initial.getApplication().unregisterActivityLifecycleCallbacks(watch); }
+    }
+
+    private void verifyDiagnosticImport(Activity initial) throws Exception {
+        Activity activity = verifyDiagnosticRecovery(initial);
         press(activity,"Create one-time pairing");
         clickDialog("Create pairing","android:id/button1");
         find(activity,"Choose encrypted report",true);
+        runOnMainSync(() -> require(search(activity.getWindow().getDecorView(), PAIRING_ENDED, false) == null,
+                "New pairing still shows an interruption"));
         var code=new AtomicReference<String>();
         runOnMainSync(() -> code.set(((TextView)activity.getWindow().getDecorView().findViewWithTag("pairing-code")).getText().toString()));
         String[] parts=code.get().split("\\.");
@@ -343,6 +742,10 @@ public final class OfflineJobAcceptance extends Instrumentation {
             press(activity,"Create one-time pairing");clickDialog("Create pairing","android:id/button1");
             press(activity,"Revoke pairing");require(!enabled(activity,"Choose encrypted report"),"Revoked pairing still active");
         } finally {require(resolver.delete(uri,null,null)==1,"Could not release fixture");}
+        Bundle proof = new Bundle();
+        proof.putString("stream", "\nAPI 36 diagnostic DocumentsUI: ordinary cancel kept pairing; stopped recreation "
+                + "cleared code and showed recovery; fresh synthetic import consumed the new pairing, revoke passed.\n");
+        sendStatus(1, proof);
     }
 
     private void clickDialog(String name, String buttonId) {
@@ -404,10 +807,10 @@ public final class OfflineJobAcceptance extends Instrumentation {
     private void verifyUpgrade(Activity job) {
         String a = "Upgrade fixture A", b = "Upgrade fixture B";
         switch (stage) {
-            case "upgrade-create-a": selectUpgradeJob(job, a, true); return;
-            case "upgrade-create-b": selectUpgradeJob(job, b, true); return;
-            case "upgrade-select-a": selectUpgradeJob(job, a, false); return;
-            case "upgrade-return": selectUpgradeJob(job, "Repair job", false); return;
+            case "upgrade-create-a": selectVerifiedUpgradeJob(job, a, true); return;
+            case "upgrade-create-b": selectVerifiedUpgradeJob(job, b, true); return;
+            case "upgrade-select-a": selectVerifiedUpgradeJob(job, a, false); return;
+            case "upgrade-return": selectVerifiedUpgradeJob(job, "Repair job", false); return;
             default: break;
         }
         boolean second = stage.endsWith("-b");
@@ -484,8 +887,25 @@ public final class OfflineJobAcceptance extends Instrumentation {
         } finally { removeMonitor(monitor); }
     }
 
+    private boolean repairJobsHeadingVerified;
+
     private void selectUpgradeJob(Activity job, String name, boolean create) {
+        selectUpgradeJob(job, name, create, null);
+    }
+
+    private void selectUpgradeJob(Activity job, String name, boolean create, UpgradeSelectionObserver observer) {
         Activity list = openFrom(job, "Switch or create job", "com.inta.mobile.JobsActivity");
+        if ("upgrade-select-a".equals(stage) && android.os.Build.VERSION.SDK_INT >= 28) {
+            TextView title = find(list, "Repair jobs", false);
+            runOnMainSync(() -> {
+                AccessibilityNodeInfo node = title.createAccessibilityNodeInfo();
+                require(title.isAttachedToWindow() && node != null && node.getText() != null
+                        && "Repair jobs".contentEquals(node.getText()) && node.isImportantForAccessibility()
+                        && node.isEnabled() && !node.isClickable() && !node.isFocusable() && node.isHeading(),
+                        "Repair jobs title is not a plain native heading");
+            });
+            repairJobsHeadingVerified = true;
+        }
         if (create) {
             runOnMainSync(() -> ((EditText) byDescription(list.getWindow().getDecorView(), "New job name")).setText(name));
             press(list, "Create job");
@@ -495,6 +915,148 @@ public final class OfflineJobAcceptance extends Instrumentation {
         long deadline = SystemClock.elapsedRealtime() + 5000;
         while (!list.isFinishing() && !list.isDestroyed() && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(50);
         require(list.isFinishing() || list.isDestroyed(), "upgrade job selection did not finish");
+        if (observer != null) observer.confirm(deadline);
+    }
+
+    private void selectVerifiedUpgradeJob(Activity original, String name, boolean create) {
+        UpgradeSelectionObserver observer = new UpgradeSelectionObserver(original, name, create);
+        Application app = original.getApplication();
+        app.registerActivityLifecycleCallbacks(observer);
+        try {
+            selectUpgradeJob(original, name, create, observer);
+        } finally {
+            app.unregisterActivityLifecycleCallbacks(observer);
+        }
+    }
+
+    private static final class FixtureSelection {
+        final String id;
+        final java.util.Map<String, String> names;
+
+        FixtureSelection(String id, java.util.Map<String, String> names) {
+            this.id = id;
+            this.names = names;
+        }
+
+        String uniqueId(String title) {
+            String found = null;
+            for (var item : names.entrySet()) {
+                if (!title.equals(item.getValue())) continue;
+                require(found == null, "duplicate synthetic upgrade fixture title");
+                found = item.getKey();
+            }
+            return found;
+        }
+
+        boolean confirms(FixtureSelection before, String title, boolean create, FixtureSelection resumed) {
+            if (id == null || !id.equals(uniqueId(title)) || !id.equals(resumed.id)
+                    || !names.equals(resumed.names)) return false;
+            if ("Repair job".equals(title) && !"original".equals(id)) return false;
+            if (!create) return id.equals(before.uniqueId(title)) && names.equals(before.names);
+            return !before.names.containsKey(id) && before.uniqueId(title) == null
+                    && names.size() == before.names.size() + 1 && names.entrySet().containsAll(before.names.entrySet());
+        }
+    }
+
+    private static FixtureSelection fixtureSelection(Object book) throws ReflectiveOperationException {
+        var current = book.getClass().getDeclaredField("current");
+        var jobs = book.getClass().getDeclaredField("jobs");
+        current.setAccessible(true);
+        jobs.setAccessible(true);
+        Object rows = jobs.get(book);
+        require(rows instanceof java.util.Map<?, ?>, "invalid synthetic upgrade fixture index");
+        var names = new java.util.LinkedHashMap<String, String>();
+        for (var item : ((java.util.Map<?, ?>) rows).entrySet()) {
+            require(item.getKey() instanceof String && item.getValue() instanceof String,
+                    "invalid synthetic upgrade fixture identity");
+            names.put((String) item.getKey(), (String) item.getValue());
+        }
+        String id = (String) current.get(book);
+        require(id != null && names.containsKey(id), "missing selected synthetic fixture identity");
+        return new FixtureSelection(id, names);
+    }
+
+    private final class UpgradeSelectionObserver implements Application.ActivityLifecycleCallbacks {
+        private final Activity original;
+        private final String name;
+        private final boolean create;
+        private final FixtureSelection before;
+        private final AtomicReference<Activity> resumed = new AtomicReference<>();
+
+        UpgradeSelectionObserver(Activity original, String name, boolean create) {
+            this.original = original;
+            this.name = name;
+            this.create = create;
+            before = savedSelection(false);
+            String first = before.uniqueId("Upgrade fixture A");
+            String second = before.uniqueId("Upgrade fixture B");
+            boolean hasOriginal = "original".equals(before.uniqueId("Repair job"));
+            boolean expected = create && "Upgrade fixture A".equals(name)
+                    ? before.names.size() == 1 && "original".equals(before.id)
+                    : create && "Upgrade fixture B".equals(name)
+                    ? before.names.size() == 2 && before.id.equals(first) && second == null
+                    : !create && before.names.size() == 3 && first != null && second != null
+                    && ("Upgrade fixture A".equals(name) && before.id.equals(second)
+                            || "Repair job".equals(name) && before.id.equals(first));
+            require(hasOriginal && expected, "unexpected pre-selection synthetic upgrade fixture");
+        }
+
+        private FixtureSelection savedSelection(boolean requireIndex) {
+            var root = getTargetContext().getNoBackupFilesDir().toPath();
+            require(!requireIndex || Files.isRegularFile(root.resolve("job-book.v1")),
+                    "synthetic upgrade fixture index missing after selection");
+            try {
+                var type = getTargetContext().getClassLoader().loadClass("com.inta.mobile.JobBook");
+                var read = type.getDeclaredMethod("read", java.nio.file.Path.class);
+                read.setAccessible(true);
+                return fixtureSelection(read.invoke(null, root));
+            } catch (ReflectiveOperationException invalid) {
+                throw new AssertionError("could not read the synthetic upgrade fixture selection");
+            }
+        }
+
+        void confirm(long deadline) {
+            while (SystemClock.elapsedRealtime() < deadline) {
+                Activity next = resumed.get();
+                if (next != null) {
+                    AtomicReference<FixtureSelection> observed = new AtomicReference<>();
+                    runOnMainSync(() -> {
+                        if (resumed.get() != next || next.isFinishing() || next.isDestroyed()
+                                || !next.hasWindowFocus()) return;
+                        try {
+                            var book = next.getClass().getDeclaredField("book");
+                            var title = next.getClass().getDeclaredField("jobTitle");
+                            book.setAccessible(true);
+                            title.setAccessible(true);
+                            TextView view = (TextView) title.get(next);
+                            Object loaded = book.get(next);
+                            if (loaded != null && view != null && view.isShown() && name.contentEquals(view.getText()))
+                                observed.set(fixtureSelection(loaded));
+                        } catch (ReflectiveOperationException incompatible) {
+                            throw new AssertionError("could not observe the resumed synthetic job");
+                        }
+                    });
+                    if (observed.get() != null) {
+                        require(savedSelection(true).confirms(before, name, create, observed.get()) && resumed.get() == next,
+                                "saved and resumed upgrade fixture IDs did not match");
+                        return;
+                    }
+                }
+                SystemClock.sleep(50);
+            }
+            throw new AssertionError("a fresh JobActivity did not resume with the selected synthetic fixture");
+        }
+
+        @Override public void onActivityResumed(Activity activity) {
+            if (activity != original && activity.getClass() == original.getClass()) resumed.set(activity);
+        }
+
+        @Override public void onActivityPaused(Activity activity) { resumed.compareAndSet(activity, null); }
+        @Override public void onActivityCreated(Activity activity, Bundle state) { }
+        @Override public void onActivityStarted(Activity activity) { }
+        @Override public void onActivityStopped(Activity activity) { }
+        @Override public void onActivitySaveInstanceState(Activity activity, Bundle state) { }
+        @Override public void onActivityDestroyed(Activity activity) { resumed.compareAndSet(activity, null); }
     }
 
     private static final String BILLING_WARNING = "Unverified time was excluded. Review billable minutes.";
@@ -618,6 +1180,24 @@ public final class OfflineJobAcceptance extends Instrumentation {
         });
     }
 
+    private void verifyJobHeadings(Activity activity) {
+        String[] labels = {"Repair job", "PC status", "Technician checklist",
+                "Offline · No live connection to the PC", "0 of 6 complete"};
+        runOnMainSync(() -> {
+            View root = activity.getWindow().getDecorView();
+            for (int index = 0; index < labels.length; index++) {
+                String label = labels[index];
+                TextView view = search(root, label, false);
+                require(view != null && view.isAttachedToWindow(), "missing attached native text: " + label);
+                AccessibilityNodeInfo node = view.createAccessibilityNodeInfo();
+                require(node != null && node.getText() != null && label.contentEquals(node.getText())
+                        && node.isImportantForAccessibility() && node.isEnabled()
+                        && !node.isClickable() && !node.isFocusable()
+                        && node.isHeading() == (index < 3), "unexpected heading semantics: " + label);
+            }
+        });
+    }
+
     private boolean checked(Activity activity) {
         TextView view = find(activity, "Confirm scope and back up", false);
         AtomicReference<Boolean> result = new AtomicReference<>(false);
@@ -644,6 +1224,57 @@ public final class OfflineJobAcceptance extends Instrumentation {
             SystemClock.sleep(100);
         } while (SystemClock.uptimeMillis() < deadline);
         throw new AssertionError("missing native text: " + text);
+    }
+
+    private void verifyElapsedClockLayout(Activity activity) {
+        runOnMainSync(() -> {
+            TextView clock = search(activity.getWindow().getDecorView(), "", true);
+            require(clock != null && clock.isAttachedToWindow(), "missing elapsed clock");
+            CharSequence text = clock.getText();
+            int left = clock.getLeft(), top = clock.getTop();
+            int right = clock.getRight(), bottom = clock.getBottom();
+            int originalWidth = clock.getMeasuredWidth(), originalHeight = clock.getMeasuredHeight();
+            float density = clock.getResources().getDisplayMetrics().density;
+            try {
+                int narrow = Math.round(160 * density);
+                int wide = Math.round(500 * density);
+                int max = clock.getAutoSizeMaxTextSize();
+                require(clock.getAutoSizeTextType() == TextView.AUTO_SIZE_TEXT_TYPE_UNIFORM
+                        && max > 0, "elapsed clock is not configured to fit narrow widths");
+                layoutClock(clock, narrow);
+                float narrowSize = clock.getTextSize();
+                requireClockFits(clock, text);
+                require(narrowSize < max, "elapsed clock did not shrink at narrow width");
+                layoutClock(clock, wide);
+                requireClockFits(clock, text);
+                require(Math.abs(clock.getTextSize() - max) <= 1f && clock.getTextSize() > narrowSize,
+                        "elapsed clock did not restore its normal text size");
+            } finally {
+                clock.measure(View.MeasureSpec.makeMeasureSpec(originalWidth, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(originalHeight, View.MeasureSpec.EXACTLY));
+                clock.layout(left, top, right, bottom);
+                clock.requestLayout();
+            }
+        });
+        waitForIdleSync();
+    }
+
+    private static void layoutClock(TextView clock, int width) {
+        for (int pass = 0; pass < 2; pass++) {
+            clock.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            clock.layout(0, 0, width, clock.getMeasuredHeight());
+        }
+    }
+
+    private static void requireClockFits(TextView clock, CharSequence text) {
+        var layout = clock.getLayout();
+        int available = clock.getWidth() - clock.getCompoundPaddingLeft() - clock.getCompoundPaddingRight();
+        require(text.toString().contentEquals(clock.getText()) && layout != null
+                && layout.getLineCount() == 1 && layout.getLineEnd(0) == text.length()
+                && layout.getEllipsisCount(0) == 0
+                && clock.getPaint().measureText(text.toString()) <= available + 1f,
+                "elapsed clock value was clipped or changed");
     }
 
     private long seconds(Activity activity) {

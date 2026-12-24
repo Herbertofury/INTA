@@ -373,7 +373,15 @@ def main():
             else:
                 responses.put((result, None, completed))
 
-        threading.Thread(target=worker, daemon=True).start()
+        task = None
+        try:
+            task = threading.Thread(target=worker, daemon=True)
+            task.start()
+        except (RuntimeError, OSError):
+            # Only report a definite non-start. A started worker keeps its identifier
+            # even after exit; leave an unknown state to the existing result poll.
+            if task is None or getattr(task, "ident", ...) is None:
+                responses.put((None, "This action could not start. Try again or restart this app.", None))
         root.after(150, collect)
 
     def ventoy():
@@ -388,8 +396,9 @@ def main():
         def confirm(device):
             summary = (f"{device['model']}   |   {device['capacity'] / 2**30:.1f} GiB   |   USB\n"
                        f"Disk {device['disk']}, partition 1 at {device['root']}\n{device['id']}\n\n"
-                       f"Install or replace {Path(source).name} on this device?")
-            if messagebox.askokcancel("Confirm Ventoy USB", summary):
+                       f"Source ISO (quoted path): {source!r}\n\n"
+                       "Install or replace this ISO on this device?")
+            if messagebox.askokcancel("Confirm Ventoy USB", summary, default="cancel"):
                 run("Copying and reading back the ISO", copy_to_ventoy, Path(source), Path(target), device["id"])
         run("Identifying the USB disk", selected_volume, Path(target), completed=confirm)
 
@@ -398,7 +407,8 @@ def main():
         if source:
             def check():
                 entry = verify_iso(Path(source), image_digest(Path(source)))
-                return f"SHA-256 matched. Boot entries: {', '.join(entry['bootEntries'])}."
+                return (f"SHA-256 matched. Boot entries found: {', '.join(entry['bootEntries'])}. "
+                        "This check did not boot the image.")
             run("Checking ISO", check)
 
     def rufus():

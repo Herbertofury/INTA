@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using System.Text.Json.Serialization;
 using Microsoft.Win32.SafeHandles;
 
 namespace INTA.LocalAgent;
@@ -47,9 +48,16 @@ internal sealed class AllocationSummary
     }
 }
 
-internal sealed record AllocationReceipt(long ObservedAllocationBytes, int IdentifiedFiles, int RepeatedPathnames,
-    int UnavailablePathnames, int ConflictingIdentities, int FilesWithUnseenAliases, long AllocationWithUnseenAliases,
-    bool Partial, bool ReclaimableSpaceInferred);
+internal sealed record AllocationReceipt(
+    [property: JsonRequired] long ObservedAllocationBytes,
+    [property: JsonRequired] int IdentifiedFiles,
+    [property: JsonRequired] int RepeatedPathnames,
+    [property: JsonRequired] int UnavailablePathnames,
+    [property: JsonRequired] int ConflictingIdentities,
+    [property: JsonRequired] int FilesWithUnseenAliases,
+    [property: JsonRequired] long AllocationWithUnseenAliases,
+    [property: JsonRequired] bool Partial,
+    [property: JsonRequired] bool ReclaimableSpaceInferred);
 
 [SupportedOSPlatform("windows")]
 internal static class WindowsAllocation
