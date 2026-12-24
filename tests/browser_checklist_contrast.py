@@ -4,9 +4,87 @@ import argparse
 import base64
 import json
 import sys
+import tempfile
+import threading
+from contextlib import contextmanager
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import quote, urlsplit
 
 from playwright.sync_api import Error, expect, sync_playwright
+
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+@contextmanager
+def local_server(root):
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=str(root)))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def isolated_context(browser, uri, width, touch, theme, external):
+    target = urlsplit(uri)
+    file_origin = target.scheme == "file"
+    ctx = browser.new_context(
+        viewport={"width": width, "height": 844}, has_touch=touch, is_mobile=touch,
+        offline=file_origin, service_workers="block", forced_colors="active",
+        color_scheme=theme, reduced_motion="reduce", accept_downloads=False,
+    )
+    if not file_origin:
+        assert target.scheme == "http" and target.hostname == "127.0.0.1"
+        def local_only(route):
+            addressed = urlsplit(route.request.url)
+            if (addressed.scheme, addressed.netloc) == (target.scheme, target.netloc) and route.request.method == "GET":
+                return route.continue_()
+            external.append("non-loopback or non-GET request")
+            route.abort()
+        ctx.route("**/*", local_only)
+    return ctx
+
+
+def plain_reload_control(browser, uri, width, touch, theme):
+    """Synthetic storage only: compare plain rapid reloads independent of any Hub code."""
+    external = []
+    control = {"origin": urlsplit(uri).scheme, "width": width, "theme": theme,
+               "rounds": 10, "retained": 0, "missing": 0, "other": 0, "error": 0,
+               "session_missing": 0}
+    with isolated_context(browser, uri, width, touch, theme, external) as ctx:
+        page = ctx.new_page()
+        page.goto(uri)
+        page.evaluate("sessionStorage.setItem('inta-ci:plain-session', 'fixture')")
+        for serial in range(control["rounds"]):
+            before = page.evaluate("""value => {
+              try {
+                localStorage.setItem('inta-ci:plain-local', value);
+                return localStorage.getItem('inta-ci:plain-local') === value;
+              } catch (_) { return false; }
+            }""", str(serial))
+            page.reload()
+            result = page.evaluate("""value => {
+              let status = 'error', session = false;
+              try {
+                const item = localStorage.getItem('inta-ci:plain-local');
+                status = item === value ? 'retained' : item === null ? 'missing' : 'other';
+                session = sessionStorage.getItem('inta-ci:plain-session') === 'fixture';
+              } catch (_) {}
+              return {status,session};
+            }""", str(serial))
+            control[result["status"] if before else "error"] += 1
+            control["session_missing"] += int(not result["session"])
+        assert not external, external
+    # This is a browser control, not an assertion that application persistence is fixed.
+    # The real checklist assertion below remains strict for both origins.
+    print("CHECKLIST_STORAGE_CONTROL " + json.dumps(control, sort_keys=True), flush=True)
 
 
 def mark_is_painted(tick):
@@ -47,7 +125,16 @@ def reload_probe(page):
                 'step:anchor:step-closeout-drivers', 'step:anchor:step-closeout-billing'];
               const inputs = [0, 3, 7].map(index =>
                 document.querySelectorAll('.mission-check > input')[index]?.checked ?? null);
-              const result = { storage, read: 'ok', marks: [null, null, null], inputs };
+              const result = { storage, read: 'ok', marks: [null, null, null], inputs,
+                localProbe: 'unknown', sessionProbe: 'unknown' };
+              try {
+                result.localProbe = localStorage.getItem('inta-ci:checklist-local') === 'fixture'
+                  ? 'retained' : 'missing';
+              } catch (_) { result.localProbe = 'error'; }
+              try {
+                result.sessionProbe = sessionStorage.getItem('inta-ci:checklist-session') === 'fixture'
+                  ? 'retained' : 'missing';
+              } catch (_) { result.sessionProbe = 'error'; }
               let raw;
               try {
                 raw = localStorage.getItem('inta:job-checklists:v1');
@@ -108,6 +195,7 @@ def check_marks(page, touch, inspect=mark_is_painted, *, theme=None):
                     "width": (page.viewport_size or {}).get("width"),
                     "theme": theme if theme in ("light", "dark") else "unknown",
                     "same_url": page.url == original_url,
+                    "origin": urlsplit(original_url).scheme,
                     "before": before,
                     "after": reload_probe(page),
                 }, sort_keys=True),
@@ -125,19 +213,22 @@ def check_marks(page, touch, inspect=mark_is_painted, *, theme=None):
 
 
 def check(browser, uri, width, touch, theme):
-    ctx = browser.new_context(
-        viewport={"width": width, "height": 844}, has_touch=touch, is_mobile=touch,
-        offline=True, service_workers="block", forced_colors="active",
-        color_scheme=theme, reduced_motion="reduce", accept_downloads=False,
-    )
+    external = []
+    ctx = isolated_context(browser, uri, width, touch, theme, external)
     try:
         ctx.add_init_script(f"localStorage.setItem('inta:theme:v1', '\"{theme}\"')")
         page = ctx.new_page()
-        errors, external = [], []
+        errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
-        page.on("request", lambda request: external.append(request.url)
-                if request.url.startswith(("https://", "http://")) else None)
+        if urlsplit(uri).scheme == "file":
+            page.on("request", lambda request: external.append("remote request")
+                    if request.url.startswith(("https://", "http://")) else None)
         page.goto(uri)
+        # Seed unrelated fixed test sentinels once; never write a checklist key.
+        page.evaluate("""() => {
+          try { localStorage.setItem('inta-ci:checklist-local','fixture'); } catch (_) {}
+          try { sessionStorage.setItem('inta-ci:checklist-session','fixture'); } catch (_) {}
+        }""")
         expect(page.locator("html")).to_have_attribute("data-theme", theme)
         assert page.evaluate("matchMedia('(forced-colors: active)').matches")
         check_marks(page, touch, theme=theme)
@@ -154,9 +245,22 @@ def main():
     with sync_playwright() as runtime:
         browser = runtime.chromium.launch(executable_path=args.browser)
         try:
-            for width, touch in ((390, True), (1280, False)):
-                for theme in ("light", "dark"):
-                    check(browser, args.html.resolve().as_uri() + "#checklist", width, touch, theme)
+            html = args.html.resolve()
+            scenarios = ((390, True, "light"), (390, True, "dark"),
+                         (1280, False, "light"), (1280, False, "dark"))
+            with tempfile.TemporaryDirectory(prefix="inta-storage-control-") as tmp:
+                fixture = Path(tmp) / "plain.html"
+                fixture.write_text("<!doctype html><title>INTA synthetic storage control</title>", encoding="utf8")
+                with local_server(fixture.parent) as origin:
+                    for uri in (fixture.as_uri(), origin + "/plain.html"):
+                        for width, touch, theme in scenarios:
+                            plain_reload_control(browser, uri, width, touch, theme)
+            with local_server(html.parent) as origin:
+                for width, touch, theme in scenarios:
+                    check(browser, origin + "/" + quote(html.name) + "#checklist", width, touch, theme)
+            print("PASS hosted checklist: visible marks and precise saved state after same-origin reload.", flush=True)
+            for width, touch, theme in scenarios:
+                check(browser, html.as_uri() + "#checklist", width, touch, theme)
         finally:
             browser.close()
     print("PASS forced-colors checklist: visible marks follow keyboard and touch state after reload.")
