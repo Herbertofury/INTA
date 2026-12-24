@@ -152,7 +152,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 awaitProfile(activity, 0);
             } else if (reflowDraft != null) {
                 verifyDraftActionReflow(activity, reflowDraft, stage.endsWith("-large"));
-                evidence = "Native repair draft actions: narrow/wide and RTL geometry, complete labels, retained focus, touch cancel and reorder at "
+                evidence = "Native repair draft actions: narrow/wide LTR and isolated RTL geometry, complete labels, retained focus, touch cancel and reorder at "
                     + (stage.endsWith("-large") ? "200%" : "100%") + " font scale.\n";
             } else if (saveDraft != null) {
                 boolean correcting = stage.endsWith("-correction");
@@ -762,17 +762,46 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 requireDraftActionFits(row, up, "Up");
                 requireDraftActionFits(row, down, "Down");
                 requireDraftActionFits(row, remove, "Remove");
+                // Android ignores explicit RTL direction unless the application
+                // advertises RTL support. The shipped app currently does not.
+                // Verify that baseline, then opt in only this in-process test
+                // instance long enough to exercise the real row's RTL layout.
+                var info = row.getContext().getApplicationInfo();
+                int oldFlags = info.flags;
+                require((oldFlags & android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL) == 0,
+                    "shipped RTL policy changed; qualify the application-wide layout separately");
                 row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
                 layoutDraftRow(row, wide);
-                require(row.getOrientation() == android.widget.LinearLayout.HORIZONTAL &&
-                    remove.getRight() <= down.getLeft() && down.getRight() <= up.getLeft(), "RTL wide order invalid");
+                require(row.getLayoutDirection() == View.LAYOUT_DIRECTION_LTR &&
+                    up.getRight() <= down.getLeft() && down.getRight() <= remove.getLeft(),
+                    "current manifest compatibility mode did not retain LTR");
+                try {
+                    info.flags = oldFlags | android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL;
+                    row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                    layoutDraftRow(row, wide);
+                    row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+                    layoutDraftRow(row, wide);
+                    require(row.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
+                        && row.getOrientation() == android.widget.LinearLayout.HORIZONTAL
+                        && remove.getRight() <= down.getLeft() && down.getRight() <= up.getLeft(),
+                        "isolated RTL wide order invalid; resolved=" + row.getLayoutDirection()
+                            + " positions=" + up.getLeft() + "/" + down.getLeft() + "/" + remove.getLeft());
+                    layoutDraftRow(row, narrow);
+                    require(row.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
+                        && row.getOrientation() == android.widget.LinearLayout.VERTICAL
+                        && up.getBottom() <= down.getTop() && down.getBottom() <= remove.getTop(),
+                        "isolated RTL narrow order invalid");
+                    requireDraftActionFits(row, up, "Up");
+                    requireDraftActionFits(row, down, "Down");
+                    requireDraftActionFits(row, remove, "Remove");
+                } finally {
+                    info.flags = oldFlags;
+                    row.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                }
                 layoutDraftRow(row, narrow);
-                require(row.getOrientation() == android.widget.LinearLayout.VERTICAL
-                    && up.getBottom() <= down.getTop() && down.getBottom() <= remove.getTop(),
-                    "RTL narrow order invalid");
-                requireDraftActionFits(row, up, "Up");
-                requireDraftActionFits(row, down, "Down");
-                requireDraftActionFits(row, remove, "Remove");
+                require(row.getLayoutDirection() == View.LAYOUT_DIRECTION_LTR &&
+                    row.getOrientation() == android.widget.LinearLayout.VERTICAL,
+                    "shipped direction or narrow layout not restored");
                 tapDraftRow(row, remove);
                 move.set(up);
             } finally {
