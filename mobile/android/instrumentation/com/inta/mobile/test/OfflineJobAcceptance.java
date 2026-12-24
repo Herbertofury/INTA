@@ -1391,13 +1391,20 @@ public final class OfflineJobAcceptance extends Instrumentation {
                     && node.getLiveRegion() == View.ACCESSIBILITY_LIVE_REGION_POLITE,
                     "service handoff result is not a polite native live region");
         });
-        verifyServiceHandoffRecreation(activity, recorded);
+        Activity confirmed = recreateLiteralDraft(activity);
+        find(confirmed, "Reviewed handoff saved.", false);
+        require(seconds(confirmed) == recorded, "confirmed handoff recreation changed time");
+        Activity failed = verifyServiceHandoffRecreation(confirmed, recorded, false);
+        verifyServiceHandoffRecreation(failed, recorded, true);
+        Bundle proof = new Bundle();
+        proof.putString("stream", "\nNative service handoff recreation retains confirmed outcome, and simulated lost receipt shows check-destination uncertainty; one provider open per explicit attempt.\n");
+        sendStatus(1, proof);
     }
 
     // Block the accepted output immediately before a provider would return
     // its stream, recreate the real Activity, and then refuse the synthetic
     // output. No actual document, client report or user account is touched.
-    private void verifyServiceHandoffRecreation(Activity activity, long recorded) throws Exception {
+    private Activity verifyServiceHandoffRecreation(Activity activity, long recorded, boolean loseReceipt) throws Exception {
         Uri uri = Uri.parse("content://com.inta.mobile.test.stalled/handoff-write");
         var resolver = getTargetContext().getContentResolver();
         require(resolver.call(uri, "prepare", null, null).getInt("opens") == 0,
@@ -1411,12 +1418,26 @@ public final class OfflineJobAcceptance extends Instrumentation {
             awaitDiagnostic("service export output entered", () -> resolver.call(uri, "state", null, null).getInt("opens") == 1);
             require(monitor.getHits() == 1 && !enabled(activity, "Review handoff export"),
                     "service export was not pending at recreation");
+            if (loseReceipt) {
+                // Model process-death loss of only the in-memory receipt while
+                // retaining the real saved-state uncertainty flag. The original
+                // worker unwinds in the same owned emulator; this is not a true
+                // process-death acceptance claim.
+                var receipt = activity.getClass().getDeclaredField("handoffReceipt");
+                receipt.setAccessible(true);
+                runOnMainSync(() -> {
+                    try { receipt.set(activity, null); }
+                    catch (IllegalAccessException e) { throw new AssertionError(e); }
+                });
+            }
             Activity replacement = recreateLiteralDraft(activity);
             require(!enabled(replacement, "Review handoff export"),
                     "replacement offered another export while provider still pending");
             resolver.call(uri, "release", null, null);
             find(replacement, "Completed. Review recorded time before billing.", false);
-            String refused = "Export failed. Check the chosen destination before retrying.";
+            String refused = loseReceipt
+                    ? "A service handoff export was in progress. Check the chosen destination before retrying."
+                    : "Export failed. Check the chosen destination before retrying.";
             TextView warning = find(replacement, refused, false);
             runOnMainSync(() -> require(warning.isShown()
                     && warning.getAccessibilityLiveRegion() == View.ACCESSIBILITY_LIVE_REGION_POLITE,
@@ -1424,6 +1445,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
             require(enabled(replacement, "Review handoff export") && seconds(replacement) == recorded
                     && resolver.call(uri, "state", null, null).getInt("opens") == 1
                     && monitor.getHits() == 1, "recreated service export replayed or altered recorded time");
+            return replacement;
         } finally {
             resolver.call(uri, "release", null, null);
             removeMonitor(monitor);

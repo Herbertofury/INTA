@@ -53,6 +53,10 @@ public final class JobActivity extends Activity {
     private static final int CREATE_HANDOFF = 31;
     private static final int SELECT_JOB = 32;
     private static final String HANDOFF_INCOMPLETE = "Complete the job to export its recorded time and checklist.";
+    private static final String HANDOFF_SAVED = "Reviewed handoff saved.";
+    private static final String HANDOFF_FAILED = "Export failed. Check the chosen destination before retrying.";
+    private static final String HANDOFF_STALE = "This job or its saved handoff changed. Review the current job before exporting.";
+    private static final String HANDOFF_INTERRUPTED = "A service handoff export was in progress. Check the chosen destination before retrying.";
     private static final String CHECKLIST_FAILURE = "Could not save this checklist change. Previous selections are unchanged.";
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final CheckBox[] checks = new CheckBox[STEPS.length];
@@ -76,7 +80,8 @@ public final class JobActivity extends Activity {
     private TextView handoffStatus;
     private InvoiceDraft savedInvoice;
     private String pendingHandoff;
-    private boolean writingHandoff, staleHandoff;
+    private boolean writingHandoff, staleHandoff, interruptedHandoff;
+    private HandoffReceipt handoffReceipt;
     private TextView timelineSummary, timelineTime;
     private Button timelineRecord, timelineHistory;
     private JobTimeline timeline;
@@ -99,6 +104,7 @@ public final class JobActivity extends Activity {
         super.onCreate(saved);
         if (saved != null) {
             pendingHandoff = saved.getString("pending-handoff");
+            interruptedHandoff = saved.getBoolean("handoff-writing");
             restoredBilling = saved.getBundle("invoice-edit");
         }
         ScrollView scroll = new ScrollView(this);
@@ -156,6 +162,7 @@ public final class JobActivity extends Activity {
             RetainedReceipts retained = (RetainedReceipts) receipt;
             timelineReceipt = retained.timeline;
             checklistReceipt = retained.checklist;
+            handoffReceipt = retained.handoff;
         }
         timelineSummary = label(timelineCard, "Opening local timeline…", 15, WHITE, false);
         timelineSummary.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -291,17 +298,27 @@ public final class JobActivity extends Activity {
         }
     }
 
+    // An outcome belongs to the reviewed job/invoice fingerprint only. No
+    // document URI, report text, output stream or replay action is retained.
+    private static final class HandoffReceipt {
+        final String review;
+        volatile String outcome;
+        HandoffReceipt(String review) { this.review = review; }
+    }
+
     private static final class RetainedReceipts {
         final TimelineReceipt timeline;
         final ChecklistReceipt checklist;
-        RetainedReceipts(TimelineReceipt timeline, ChecklistReceipt checklist) {
+        final HandoffReceipt handoff;
+        RetainedReceipts(TimelineReceipt timeline, ChecklistReceipt checklist, HandoffReceipt handoff) {
             this.timeline = timeline;
             this.checklist = checklist;
+            this.handoff = handoff;
         }
     }
 
     @Override public Object onRetainNonConfigurationInstance() {
-        return new RetainedReceipts(timelineReceipt, checklistReceipt);
+        return new RetainedReceipts(timelineReceipt, checklistReceipt, handoffReceipt);
     }
 
     private void renderChecklistFeedback() {
@@ -401,6 +418,9 @@ public final class JobActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle saved) {
         super.onSaveInstanceState(saved);
         saved.putString("pending-handoff", pendingHandoff);
+        // A process-death restoration cannot recover a nonconfiguration receipt.
+        // Remember only the uncertainty, never the URI or the reviewed report.
+        saved.putBoolean("handoff-writing", writingHandoff || interruptedHandoff);
         // Keep incomplete input as text, not as an approved or persisted invoice. A second
         // recreation can happen before the asynchronous job and invoice reads finish.
         Bundle edit = restoredBilling;
@@ -427,6 +447,8 @@ public final class JobActivity extends Activity {
         String preview = invoiceEdited ? "Unsaved invoice edits are not included in this export.\n\n" + report : report;
         new AlertDialog.Builder(this).setTitle("Review service handoff").setMessage(preview)
                 .setNegativeButton("Cancel", null).setPositiveButton("Choose save location", (dialog, which) -> {
+                    handoffReceipt = null;
+                    interruptedHandoff = false;
                     pendingHandoff = JobHandoff.reviewKey(book.current, report);
                     updateHandoff();
                     Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -451,6 +473,8 @@ public final class JobActivity extends Activity {
                 // A confirmed selection discards edits, even if the same job is selected.
                 restoredBilling = null;
                 invoiceEdited = false;
+                handoffReceipt = null;
+                interruptedHandoff = false;
                 recreate();
             }
             return;
@@ -464,6 +488,9 @@ public final class JobActivity extends Activity {
             updateHandoff();
             return;
         }
+        HandoffReceipt receipt = new HandoffReceipt(key);
+        handoffReceipt = receipt;
+        interruptedHandoff = false;
         writingHandoff = true;
         updateHandoff();
         handoffStatus.setText("Saving the reviewed handoff…");
@@ -474,12 +501,13 @@ public final class JobActivity extends Activity {
             try { report = JobHandoff.reviewedExport(getNoBackupFilesDir().toPath(), key, STEPS); }
             catch (IOException | IllegalArgumentException unavailable) { report = null; }
             if (report == null) {
+                receipt.outcome = HANDOFF_STALE;
                 ui.post(() -> {
                     if (isDestroyed()) return;
                     writingHandoff = false;
                     staleHandoff = true;
                     handoff.setText("Reload current job");
-                    handoffStatus.setText("This job or its saved handoff changed. Review the current job before exporting.");
+                    handoffStatus.setText(HANDOFF_STALE);
                     updateHandoff();
                 });
                 return;
@@ -493,11 +521,14 @@ public final class JobActivity extends Activity {
             } catch (IOException | RuntimeException failure) {
                 saved = false;
             }
-            boolean confirmed = saved;
+            // The replacement Activity loads behind this operation on the same
+            // serial disk queue. Publish the result before its read, not in the
+            // old Activity callback, which may never execute.
+            receipt.outcome = saved ? HANDOFF_SAVED : HANDOFF_FAILED;
             ui.post(() -> {
                 if (isDestroyed()) return;
                 writingHandoff = false;
-                handoffStatus.setText(confirmed ? "Reviewed handoff saved." : "Export failed. Check the chosen destination before retrying.");
+                handoffStatus.setText(receipt.outcome);
                 updateHandoff();
             });
         });
@@ -664,7 +695,7 @@ public final class JobActivity extends Activity {
                 if (HANDOFF_INCOMPLETE.contentEquals(handoffStatus.getText())) {
                     handoffStatus.setText(damaged
                             ? "The saved invoice could not be read. Reload the job to retry the handoff."
-                            : "Review the job and any saved invoice before exporting. Unsaved edits are not included.");
+                            : restoredHandoffStatus());
                 }
                 if (draft != null) {
                     rate.setText(draft.hourlyDollars());
@@ -680,6 +711,21 @@ public final class JobActivity extends Activity {
                 updateHandoff();
             });
         });
+    }
+
+    private String restoredHandoffStatus() {
+        if (handoffReceipt != null) {
+            String current = JobHandoff.reviewKey(book.current, JobHandoff.review(book, state, savedInvoice, STEPS));
+            if (current.equals(handoffReceipt.review) && handoffReceipt.outcome != null) {
+                interruptedHandoff = false;
+                return handoffReceipt.outcome;
+            }
+            // A changed review or a missing outcome must never be confirmed as
+            // saved. An interrupted attempt may still require destination review.
+            handoffReceipt = null;
+        }
+        return interruptedHandoff ? HANDOFF_INTERRUPTED
+                : "Review the job and any saved invoice before exporting. Unsaved edits are not included.";
     }
 
     private static long[] invoiceValues(InvoiceDraft invoice) {
