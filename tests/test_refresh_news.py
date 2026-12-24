@@ -1,10 +1,13 @@
 import datetime as dt
 import importlib.util
+import io
+from email.message import Message
+from http.client import IncompleteRead
 import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.request import Request
 
 script = Path(__file__).resolve().parents[1] / "scripts" / "refresh-news.py"
@@ -85,6 +88,80 @@ class NewsRefresh(unittest.TestCase):
                 handler.redirect_request(request, None, 302, "Found", {}, url)
         self.assertEqual(handler.redirect_request(request,None,302,"Found",{},"https://publisher.example/atom").full_url,
                          "https://publisher.example/atom")
+
+
+    def test_rss_requires_one_channel_but_accepts_a_genuinely_empty_channel(self):
+        for malformed in (b"<rss/>", b"<rss><wrong/></rss>",
+                          b"<rss><channel/><channel/></rss>"):
+            with self.subTest(data=malformed):
+                with self.assertRaisesRegex(m.Unsafe, "exactly one channel"):
+                    m.parse_feed(source, malformed, source.feed)
+                self.assertEqual(m.refresh_source(source, fetcher=lambda *args: (malformed, source.feed)),
+                                 (source.id, "unavailable", []))
+        self.assertEqual(m.parse_feed(source, b"<rss><channel/></rss>", source.feed), [])
+        self.assertEqual(m.refresh_source(source, fetcher=lambda *args: (b"<rss><channel/></rss>", source.feed)),
+                         (source.id, "ok", []))
+
+    def test_declared_response_length_refuses_short_or_extra_bytes(self):
+        class FixtureResponse(io.BytesIO):
+            status = 200
+            def __init__(self, body, length):
+                super().__init__(body)
+                self.headers = Message()
+                self.headers["Content-Type"] = "application/rss+xml"
+                if length is not None:
+                    self.headers["Content-Length"] = str(length)
+            def geturl(self):
+                return source.feed
+        body = b"<rss><channel/></rss>"
+        for length in (None, len(body), len(body) + 1, len(body) - 1):
+            with self.subTest(length=length):
+                response = FixtureResponse(body, length)
+                opener = Mock()
+                opener.open.return_value = response
+                with patch.object(m, "build_opener", return_value=opener):
+                    if length in (None, len(body)):
+                        self.assertEqual(m.fetch(source.feed, source.hosts, m.FEED_BYTES,
+                                                 m.time.monotonic() + 10), (body, source.feed))
+                    else:
+                        with self.assertRaisesRegex(m.Unsafe, "incomplete declared response"):
+                            m.fetch(source.feed, source.hosts, m.FEED_BYTES, m.time.monotonic() + 10)
+                self.assertTrue(response.closed)
+
+    def test_incomplete_chunked_response_is_an_unavailable_source(self):
+        def incomplete(*args):
+            raise IncompleteRead(b"fixture", 1)
+        self.assertEqual(m.refresh_source(source, fetcher=incomplete), (source.id, "unavailable", []))
+
+    def test_malformed_feed_retains_prior_news_and_last_successful_check(self):
+        previous = {"schemaVersion": 1, "generatedAt": "2026-11-27T01:00:00Z",
+                    "sources": [{"id": broken.id, "status": "ok", "origin": "feed",
+                                 "lastSuccessfulCheckAt": "2026-11-27T01:00:00Z"}],
+                    "items": [{"sourceId": broken.id, "title": "Last known article",
+                               "url": "https://broken.example/item", "date": "2026-11-27", "media": []}]}
+        def get(url, *args, **kwargs):
+            return (b"<rss/>" if url == broken.feed else RSS), url
+        output = Mock()
+        stream = Mock()
+        writer = Mock(__enter__=Mock(return_value=stream), __exit__=Mock(return_value=False))
+        with (patch.object(m, "previous_snapshot", return_value=previous),
+              patch.object(m.tempfile, "mkstemp", return_value=(10, "fixture-news-temp")),
+              patch.object(m.os, "fdopen", return_value=writer),
+              patch.object(m.os, "replace") as replace,
+              patch.object(m.os, "chmod"), patch.object(m.os.path, "exists", return_value=False)):
+            result = m.refresh(output, sources=(source, broken), fetcher=get,
+                               now=dt.datetime(2026,11,27,2,tzinfo=dt.timezone.utc))
+            self.assertIn("Last known article", {row["title"] for row in result["items"]})
+            self.assertIn({"id": broken.id, "status": "unavailable", "origin": "feed",
+                           "lastSuccessfulCheckAt": "2026-11-27T01:00:00Z"}, result["sources"])
+            self.assertIn({"id": source.id, "status": "ok", "origin": "feed",
+                           "lastSuccessfulCheckAt": "2026-11-27T02:00:00Z"}, result["sources"])
+            self.assertEqual(json.loads(stream.write.call_args.args[0]), result)
+            replace.assert_called_once_with("fixture-news-temp", output)
+            with self.assertRaisesRegex(m.Unsafe, "previous output left unchanged"):
+                m.refresh(output, sources=(broken,), fetcher=get,
+                          now=dt.datetime(2026,11,27,3,tzinfo=dt.timezone.utc))
+            replace.assert_called_once()
 
     def test_page_metadata_is_head_only_and_bounded(self):
         calls = []
