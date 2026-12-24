@@ -10,6 +10,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.text.InputFilter;
 import android.view.View;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.WindowInsets;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
@@ -33,6 +35,7 @@ public final class RepairDraftActivity extends Activity {
     private static final int WHITE = 0xfff5f7fa, DIM = 0xffa8b1c1, ACCENT = 0xff9af4d8;
     private LinearLayout rows;
     private final List<Button> stepActions = new ArrayList<>();
+    private final List<Button> moveUpActions = new ArrayList<>(), moveDownActions = new ArrayList<>();
     private TextView status;
     private LabelField label;
     private static final int EDIT_LIMIT = 4 * RepairDraft.LABEL_LIMIT;
@@ -55,6 +58,17 @@ public final class RepairDraftActivity extends Activity {
     private AlertDialog correction;
     private LabelField correctionField;
     private int correctionSlot;
+    private long focusInputGeneration;
+
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getAction() == KeyEvent.ACTION_DOWN) focusInputGeneration++;
+        return super.dispatchKeyEvent(event);
+    }
+
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) focusInputGeneration++;
+        return super.dispatchTouchEvent(event);
+    }
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -180,6 +194,10 @@ public final class RepairDraftActivity extends Activity {
     }
 
     private void save(RepairDraft next, boolean clearInput) {
+        save(next, clearInput, null);
+    }
+
+    private void save(RepairDraft next, boolean clearInput, ReorderFocus focus) {
         if (busy()) return;
         pending = true;
         // Keep the editor available to saved state until the write actually commits.
@@ -187,6 +205,7 @@ public final class RepairDraftActivity extends Activity {
         if (correcting) enableCorrection(false);
         if (clearInput) adding = next.editorKey(jobId);
         updateControls("Saving draft…");
+        if (focus != null) focus.afterDisable();
         DISK.execute(() -> {
             boolean saved;
             try { next.save(destination); saved = true; }
@@ -203,6 +222,9 @@ public final class RepairDraftActivity extends Activity {
                         correctionField.setError(RETRY_LABEL);
                     }
                 }
+                // Decide ownership before renderSteps removes the old hierarchy and
+                // Android automatically clears or redistributes its focus.
+                boolean followFocus = focus != null && focus.stillOwnsFocus();
                 if (ok) {
                     draft = next;
                     if (clearInput) label.setText("");
@@ -211,6 +233,7 @@ public final class RepairDraftActivity extends Activity {
                 adding = null;
                 pending = false;
                 updateControls(ok ? "Saved on this phone." : SAVE_FAILED, true);
+                if (followFocus) focus.restore(ok);
             });
         });
     }
@@ -338,10 +361,50 @@ public final class RepairDraftActivity extends Activity {
         }
     }
 
+    // Disabling a focused row button may automatically transfer native focus
+    // before a save commits. Remember that automatic fallback, but yield to
+    // further keyboard/touch input or a different independently focused view.
+    private final class ReorderFocus {
+        final Button source;
+        final int slot, direction;
+        final long input = focusInputGeneration;
+        View disabledFallback;
+
+        ReorderFocus(Button source, int slot, int direction) {
+            this.source = source;
+            this.slot = slot;
+            this.direction = direction;
+        }
+
+        void afterDisable() { disabledFallback = getCurrentFocus(); }
+
+        boolean stillOwnsFocus() {
+            View current = getCurrentFocus();
+            return input == focusInputGeneration && hasWindowFocus() && !rows.isInTouchMode()
+                && (current == null || current == source || current == disabledFallback);
+        }
+
+        void restore(boolean ok) {
+            int newSlot = ok ? slot + direction : slot;
+            Button preferred = (direction < 0 ? moveUpActions : moveDownActions).get(newSlot);
+            Button alternate = (direction < 0 ? moveDownActions : moveUpActions).get(newSlot);
+            Button target = preferred.isEnabled() ? preferred : alternate;
+            if (target.isEnabled()) target.requestFocus();
+        }
+    }
+
+    private void moveStep(int slot, int direction) {
+        Button source = (direction < 0 ? moveUpActions : moveDownActions).get(slot);
+        var focus = source.isFocused() && !rows.isInTouchMode()
+                ? new ReorderFocus(source, slot, direction) : null;
+        save(draft.move(slot, direction), false, focus);
+    }
+
     // Keep the same row views (and accessibility focus) while a save or picker is in flight.
     private void renderSteps() {
         rows.removeAllViews();
         stepActions.clear();
+        moveUpActions.clear(); moveDownActions.clear();
         for (int i = 0; i < draft.steps.size(); ++i) {
             int slot = i;
             RepairDraft.Step step = draft.steps.get(i);
@@ -353,10 +416,12 @@ public final class RepairDraftActivity extends Activity {
             var controls = new StepControls();
             controls.setOrientation(LinearLayout.HORIZONTAL);
             rows.addView(controls);
-            Button up = button(controls, "Up", () -> save(draft.move(slot, -1), false));
+            Button up = button(controls, "Up", () -> moveStep(slot, -1));
+            moveUpActions.add(up);
             up.setContentDescription("Move step " + (i + 1) + " up");
             if (i > 0) stepActions.add(up); else up.setEnabled(false);
-            Button down = button(controls, "Down", () -> save(draft.move(slot, 1), false));
+            Button down = button(controls, "Down", () -> moveStep(slot, 1));
+            moveDownActions.add(down);
             down.setContentDescription("Move step " + (i + 1) + " down");
             if (i + 1 < draft.steps.size()) stepActions.add(down); else down.setEnabled(false);
             Button remove = button(controls, "Remove", () -> new AlertDialog.Builder(this)
