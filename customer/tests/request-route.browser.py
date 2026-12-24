@@ -153,6 +153,46 @@ def check_route(context, url, served_root, width, mode, touch=False):
         advance_to_contact()
     dialog.get_by_role('textbox', name='Your name', exact=True).fill('Preview Fixture')
     dialog.get_by_role('textbox', name='Email', exact=True).fill('preview@example.invalid')
+    if mode == 'storage unavailable':
+        phone = dialog.locator('#request-phone')
+        phone.fill('3035550100')
+        contact = dialog.locator('#request-contact')
+        contact.select_option('phone')
+        time = dialog.locator('#request-time')
+        time.select_option('afternoon')
+        date = dialog.locator('#request-date')
+        date.fill(page.evaluate("""() => new Date(Date.now()+48*3600000).toISOString().slice(0,10)"""))
+        # Inspect actual painted font metrics, label widths, and native control boxes.
+        clipped = dialog.locator('.form-grid').evaluate("""async grid => {
+          await document.fonts.ready;
+          const ctx = document.createElement('canvas').getContext('2d');
+          return [...grid.querySelectorAll('input, select')].filter(el => {
+            const label = el.labels[0], style = getComputedStyle(el);
+            if (!label || el.scrollWidth > el.clientWidth + 1 || label.scrollWidth > label.clientWidth + 1) return true;
+            if (el.type === 'date') return el.getBoundingClientRect().width < 120;
+            ctx.font = [style.fontWeight, style.fontSize, style.fontFamily].join(' ');
+            const room = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+            const value = el.selectedOptions ? el.selectedOptions[0].text : el.value;
+            return ctx.measureText(value).width > room;
+          }).map(el => el.id);
+        }""")
+        assert not clipped, (page.viewport_size, clipped)
+        assert dialog.evaluate('d => d.scrollWidth <= d.clientWidth + 1'), page.viewport_size
+        if page.viewport_size == {'width':390,'height':844}:
+            expect(dialog.locator('.dialog-top [data-close-dialog]')).to_be_in_viewport(ratio=1)
+            expect(dialog.locator('#request-next')).to_be_in_viewport(ratio=1)
+        # Preserve normal select values and native label activation; no real consent.
+        contact.select_option('email')
+        expect(time).to_have_value('afternoon')
+        expect(phone).to_have_value('3035550100')
+        for ident in ('request-name', 'request-email', 'request-phone', 'request-contact', 'request-date', 'request-time'):
+            label = dialog.locator(f'label[for={ident}]')
+            label.scroll_into_view_if_needed()
+            expect(label).to_be_in_viewport()
+            if ident in ('request-name', 'request-email', 'request-phone'):
+                label.tap() if touch else label.click()
+                expect(dialog.locator('#'+ident)).to_be_focused()
+        print(f"PASS Customer Contact layout: six readable controls at {page.viewport_size['width']}x{page.viewport_size['height']}", flush=True)
     dialog.get_by_role('button', name='Review request', exact=True).press('Enter')
     expect(dialog.locator('#request-step-label')).to_have_text('Step 3 of 3')
     if width == 320:
