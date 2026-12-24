@@ -1,6 +1,7 @@
 """Read-only discovery of existing Ventoy USB data partitions."""
 import json
 import os
+from collections import Counter
 from contextlib import contextmanager
 from pathlib import Path
 import subprocess
@@ -44,6 +45,7 @@ def linux_volumes():
     output = subprocess.run(["lsblk", "--bytes", "--json", "--tree", "--output", columns],
                             check=True, capture_output=True, timeout=12)
     rows = []
+    first_error = None
     for disk in json.loads(output.stdout)["blockdevices"]:
         if disk["type"] != "disk" or disk["tran"] != "usb" or disk["ro"]:
             continue
@@ -61,7 +63,9 @@ def linux_volumes():
             continue
         # Refuse an entire disk if any descendant carries the running system.
         def active_system(node):
-            return (any(m in ("/", "/boot", "/boot/efi", "/usr", "/home", "[SWAP]") for m in (node.get("mountpoints") or []))
+            # An ESP may be mounted at /efi; Debian live-boot uses /run/live/medium.
+            system_mounts = ("/", "/boot", "/boot/efi", "/efi", "/run/live/medium", "/usr", "/home", "[SWAP]")
+            return (any(m in system_mounts for m in (node.get("mountpoints") or []))
                     or any(active_system(child) for child in (node.get("children") or [])))
         if active_system(disk):
             continue
@@ -71,11 +75,25 @@ def linux_volumes():
             # A USB volume may disappear between enumeration and this check.
             # Do not offer that candidate or hide the other eligible disks.
             continue
+        except OSError as error:
+            # Skip this mount, but keep checking independent USB volumes.
+            if first_error is None:
+                first_error = error
+            continue
         if info.f_flag & os.ST_RDONLY:
             continue
         rows.append(dict(root=mounts[0], id=f"{ident}|{data['uuid']}", model=disk["model"],
                          capacity=disk["size"], free=info.f_bavail * info.f_frsize,
                          filesystem=data["fstype"], bus="USB", partition=1, disk=disk["path"], label=data["label"]))
+    # selected_volume requires one lexical root match before checking identity.
+    # Never present two indistinguishable choices or pick a winner by row order.
+    if len(rows) > 1:
+        counts = Counter(Path(row["root"]) for row in rows)
+        rows = [row for row in rows if counts[Path(row["root"])] == 1]
+        if not rows and first_error is None:
+            raise ValueError("Multiple Ventoy entries share a mount point. Check the mounts and try again.")
+    if not rows and first_error is not None:
+        raise first_error  # Do not report a failed inventory as an empty one.
     return rows
 
 

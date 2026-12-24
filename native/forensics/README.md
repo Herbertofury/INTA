@@ -86,6 +86,24 @@ archive checksum and controlled local ownership. The fixture qualifies the
 native process on synthetic bytes. This is not a sandbox for untrusted media or
 an assertion of booted Rescue, Desktop, Mobile, Site, or agent integration.
 
+For authorized review of an **unsigned Windows CI preview**, open a successful
+`main` run of [Qualify the ExifTool Windows vendor fixture](https://github.com/Herbertofury/INTA/actions/workflows/inta-windows-exiftool-fixture.yml).
+Use only a run whose exact checked-out commit and workflow source you have
+reviewed and approved. Its artifact is `inta-forensics-windows-x64-unsigned`
+and is retained for seven days. It contains `INTA-Forensics-Windows-x64.zip`,
+`SHA256SUMS` and `evidence.json`. Check that `source_revision` matches the reviewed checkout
+and compare the ZIP’s SHA-256 with `archive_sha256` in that run’s job output
+and with `SHA256SUMS` before opening or extracting the ZIP. Match the extracted
+`inta-forensics.exe` to its SHA-256 in `manifest.json`; use that executable
+digest, not the ZIP digest, for `--adapter-sha256`.
+
+The CI fixture does not bundle ExifTool. `--exiftool-sha256` is the separately
+approved ExifTool executable digest, not its vendor ZIP’s digest. These
+checks confirm byte identity with the reviewed build. A matching hash alone
+is not publisher authentication.
+This artifact is not a signed installer, a public release, or approval to
+run an unreviewed binary.
+
 The local CLI-Anything bridge also accepts a specifically selected file and
 sends its bytes to the Windows adapter. It pins both executables and admits
 only the same numeric tags. Use the documented package checksum and an

@@ -96,6 +96,57 @@ def check(page, url, width, touch):
     print(f'PASS {width}px: Classic, Next, Back, More/Escape, actor, Close, review, prepare, edit, return', flush=True)
 
 
+def check_home_return(page, url, keyboard):
+    """A fresh Classic hint must not capture the first tap or cover the returned focus."""
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+
+    def local_only(route):
+        req = route.request
+        if req.method == 'GET' and req.url.startswith(url):
+            if req.url.startswith(url + 'api/'):
+                return route.abort('internetdisconnected')
+            return route.continue_()
+        errors.append(req.method + ' outside the static preview')
+        route.abort()
+
+    page.route('**/*', local_only)
+    page.goto(url)
+    page.wait_for_load_state('networkidle')
+    actor = page.locator('.page-companion[data-loaded=true][data-follow-style=classic] .companion-actor')
+    home = page.locator('.hero-actions [data-action=schedule]')
+    expect(actor).to_be_visible()
+    expect(page.locator('#request-dialog')).to_be_hidden()
+    original_size = actor.bounding_box()['width']
+    if keyboard:
+        for _ in range(24):
+            page.keyboard.press('Tab')
+            if home.evaluate('node => node === document.activeElement'):
+                break
+        expect(home).to_be_focused()
+        page.keyboard.press('Enter')
+    else:
+        home.tap()
+    expect(page.locator('#request-dialog:modal')).to_be_visible()
+    expect(page.locator('#request-step-label')).to_have_text('Step 1 of 3')
+    expect(page.locator('#request-message')).to_have_value('')
+    expect(page.locator('#request-dialog [name=consent]')).not_to_be_checked()
+    expect(page.locator('#request-submit')).to_be_hidden()
+    page.keyboard.press('Escape')
+    expect(page.locator('#request-dialog')).to_be_hidden()
+    expect(actor).to_be_visible()
+    expect(page.locator('.page-companion .companion-menu-toggle')).to_be_visible()
+    # Let the actor reattach. Do not scroll the opener out from under an obstruction.
+    page.evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))')
+    expect(home).to_be_focused()
+    assert actor.bounding_box()['width'] == original_size
+    assert home.evaluate('''node => {
+        const r = node.getBoundingClientRect();
+        return node.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2));
+    }'''), 'Schedule is covered after Escape'
+    assert not errors, errors
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--browser', required=True)
@@ -106,6 +157,10 @@ def main():
     try:
         with sync_playwright() as pw:
             browser = pw.chromium.launch(executable_path=args.browser)
+            for keyboard in (False, True):
+                with browser.new_context(viewport={'width': 320, 'height': 568}, has_touch=True,
+                                         reduced_motion='reduce', service_workers='block') as context:
+                    check_home_return(context.new_page(), f'http://127.0.0.1:{service.server_port}/', keyboard)
             for width, height, touch in [(390, 844, True), (600, 800, True), (768, 1024, True), (1280, 900, False)]:
                 context = browser.new_context(viewport={'width': width, 'height': height},
                                               has_touch=touch, reduced_motion='reduce', service_workers='block')

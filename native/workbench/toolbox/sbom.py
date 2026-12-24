@@ -68,7 +68,7 @@ def generate(root):
                         (dep["name"], dep["version"], "cargo", "source-lock-candidate")
                     )
         refs = []
-        for name, version, system, origin in items:
+        for name, version, system, origin in sorted(items):
             uid = f"pkg:{system}/{quote(name, safe='/')}@{quote(version, safe='.-')}"
             ref = f"{key}/{uid}"
             components.append(
