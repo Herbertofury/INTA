@@ -38,6 +38,10 @@ import java.util.regex.Pattern;
 /** Only the CI-owned API 36 emulator. No picker/result interception, URI injection or app hooks. */
 public final class DraftPickerAcceptance extends Instrumentation implements Application.ActivityLifecycleCallbacks {
     private static final String STAGE = "jobs-real-picker";
+    private static final String SERVICE_STAGE = "jobs-service-picker";
+    private static final String SERVICE_NAME = "INTA-service-handoff.txt";
+    private String stage;
+    private volatile Activity savedJob;
     private static final String NAME = "INTA-repair-draft.txt";
     private static final String FIRST = "Review café Ω";
     private static final String SECOND = "Check the queue";
@@ -53,7 +57,8 @@ public final class DraftPickerAcceptance extends Instrumentation implements Appl
 
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
-        require(args != null && STAGE.equals(args.getString("stage")), "Wrong test stage");
+        stage = args == null ? null : args.getString("stage");
+        require(STAGE.equals(stage) || SERVICE_STAGE.equals(stage), "Wrong test stage");
         start();
     }
 
@@ -65,11 +70,11 @@ public final class DraftPickerAcceptance extends Instrumentation implements Appl
                     "Requires the dedicated API 36 x86_64 test emulator");
             Application app = (Application)getTargetContext().getApplicationContext();
             app.registerActivityLifecycleCallbacks(this);
-            try { result.putString("stream", "\n" + verify() + "\nINTA_ANDROID_ACCEPTANCE_OK " + STAGE + "\n"); }
+            try { result.putString("stream", "\n" + verify() + "\nINTA_ANDROID_ACCEPTANCE_OK " + stage + "\n"); }
             finally { app.unregisterActivityLifecycleCallbacks(this); }
             finish(Activity.RESULT_OK, result);
         } catch (Throwable problem) {
-            result.putString("stream", "\nINTA_ANDROID_ACCEPTANCE_FAILED " + STAGE + ": " + problem + "\n");
+            result.putString("stream", "\nINTA_ANDROID_ACCEPTANCE_FAILED " + stage + ": " + problem + "\n");
             finish(Activity.RESULT_CANCELED, result);
         }
     }
@@ -83,6 +88,7 @@ public final class DraftPickerAcceptance extends Instrumentation implements Appl
         press(initial, "Switch or create job");
         Activity list = await("job picker", () -> jobs);
         text(list, "Create job", true);
+        if (SERVICE_STAGE.equals(stage)) return verifyService(initial, list);
         runOnMainSync(() -> field(list, EditText.class).setText(folder));
         press(list, "Create job");
         Activity current = await("fresh work order", () -> job != initial ? job : null);
@@ -93,20 +99,7 @@ public final class DraftPickerAcceptance extends Instrumentation implements Appl
         verifyPlan(plan);
 
         ContentResolver resolver = getTargetContext().getContentResolver();
-        var values = new ContentValues();
-        values.put(MediaStore.Downloads.DISPLAY_NAME, NAME);
-        values.put(MediaStore.Downloads.MIME_TYPE, "text/plain");
-        values.put(MediaStore.Downloads.RELATIVE_PATH, "Download/" + folder + "/");
-        values.put(MediaStore.Downloads.IS_PENDING, 1);
-        Uri sentinel = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-        require(sentinel != null, "Could not create the isolated Downloads sentinel");
-        try (var out = resolver.openOutputStream(sentinel, "wt")) {
-            require(out != null, "Missing sentinel output");
-            out.write(ORIGINAL);
-        }
-        values.clear();
-        values.put(MediaStore.Downloads.IS_PENDING, 0);
-        require(resolver.update(sentinel, values, null, null) == 1, "Could not publish test sentinel");
+        Uri sentinel = createSentinel(resolver, NAME, "Download/" + folder + "/");
         verifyFiles(sentinel, null);
         Set<Uri> before = grants();
         choose(plan);
@@ -154,6 +147,129 @@ public final class DraftPickerAcceptance extends Instrumentation implements Appl
                 + "one save; both ordered steps reopened.\nprovider=" + document.getAuthority() + " uri=" + document
                 + " name=" + actual + "\nreview_utf8_sha256=" + digest(expected)
                 + " original_unchanged_sha256=" + digest(ORIGINAL);
+    }
+
+    private Uri createSentinel(ContentResolver resolver, String name, String directory) throws IOException {
+        var values = new ContentValues();
+        values.put(MediaStore.Downloads.DISPLAY_NAME, name);
+        values.put(MediaStore.Downloads.MIME_TYPE, "text/plain");
+        values.put(MediaStore.Downloads.RELATIVE_PATH, directory);
+        values.put(MediaStore.Downloads.IS_PENDING, 1);
+        Uri sentinel = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        require(sentinel != null, "Could not create the isolated Downloads sentinel");
+        try (var out = resolver.openOutputStream(sentinel, "wt")) {
+            require(out != null, "Missing sentinel output");
+            out.write(ORIGINAL);
+        }
+        values.clear();
+        values.put(MediaStore.Downloads.IS_PENDING, 0);
+        require(resolver.update(sentinel, values, null, null) == 1, "Could not publish test sentinel");
+        verifyBytes(sentinel, ORIGINAL);
+        return sentinel;
+    }
+
+    // A/B are the two synthetic records created by the previous preview. The test
+    // changes the real committed index while DocumentsUI owns the foreground.
+    private String verifyService(Activity initial, Activity list) throws Exception {
+        require("inta-test-ci".equals(shell("getprop ro.boot.qemu.avd_name")), "Not the disposable CI guest");
+        press(list, "Upgrade fixture A");
+        Activity a = await("upgraded job A", () -> job != initial ? job : null);
+        text(a, "Saved on this phone · Draft subtotal US$2.00 · 4 billable min", false);
+        Uri original = createSentinel(getTargetContext().getContentResolver(), SERVICE_NAME, "Download/");
+        Set<Uri> before = grants();
+        chooseService(a);
+        for (int i = 0; i < 4 && isPicker(); i++) {
+            require(getUiAutomation().performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK), "Picker Back failed");
+            SystemClock.sleep(650);
+        }
+        text(a, "Export canceled.", false);
+        verifyBytes(original, ORIGINAL);
+        require(successes == 0 && grants().equals(before), "Canceled service picker produced a document or success");
+
+        byte[] reviewed = chooseService(a);
+        Activity reopened = recreateJob(a, "Upgrade fixture A");
+        Uri good = saveService(before);
+        text(reopened, "Reviewed handoff saved.", false);
+        verifyBytes(original, ORIGINAL);
+        verifyBytes(good, reviewed);
+
+        require(successes == 1, "Expected one successful service handoff");
+        before = grants();
+        require(Arrays.equals(chooseService(reopened), reviewed), "Review changed before stale case");
+        selectFixtureB();
+        Activity b = recreateJob(reopened, "Upgrade fixture B");
+        text(b, "Saved on this phone · Draft subtotal US$5.00 · 5 billable min", false);
+        Uri stale = saveService(before);
+        TextView result = await("service picker result", () -> main(() ->
+                find(b.getWindow().getDecorView(), TextView.class, v -> "Reviewed handoff saved.".contentEquals(v.getText())
+                        || "This job or its saved handoff changed. Review the current job before exporting.".contentEquals(v.getText()))));
+        boolean success = main(() -> "Reviewed handoff saved.".contentEquals(result.getText()));
+        verifyBytes(original, ORIGINAL);
+        verifyBytes(good, reviewed);
+        try (var in = getTargetContext().getContentResolver().openInputStream(stale)) {
+            require(in != null, "Could not inspect the newly created document");
+            byte[] bytes = in.readNBytes(reviewed.length + 1);
+            require(bytes.length == 0 && !success && successes == 1, "API 36 " + pickerPackage
+                    + ": cancel and current-job save passed, original and first export intact. With job B selected, "
+                    + "wrote prior A review=" + Arrays.equals(bytes, reviewed) + ", bytes=" + bytes.length + ", success=" + success + ", total confirmations=" + successes);
+        }
+        return "API 36 " + pickerPackage + ": canceled, one exact reviewed service export, original intact; "
+                + "recreated A with B selected while picker open; stale destination empty, no success.\n"
+                + "review_utf8_sha256=" + digest(reviewed) + " original_unchanged_sha256=" + digest(ORIGINAL);
+    }
+
+    private byte[] chooseService(Activity current) {
+        savedJob = null;
+        stopped = null;
+        press(current, "Review handoff export");
+        var review = await("A service review", () -> node(getUiAutomation().getRootInActiveWindow(), n ->
+                "com.inta.mobile".contentEquals(n.getPackageName()) && value(n).startsWith("Job: Upgrade fixture A\n\nINTA service handoff\n")
+                && value(n).contains("Hourly rate: 30.00") && value(n).contains("Draft subtotal: 2.00")));
+        byte[] bytes = value(review).getBytes(StandardCharsets.UTF_8);
+        click(await("service confirmation", () -> node(getUiAutomation().getRootInActiveWindow(), n ->
+                "com.inta.mobile".contentEquals(n.getPackageName()) && "android:id/button1".equals(n.getViewIdResourceName())
+                        && "Choose save location".equalsIgnoreCase(value(n)))));
+        await("service filename", () -> pickerNode(n -> n.isEditable() && SERVICE_NAME.equals(value(n))));
+        await("existing sentinel", () -> pickerNode(n -> !n.isEditable() && SERVICE_NAME.equals(value(n))));
+        await("stopped service activity", () -> stopped == current && savedJob == current ? current : null);
+        return bytes;
+    }
+
+    private Activity recreateJob(Activity old, String expected) {
+        require(isPicker(), "Lost the service picker");
+        runOnMainSync(old::recreate);
+        Activity next = await("recreated job", () -> destroyed == old && job != old ? job : null);
+        text(next, expected, false);
+        require(isPicker(), "Picker closed while reloading selected job");
+        return next;
+    }
+
+    private Uri saveService(Set<Uri> before) throws IOException {
+        // Never select the sentinel. Android creates a separate sibling for each Save.
+        click(await("system service Save", () -> pickerNode(n -> "android:id/button1".equals(n.getViewIdResourceName())
+                && "Save".equalsIgnoreCase(value(n)) && n.isEnabled())));
+        await("return from DocumentsUI", () -> main(() -> job.hasWindowFocus() ? job : null));
+        Set<Uri> added = grants();
+        added.removeAll(before);
+        require(added.size() == 1, "Expected one new service document grant");
+        return added.iterator().next();
+    }
+
+    private void selectFixtureB() throws Exception {
+        var root = getTargetContext().getNoBackupFilesDir().toPath();
+        var type = getTargetContext().getClassLoader().loadClass("com.inta.mobile.JobBook");
+        var read = type.getDeclaredMethod("read", java.nio.file.Path.class);
+        var choose = type.getDeclaredMethod("choose", java.nio.file.Path.class, String.class);
+        var entries = type.getDeclaredField("jobs");
+        read.setAccessible(true);
+        choose.setAccessible(true);
+        entries.setAccessible(true);
+        var names = (java.util.Map<?, ?>) entries.get(read.invoke(null, root));
+        for (var entry : names.entrySet()) if ("Upgrade fixture B".equals(entry.getValue())) {
+            choose.invoke(null, root, entry.getKey());
+            return;
+        }
+        throw new AssertionError("Missing upgraded fixture B");
     }
 
     private Activity open(Activity current, Activity old) {
@@ -318,21 +434,29 @@ public final class DraftPickerAcceptance extends Instrumentation implements Appl
 
     private static void require(boolean ok, String why) { if (!ok) throw new AssertionError(why); }
 
+    private void watchConfirmation(Activity activity, String initial, String confirmed) {
+        TextView status = find(activity.getWindow().getDecorView(), TextView.class,
+                v -> initial.contentEquals(v.getText()));
+        if (status != null) status.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                if (confirmed.contentEquals(s)) successes++;
+            }
+            @Override public void afterTextChanged(Editable s) { }
+        });
+    }
+
     @Override public void onActivityPostCreated(Activity activity, Bundle state) {
         switch (activity.getClass().getSimpleName()) {
-            case "JobActivity": job = activity; break;
+            case "JobActivity":
+                if (SERVICE_STAGE.equals(stage)) watchConfirmation(activity,
+                        "Complete the job to export its recorded time and checklist.", "Reviewed handoff saved.");
+                job = activity;
+                break;
             case "JobsActivity": jobs = activity; break;
             case "RepairDraftActivity":
                 restoredReview = state == null ? null : state.getByteArray("draft-review");
-                TextView status = find(activity.getWindow().getDecorView(), TextView.class,
-                        v -> "Opening saved draft…".contentEquals(v.getText()));
-                if (status != null) status.addTextChangedListener(new TextWatcher() {
-                    @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
-                    @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
-                        if ("Reviewed draft saved.".contentEquals(s)) successes++;
-                    }
-                    @Override public void afterTextChanged(Editable s) { }
-                });
+                watchConfirmation(activity, "Opening saved draft…", "Reviewed draft saved.");
                 draft = activity;
                 break;
             default: break;
@@ -340,6 +464,7 @@ public final class DraftPickerAcceptance extends Instrumentation implements Appl
     }
 
     @Override public void onActivityPostSaveInstanceState(Activity activity, Bundle state) {
+        if (activity == job) savedJob = activity;
         if (activity == draft) savedReview = state.getByteArray("draft-review");
     }
     @Override public void onActivityStopped(Activity activity) { stopped = activity; }

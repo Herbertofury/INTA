@@ -2,9 +2,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.inta.mobile.test">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
-    <application android:label="INTA Mobile acceptance" android:allowBackup="false" />
+    <application android:label="INTA Mobile acceptance" android:allowBackup="false">
+        <provider android:name=".StalledDiagnosticProvider" android:authorities="com.inta.mobile.test.stalled"
+            android:exported="true" android:process=":stall" />
+    </application>
     <instrumentation android:name=".OfflineJobAcceptance"
         android:targetPackage="com.inta.mobile" android:label="Offline job acceptance" />
     <instrumentation android:name=".DraftPickerAcceptance"
         android:targetPackage="com.inta.mobile" android:label="System picker acceptance" />
+    <instrumentation android:name=".InvoiceTaskAcceptance"
+        android:targetPackage="com.inta.mobile.test" android:label="Invoice task restoration" />
 </manifest>

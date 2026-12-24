@@ -114,6 +114,15 @@
   pointer-events: auto;
   touch-action: none;
 }
+.petz-shelf-resize:focus-visible {
+  background: repeating-linear-gradient(-45deg, #ffc068 0 3px, #000080 3px 6px);
+}
+@media (forced-colors: active) {
+  .petz-shelf-resize:focus-visible {
+    forced-color-adjust: none;
+    background: repeating-linear-gradient(-45deg, Highlight 0 3px, HighlightText 3px 6px);
+  }
+}
 .petz-shelf-tip {
   position: fixed;
   z-index: 69;

@@ -33,7 +33,14 @@ public final class RepairDraftActivity extends Activity {
     private LinearLayout rows;
     private final List<Button> stepActions = new ArrayList<>();
     private TextView status;
-    private EditText label;
+    private LabelField label;
+    private static final int EDIT_LIMIT = 4 * RepairDraft.LABEL_LIMIT;
+    private static final String TOO_LONG = "Shorten the label to " + RepairDraft.LABEL_LIMIT
+        + " characters or fewer. Some symbols count as two.";
+    private static final String REJECTED = "Edit not applied. Re-enter a label of up to "
+        + RepairDraft.LABEL_LIMIT + " characters.";
+    private static final String SAVE_FAILED = "Draft could not be saved. Previous steps are unchanged.";
+    private static final String RETRY_LABEL = "Label not saved. Tap Save label to try again.";
     private Button add, export;
     private static final int CREATE_DRAFT = 8;
     private byte[] pendingExport, adding;
@@ -43,7 +50,10 @@ public final class RepairDraftActivity extends Activity {
     private Spinner kind;
     private Path destination;
     private RepairDraft draft;
-    private boolean pending;
+    private boolean pending, retryAdd, retryCorrection;
+    private AlertDialog correction;
+    private LabelField correctionField;
+    private int correctionSlot;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -79,13 +89,10 @@ public final class RepairDraftActivity extends Activity {
         kind.setContentDescription("Repair step name");
         kind.setMinimumHeight(dp(48));
         body.addView(kind, new LinearLayout.LayoutParams(-1,-2));
-        label = new EditText(this);
-        label.setHint("Step label, not a command");
-        label.setSingleLine(true);
-        label.setFilters(new InputFilter[]{new InputFilter.LengthFilter(RepairDraft.LABEL_LIMIT)});
+        label = new LabelField();
         body.addView(label, new LinearLayout.LayoutParams(-1,-2));
         add = button(body, "Add to draft", () -> {
-            try { save(draft.append(new RepairDraft.Step((RepairDraft.Kind)kind.getSelectedItem(), label.getText().toString())), true); }
+            try { save(draft.append(new RepairDraft.Step((RepairDraft.Kind)kind.getSelectedItem(), label.checkedText())), true); }
             catch (IllegalArgumentException invalid) { status.setText(invalid.getMessage()); }
         });
         status = text(body, "Opening saved draft…", 14, DIM, false);
@@ -107,12 +114,12 @@ public final class RepairDraftActivity extends Activity {
                         jobId = book.current;
                         destination = local;
                         draft = loaded;
-                        restoreEditor();
+                        String notice = restoreEditor();
                         // A picker result can arrive before this asynchronous load finishes.
                         renderSteps();
                         updateControls(receivedExport ? status.getText().toString()
                             : interruptedExport ? "An export was in progress. Check the chosen location before saving again."
-                            : "Saved on this phone.");
+                            : notice != null ? notice : "Saved on this phone.");
                     }
                 });
             } catch (IOException | IllegalArgumentException failure) {
@@ -130,33 +137,50 @@ public final class RepairDraftActivity extends Activity {
             editor = new Bundle();
             editor.putString("job", jobId);
             editor.putString("kind", ((RepairDraft.Kind)kind.getSelectedItem()).name());
-            editor.putString("label", label.getText().toString());
+            label.remember(editor, "label");
             editor.putByteArray("adding", adding);
+            if (adding != null || retryAdd) editor.putByteArray("add-base", draft.editorKey(jobId));
+            if (correction != null && correction.isShowing()) {
+                editor.putInt("correction-slot", correctionSlot);
+                editor.putBoolean("correction-submitted", pending || retryCorrection);
+                correctionField.remember(editor, "correction-label");
+                editor.putByteArray("correction-key", draft.editorKey(jobId));
+            }
         }
         if (editor != null) out.putBundle("draft-editor", editor);
     }
 
-    private void restoreEditor() {
+    private String restoreEditor() {
         Bundle editor = restoredEditor;
         restoredEditor = null;
-        if (editor == null || !jobId.equals(editor.getString("job"))) return;
+        if (editor == null || !jobId.equals(editor.getString("job"))) return null;
         for (RepairDraft.Kind step : RepairDraft.Kind.values())
             if (step.name().equals(editor.getString("kind"))) kind.setSelection(step.ordinal());
         // If the queued add committed during recreation, don't offer the same step a second time.
         byte[] submitted = editor.getByteArray("adding");
-        if (submitted != null && !draft.steps.isEmpty()
-                && Arrays.equals(submitted, RepairDraft.reviewKey(jobId, draft.exportText()))) return;
-        String value = editor.getString("label", "");
-        if (value.length() <= RepairDraft.LABEL_LIMIT) {
-            label.setText(value);
-            label.setSelection(value.length());
+        byte[] before = editor.getByteArray("add-base");
+        if (before != null || submitted != null) {
+            byte[] revision = draft.editorKey(jobId);
+            if (Arrays.equals(submitted, revision)) return null;
+            if (!Arrays.equals(before, revision))
+                return "The saved plan changed. Review it before adding another step.";
         }
+        int slot = editor.getInt("correction-slot", -1);
+        if (slot >= 0 && slot < draft.steps.size() && draft.steps.get(slot).needsCorrection
+                && Arrays.equals(editor.getByteArray("correction-key"), draft.editorKey(jobId)))
+            correctLabel(slot, editor);
+        label.restore(editor, "label", "");
+        retryAdd = before != null;
+        return retryAdd || retryCorrection ? SAVE_FAILED : null;
     }
 
     private void save(RepairDraft next, boolean clearInput) {
         if (busy()) return;
         pending = true;
-        if (clearInput) adding = RepairDraft.reviewKey(jobId, next.exportText());
+        // Keep the editor available to saved state until the write actually commits.
+        boolean correcting = correction != null && correction.isShowing();
+        if (correcting) enableCorrection(false);
+        if (clearInput) adding = next.editorKey(jobId);
         updateControls("Saving draft…");
         DISK.execute(() -> {
             boolean saved;
@@ -165,6 +189,15 @@ public final class RepairDraftActivity extends Activity {
             final boolean ok = saved;
             runOnUiThread(() -> {
                 if (isDestroyed()) return;
+                retryAdd = clearInput && !ok;
+                if (correcting) {
+                    if (ok) correction.dismiss();
+                    else {
+                        retryCorrection = true;
+                        enableCorrection(true);
+                        correctionField.setError(RETRY_LABEL);
+                    }
+                }
                 if (ok) {
                     draft = next;
                     if (clearInput) label.setText("");
@@ -172,14 +205,14 @@ public final class RepairDraftActivity extends Activity {
                 }
                 adding = null;
                 pending = false;
-                updateControls(ok ? "Saved on this phone." : "Draft could not be saved. Previous steps are unchanged.");
+                updateControls(ok ? "Saved on this phone." : SAVE_FAILED);
             });
         });
     }
 
     private void reviewExport() {
         if (staleDraft) { recreate(); return; }
-        if (draft == null || draft.steps.isEmpty() || busy()) return;
+        if (draft == null || !draft.canExport() || busy() || label.problem() != null) return;
         String report = draft.exportText();
         new AlertDialog.Builder(this)
             .setTitle("Review this draft before saving")
@@ -250,7 +283,8 @@ public final class RepairDraftActivity extends Activity {
     private boolean busy() { return pending || pendingExport != null || writingExport || staleDraft; }
 
     private void updateControls(String message) {
-        status.setText(message);
+        String issue = draft == null || busy() ? null : label.problem();
+        status.setText(issue == null ? message : issue);
         if (staleDraft) {
             export.setText("Reload repair plan");
             export.setEnabled(true);
@@ -259,9 +293,33 @@ public final class RepairDraftActivity extends Activity {
         boolean editable = !busy();
         label.setEnabled(editable);
         kind.setEnabled(editable);
-        if (!staleDraft) export.setEnabled(editable && !draft.steps.isEmpty());
+        if (!staleDraft) export.setEnabled(editable && issue == null && draft.canExport());
         add.setEnabled(editable && draft.steps.size() < RepairDraft.LIMIT);
         for (Button action : stepActions) action.setEnabled(editable);
+    }
+
+    private final class StepControls extends LinearLayout {
+        private int rowWidth;
+
+        StepControls() { super(RepairDraftActivity.this); }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            // The three labels are fixed for this row. Measure them once with
+            // the actual font and padding, before the last button can be squeezed.
+            if (rowWidth == 0) {
+                super.onMeasure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), heightSpec);
+                rowWidth = getMeasuredWidth();
+            }
+            boolean stack = MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED
+                    && MeasureSpec.getSize(widthSpec) < rowWidth;
+            int direction = stack ? VERTICAL : HORIZONTAL;
+            if (direction != getOrientation()) {
+                setOrientation(direction);
+                int width = stack ? LayoutParams.MATCH_PARENT : LayoutParams.WRAP_CONTENT;
+                for (int i = 0; i < getChildCount(); i++) getChildAt(i).getLayoutParams().width = width;
+            }
+            super.onMeasure(widthSpec, heightSpec);
+        }
     }
 
     // Keep the same row views (and accessibility focus) while a save or picker is in flight.
@@ -272,7 +330,11 @@ public final class RepairDraftActivity extends Activity {
             int slot = i;
             RepairDraft.Step step = draft.steps.get(i);
             text(rows, (i + 1) + ". " + step.kind.label + " · " + step.label, 17, WHITE, true);
-            var controls = new LinearLayout(this);
+            if (step.needsCorrection) {
+                text(rows, "This label has a line break or incomplete character. Correct it before exporting.", 15, DIM, false);
+                stepActions.add(button(rows, "Correct label on step " + (slot + 1), () -> correctLabel(slot, null)));
+            }
+            var controls = new StepControls();
             controls.setOrientation(LinearLayout.HORIZONTAL);
             rows.addView(controls);
             Button up = button(controls, "Up", () -> save(draft.move(slot, -1), false));
@@ -288,6 +350,102 @@ public final class RepairDraftActivity extends Activity {
             remove.setContentDescription("Remove step " + (i + 1));
             stepActions.add(remove);
         }
+    }
+
+    // LengthFilter would turn an over-limit paste into a different, valid plan.
+    // Keep room for correction, but bound each field (including its saved state).
+    private final class LabelField extends EditText {
+        private boolean rejected;
+        private String shownIssue;
+
+        LabelField() {
+            super(RepairDraftActivity.this);
+            setHint("Step label, not a command");
+            setSingleLine(true);
+            setFilters(new InputFilter[]{(source, start, end, dest, from, to) -> {
+                if (end - start > EDIT_LIMIT - (dest.length() - (to - from))) {
+                    rejected = true;
+                    // A rejected insertion may not trigger onTextChanged.
+                    refresh();
+                    return dest.subSequence(from, to).toString();
+                }
+                if (end != start || from != to) rejected = false;
+                return null;
+            }});
+        }
+
+        String problem() {
+            return rejected ? REJECTED : length() > RepairDraft.LABEL_LIMIT ? TOO_LONG : null;
+        }
+
+        String checkedText() {
+            String issue = problem();
+            if (issue != null) throw new IllegalArgumentException(issue);
+            return getText().toString();
+        }
+
+        @Override protected void onTextChanged(CharSequence text, int start, int before, int count) {
+            super.onTextChanged(text, start, before, count);
+            if (this == label) retryAdd = false;
+            if (this == correctionField) retryCorrection = false;
+            refresh();
+        }
+
+        private void refresh() {
+            String issue = problem();
+            if (issue != null || getError() != null) setError(issue);
+            if (java.util.Objects.equals(issue, shownIssue)) return;
+            shownIssue = issue;
+            if (this != label || draft == null || busy()) return;
+            export.setEnabled(issue == null && draft.canExport());
+            status.setText(issue == null ? "Add the step when ready." : issue);
+        }
+
+        void remember(Bundle editor, String key) {
+            editor.putString(key, getText().toString());
+            editor.putBoolean(key + "-rejected", rejected);
+        }
+
+        void restore(Bundle editor, String key, String fallback) {
+            setText(editor == null ? fallback : editor.getString(key, fallback));
+            setSelection(length());
+            if (editor != null && editor.getBoolean(key + "-rejected")) {
+                rejected = true;
+                refresh();
+            }
+        }
+    }
+
+    private void enableCorrection(boolean enabled) {
+        correction.setCancelable(enabled);
+        correctionField.setEnabled(enabled);
+        correction.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(enabled);
+        correction.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(enabled);
+    }
+
+    private void correctLabel(int slot, Bundle editor) {
+        correctionSlot = slot;
+        correctionField = new LabelField();
+        correctionField.restore(editor, "correction-label", draft.steps.get(slot).label);
+        correction = new AlertDialog.Builder(this)
+            .setTitle("Correct label on step " + (slot + 1))
+            .setView(correctionField)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save label", null)
+            .show();
+        retryCorrection = editor != null && editor.getBoolean("correction-submitted")
+                && correctionField.problem() == null;
+        if (retryCorrection) correctionField.setError(RETRY_LABEL);
+        correction.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(unused -> {
+            try {
+                save(draft.correctLabel(slot, correctionField.checkedText()), false);
+            } catch (IllegalArgumentException invalid) { correctionField.setError(invalid.getMessage()); }
+        });
+    }
+
+    @Override protected void onDestroy() {
+        if (correction != null) correction.dismiss();
+        super.onDestroy();
     }
 
     private int dp(int value) { return Math.round(getResources().getDisplayMetrics().density * value); }
