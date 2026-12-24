@@ -7,18 +7,47 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from datetime import date, timedelta
+import ipaddress
 import re
 import unicodedata
 from urllib.parse import urlsplit, urlunsplit
 
 
 def public_url(value):
-    if not isinstance(value, str):
+    """Accept syntactically public HTTPS evidence without DNS or network claims."""
+    if (not isinstance(value, str) or not value or "\\" in value
+            or any(ch.isspace() or unicodedata.category(ch) == "Cc" for ch in value)):
         return False
-    parsed = urlsplit(value)
-    return bool(parsed.scheme == "https" and parsed.hostname and not parsed.username
-                and not parsed.password and not any(x in parsed.query.lower()
-                for x in ("utm_", "fbclid=", "gclid=")))
+    try:
+        parsed = urlsplit(value)
+        if (parsed.scheme != "https" or not parsed.hostname
+                or parsed.username is not None or parsed.password is not None):
+            return False
+        _ = parsed.port  # Validate even an unused port; malformed authorities are not evidence.
+        host = parsed.hostname.encode("idna").decode("ascii").lower().removesuffix(".")
+    except (ValueError, UnicodeError):
+        return False
+    if not host or "%" in host:
+        return False
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        labels = host.split(".")
+        # Browsers can interpret abbreviated, octal or hexadecimal IPv4 hosts
+        # that ipaddress rejects. A numeric terminal label is not a public DNS TLD.
+        if ("[" in parsed.netloc or "]" in parsed.netloc or len(labels) < 2
+                or len(host) > 253 or re.fullmatch(r"(?:[0-9]+|0x[0-9a-f]+)", labels[-1])
+                or any(not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                       for label in labels)
+                or labels[-1] in {"localhost", "local", "test", "invalid", "example"}
+                or host.endswith(".home.arpa") or host == "home.arpa"):
+            return False
+    else:
+        if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
+            address = address.ipv4_mapped
+        if not address.is_global or address.is_multicast or address.is_reserved:
+            return False
+    return not any(x in parsed.query.lower() for x in ("utm_", "fbclid=", "gclid="))
 
 
 def normalized_name(value):

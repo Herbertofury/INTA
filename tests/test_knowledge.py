@@ -45,6 +45,41 @@ class OrganizedKnowledge(unittest.TestCase):
         return health.knowledge_report(self.policy, self.queue, self.tools, self.jobs, self.layout,
                                        self.notes, self.workspaces, self.access, as_of)
 
+    def test_public_evidence_rejects_local_and_ambiguous_authorities(self):
+        for url in (
+            'https://localhost/docs', 'https://support.local/docs',
+            'https://host.home.arpa/docs', 'https://example.test/docs',
+            'https://127.0.0.1/docs',
+            'https://10.0.0.5/docs', 'https://100.64.0.1/docs',
+            'https://[::1]/docs', 'https://[::ffff:192.168.1.10]/docs',
+            'https://224.0.0.1/docs', 'https://127.1/docs',
+            'https://0x7f000001/docs', 'https://2130706433/docs',
+            'https://example.org:bad/docs', 'https://[broken/docs',
+            'https://@example.org/docs', 'https://example.org\\path',
+            'https://example.org/space here', 'https://example.org/line\nfeed',
+            ' https://example.org/docs', 'https://example.org./?UTM_source=fixture',
+        ):
+            with self.subTest(url=url):
+                self.assertFalse(health.public_url(url))
+                invalid = copy.deepcopy(self.notes)
+                invalid['notes'][0]['sourceUrls'] = [url]
+                with self.assertRaisesRegex(ValueError, 'distinct public HTTPS evidence'):
+                    health.validate_field_notes(invalid, self.jobs, self.tools)
+                queue = copy.deepcopy(self.queue)
+                queue['items'][0]['sourceUrls'] = [url]
+                with self.assertRaisesRegex(ValueError, 'official research starting sources'):
+                    health.validate_organization(self.policy, queue, self.tools, self.jobs,
+                                                 self.layout, self.notes)
+
+    def test_public_evidence_keeps_valid_https_authorities(self):
+        for url in (
+            'https://example.org/docs#section', 'HTTPS://EXAMPLE.ORG:443/docs',
+            'https://example.org./docs?q=tool', 'https://bücher.example.org/help',
+            'https://1.1.1.1/docs', 'https://[2606:4700:4700::1111]/docs',
+        ):
+            with self.subTest(url=url):
+                self.assertTrue(health.public_url(url))
+
     def test_duplicate_tool_with_spacing_and_case_cannot_enter_catalog(self):
         self.tools.append(dict(self.tools[0], id='duplicate', name='EXAMPLE—tool', homepage='https://example.org/other'))
         with self.assertRaisesRegex(ValueError, 'Duplicate normalized tool name'):
@@ -120,7 +155,7 @@ class OrganizedKnowledge(unittest.TestCase):
 
     def test_research_sources_require_a_nonempty_url_list(self):
         item = self.queue['items'][0]
-        urls = ['https://example.test/docs', 'https://example.test/reference']
+        urls = ['https://example.org/docs', 'https://example.org/reference']
         item['sourceUrls'] = urls.copy()
         self.validate()
         self.assertEqual(item['sourceUrls'], urls)
