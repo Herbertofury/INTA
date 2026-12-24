@@ -48,6 +48,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
         try {
             if ("interrupted-billing".equals(stage)) seedInterruptedBilling();
             java.nio.file.Path timelineFixture = "jobs-timeline-save-failure".equals(stage) ? seedTimelineFailureJob() : null;
+            java.nio.file.Path unicodeDraft = "draft-unicode-compatibility".equals(stage) ? seedUnicodeDraft() : null;
             if (stage.startsWith("jobs-name-")) jobNameProgress("starting name screen");
             Activity activity = startActivitySync(new Intent()
                 .setClassName(getTargetContext(), "diagnostic-import".equals(stage)
@@ -146,6 +147,9 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 press(activity, "Appearance");
                 tapOption("Full Prism");
                 awaitProfile(activity, 0);
+            } else if ("draft-unicode-compatibility".equals(stage)) {
+                verifyUnicodeDraft(activity, unicodeDraft);
+                evidence = "Native draft Unicode: legacy bytes preserved, incompatible new label refused, explicit corrections and exact reviewed export.\n";
             } else if ("draft".equals(stage)) {
                 find(activity, "Saved on this phone.", false);
                 edit(activity, 3, "Scan the serviced PC");
@@ -375,6 +379,89 @@ public final class OfflineJobAcceptance extends Instrumentation {
             if (android.os.Build.VERSION.SDK_INT >= 28)
                 runOnMainSync(() -> getTargetContext().getSystemService(ClipboardManager.class).clearPrimaryClip());
         }
+    }
+
+    private java.nio.file.Path seedUnicodeDraft() throws Exception {
+        var root = getTargetContext().getNoBackupFilesDir().toPath().toRealPath();
+        Class<?> type = getTargetContext().getClassLoader().loadClass("com.inta.mobile.JobBook");
+        var create = type.getDeclaredMethod("create", java.nio.file.Path.class, String.class);
+        var read = type.getDeclaredMethod("read", java.nio.file.Path.class);
+        var directory = type.getDeclaredMethod("directory");
+        create.setAccessible(true); read.setAccessible(true); directory.setAccessible(true);
+        FixtureSelection before = fixtureSelection(read.invoke(null, root));
+        String title = "Synthetic Unicode draft";
+        require(before.uniqueId(title) == null, "Unicode fixture already exists");
+        create.invoke(null, root, title);
+        Object book = read.invoke(null, root);
+        FixtureSelection after = fixtureSelection(book);
+        require(after.confirms(before, title, true, after), "incorrect Unicode fixture job");
+        var dir = ((java.nio.file.Path) directory.invoke(book)).toRealPath();
+        require(dir.equals(root.resolve("repair-jobs").resolve(after.id)) &&
+                android.system.Os.getuid() != 0 &&
+                android.system.Os.stat(dir.toString()).st_uid == getTargetContext().getApplicationInfo().uid,
+                "not a new target-owned fixture");
+        var file = dir.resolve("repair-plan-draft.v1");
+        try (var out = new java.io.DataOutputStream(Files.newOutputStream(file, java.nio.file.StandardOpenOption.CREATE_NEW))) {
+            out.writeInt(0x44520100); out.writeByte(2);
+            out.writeUTF("FIX"); out.writeUTF("Legacy\u2028label");
+            out.writeUTF("SCAN"); out.writeUTF("Legacy\ud834label");
+        }
+        return file;
+    }
+
+    private void setCorrection(Activity activity, String text) throws Exception {
+        var field = activity.getClass().getDeclaredField("correctionField");
+        field.setAccessible(true);
+        runOnMainSync(() -> {
+            try {
+                EditText input = (EditText) field.get(activity);
+                require(input != null && input.isShown(), "correction editor not shown");
+                input.setText(text);
+                require(text.contentEquals(input.getText()), "correction changed text");
+            } catch (IllegalAccessException e) { throw new AssertionError(e); }
+        });
+    }
+
+    private void verifyUnicodeDraft(Activity activity, java.nio.file.Path file) throws Exception {
+        require(file != null, "missing isolated Unicode fixture");
+        byte[] before = Files.readAllBytes(file);
+        find(activity, "Correct label on step 1", true);
+        find(activity, "Correct label on step 2", true);
+        TextView export = find(activity, "Review draft export", false);
+        runOnMainSync(() -> require(!export.isEnabled(), "legacy incompatible draft offered export"));
+        require(Arrays.equals(before, Files.readAllBytes(file)), "reading legacy labels changed bytes");
+        edit(activity, 1, "New\u2029incompatible");
+        press(activity, "Add to draft");
+        find(activity, "Replace the line break or incomplete character in this label.", false);
+        require(Arrays.equals(before, Files.readAllBytes(file)), "incompatible add changed data");
+        edit(activity, 1, "");
+        String first = "Cafe\u0301 · 東京 · 🎧";
+        String second = "🎧".repeat(60);
+        press(activity, "Correct label on step 1");
+        setCorrection(activity, first);
+        clickDialog("Cancel", "android:id/button2");
+        require(Arrays.equals(before, Files.readAllBytes(file)), "correction cancellation changed bytes");
+        press(activity, "Correct label on step 1");
+        setCorrection(activity, first);
+        clickDialog("Save label", "android:id/button1");
+        find(activity, "1. Apply a repair · " + first, false);
+        find(activity, "Correct label on step 2", true);
+        runOnMainSync(() -> require(!export.isEnabled(), "partly corrected legacy draft offered export"));
+        try (var input = new java.io.DataInputStream(Files.newInputStream(file))) {
+            require(input.readInt() == 0x44520100 && input.readUnsignedByte() == 2
+                && "FIX".equals(input.readUTF()) && first.equals(input.readUTF())
+                && "SCAN".equals(input.readUTF()) && "Legacy\ud834label".equals(input.readUTF())
+                && input.read() == -1, "first correction changed untouched legacy label");
+        }
+        press(activity, "Correct label on step 2");
+        setCorrection(activity, second);
+        clickDialog("Save label", "android:id/button1");
+        find(activity, "2. Run a malware scan · " + second, false);
+        find(activity, "Review draft export", true);
+        String wanted = "INTA repair plan draft\nNot approved. Nothing in this document runs or grants access.\n\n"
+            + "1. Apply a repair — " + first + "\n2. Run a malware scan — " + second + "\n";
+        verifyTextExport(activity, "Review draft export", "Reviewed draft saved.",
+                report -> require(wanted.equals(report), "reviewed Unicode export was not exact"));
     }
 
     // Only the disposable fixture is made read-only. The real app index and
