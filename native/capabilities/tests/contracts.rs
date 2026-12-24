@@ -94,6 +94,23 @@ fn full_catalog_and_typed_discovery_preserve_sources() {
         refused(args)
     }
 }
+#[test]
+fn search_finds_catalog_aliases_but_not_json_delimiters() {
+    for query in ["WizTreeMac", "WIZTREENIX", "wiztreemac treemap"] {
+        let found = ok(&["tools", "search", query, "1"]);
+        assert_eq!(found["items"][0]["id"], "wiztree", "{query}");
+        assert_eq!(found["items"][0]["origin"], "public-catalog");
+    }
+    let quoted = ok(&["tools", "search", r#""windows""#, "500"]);
+    assert!(
+        !quoted["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["id"] == "wiztree")
+    );
+}
+
 #[cfg(windows)]
 #[test]
 fn file_identity_strict_input_and_text_vectors() {

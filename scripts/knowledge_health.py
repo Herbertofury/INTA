@@ -91,9 +91,10 @@ def validate_organization(policy, queue, tools, jobs, layout, field_notes):
     known_tools = {tool["id"] for tool in tools}
     for exception in policy.get("duplicateOfficialPageAllowlist", []):
         key = frozenset(exception.get("toolIds", []))
-        if len(key) < 2 or key - known_tools or not str(exception.get("reason", "")).strip():
+        reason = exception.get("reason")
+        if len(key) < 2 or key - known_tools or not isinstance(reason, str) or not reason.strip():
             raise ValueError("A shared official-page exception needs known tools and a reason")
-        allowed[key] = exception["reason"]
+        allowed[key] = reason
     duplicates = [identities for identities in urls.values() if len(identities) > 1 and frozenset(identities) not in allowed]
     if duplicates:
         raise ValueError(f"Duplicate official tool page needs review: {duplicates}")
@@ -113,8 +114,9 @@ def validate_organization(policy, queue, tools, jobs, layout, field_notes):
         covered[kind].add(item["targetId"])
         if item.get("status") not in {"queued", "investigating", "ready", "done", "blocked"}:
             raise ValueError(f"{identity}: unknown research status")
-        if item.get("priority") not in {1, 2, 3}:
-            raise ValueError(f"{identity}: research priority must be 1, 2 or 3")
+        priority = item.get("priority")
+        if type(priority) is not int or priority not in {1, 2, 3}:
+            raise ValueError(f"{identity}: research priority must be an integer 1, 2 or 3")
         for field in ("question", "deliverable", "acceptance"):
             if not isinstance(item.get(field), str) or not item[field].strip():
                 raise ValueError(f"{identity}: research needs {field}")
@@ -122,7 +124,8 @@ def validate_organization(policy, queue, tools, jobs, layout, field_notes):
         if key in questions:
             raise ValueError(f"{identity}: duplicate research question")
         questions.add(key)
-        if not item.get("sourceUrls") or not all(public_url(x) for x in item["sourceUrls"]):
+        sources = item.get("sourceUrls")
+        if not isinstance(sources, list) or not sources or not all(public_url(x) for x in sources):
             raise ValueError(f"{identity}: official research starting sources are required")
         if item["status"] == "done" and not public_url(item.get("resultUrl")):
             raise ValueError(f"{identity}: completed research needs a result URL with public HTTPS")

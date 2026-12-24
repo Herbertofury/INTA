@@ -91,6 +91,7 @@ public final class JobStateTest {
         catch (IllegalArgumentException expected) { }
         Path draftFile = dir.resolve("invoice-draft");
         JobTimer billable = new JobTimer(5400000L, 0, -1, 7, JobTimer.Phase.COMPLETE, false);
+        verifyInvoiceInputGuidance(billable);
         must(InvoiceDraft.read(draftFile, billable) == null, "no guessed rate or automatic charge");
         InvoiceDraft invoice = InvoiceDraft.prepare(billable, "95.00", "", InvoiceDraft.Profile.BUSINESS);
         must(invoice.subtotalDollars().equals("142.50"), "recorded 90 minutes at $95");
@@ -119,6 +120,101 @@ public final class JobStateTest {
         catch (IllegalArgumentException expected) { }
         try { JobHandoff.render(done, saved, labels); throw new AssertionError("mismatched invoice exported"); }
         catch (IllegalArgumentException expected) { }
+        Path root = Files.createDirectory(dir.resolve("service-review"));
+        Path billing = root.resolve("offline-invoice-draft.v1");
+        new JobStore(root.resolve("offline-job.v2")).write(billable);
+        saved.save(billing);
+        String approval = JobHandoff.reviewKey(JobBook.ORIGINAL, report);
+        must(approval.length() == 44 && report.equals(JobHandoff.reviewedExport(root, approval, labels)),
+            "exact review reopens without retaining the invoice in Activity state");
+        invoice.save(billing);
+        must(JobHandoff.reviewedExport(root, approval, labels) == null, "a changed invoice needs a new review");
+        saved.save(billing);
+        JobBook.create(root, "Another repair");
+        JobBook selected = JobBook.read(root);
+        new JobStore(selected.directory().resolve("offline-job.v2")).write(billable);
+        saved.save(selected.directory().resolve("offline-invoice-draft.v1"));
+        must(JobHandoff.reviewedExport(root, approval, labels) == null, "same work in another job cannot reuse approval");
+        String other = JobHandoff.review(selected, billable, saved, labels);
+        must(!JobHandoff.reviewKey(selected.current, other).equals(JobHandoff.reviewKey(JobBook.ORIGINAL, other)),
+            "review is bound to identity even for byte-identical reports");
+        JobBook.choose(root, JobBook.ORIGINAL);
+        must(report.equals(JobHandoff.reviewedExport(root, approval, labels)), "reading a review changed the source job");
+        verifyHandoffPrecision(dir, labels);
         System.out.println("Offline job, repair draft, invoice calculation, handoff and atomic storage acceptance passed.");
+    }
+
+    private static void verifyInvoiceInputGuidance(JobTimer job) {
+        String[] badRates = {"", "000000", "100000", "99999.999", ".50", "95.", "1e3", "-1"};
+        for (String rate : badRates) {
+            try {
+                InvoiceDraft.prepare(job, rate, "", InvoiceDraft.Profile.RESIDENTIAL);
+                throw new AssertionError("Invalid rate accepted");
+            } catch (InvoiceDraft.FieldError error) {
+                must(error.field == InvoiceDraft.Field.RATE && error.getMessage().contains("1–5 whole digits")
+                        && error.getMessage().contains("up to 2 decimal digits"), "Rate error must explain the actual entry limits");
+            }
+        }
+        String[] badMinutes = {"000000", "100000", "1.5", "-1", "44,640"};
+        for (String minutes : badMinutes) {
+            try {
+                InvoiceDraft.prepare(job, "95", minutes, InvoiceDraft.Profile.RESIDENTIAL);
+                throw new AssertionError("Invalid minutes accepted");
+            } catch (InvoiceDraft.FieldError error) {
+                must(error.field == InvoiceDraft.Field.MINUTES && error.getMessage().contains("44,640")
+                        && error.getMessage().contains("up to 5 digits"), "Minutes error must explain both the maximum and digit limit");
+            }
+        }
+        try {
+            InvoiceDraft.prepare(job, "95", "44641", InvoiceDraft.Profile.RESIDENTIAL);
+            throw new AssertionError("Over-limit minutes accepted");
+        } catch (InvoiceDraft.FieldError error) {
+            must(error.field == InvoiceDraft.Field.MINUTES && error.getMessage().contains("44,640"),
+                    "Out-of-range minutes still report the maximum");
+        }
+        must(InvoiceDraft.prepare(job, "99999.99", "44640", InvoiceDraft.Profile.BUSINESS).minutes == 44640,
+                "Maximum rate and minute boundaries remain accepted");
+        must(InvoiceDraft.prepare(job, "00000.00", "00000", InvoiceDraft.Profile.RESIDENTIAL).rateCents == 0,
+                "Five-digit zero rate and minutes remain accepted");
+        must(InvoiceDraft.prepare(job, " 95 ", " ", InvoiceDraft.Profile.RESIDENTIAL).minutes == -1,
+                "Trimmed blank minutes still use recorded time");
+    }
+
+    private static void verifyHandoffPrecision(Path dir, String[] labels) throws IOException {
+        Path root = Files.createDirectory(dir.resolve("service-review-precision"));
+        JobTimer fractional = new JobTimer(720, 0, -1, 7, JobTimer.Phase.COMPLETE, false);
+        InvoiceDraft exact = InvoiceDraft.prepare(fractional, "95.00", "", InvoiceDraft.Profile.RESIDENTIAL);
+        InvoiceDraft zero = InvoiceDraft.prepare(fractional, "95.00", "0", InvoiceDraft.Profile.RESIDENTIAL);
+        Path timer = root.resolve("offline-job.v2"), billing = root.resolve("offline-invoice-draft.v1");
+        new JobStore(timer).write(fractional);
+        exact.save(billing);
+        byte[] timerBytes = Files.readAllBytes(timer), invoiceBytes = Files.readAllBytes(billing);
+        JobBook book = JobBook.read(root);
+        String shown = JobHandoff.review(book, fractional, exact, labels);
+        must(shown.contains("Recorded time: 00:00:00.720") && shown.contains("Billable time: Recorded time")
+                && shown.contains("Draft subtotal: 0.02"), "auto-billed handoff must show its fractional time");
+        var savedKey = JobHandoff.reviewKey(book.current, shown);
+        must(shown.equals(JobHandoff.reviewedExport(root, savedKey, labels)), "fractional export differed from the review");
+        var olderKey = JobHandoff.reviewKey(book.current, shown.replace("00:00:00.720", "00:00:00"));
+        must(JobHandoff.reviewedExport(root, olderKey, labels) == null, "old review fingerprint approved changed bytes");
+        must(java.util.Arrays.equals(timerBytes, Files.readAllBytes(timer))
+                && java.util.Arrays.equals(invoiceBytes, Files.readAllBytes(billing)), "review changed saved precision inputs");
+
+        zero.save(billing);
+        String override = JobHandoff.review(book, fractional, zero, labels);
+        must(!override.contains("00:00:00.") && override.contains("Recorded time: 00:00:00")
+                && override.contains("Billable minutes: 0") && override.contains("Draft subtotal: 0.00"),
+                "manual override has independent billing precision");
+        must(override.equals(JobHandoff.reviewedExport(root, JobHandoff.reviewKey(book.current, override), labels)),
+                "manual override review ceased to export exactly");
+        JobTimer whole = new JobTimer(1000, 0, -1, 7, JobTimer.Phase.COMPLETE, false);
+        InvoiceDraft wholeInvoice = InvoiceDraft.prepare(whole, "95.00", "", InvoiceDraft.Profile.RESIDENTIAL);
+        must(!JobHandoff.review(book, whole, wholeInvoice, labels).contains("00:00:01.")
+                && JobHandoff.review(book, whole, wholeInvoice, labels).contains("Recorded time: 00:00:01"),
+                "whole seconds need no added precision");
+        String unbilled = JobHandoff.review(book, fractional, null, labels);
+        must(!unbilled.contains("00:00:00.") && unbilled.contains("Recorded time: 00:00:00")
+                && !unbilled.contains("Draft subtotal:"), "unbilled report changed time display or inferred charges");
+        System.out.println("Handoff precision: fractional review matched export; prior-format approval refused; unchanged saved bytes.");
     }
 }
