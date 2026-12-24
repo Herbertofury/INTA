@@ -81,6 +81,17 @@ class DesktopMainVerification(unittest.TestCase):
         self.assertIn("No diagnostics or changes.", block)
         self.assertIn("$result.Count -ne 1", block)
 
+    def test_console_address_fixture_runs_on_pr_and_main(self):
+        for trigger in ("pull_request", "push"):
+            self.assertIn("      - 'tests/verify_console_address.ps1'", paths(event(self.source, trigger)))
+        start = self.source.index("      - name: Verify console address review with inert paste events")
+        end = self.source.index("      - name:", start + 1)
+        block = self.source[start:end]
+        self.assertIn("shell: pwsh", block)
+        self.assertIn("./tests/verify_console_address.ps1", block)
+        self.assertIn("No clipboard or network.", block)
+        self.assertIn("$result.Count -ne 1", block)
+
     def test_workspace_probe_requires_original_process_and_live_diagnostics(self):
         script = (WORKFLOW.parents[2] / "native/release/verify-workspace.ps1").read_text(encoding="utf8")
         root = script[script.index("function Read-OwnedWorkspace"):script.index("function Identified")]

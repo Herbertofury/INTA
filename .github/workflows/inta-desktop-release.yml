@@ -16,6 +16,7 @@ on:
       - 'tests/verify_development_updates.ps1'
       - 'tests/verify_integrated_state.ps1'
       - 'tests/verify_optimization_selection.ps1'
+      - 'tests/verify_console_address.ps1'
       - 'tests/test_rescue_devices.py'
       - 'tests/INTA.WorkbenchMaintenance.Proof/**'
       - 'tests/INTA.WorkbenchFirewallReview.Proof/**'
@@ -38,6 +39,7 @@ on:
       - 'tests/verify_development_updates.ps1'
       - 'tests/verify_integrated_state.ps1'
       - 'tests/verify_optimization_selection.ps1'
+      - 'tests/verify_console_address.ps1'
       - 'tests/test_rescue_devices.py'
       - 'tests/INTA.WorkbenchMaintenance.Proof/**'
       - 'tests/INTA.WorkbenchFirewallReview.Proof/**'
@@ -150,6 +152,19 @@ jobs:
           $expected = 'PASS: existing detail owners, filters, subviews, overlapping profile lists, cancellation, and partial list failure. No diagnostics or changes.'
           if ($result.Count -ne 1 -or -not [string]::Equals([string]$result[0], $expected, [StringComparison]::Ordinal)) {
             throw 'The inert Optimization selection proof did not emit its expected result.'
+          }
+          Write-Output $result[0]
+      - name: Verify console address review with inert paste events
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($PSVersionTable.PSEdition -ne 'Core' -or $PSVersionTable.PSVersion.Major -lt 7) {
+            throw 'The inert console review proof requires PowerShell 7 or newer.'
+          }
+          $result = @( & ./tests/verify_console_address.ps1 )
+          $expected = 'PASS: exact console review, raw host and port, UTF-8 budget, paste replacement/refusal and final recheck. No clipboard or network.'
+          if ($result.Count -ne 1 -or -not [string]::Equals([string]$result[0], $expected, [StringComparison]::Ordinal)) {
+            throw 'The inert console review proof did not emit its expected result.'
           }
           Write-Output $result[0]
       - name: Verify staged Desktop checksums, retry and collisions on Windows PowerShell 5.1
