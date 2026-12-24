@@ -967,8 +967,9 @@ public final class OfflineJobAcceptance extends Instrumentation {
             sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER);
             find(activity, "Saving draft…", false);
             runOnMainSync(() -> {
-                View appearance = search(activity.getWindow().getDecorView(), "Appearance", true);
-                require(appearance != null && appearance.requestFocusFromTouch() && appearance.isFocused(),
+                View appearance = search(activity.getWindow().getDecorView(), "Appearance", false);
+                require(appearance != null && appearance.isAttachedToWindow() && appearance.isShown()
+                    && appearance.isEnabled() && appearance.requestFocusFromTouch() && appearance.isFocused(),
                     "test could not deliberately move focus during pending save");
                 elsewhere.set(appearance);
             });
