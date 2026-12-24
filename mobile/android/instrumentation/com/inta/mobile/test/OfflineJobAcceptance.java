@@ -1500,6 +1500,40 @@ public final class OfflineJobAcceptance extends Instrumentation {
         });
     }
 
+    // Model a delayed duplicate Activity result after the real expired picker
+    // has returned and the user explicitly created a replacement pairing.
+    // Only the disposable CI provider is used; no external file is opened.
+    private void requireStaleDiagnosticResultRejected(Activity activity) {
+        Uri uri = Uri.parse("content://com.inta.mobile.test.stalled/stall");
+        var resolver = getTargetContext().getContentResolver();
+        require(resolver.call(uri, "prepare", null, null).getInt("opens") == 0,
+                "stale-result provider fixture not fresh");
+        var ready = new AtomicReference<Boolean>();
+        var code = new AtomicReference<String>();
+        try {
+            runOnMainSync(() -> {
+                try {
+                    var request = activity.getClass().getDeclaredField("PICK");
+                    request.setAccessible(true);
+                    var result = activity.getClass().getDeclaredMethod("onActivityResult", int.class, int.class, Intent.class);
+                    result.setAccessible(true);
+                    TextView label = activity.getWindow().getDecorView().findViewWithTag("pairing-code");
+                    code.set(label.getText().toString());
+                    result.invoke(activity, request.getInt(null), Activity.RESULT_OK, new Intent().setData(uri));
+                    ready.set(search(activity.getWindow().getDecorView(), "Choose encrypted report", false).isEnabled());
+                    require(code.get().contentEquals(label.getText()), "stale result changed the replacement pairing code");
+                } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
+            });
+            // Give an incorrectly scheduled provider read time to arrive.
+            SystemClock.sleep(650);
+            int opens = resolver.call(uri, "state", null, null).getInt("opens");
+            require(Boolean.TRUE.equals(ready.get()) && opens == 0,
+                    "stale unrequested picker result entered current pairing: opens=" + opens + ", choose-ready=" + ready.get());
+            require(enabled(activity, "Choose encrypted report") && enabled(activity, "Revoke pairing"),
+                    "fresh pairing requires an explicit new choice");
+        } finally { resolver.call(uri, "release", null, null); }
+    }
+
     private Activity verifyDiagnosticRecovery(Activity initial) {
         require(android.os.Build.VERSION.SDK_INT == 36 && "ranchu".equals(android.os.Build.HARDWARE),
                 "Requires the disposable API 36 emulator");
@@ -1536,8 +1570,9 @@ public final class OfflineJobAcceptance extends Instrumentation {
         clickDialog("Create pairing", "android:id/button1");
         require(enabled(initial, "Choose encrypted report") && enabled(initial, "Revoke pairing"),
                 "Fresh pairing did not recover after expiry");
+        requireStaleDiagnosticResultRejected(initial);
         Bundle expiryProof = new Bundle();
-        expiryProof.putString("stream", "\nAPI 36 diagnostic expired picker: simulated elapsed deadline, real cancel return, cleared code, fresh pairing ready.\n");
+        expiryProof.putString("stream", "\nAPI 36 diagnostic expired picker: simulated elapsed deadline, real cancel return, cleared code, fresh pairing ready, stale callback zero provider opens.\n");
         sendStatus(1, expiryProof);
 
         // Observe the original screen stopping under real DocumentsUI. Store no code, file or URI.
