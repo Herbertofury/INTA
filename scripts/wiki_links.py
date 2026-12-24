@@ -14,7 +14,8 @@ from urllib.parse import urlparse
 ROOT = Path(__file__).resolve().parents[1]
 WIKI = "https://github.com/Herbertofury/INTA/wiki"
 AMBIGUOUS = {"Everything", "Autopsy", "Chainsaw"}
-BARE_URL = re.compile(r"https?://[^\s<>]+")
+BARE_URL = re.compile(r"https?://[^\s<>]+", re.IGNORECASE)
+BACKTICK_RUN = re.compile(r"`+")
 
 
 def _records(path: Path, key: str) -> list[dict]:
@@ -112,11 +113,15 @@ def _protected_end(text: str, index: int, reference_ids: set[str]) -> int | None
     if text.startswith("<!--", index):
         finish = text.find("-->", index + 4)
         return len(text) if finish < 0 else finish + 3
-    if text[index] == "`":
-        run = re.match(r"`+", text[index:]).group()
-        end = text.find(run, index + len(run))
-        if end >= 0:
-            return end + len(run)
+    if text[index] == "`" and (index == 0 or text[index - 1] != "`"):
+        opening = BACKTICK_RUN.match(text, index)
+        length = opening.end() - index
+        # Markdown closes a code span only at a complete run of the same
+        # length. Never match a prefix of a longer run, or treat the tail of
+        # an unmatched opening run as a second delimiter.
+        for closing in BACKTICK_RUN.finditer(text, opening.end()):
+            if closing.end() - closing.start() == length:
+                return closing.end()
     if text[index] == "<":
         anchor = re.match(r"<a\b[^>]*>.*?</a\s*>", text[index:], flags=re.I | re.S)
         if anchor:
@@ -124,7 +129,7 @@ def _protected_end(text: str, index: int, reference_ids: set[str]) -> int | None
         end = text.find(">", index + 1)
         if end >= 0:
             return end + 1
-    bare_url = BARE_URL.match(text, index) if text[index] == "h" else None
+    bare_url = BARE_URL.match(text, index) if text[index] in "hH" else None
     if bare_url:
         return bare_url.end()
     bracket = index + 1 if text.startswith("![", index) else index
