@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check the built Hub's mobile navigation, including keyboard use and resizing."""
 import argparse
+import re
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -125,8 +126,11 @@ def check(page):
     check_library_ids(page, field)
     field.fill("NAPS2")
     saved = page.locator('[data-save="naps2"]')
+    tool_name = re.compile(r"\bNAPS2\b", re.IGNORECASE)
+    expect(saved).to_have_accessible_name(tool_name)
     saved.press("Enter")
     expect(saved).to_have_attribute("aria-pressed", "true")
+    expect(saved).to_have_accessible_name(tool_name)
 
     # Resizing must release the whole page, not just hide the hamburger.
     menu.tap()
@@ -200,6 +204,52 @@ def check_knowledge_return(page, html):
             assert page.evaluate("history.length") == entries + 2
 
 
+def check_service_area_keyboard(page, html):
+    """An area jump must move keyboard focus, not merely scroll the Service Map."""
+    page.set_viewport_size({"width": 390, "height": 844})
+    directory = html.as_uri() + "#services"
+    page.goto(directory)
+    jump = page.locator('.service-area-jump a[href="#services?area=deployment"]')
+    jump.press("Enter")
+    expect(page).to_have_url(directory + "?area=deployment")
+    heading = page.locator("#service-heading-deployment")
+    expect(heading).to_be_focused()
+    expect(heading).to_be_in_viewport()
+
+
+
+def check_service_fix_return(page, html):
+    """Back restores the precise Service Map fix, not the page heading."""
+    directory = html.as_uri() + "#services"
+    target = page.locator('[data-service-fix="triage-clock-breaks-signin"]')
+    for size, touch in (({"width": 1280, "height": 800}, False),
+                        ({"width": 390, "height": 844}, True)):
+        page.set_viewport_size(size)
+        page.goto(directory)
+        expect(target).to_be_visible()
+        entries = page.evaluate("history.length")
+        if touch:
+            target.tap()
+        else:
+            target.press("Enter")
+        for _ in range(2):
+            expect(page).to_have_url(re.compile(r"#job/intake-triage\?section=fix-triage-clock-breaks-signin$"))
+            page.go_back()
+            expect(page).to_have_url(directory)
+            expect(target).to_be_focused()
+            expect(target).to_be_in_viewport()
+            assert target.evaluate("""a => {
+                window.dispatchEvent(new HashChangeEvent('hashchange', {
+                    oldURL: location.href, newURL: location.href
+                }));
+                return a.isConnected && document.activeElement === a;
+            }"""), "duplicate hashchange rebuilt the current Service Map and lost focus"
+            assert page.evaluate("history.length") == entries + 1
+            page.go_forward()
+        page.goto(directory)
+        expect(page.locator("#main")).to_be_focused()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--html", type=Path, default=Path("site/index.html"))
@@ -217,6 +267,8 @@ def main():
             page.goto(args.html.resolve().as_uri() + "#home")
             check(page)
             check_knowledge_return(page, args.html.resolve())
+            check_service_area_keyboard(page, args.html.resolve())
+            check_service_fix_return(page, args.html.resolve())
             assert not errors, errors
             assert not requests, requests
         finally:

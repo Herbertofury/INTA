@@ -28,7 +28,7 @@ $kit = 'I:\INTA Toolbox'
 python toolbox/manage.py init --root $kit
 python toolbox/manage.py acquire --root $kit
 python toolbox/manage.py reference --root $kit
-python toolbox/manage.py verify --offline --root $kit
+python native/workbench/toolbox/manage.py verify --offline --root $kit
 python toolbox/manage.py check-updates --root $kit
 python toolbox/attestation.py --root $kit --gpg 'C:\Program Files\Git\usr\bin\gpg.exe'
 python toolbox/sbom.py --root $kit
@@ -40,7 +40,7 @@ Update checks compare four release tags on demand. Review a new upstream pin, it
 
 ## Move and reconnect
 
-Rename the root freely. Move complete version directories with their `tool.json`, `PORTABLE`, `LICENSES` and `TEST-RESULTS` together. Run `python toolbox/manage.py reindex --root $kit` after rearranging categories. Reindex validates the compiled set's hashes and stops on duplicate active versions. It skips source clones, caches and the logs area. Path checks reject traversal, alternate streams and reparse points.
+Rename the root freely. Move complete version directories with their `tool.json`, `PORTABLE`, `LICENSES` and `TEST-RESULTS` together. From the repository root, run `python native/workbench/toolbox/manage.py reindex --root $kit` after rearranging categories. Reindex validates the compiled set's hashes and stops on duplicate active versions. It skips source clones, caches and the logs area. Path checks reject traversal, alternate streams and reparse points.
 
 For a verified copy, close users of the source toolbox and use the script below. The destination parent must exist on a trusted local volume. The script checks free space, copies all regular files and directories, validates the complete source and copy by SHA-256, and validates active executable pins before renaming the staged directory. It preserves the source and requires explicit selection of the new root. An interrupted attempt can resume into the same destination as long as its receipt matches. Additional unique data appearing in staging requires manual review. The copy verifies regular file contents and directory membership. A linked file or a Windows named stream stops migration for review. Destination permissions inherit from the new storage location. Use a filesystem-aware backup to preserve custom ACLs and filesystem-specific metadata.
 
@@ -53,11 +53,18 @@ Bounded discovery inspects selected anchors and their first 512 direct entries. 
 
 ## Verification
 
+From the repository root, run the ordinary checks:
+
 ```powershell
-python -m unittest discover -s toolbox/tests -v
-cargo test -p inta-toolbox
-$env:INTA_TEST_TOOLBOX = $kit
-cargo test -p inta-toolbox -- --include-ignored
+python -m unittest discover -s native/workbench/toolbox/tests -v
+cargo test --manifest-path native/workbench/Cargo.toml -p inta-toolbox
 ```
 
-The [verification record](validation.md) gives the actual workstation and fixture coverage. The [third-party report](third-party.md) records selection, attribution and distribution boundaries.
+On Windows only, opt in to the ignored tests with an already acquired, disposable fixture Toolbox. Set `$kit` to that fixture’s root, not a technician’s live kit. `--include-ignored` runs both ordinary and ignored tests.
+
+```powershell
+$env:INTA_TEST_TOOLBOX = $kit
+cargo test --manifest-path native/workbench/Cargo.toml -p inta-toolbox -- --include-ignored
+```
+
+The [Toolbox test sources](tests/) cover management, archive integrity, and backup. These sources document test coverage, not the results of a workstation run. The [third-party report](third-party.md) records selection, attribution and distribution boundaries.

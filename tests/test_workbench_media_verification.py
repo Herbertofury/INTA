@@ -51,3 +51,12 @@ class WorkbenchVerification(unittest.TestCase):
         with self.assertRaises(ValueError) as caught:
             self.check()
         self.assertIs(caught.exception, refusal)
+
+    def test_checksum_evidence_refusal_never_inspects_the_image(self):
+        refusal = ValueError("fixture has no usable checksum evidence")
+        self.expected.side_effect = refusal
+        with self.assertRaises(ValueError) as caught:
+            self.check()
+        self.assertIs(caught.exception, refusal)
+        self.expected.assert_called_once_with(self.source)
+        self.inspect.assert_not_called()

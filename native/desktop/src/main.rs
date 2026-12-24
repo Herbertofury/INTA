@@ -154,6 +154,27 @@ fn diagnostic_title(schema: &Value) -> &str {
         .unwrap_or("Diagnostic result")
 }
 
+fn replace_diagnostic_input(current: &mut Option<PathBuf>, picked: Option<PathBuf>) {
+    if let Some(path) = picked {
+        *current = Some(path);
+    }
+}
+
+fn diagnostic_catalog_rows(value: &Value) -> Option<&[Value]> {
+    let rows = value.get("operations")?.as_array()?;
+    rows.iter()
+        .all(|row| {
+            row.pointer("/inputSchema/required")
+                .and_then(Value::as_array)
+                .is_some_and(|required| {
+                    required.iter().all(|name| {
+                        name.as_str().is_some_and(|name| !name.trim().is_empty())
+                    })
+                })
+        })
+        .then_some(rows.as_slice())
+}
+
 impl Desktop {
     fn new(cc: &eframe::CreationContext<'_>, bridge: Bridge, view: View) -> Self {
         appearance::native_fonts(&cc.egui_ctx);
@@ -214,8 +235,8 @@ impl Desktop {
             match m {
                 Message::Discovery(r) => match r {
                     Ok(v) => {
-                        let rows = v.get("operations").and_then(Value::as_array);
-                        self.operations = rows.cloned().unwrap_or_default();
+                        let rows = diagnostic_catalog_rows(&v);
+                        self.operations = rows.map(|rows| rows.to_vec()).unwrap_or_default();
                         self.discovery_error = match rows {
                             None => "The local diagnostic catalog has an unexpected format.".into(),
                             Some(rows) if rows.is_empty() => {
@@ -368,12 +389,16 @@ impl Desktop {
                     .is_some_and(|v| !v.is_empty());
                 if needs {
                     if ui.button("Choose input JSON…").clicked() {
-                        self.operation_input = rfd::FileDialog::new()
+                        let picked = rfd::FileDialog::new()
                             .add_filter("JSON", &["json"])
                             .pick_file();
+                        replace_diagnostic_input(&mut self.operation_input, picked);
                     }
                     if let Some(path) = &self.operation_input {
                         ui.label(path.display().to_string());
+                        if ui.button("Clear input").clicked() {
+                            self.operation_input = None;
+                        }
                     }
                 }
                 let schema = op.clone();
@@ -453,8 +478,7 @@ impl Desktop {
         }
         ui.add_space(10.);
         ui.separator();
-        ui.label(RichText::new("Run an imported capability").strong());
-        ui.add(egui::TextEdit::singleline(&mut self.forge_id).hint_text("Capability ID"));
+        forge_id_field(ui, &mut self.forge_id);
         if ui
             .add_enabled(
                 self.working.is_none() && !self.forge_id.trim().is_empty(),
@@ -629,6 +653,13 @@ impl eframe::App for Desktop {
         }
     }
 }
+
+fn forge_id_field(ui: &mut egui::Ui, forge_id: &mut String) -> egui::Response {
+    let caption = ui.label(RichText::new("Run an imported capability by ID").strong());
+    ui.add(egui::TextEdit::singleline(forge_id).hint_text("Capability ID"))
+        .labelled_by(caption.id)
+}
+
 fn windows_accessibility_notice(high_contrast: bool, reduced_motion: bool) -> Option<&'static str> {
     match (high_contrast, reduced_motion) {
         (true, true) => Some("Windows keeps high contrast on and motion reduced."),
@@ -641,6 +672,43 @@ fn windows_accessibility_notice(high_contrast: bool, reduced_motion: bool) -> Op
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn forge_id_keeps_a_persistent_accessibility_label() {
+        use egui::accesskit::Role;
+
+        for initial in ["", "verify-workstation-basics", "réparer-名称"] {
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            let mut value = initial.to_owned();
+            let mut id = None;
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                id = Some(forge_id_field(ui, &mut value).id.accesskit_id());
+            });
+            // This headless test has no renderer to consume the texture updates.
+            output.textures_delta.clear();
+            assert_eq!(value, initial);
+            let update = output
+                .platform_output
+                .accesskit_update
+                .expect("accessibility tree");
+            let (_, input) = update
+                .nodes
+                .iter()
+                .find(|(node_id, _)| Some(*node_id) == id)
+                .expect("Forge ID input");
+            assert_eq!(input.role(), Role::TextInput);
+            assert_eq!(input.labelled_by().len(), 1);
+            let caption_id = input.labelled_by()[0];
+            let (_, caption) = update
+                .nodes
+                .iter()
+                .find(|(node_id, _)| *node_id == caption_id)
+                .expect("persistent Forge ID caption");
+            assert_eq!(caption.role(), Role::Label);
+            assert_eq!(caption.value(), Some("Run an imported capability by ID"));
+        }
+    }
+
     #[test]
     fn windows_accessibility_notice_names_only_active_preferences() {
         for ((contrast, motion), expected) in [
@@ -675,6 +743,59 @@ mod tests {
             assert!(
                 View::parse(&words.into_iter().map(str::to_owned).collect::<Vec<_>>()).is_none()
             );
+        }
+    }
+
+    #[test]
+    fn diagnostic_picker_cancel_preserves_current_input() {
+        let mut selected = None;
+        replace_diagnostic_input(&mut selected, None);
+        assert!(selected.is_none());
+
+        let first = PathBuf::from("first.json");
+        replace_diagnostic_input(&mut selected, Some(first.clone()));
+        assert_eq!(selected.as_ref(), Some(&first));
+        replace_diagnostic_input(&mut selected, None);
+        assert_eq!(selected.as_ref(), Some(&first));
+
+        let second = PathBuf::from("second.json");
+        replace_diagnostic_input(&mut selected, Some(second.clone()));
+        assert_eq!(selected.as_ref(), Some(&second));
+        replace_diagnostic_input(&mut selected, None);
+        assert_eq!(selected.as_ref(), Some(&second));
+    }
+
+    #[test]
+    fn diagnostic_catalog_requires_explicit_input_metadata() {
+        use serde_json::json;
+
+        let empty = json!({"operations": []});
+        assert!(diagnostic_catalog_rows(&empty).is_some_and(|rows| rows.is_empty()));
+
+        let valid = json!({"operations": [
+            {"inputSchema": {"required": []}},
+            {"inputSchema": {"required": ["field", "other"]}}
+        ]});
+        assert_eq!(
+            diagnostic_catalog_rows(&valid),
+            valid["operations"].as_array().map(Vec::as_slice)
+        );
+        for malformed in [
+            json!({}),
+            json!({"operations": {}}),
+            json!({"operations": [null]}),
+            json!({"operations": [{"inputSchema": {}}]}),
+            json!({"operations": [{"inputSchema": {"required": null}}]}),
+            json!({"operations": [{"inputSchema": {"required": "field"}}]}),
+            json!({"operations": [{"inputSchema": {"required": {}}}]}),
+            json!({"operations": [{"inputSchema": {"required": [false]}}]}),
+            json!({"operations": [{"inputSchema": {"required": [" "]}}]}),
+            json!({"operations": [
+                {"inputSchema": {"required": []}},
+                {"inputSchema": {"required": ["field", null]}}
+            ]}),
+        ] {
+            assert!(diagnostic_catalog_rows(&malformed).is_none());
         }
     }
 

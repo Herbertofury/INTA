@@ -96,6 +96,8 @@ def validate(tools: list[dict], jobs: list[dict]) -> None:
                 raise ValueError(f"Tracking parameter: {tool['id']}.{field}")
         if not isinstance(tool["platforms"], list) or not isinstance(tool["tags"], list):
             raise ValueError(f"List expected: {tool['id']}")
+        if any(not isinstance(platform, str) or not platform.strip() for platform in tool["platforms"]):
+            raise ValueError(f"{tool['id']}: supported platforms must be nonempty text")
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", tool["reviewedAt"]):
             raise ValueError(f"Invalid review date: {tool['id']}")
     for job in jobs:
@@ -106,9 +108,14 @@ def validate(tools: list[dict], jobs: list[dict]) -> None:
         missing = set(job["tools"]) - tool_ids
         if missing:
             raise ValueError(f"{job['id']}: unknown tools {sorted(missing)}")
-        missing = set(job.get("related", [])) - job_ids
+        related = job.get("related", [])
+        missing = set(related) - job_ids
         if missing:
             raise ValueError(f"{job['id']}: unknown related jobs {sorted(missing)}")
+        if job["id"] in related:
+            raise ValueError(f"{job['id']}: related jobs cannot include this playbook")
+        if len(related) != len(set(related)):
+            raise ValueError(f"{job['id']}: duplicate related jobs")
         step_ids = []
         command_count = 0
         for number, step in enumerate(job["steps"], 1):
@@ -138,7 +145,11 @@ def validate(tools: list[dict], jobs: list[dict]) -> None:
             raise ValueError(f"{job['id']}: every playbook needs at least one copy-ready diagnostic or action command")
         if len(set(step_ids)) != len(step_ids):
             raise ValueError(f"{job['id']}: duplicate step anchors")
-        for source in job["sources"]:
+        if not isinstance(job["sources"], list):
+            raise ValueError(f"{job['id']}: sources must be a list")
+        for number, source in enumerate(job["sources"], 1):
+            if not isinstance(source, dict):
+                raise ValueError(f"{job['id']}: source reference {number} must be an object")
             required(source, ["title", "url"])
             if urlparse(source["url"]).scheme != "https":
                 raise ValueError(f"Non-HTTPS source: {job['id']}")
@@ -322,7 +333,7 @@ def validate_tool_access(access: dict, tools: list[dict]) -> None:
                 raise ValueError(f"{identity}: acquisition review date is required") from None
             if action["kind"] == "file" and not all(action.get(k) for k in ("platform", "format")):
                 raise ValueError(f"{identity}: direct files must identify platform and format")
-            if action["kind"] != "file" and re.search(r"\bdirect download\b", label, re.I):
+            if action["kind"] != "file" and re.search(r"\bdirect\s+download\b", label, re.I):
                 raise ValueError(f"{identity}: a non-file route cannot claim a direct download")
             if "id" in action:
                 action_id = action["id"]
@@ -400,7 +411,9 @@ def validate_job_workspaces(workspaces: dict, jobs: list[dict], tools: list[dict
                 raise ValueError(f"{identity}: resource review date is required") from None
         if not entry["decisions"] or not entry["doneWhen"] or not entry["escalateWhen"]:
             raise ValueError(f"{identity}: decision, completion and escalation evidence are required")
-        for decision in entry["decisions"]:
+        for index, decision in enumerate(entry["decisions"], 1):
+            if not isinstance(decision, dict):
+                raise ValueError(f"{identity}: workspace decision {index} must be an object")
             for field in ("symptom", "action", "expected"):
                 text_field(decision.get(field), identity)
         for value in [*entry["doneWhen"], *entry["escalateWhen"]]:
@@ -690,6 +703,8 @@ def product_release_links(config: dict) -> list[dict]:
         for key in ("name", "version", "platform", "summary", "tested"):
             if not isinstance(product.get(key), str) or not product[key].strip():
                 raise ValueError(f"{identity}: missing release {key}")
+        if "requirements" in product and not isinstance(product["requirements"], str):
+            raise ValueError(f"{identity}: release requirements must be text")
         downloads = product.get("downloads")
         if not isinstance(downloads, list) or not downloads:
             raise ValueError(f"{identity}: missing release downloads")
@@ -783,7 +798,11 @@ def validate_layout(layout: dict, jobs: list[dict], tools: list[dict] | None = N
         if "https://" in diagram:
             raise ValueError(f"{identity}: put linked references outside the diagram")
     for identity, config in layout["jobs"].items():
-        if len(config.get("checkpoints", {})) != 3:
+        checkpoints = config.get("checkpoints")
+        if (not isinstance(checkpoints, dict) or len(checkpoints) != 3
+                or any(not isinstance(label, str) or not label.strip()
+                       or not isinstance(detail, str) or not detail.strip()
+                       for label, detail in checkpoints.items())):
             raise ValueError(f"{identity}: before, during, and handoff checkpoints are required")
 
 
@@ -1240,6 +1259,8 @@ def validate_updates_center(catalog: dict) -> None:
         workflow_ids.add(identity)
         if not workflow.get("commandIds") or any(command_id not in commands for command_id in workflow["commandIds"]):
             raise ValueError(f"{identity}: workflow references an unknown command")
+        if not isinstance(workflow.get("title"), str) or not workflow["title"].strip():
+            raise ValueError(f"{identity}: update workflow requires title text")
 
 
     platform_ids = set()

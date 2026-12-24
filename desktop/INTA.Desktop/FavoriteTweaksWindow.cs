@@ -84,8 +84,8 @@ internal sealed class FavoriteTweaksWindow : Form
             var route = FavoriteTweaks.SettingsUri(_version);
             if (route.Length != 0)
                 actions.Controls.Add(ActionButton(FavoriteTweaks.SettingsAction, () =>
-                    OpenRoute(route, "Opened Windows Settings. INTA did not change the preference.")));
-            actions.Controls.Add(ActionButton("Microsoft guidance", () => OpenRoute(FavoriteTweaks.EndTaskHelp, "Opened Microsoft guidance.")));
+                    OpenRoute(route, "Requested Windows Settings. INTA did not change the preference.")));
+            actions.Controls.Add(ActionButton("Microsoft guidance", () => OpenRoute(FavoriteTweaks.EndTaskHelp, "Requested Microsoft guidance in your browser.")));
         }
         var pin = new CheckBox
         {

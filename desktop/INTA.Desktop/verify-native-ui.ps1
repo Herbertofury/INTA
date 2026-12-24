@@ -118,7 +118,10 @@ try {
         $heading = Wait-Until { Find-Id ("heading-" + $Id) } ("The category did not open: " + $Id)
         if ($heading.Current.Name -ne $categories[$Id]) { throw ("Incorrect category heading: " + $Id) }
         $selected = $null
-        if ($row.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$selected) -and -not $selected.Current.IsSelected) {
+        if (-not $row.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$selected)) {
+            throw 'Navigation radio button does not expose the SelectionItem pattern.'
+        }
+        if (-not $selected.Current.IsSelected) {
             throw ("Navigation did not expose the selected state: " + $Id)
         }
     }

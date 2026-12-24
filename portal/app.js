@@ -464,6 +464,39 @@
       knowledgeServiceLinks.set(entry, link.matches('.row-action') ? 'a.row-action' : 'h2 a');
     }
   });
+  // A Service Map fix returns only to the exact entry it was opened from.
+  // Entry keys/IDs survive wrapper changes; discard records when history is disposed.
+  const serviceFixReturns = new Map();
+  let serviceFixBack = null;
+  window.navigation?.addEventListener?.('navigate', event => {
+    const entry = window.navigation.currentEntry;
+    const destination = event.destination;
+    serviceFixBack = entry && event.isTrusted && event.hashChange
+      && event.navigationType === 'traverse' && destination.index === entry.index - 1
+      ? { key: destination.key, entryId: destination.id, from: location.hash } : null;
+    if (!entry?.key || parseRoute().name !== 'services' || event.navigationType !== 'push') return;
+    serviceFixReturns.delete(entry.key);
+    const link = event.sourceElement?.closest('a[data-service-fix]');
+    if (event.isTrusted && event.hashChange && event.userInitiated && link && app.contains(link)
+        && link.hash === new URL(destination.url).hash) {
+      const origin = { entryId: entry.id, id: link.dataset.serviceFix, hash: link.hash };
+      serviceFixReturns.set(entry.key, origin);
+      entry.addEventListener('dispose', () => {
+        if (serviceFixReturns.get(entry.key) === origin) serviceFixReturns.delete(entry.key);
+      }, { once: true });
+    }
+  });
+  function serviceFixReturnTarget(route) {
+    const back = serviceFixBack;
+    serviceFixBack = null;
+    if (route.name !== 'services' || !back) return null;
+    const entry = window.navigation?.currentEntry;
+    if (!entry?.key || entry.key !== back.key || entry.id !== back.entryId) return null;
+    const origin = serviceFixReturns.get(entry.key);
+    if (!origin || origin.entryId !== entry.id || origin.hash !== back.from) return null;
+    return Array.from(app.querySelectorAll('a[data-service-fix]')).find(link =>
+      link.dataset.serviceFix === origin.id && link.hash === origin.hash) || null;
+  }
   function knowledgePage() {
     return heading('INTA field guide', 'Knowledge desk', 'Decision paths, methods, standards, and templates for repeatable service work.') + knowledgeDesk() + `<section class="document-section"><h2>From service work to shared guidance</h2><ol class="process-list"><li><strong>Choose the path.</strong> Start at the decision desk and name the problem you need to solve.</li><li><strong>Follow the method.</strong> Use the relevant playbook, primary references, and a measured next step.</li><li><strong>Verify the result.</strong> Reproduce the original task and record the outcome in a private service ticket.</li><li><strong>Improve the guide.</strong> Share the reusable lesson with a source and a clear verification.</li></ol></section>`;
   }
@@ -883,7 +916,7 @@
     });
     if (changed) store(checksKey, checklists);
   }
-  function checked(job, type, index, title) { return !!(checklists[job.id] && checklists[job.id][checklistKey(job, type, index, title)]); }
+  function checked(job, type, index, title) { return checklists[job.id]?.[checklistKey(job, type, index, title)] === true; }
   function progress(job) {
     const focus = parseRoute().name === 'checklist';
     const all = focus ? closeoutRows(job).map(({step,index})=>checked(job,'step',index,step.title)) : [...array(job.steps).map((step, i) => checked(job, 'step', i, step.title)), ...array(job.verify).map((item, i) => checked(job, 'verify', i, text(item)))];
@@ -1682,8 +1715,13 @@
     rules.addEventListener('toggle', () => { if (!rules.open) duelReturns.delete(entry); });
     return link;
   }
-  function render() {
+  function render(event) {
     const route = parseRoute();
+    // A delayed duplicate hashchange can arrive after Back restored a Service
+    // Map link. Avoid rebuilding that static view (and losing keyboard focus).
+    // Never skip a pending Back restoration or an actual route change.
+    if (event?.type === 'hashchange' && route.name === 'services' && route.raw === lastRoute
+        && !serviceFixBack && app.querySelector('[data-service-job]')) return;
     if (route.raw !== lastRoute) window.INTATrainingAudio?.stop();
     window.INTASurvivors?.unmount();
     const names = { home: 'Technician home', online: 'Online tools', checklist: 'Technician checklist', 'cyber-survivors': 'Cyber Survivors', 'defense-circuit': 'Defense Circuit', 'packet-duel': 'Packet Duel', news: 'Technician News', 'command-center': 'Command Center', updates: 'Updates & Maintenance', services: 'Service map', tools: 'Tool library', playbooks: 'Job playbooks', saved: 'Saved tools', resources: 'Resources & wiki', knowledge: 'Knowledge desk', job: 'Job playbooks', tool: 'Tool library' };
@@ -1742,6 +1780,7 @@
       && document.getElementById(`online-service-${route.params.get('tool')}`);
     const deskKind = route.raw === 'knowledge' && backFromService && knowledgeServiceLinks.get(window.navigation?.currentEntry);
     const deskTarget = deskKind && app.querySelector(`.knowledge-row ${deskKind}[href="#services"]`);
+    const serviceFixBackTarget = serviceFixReturnTarget(route);
     const libraryBackTarget = ['tools', 'saved'].includes(route.name) && lastRoute.startsWith('tool/')
       && libraryDetailReturn?.href === '#' + route.raw
       && document.querySelector(`[data-library-detail="${CSS.escape(libraryDetailReturn.id)}"]`);
@@ -1754,6 +1793,9 @@
     } else if (onlineTarget) {
       onlineTarget.scrollIntoView({ block: 'start', behavior: 'instant' });
       onlineTarget.querySelector('h3[tabindex]')?.focus({ preventScroll: true });
+    } else if (serviceFixBackTarget) {
+      serviceFixBackTarget.focus({ preventScroll: true });
+      serviceFixBackTarget.scrollIntoView({ block: 'center', behavior: 'instant' });
     } else if (serviceTarget) {
       serviceTarget.scrollIntoView({ block: 'start', behavior: 'instant' });
       serviceTarget.querySelector('h2[tabindex]')?.focus({ preventScroll: true });

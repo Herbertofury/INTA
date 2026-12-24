@@ -51,7 +51,7 @@ jobs:
           node --check portal/threat-catalog.js
           node --check portal/cyber-survivors.js
           node --check portal/training-audio.js
-          node --test tests/rogue_game.test.cjs tests/test_packet_duel.cjs tests/cyber_survivors.test.cjs
+          node --test tests/rogue_game.test.cjs tests/test_packet_duel.cjs tests/cyber_survivors.test.cjs tests/test_training_audio.cjs
           python3 scripts/check-wiki.py
           python3 scripts/check-knowledge.py --output reports/knowledge-health.json
       - name: Verify desktop, mobile and offline online-tool workflows
@@ -96,7 +96,7 @@ jobs:
           node scripts/build-customer.mjs --pages
       - name: Preserve the already-published customer site while refreshing the Hub
         env:
-          INTA_PUBLIC_CUSTOMER_SHA: 96d4ca454c659ef5746f95fe08c8592918180fbd
+          INTA_PUBLIC_CUSTOMER_SHA: fd3d759a89897baab526a3b157306c83e60de477
         run: |
           set -euo pipefail
           [[ "$INTA_PUBLIC_CUSTOMER_SHA" =~ ^[0-9a-f]{40}$ ]]
@@ -108,7 +108,13 @@ jobs:
           (cd "$preserved"; node scripts/build-customer.mjs --pages)
           test -s "$preserved/site/customer/index.html"
           test -s "$preserved/site/customer/petz-release.json"
-          test ! -e "$preserved/site/customer/assets/wallpapers"
+          # Permit only the exact independently qualified AOSP image and notice set.
+          python3 scripts/check-customer-wallpapers.py "$preserved/site/customer/assets/wallpapers"
+          # Verify the exact outgoing pinned bundle, not only current main.
+          browser=$(python3 -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          for check in dialog-tools companion-request discovery contact-copy request-route wallpaper; do
+            python3 "$preserved/customer/tests/$check.browser.py" --browser "$browser" --served-root "$preserved/site/customer"
+          done
           mv site/customer "$preserved/current-customer-for-review"
           mv "$preserved/site/customer" site/customer
       - name: Add the original Catz release to the customer site

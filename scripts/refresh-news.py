@@ -211,7 +211,10 @@ def item_date(raw):
         except (ValueError, TypeError, OverflowError):
             return None
     if value.tzinfo:
-        value = value.astimezone(dt.timezone.utc)
+        try:
+            value = value.astimezone(dt.timezone.utc)
+        except OverflowError:
+            return None
     if value.year < 1990:
         return None
     return value.date().isoformat()
@@ -308,7 +311,7 @@ def promotional(source, node, url, title):
             or (bool(re.search(r"\bblack friday\b", title, re.I))
                 and bool(re.search(r"(?:\b(?:deals?|discount|saving|sale|shop)\b|\$\d)", title, re.I))))
 
-def parse_feed(source, data, base):
+def parse_feed(source, data, base, *, latest_date=None):
     if len(data) > source.byte_limit:
         raise Unsafe("oversized feed")
     xml = data.decode("utf-8-sig", errors="strict")
@@ -330,7 +333,8 @@ def parse_feed(source, data, base):
         raw_date = child_text(node, (ATOM + "published", ATOM + "updated") if atom else (
             "pubDate", "{http://purl.org/dc/elements/1.1/}date", "date"))
         date = item_date(raw_date)
-        if not url or not title or not date or url in seen or promotional(source, node, url, title):
+        if (not url or not title or not date or (latest_date is not None and date > latest_date)
+                or url in seen or promotional(source, node, url, title)):
             continue
         seen.add(url)
         items.append({"id": sha256((source.id + "|" + url).encode()).hexdigest()[:24],
@@ -340,11 +344,11 @@ def parse_feed(source, data, base):
 
 REJECT = (Unsafe, URLError, OSError, ET.ParseError, UnicodeError, ValueError)
 
-def refresh_source(source, *, page_media=False, fetcher=fetch):
+def refresh_source(source, *, page_media=False, fetcher=fetch, latest_date=None):
     deadline = time.monotonic() + SOURCE_SECONDS
     try:
         data, end_url = fetcher(source.feed, source.hosts, source.byte_limit, deadline)
-        items = parse_feed(source, data, end_url)
+        items = parse_feed(source, data, end_url, latest_date=latest_date)
     except REJECT:
         return source.id, "unavailable", []
     # Only first-party article URL prefixes for specifically approved publishers.
@@ -368,7 +372,7 @@ def refresh_source(source, *, page_media=False, fetcher=fetch):
                 continue  # Feed article remains usable if head metadata is unavailable.
     return source.id, "ok", items
 
-def normalize_saved_items(rows, source):
+def normalize_saved_items(rows, source, *, latest_date=None):
     final, seen = [], set()
     for saved in rows[:max(1, len(SOURCES)) * MAX_ITEMS]:
         if not isinstance(saved, dict) or saved.get("sourceId") != source.id:
@@ -376,7 +380,8 @@ def normalize_saved_items(rows, source):
         url = safe_url(saved.get("url"), source.feed, source.hosts, canonical=True)
         title = plain_title(saved.get("title") if isinstance(saved.get("title"), str) else "")
         date = item_date(saved.get("date") if isinstance(saved.get("date"), str) else None)
-        if not url or not title or not date or url in seen or promotional(source, None, url, title):
+        if (not url or not title or not date or (latest_date is not None and date > latest_date)
+                or url in seen or promotional(source, None, url, title)):
             continue
         seen.add(url)
         candidates = saved.get("media")
@@ -414,7 +419,7 @@ def snapshot_time(value):
         return None
 
 
-def load_seed(path):
+def load_seed(path, *, latest_date=None):
     try:
         data = read_bounded_json(path)
     except (OSError, ValueError) as exc:
@@ -424,15 +429,18 @@ def load_seed(path):
         raise Unsafe("editorial seed needs a short items list")
     if any(not isinstance(r, dict) or not isinstance(r.get("sourceId"), str) or r["sourceId"] not in SEED_SOURCES for r in rows):
         raise Unsafe("editorial seed has an unapproved publisher")
-    out = {sid: normalize_saved_items(rows, source) for sid, source in SEED_SOURCES.items()}
+    out = {sid: normalize_saved_items(rows, source, latest_date=latest_date) for sid, source in SEED_SOURCES.items()}
     if sum(map(len, out.values())) != len(rows):
         raise Unsafe("editorial seed entries must have unique approved article URLs, dates and titles")
     return [(k, "ok", entries) for k, entries in out.items() if entries]
 
 def refresh(output, *, sources=SOURCES, page_media=False, seed=None, fetcher=fetch, now=None):
-    curated = load_seed(seed) if seed else []
+    # Use one start-date cutoff before the per-source item limit. Keep the
+    # completion timestamp below for successful checks and snapshot freshness.
+    latest_date = (now or dt.datetime.now(dt.timezone.utc)).astimezone(dt.timezone.utc).date().isoformat()
+    curated = load_seed(seed, latest_date=latest_date) if seed else []
     with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        gathered = list(pool.map(lambda s: refresh_source(s, page_media=page_media, fetcher=fetcher), sources))
+        gathered = list(pool.map(lambda s: refresh_source(s, page_media=page_media, fetcher=fetcher, latest_date=latest_date), sources))
     if not any(status == "ok" for _, status, _ in gathered):
         raise Unsafe("all public sources unavailable; previous output left unchanged")
     indexed = {s.id: s for s in sources}
@@ -469,7 +477,7 @@ def refresh(output, *, sources=SOURCES, page_media=False, seed=None, fetcher=fet
         if status == "ok":
             row["lastSuccessfulCheckAt"] = generated
         else:
-            entries = normalize_saved_items(prior_items, indexed[ident])
+            entries = normalize_saved_items(prior_items, indexed[ident], latest_date=latest_date)
             if ident in previous_checks:
                 row["lastSuccessfulCheckAt"] = previous_checks[ident]
         states.append(row)
@@ -477,6 +485,11 @@ def refresh(output, *, sources=SOURCES, page_media=False, seed=None, fetcher=fet
     for ident, status, entries in curated:
         states.append({"id": ident, "status": status, "origin": "editorial"})
         items.extend(entries)
+    # A backward UTC clock adjustment must not publish a future-dated
+    # article or silently drop an explicitly reviewed editorial selection.
+    if any(item["date"] > generated[:10] for _, _, entries in curated for item in entries):
+        raise Unsafe("editorial seed date is after snapshot generation; previous output left unchanged")
+    items = [item for item in items if item["date"] <= generated[:10]]
     items.sort(key=lambda item: (item["date"], item["id"]), reverse=True)
     obj = {"schemaVersion": 1, "generatedAt": generated, "items": items, "sources": states}
     payload = (json.dumps(obj, ensure_ascii=False, separators=(",", ":")) + "\n").encode()

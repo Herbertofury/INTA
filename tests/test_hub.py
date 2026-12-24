@@ -29,11 +29,74 @@ class HubIntegrity(unittest.TestCase):
     def test_all_references_resolve(self):
         build.validate(self.tools, self.jobs)
 
+    def test_layout_checkpoints_are_three_visible_text_rows(self):
+        layout = json.loads((ROOT / 'data/wiki-layout.json').read_text(encoding='utf-8'))
+        identity = self.jobs[0]['id']
+        section = layout['jobs'][identity]
+        valid = {'Before starting': 'Compare two sample images.',
+                 'While reviewing': 'Keep the sample open.',
+                 'Before finishing': 'Record which example matches.'}
+        section['checkpoints'] = valid.copy()
+        build.validate_layout(layout, self.jobs)
+        self.assertEqual(list(section['checkpoints'].items()), list(valid.items()))
+        for label, invalid in (
+            ('list', ['Before', 'During', 'After']),
+            ('string', 'abc'),
+            ('null', None),
+            ('short', {'Before': 'Review a sample.'}),
+            ('null detail', dict(valid, **{'Before starting': None})),
+            ('blank detail', dict(valid, **{'Before starting': ' \t '})),
+            ('blank label', {' ': 'Read the sample.', 'During': 'Compare.', 'After': 'Record.'}),
+        ):
+            with self.subTest(label=label):
+                section['checkpoints'] = invalid
+                with self.assertRaisesRegex(ValueError, f'{identity}: before, during, and handoff checkpoints'):
+                    build.validate_layout(layout, self.jobs)
+
     def test_bad_relationship_is_rejected(self):
         jobs = copy.deepcopy(self.jobs)
         jobs[0]['tools'].append('missing-tool')
         with self.assertRaisesRegex(ValueError, 'unknown tools'):
             build.validate(self.tools, jobs)
+
+    def test_related_jobs_lead_to_distinct_other_playbooks(self):
+        jobs = copy.deepcopy(self.jobs)
+        first, second, third = jobs[:3]
+        identity = first['id']
+        first.pop('related', None)
+        build.validate(self.tools, jobs)
+        self.assertNotIn('related', first)
+        for related in ([], [third['id'], second['id']]):
+            with self.subTest(related=related):
+                first['related'] = related.copy()
+                build.validate(self.tools, jobs)
+                self.assertEqual(first['related'], related)
+        for related, error in (
+            ([identity], 'related jobs cannot include this playbook'),
+            ([second['id'], second['id']], 'duplicate related jobs'),
+            ([identity, 'missing-related-job', 'missing-related-job'], 'unknown related jobs'),
+        ):
+            with self.subTest(related=related), self.assertRaisesRegex(ValueError, error):
+                first['related'] = related
+                build.validate(self.tools, jobs)
+
+    def test_playbook_sources_name_the_job_and_malformed_reference(self):
+        jobs = copy.deepcopy(self.jobs)
+        job = jobs[0]
+        valid = {'title': 'Sample reference', 'url': 'https://example.test/reference'}
+        job['sources'] = [valid.copy()]
+        build.validate(self.tools, jobs)
+        self.assertEqual(job['sources'], [valid])
+        for invalid in (valid.copy(), 'Sample reference'):
+            with self.subTest(invalid=invalid):
+                job['sources'] = invalid
+                with self.assertRaisesRegex(ValueError, f"{job['id']}: sources must be a list"):
+                    build.validate(self.tools, jobs)
+        for invalid in (None, 'Sample reference', [valid]):
+            with self.subTest(invalid=invalid):
+                job['sources'] = [valid.copy(), invalid]
+                with self.assertRaisesRegex(ValueError, f"{job['id']}: source reference 2 must be an object"):
+                    build.validate(self.tools, jobs)
 
     def test_executable_or_tracking_urls_are_rejected(self):
         for url in ('javascript:alert(1)', 'https://vendor.example/?utm_source=tracker'):
@@ -96,6 +159,41 @@ class HubIntegrity(unittest.TestCase):
         broken['channels'][0]['updateCommand'] = 'missing-command'
         with self.assertRaisesRegex(ValueError, 'unknown command'):
             build.validate_updates_center(broken)
+
+    def test_updates_center_workflow_titles_are_visible_text(self):
+        source = {
+            "schemaVersion": 1,
+            "commands": [{
+                "id": "fixture-command",
+                "title": "Fixture reference",
+                "category": "Application inventory",
+                "shell": "CMD",
+                "privilege": "None",
+                "risk": "read-only",
+                "summary": "Synthetic reference",
+                "code": "FICTIONAL TEXT ONLY",
+                "safety": "Never execute this fixture.",
+                "sourceUrl": "https://example.test/guide",
+                "sourceTitle": "Fixture guide",
+            }],
+            "workflows": [{"id": "example-workflow", "commandIds": ["fixture-command"]}],
+        }
+        for fields in ({}, {"title": None}, {"title": ""}, {"title": " \t "},
+                       {"title": False}, {"title": {"label": "Not text"}}):
+            with self.subTest(fields=fields):
+                invalid = copy.deepcopy(source)
+                invalid["workflows"][0].update(fields)
+                with self.assertRaisesRegex(ValueError, "example-workflow: update workflow requires title text"):
+                    build.validate_updates_center(invalid)
+
+        source["workflows"][0]["commandIds"] = ["unknown-fixture-command"]
+        with self.assertRaisesRegex(ValueError, "workflow references an unknown command"):
+            build.validate_updates_center(source)
+        source["workflows"][0]["commandIds"] = ["fixture-command"]
+        source["workflows"][0]["title"] = "  Guided inventory  "
+        before = copy.deepcopy(source)
+        build.validate_updates_center(source)
+        self.assertEqual(source, before)
 
     def test_updates_center_rejects_remote_pipe_execution(self):
         catalog = json.loads((ROOT / 'data/updates-center.json').read_text())
@@ -351,6 +449,25 @@ process.stdout.write(JSON.stringify(results));
         with self.assertRaisesRegex(ValueError, 'public HTTPS'):
             build.validate_tool_access(access, [{'id': 'sample'}])
 
+    def test_direct_download_label_whitespace_preserves_route_kind_boundary(self):
+        action = {'kind': 'release-page', 'label': '',
+                  'url': 'https://example.invalid/releases', 'evidenceUrl': 'https://example.invalid/',
+                  'checkedAt': '2026-11-26'}
+        access = {'schemaVersion': 1, 'tools': {'sample': {
+            'officialUrl': 'https://example.invalid/', 'primary': action, 'alternates': []}}}
+        for label in ('Direct download', 'Direct  download', 'Direct\tdownload'):
+            with self.subTest(label=label):
+                action['label'] = label
+                with self.assertRaisesRegex(ValueError, 'non-file route'):
+                    build.validate_tool_access(access, [{'id': 'sample'}])
+        for label in ('Choose a release', 'Indirect download guide', 'Direct downloading guide'):
+            with self.subTest(label=label):
+                action['label'] = label
+                build.validate_tool_access(access, [{'id': 'sample'}])
+        action.update(kind='file', label='Direct  download', platform='Windows', format='ZIP',
+                      url='https://example.invalid/fixture.zip')
+        build.validate_tool_access(access, [{'id': 'sample'}])
+
     def test_scenario_acquisition_selects_the_matching_troubleshooter(self):
         entry = {'primary': {'url': 'https://example.com/get-help'}, 'alternates': [
             {'id': 'printer', 'url': 'https://example.com/printer'},
@@ -386,9 +503,9 @@ process.stdout.write(JSON.stringify(results));
             self.assertLess(full.index('## 🧰 Tools and links for this job'), full.index('## ⚡ Quick answer'))
             self.assertIn('## 🧭 Match the symptom', full)
             self.assertNotIn('<details>', full)
-            for resource in workspace['resources']:
-                self.assertIn(f"]({resource['url']})", full)
             working_kit = full.split('<a id="working-kit"></a>', 1)[1].split('<a id="quick-answer"></a>', 1)[0]
+            for resource in workspace['resources']:
+                self.assertIn(f"]({resource['url']})", working_kit, identity + ': ' + resource['id'])
             recommended = full.split('<a id="toolkit"></a>', 1)[1].split('<a id="walkthrough"></a>', 1)[0]
             for selection in workspace['tools']:
                 route = access[selection['toolId']]
@@ -404,8 +521,9 @@ process.stdout.write(JSON.stringify(results));
                 answer = output[f"wiki/{item['wikiPage']}.md"]
                 self.assertIn(f"#job/{identity}/quick/{item['id']}", answer)
                 self.assertLess(answer.index('## 🧰 Tools and links for this job'), answer.index('## ⚡ First three actions'))
+                answer_kit = answer.split('<a id="working-kit"></a>', 1)[1].split('## ⚡ First three actions', 1)[0]
                 for resource in workspace['resources']:
-                    self.assertIn(f"]({resource['url']})", answer)
+                    self.assertIn(f"]({resource['url']})", answer_kit, item['wikiPage'] + ': ' + resource['id'])
 
     def test_working_kits_reject_missing_jobs_and_unknown_tool_actions(self):
         workspaces = json.loads((ROOT / 'data/job-workspaces.json').read_text())
@@ -419,6 +537,33 @@ process.stdout.write(JSON.stringify(results));
         toolkit[0]['actionId'] = 'unrelated-troubleshooter'
         with self.assertRaisesRegex(ValueError, 'Unknown scenario acquisition'):
             build.validate_job_workspaces(wrong_action, self.jobs, self.tools, access)
+
+    def test_working_kit_decisions_report_the_exact_malformed_row(self):
+        valid = {'symptom': 'A sample differs.', 'action': 'Compare the examples.',
+                 'expected': 'The difference is visible.'}
+        workspace = {
+            'goal': 'Compare two examples.', 'startHere': 'Open the examples.',
+            'tools': [], 'resources': [{
+                'id': 'guide', 'label': 'Sample guide', 'kind': 'documentation',
+                'group': 'reference', 'description': 'Compare the examples.',
+                'url': 'https://example.test/guide', 'sourceUrl': 'https://example.test/guide',
+                'checkedAt': '2025-01-01',
+            }],
+            'decisions': [valid.copy(), valid.copy()],
+            'doneWhen': ['The difference is noted.'], 'escalateWhen': ['Samples are missing.'],
+        }
+        data = {'schemaVersion': 1, 'reviewedAt': '2025-01-01', 'jobs': {'sample-job': workspace}}
+        jobs = [{'id': 'sample-job'}]
+        build.validate_job_workspaces(data, jobs, [], {})
+        self.assertEqual(workspace['decisions'], [valid, valid])
+        for invalid in (None, False, [], 'Compare the samples.'):
+            with self.subTest(invalid=invalid):
+                workspace['decisions'][1] = invalid
+                with self.assertRaisesRegex(ValueError, 'sample-job: workspace decision 2 must be an object'):
+                    build.validate_job_workspaces(data, jobs, [], {})
+        workspace['decisions'][1] = dict(valid, expected='')
+        with self.assertRaisesRegex(ValueError, 'sample-job: useful workspace text is required'):
+            build.validate_job_workspaces(data, jobs, [], {})
 
     def test_working_kits_reject_unsafe_resources_and_empty_decisions(self):
         workspaces = json.loads((ROOT / 'data/job-workspaces.json').read_text())

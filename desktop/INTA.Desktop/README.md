@@ -126,6 +126,13 @@ Desktop preview** run. Use the four-part version in the line beginning
 **native-startup** job summary. Do not infer the version from a filename or a
 different run.
 
+For a post-merge preview, use the successful `push` run on `main` whose
+**native-startup** summary reports the exact landed commit. A pull-request run
+checks a temporary merge commit, so its unsigned MSIX can differ from the `main`
+build even if the source files match. Record the run ID, event, checked-out
+commit, four-part version, and MSIX SHA-256. These CI artifacts are not the
+separately published unified Desktop MSI or portable ZIP.
+
 ```powershell
 $SignedMsix = Read-Host 'Path to the signed MSIX to verify'
 $MsixVersion = Read-Host 'Exact four-part version from the build record or matching run'

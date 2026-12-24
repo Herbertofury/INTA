@@ -5,6 +5,7 @@ import io
 import json
 import os
 import runpy
+import stat
 import subprocess
 import sys
 import tempfile
@@ -12,6 +13,8 @@ import textwrap
 import unittest
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 from unittest.mock import mock_open, patch
 
 
@@ -111,6 +114,90 @@ class RescueCandidateIntegrity(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         validate()
                     jobs["jobs"][0]["steps"][index]["conclusion"] = "success"
+
+    def inert_proof(self, *, initial=None, opened=None, final=None, named=None, metadata=None, wrong_digest=False):
+        # Plain text and a reader double only. No real ZIP, firmware, subprocess or disk.
+        raw = b"proof stream fixture"
+        stream = io.BytesIO(raw)
+        stream.fileno = lambda: 42
+        self.addCleanup(stream.close)
+        attrs = dict(st_mode=stat.S_IFREG, st_dev=1, st_ino=2, st_size=len(raw), st_mtime_ns=3)
+
+        def snapshot(changes):
+            return SimpleNamespace(**(attrs | (changes or {})))
+
+        path = mock.Mock()
+        path.open.return_value = stream
+        path.lstat.side_effect = [snapshot(initial), snapshot(named)]
+        files = mock.Mock(O_NOFOLLOW=0, O_NONBLOCK=0)
+        files.fstat.side_effect = [snapshot(opened), snapshot(final)]
+        records = {f"inta-candidate-proof/{key}.json": json.dumps(value).encode()
+                   for key, value in (("run", self.run), ("artifact", self.artifact), ("jobs", self.jobs))}
+        for firmware in ("bios", "uefi"):
+            records[f"inta-diagnostics/{firmware}-serial.log"] = (
+                f"INTA_SMOKE_START\n{firmware} fixture\nINTA_SMOKE_PASS\n".encode())
+        names = list(records)
+        if metadata == "missing":
+            names.pop(0)
+        elif metadata == "duplicate":
+            names.append(names[0])
+        context = mock.MagicMock()
+        reader = context.__enter__.return_value
+        reader.namelist.return_value = names
+        reader.getinfo.return_value.file_size = (16 * 1024 * 1024 + 1 if metadata == "oversized" else 128)
+        reader.read.side_effect = records.__getitem__
+
+        def inspect(handle):
+            self.assertIs(handle, stream)
+            self.assertFalse(handle.closed)
+            self.assertEqual(handle.tell(), 0)
+            return context
+
+        digest = "0" * 64 if wrong_digest else hashlib.sha256(raw).hexdigest()
+        with (
+            mock.patch.object(CANDIDATE, "Path", return_value=path),
+            mock.patch.object(CANDIDATE, "os", files, create=True),
+            mock.patch.object(CANDIDATE, "open", create=True, return_value=stream) as load,
+            mock.patch.object(zipfile, "ZipFile", side_effect=inspect) as parse,
+        ):
+            try:
+                result = self.check_archive("fixture", digest)
+            finally:
+                if wrong_digest or initial or opened:
+                    parse.assert_not_called()
+                if initial:
+                    load.assert_not_called()
+                if load.called:
+                    self.assertTrue(stream.closed)
+        load.assert_called_once_with(path, "rb", opener=mock.ANY)
+        self.assertEqual(files.fstat.call_args_list, [mock.call(42), mock.call(42)])
+        parse.assert_called_once()
+        return result
+
+    def test_checked_stream_is_the_only_input_to_serial_receipts(self):
+        self.assertEqual(self.inert_proof(), {
+            firmware: hashlib.sha256(f"INTA_SMOKE_START\n{firmware} fixture\nINTA_SMOKE_PASS\n".encode()).hexdigest()
+            for firmware in ("bios", "uefi")
+        })
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            self.inert_proof(wrong_digest=True)
+
+    def test_checked_stream_requires_stable_regular_file_metadata(self):
+        for stage, changes in (
+            ("initial", {"st_mode": stat.S_IFDIR}), ("initial", {"st_mode": stat.S_IFLNK}),
+            ("initial", {"st_ino": 0}), ("initial", {"st_size": 0}), ("initial", {"st_dev": None}),
+            ("opened", {"st_file_attributes": stat.FILE_ATTRIBUTE_REPARSE_POINT}),
+            ("opened", {"st_dev": 4}), ("opened", {"st_mode": stat.S_IFIFO}),
+            ("final", {"st_size": 100}), ("final", {"st_mtime_ns": 4}),
+            ("named", {"st_ino": 5}), ("named", {"st_mtime_ns": None}),
+        ):
+            with self.subTest(stage=stage, changes=changes), self.assertRaises(ValueError):
+                self.inert_proof(**{stage: changes})
+
+    def test_checked_stream_keeps_exact_bounded_records(self):
+        for issue in ("missing", "duplicate", "oversized"):
+            with self.subTest(issue=issue), self.assertRaisesRegex(ValueError, "exactly one|unexpectedly large"):
+                self.inert_proof(metadata=issue)
 
     def make_archive(self, directory, missing=None, altered_source=False, duplicate=None, bios_log=None):
         archive = Path(directory) / "proof.zip"

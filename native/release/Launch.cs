@@ -30,7 +30,7 @@ internal static class Launch {
         cms.Decode(File.ReadAllBytes(Path.Combine(root, "manifest.p7s")));
         cms.CheckSignature(true);
         if (cms.SignerInfos.Count != 1 || cms.SignerInfos[0].Certificate.Thumbprint != signer)
-            throw new InvalidDataException("Unexpected development signer.");
+            throw new InvalidDataException("Unexpected application package signer.");
         var m = new JavaScriptSerializer { MaxJsonLength = 8 * 1024 * 1024 }.Deserialize<Manifest>(Encoding.UTF8.GetString(bytes));
         if (expected != null && expected != m.sourceDigest) throw new InvalidDataException("Build identity mismatch.");
         var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -40,13 +40,13 @@ internal static class Launch {
             using (var input = File.OpenRead(Path.Combine(root,e.path)))
             using (var sha = SHA256.Create()) {
                 if (!String.Equals(BitConverter.ToString(sha.ComputeHash(input)).Replace("-",""),e.sha256,StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("Installed file failed verification: " + e.path);
+                    throw new InvalidDataException("Package file failed verification: " + e.path);
             }
         }
         if (!new[] {"inta.exe","inta-desktop.exe","inta-capabilities.exe","inta-views.exe","inta-diagnostic-handoff.exe","inta_optics.dll","INTA System Tools.exe"}.All(listed.Contains)) throw new InvalidDataException("Incomplete application package.");
         foreach (string f in Directory.GetFiles(root,"*",SearchOption.AllDirectories)) {
             var rel=f.Substring(root.Length+1).Replace('\\','/');
-            if (rel!="manifest.json" && rel!="manifest.p7s" && !listed.Contains(rel)) throw new InvalidDataException("Unlisted installed file: "+rel);
+            if (rel!="manifest.json" && rel!="manifest.p7s" && !listed.Contains(rel)) throw new InvalidDataException("Unlisted package file: "+rel);
         }
     }
 #if CLI
@@ -128,7 +128,7 @@ internal static class Launch {
                     build=candidate;verified=true;
                 } catch(Exception error) {
                     id=null;
-                    string message="INTA could not verify the development build. Opening the verified installer build.\n"+error.Message;
+                    string message="INTA could not verify the development build. Trying the bundled installer build instead.\n"+error.Message;
 #if CLI
                     Console.Error.WriteLine(message);
 #else
@@ -178,7 +178,13 @@ internal static class Launch {
 #if CLI || VERIFY
             Console.Error.WriteLine("INTA: "+e.Message);
 #else
-            MessageBox.Show(e.Message,"INTA could not start",MessageBoxButtons.OK,MessageBoxIcon.Error);
+            string message = e.Message;
+            if (e is FileNotFoundException || e is DirectoryNotFoundException) {
+                message += Environment.NewLine + Environment.NewLine +
+                    "Portable ZIP: Extract the entire archive to a new folder, then open INTA Desktop.exe from that folder." + Environment.NewLine +
+                    "MSI install: Open INTA Desktop from Start under the account that installed it. If it still fails, use the MSI from the same INTA Desktop release.";
+            }
+            MessageBox.Show(message,"INTA could not start",MessageBoxButtons.OK,MessageBoxIcon.Error);
 #endif
             return 1;
         }

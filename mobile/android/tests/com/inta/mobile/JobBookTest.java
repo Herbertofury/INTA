@@ -1,6 +1,7 @@
 package com.inta.mobile;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -8,6 +9,7 @@ import java.util.Arrays;
 public final class JobBookTest {
     public static void main(String[] args) throws Exception {
         Path root = Files.createDirectory(Path.of(args[0]));
+        verifyDraftUnicode(Files.createDirectory(root.resolve("draft-unicode")));
         var legacy = new JobStore(root.resolve("offline-job.v2"));
         legacy.write(JobTimer.empty().check(0, true));
         byte[] previous = Files.readAllBytes(root.resolve("offline-job.v2"));
@@ -52,5 +54,45 @@ public final class JobBookTest {
         try { JobBook.create(root, "new"); throw new AssertionError(); } catch (IOException expected) { }
         check(Arrays.equals(broken, Files.readAllBytes(root.resolve("job-book.v1"))));
     }
+
+    private static void verifyDraftUnicode(Path root) throws IOException {
+        Path file = root.resolve(RepairDraft.FILE);
+        String label = "Cafe\u0301 · 東京 · مكتب · \ud83c\udfa7 · אב · ? · \ufffd";
+        String pairs = "\ud83c\udfa7".repeat(60);
+        String expected = "INTA repair plan draft\nNot approved. Nothing in this document runs or grants access.\n\n"
+                + "1. Use a reviewed PowerShell recipe — " + label + "\n2. Apply a repair — " + pairs + "\n";
+        RepairDraft plan = new RepairDraft().append(new RepairDraft.Step(RepairDraft.Kind.SCRIPT, label))
+                .append(new RepairDraft.Step(RepairDraft.Kind.FIX, pairs));
+        plan.save(file);
+        byte[] key = RepairDraft.reviewKey(JobBook.ORIGINAL, expected);
+        check(plan.canExport() && expected.equals(plan.exportText()));
+        check(Arrays.equals(expected.getBytes(StandardCharsets.UTF_8),
+                RepairDraft.reviewedExport(root, key).getBytes(StandardCharsets.UTF_8)));
+
+        for (String invalid : new String[]{"a\u2028b", "a\u2029b", "a\ud834b", "a\udd1eb"}) {
+            try { new RepairDraft.Step(RepairDraft.Kind.FIX, invalid); throw new AssertionError("invalid label accepted"); }
+            catch (IllegalArgumentException expectedFailure) { }
+            // Old v1 labels can contain lone surrogates. Never rewrite them on read
+            // or let a stale review of the replacement bytes authorize export.
+            try (var out = new java.io.DataOutputStream(Files.newOutputStream(file))) {
+                out.writeInt(0x44520100);
+                out.writeByte(2);
+                out.writeUTF("SCRIPT"); out.writeUTF(label);
+                out.writeUTF("FIX"); out.writeUTF(invalid);
+            }
+            byte[] before = Files.readAllBytes(file);
+            RepairDraft old = RepairDraft.read(file);
+            check(!old.canExport() && invalid.equals(old.steps.get(1).label));
+            try { old.exportText(); throw new AssertionError("legacy label exported"); }
+            catch (IllegalStateException expectedFailure) { }
+            byte[] previous = RepairDraft.reviewKey(JobBook.ORIGINAL, expected.replace(pairs, invalid));
+            check(RepairDraft.reviewedExport(root, previous) == null);
+            check(Arrays.equals(before, Files.readAllBytes(file)));
+            check(!Arrays.equals(old.editorKey(JobBook.ORIGINAL), old.correctLabel(1, "a?b").editorKey(JobBook.ORIGINAL)));
+            old.correctLabel(1, pairs).save(file);
+            check(expected.equals(RepairDraft.reviewedExport(root, key)));
+        }
+    }
+
     private static void check(boolean result) { if (!result) throw new AssertionError(); }
 }

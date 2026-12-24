@@ -20,6 +20,15 @@ Get-FileHash -Algorithm SHA256 .\INTA-Desktop-x64.msi
 Get-FileHash -Algorithm SHA256 .\INTA-Desktop-portable-x64.zip
 ```
 
+If you already have a trusted INTA repository checkout, you can also check the published preview offline against the pins in that checkout. From the checkout root, run the command for the file you downloaded. Replace the example directory with your download folder and keep the original filename.
+
+```powershell
+py -3 scripts/verify-product-download.py 'C:\Downloads\INTA-Desktop-x64.msi'
+py -3 scripts/verify-product-download.py 'C:\Downloads\INTA-Desktop-portable-x64.zip'
+```
+
+A match checks file size and SHA-256 only. The verifier does not check Authenticode, install anything, or use the network. It does not cover standalone CI preview builds.
+
 This preview uses a self-signed INTA Desktop Preview certificate. Windows may display an unknown-publisher or SmartScreen prompt. The package includes its public certificate to verify the manifest and every file in the application payload. The installer does not add a root certificate to Windows.
 
 Installed case state stays in the current user’s local INTA state directory. The portable launcher uses a state directory beside itself. Desktop runs as the current user. Optional vendor tools, models, virtual-machine runtimes, Python for Media Creator, and user-supplied recovery media have their own prerequisites. Private Windows recovery images are built by their licensee and are excluded from these downloads.
@@ -53,12 +62,14 @@ Tool acquisition, opening an application, and controlling an operation have diff
 
 On Windows x64 install Rust with the MSVC toolchain, the Microsoft .NET 10 SDK, Python 3.11 or newer, and a 64-bit Python 3.8–3.12 with msilib for MSI creation. The Windows .NET Framework compiler builds the preserved WPF workspace and manifest verifier. Place the .NET 10 SDK first on PATH.
 
+The locked Desktop UI dependency requires Rust 1.95 or newer. Other build dependencies may require a newer toolchain.
+
 Build from a Git checkout with a committed revision and full history, not a source ZIP or shallow clone, and choose an output directory that does not already exist.
 
 ```powershell
 .\native\release\release.ps1 -OutputDirectory C:\Builds\inta-output -Thumbprint $signer.Thumbprint -MsiPythonVersion 3.12
 ```
 
-The signer is an unexpired code-signing certificate from the current user’s Personal store. Keep its private key on the build host. Run `verify-workspace.ps1` against the packaged `base\inta-desktop.exe` to exercise the real directory and controls. The archived dependencies and license texts accompany the payload in THIRD-PARTY-NOTICES.zip.
+The signer is an unexpired code-signing certificate from the current user’s Personal store. Keep its private key on the build host. For the [first-launch check](verify-workspace.ps1), use Windows PowerShell in an interactive session on a disposable Windows x64 test host. Use a freshly extracted portable ZIP and a new absolute scratch directory for `INTA_DATA_DIR`, not a working installation or customer data. For a local run, also set `RUNNER_TEMP` to an existing disposable scratch directory for the synthetic Mobile draft fixture. The check targets `base\inta-desktop.exe`. The [hosted Windows workflow](../../.github/workflows/inta-desktop-release.yml) uses a temporary test certificate to check a clean per-user MSI install and removal, separate from the local first-launch check. That fixture does not validate an approved release signer or prove an in-place upgrade from the published preview. The payload includes third-party license and notice files in `THIRD-PARTY-NOTICES.zip` and a separate component inventory in `sbom.cdx.json`.
 
 Developers with the matching signing key can opt into `enable-development.ps1 -SourceDirectory <protected-checkout>` after installation. The worker rebuilds on local source changes, tests and signs the result, verifies the copied files, and atomically activates the passing revision for the next launch. Standard installations use their packaged release.

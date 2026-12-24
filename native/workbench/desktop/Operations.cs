@@ -84,12 +84,18 @@ namespace Inta.Desktop
             if (section == "Virtual machines") { await LoadLab(token); return; }
             if (section == "Scenarios")
             {
-                Action(pageActions, "Saved checkpoints", ShowCheckpoints);
-                object result = await core.Read(new[] { "scenario", "list" }, token);
-                if (token.IsCancellationRequested) return;
-                SetRows(Json.Array(result).Select(Json.Object).Select(d => new Entry { Kind = "scenario", Id = Json.Text(d, "id"),
-                    Title = Json.Text(d, "title"), Subtitle = String.Join("  \u00b7  ", Json.Array(Json.Get(d, "stages")).Select(v => Convert.ToString(v))), Data = d }));
-                if (listing.Count == 0) { Message("No scenarios available", "This core returned an empty scenario library."); Status("Scenario library loaded."); }
+                var history = Action(pageActions, "Saved checkpoints", ShowCheckpoints);
+                history.IsEnabled = false;
+                try {
+                    object result = await core.Read(new[] { "scenario", "list" }, token);
+                    if (token.IsCancellationRequested) return;
+                    SetRows(Json.Array(result).Select(Json.Object).Select(d => new Entry { Kind = "scenario", Id = Json.Text(d, "id"),
+                        Title = Json.Text(d, "title"), Subtitle = String.Join("  \u00b7  ", Json.Array(Json.Get(d, "stages")).Select(v => Convert.ToString(v))), Data = d }));
+                    if (listing.Count == 0) { Message("No scenarios available", "This core returned an empty scenario library."); Status("Scenario library loaded."); }
+                } finally {
+                    // History remains readable when the library fails to load.
+                    if (!token.IsCancellationRequested) history.IsEnabled = true;
+                }
                 return;
             }
             if (section == "Managed toolbox")
@@ -208,8 +214,11 @@ namespace Inta.Desktop
             if (item.Kind == "package")
             {
                 RenderRecord(item, item.Data);
-                Action(detailActions, "Verify package", delegate { RunOperation("Package integrity", Toolbox("verify", item.Id), false); });
-                Action(detailActions, "Run version probe", delegate { RunOperation("Package version probe", Toolbox("probe", item.Id), false); });
+                bool present = ManagedPackageDetail.AddInspectionActions(Json.Get(item.Data, "state"),
+                    (label, callback, enabled) => Action(detailActions, label, callback).IsEnabled = enabled,
+                    delegate { RunOperation("Package integrity", Toolbox("verify", item.Id), false); },
+                    delegate { RunOperation("Package version probe", Toolbox("probe", item.Id), false); });
+                if (!present) Note("Package file unavailable in this toolbox. Choose the correct toolbox or refresh after the file is available.");
                 Status("Managed package metadata loaded.");
             }
         }
@@ -267,6 +276,39 @@ namespace Inta.Desktop
             return observed ? "some protection observations unavailable." : "no protection observations available.";
         }
 
+        private static string ApplicationInventoryCoverage(Dictionary<string, object> report)
+        {
+            if (report == null || !Object.Equals(Json.Get(report, "schemaVersion"), 1) ||
+                (Json.Get(report, "kind") as string) != "applications") return null;
+            var observations = Json.Get(report, "observations") as IList;
+            if (observations == null || observations.Count == 0) return null;
+            var summary = observations[0] as Dictionary<string, object>;
+            if (summary == null || (Json.Get(summary, "source") as string) != "Windows uninstall registry") return null;
+            object observed = Json.Get(summary, "registeredApplications"), unread = Json.Get(summary, "entriesUnavailable");
+            if (!(observed is int || observed is long) || !(unread is int || unread is long)) return null;
+            long observedCount = Convert.ToInt64(observed), unreadCount = Convert.ToInt64(unread);
+            if (observedCount < 0 || unreadCount <= 0) return null;
+            return observedCount == 0 ? "no application registrations observed; some entries could not be read."
+                : "partial inventory; some entries could not be read.";
+        }
+
+        private static string WindowsServicingCoverage(Dictionary<string, object> report)
+        {
+            if (report == null || !Object.Equals(Json.Get(report, "schemaVersion"), 1) ||
+                (Json.Get(report, "kind") as string) != "updates") return null;
+            var observations = Json.Get(report, "observations") as IList;
+            if (observations == null || observations.Count != 2) return null;
+            var indicators = observations[0] as Dictionary<string, object>;
+            if (indicators == null || (Json.Get(indicators, "source") as string) != "Windows servicing registry" ||
+                !(Json.Get(indicators, "componentServicingRebootPending") is bool) ||
+                !(Json.Get(indicators, "windowsUpdateRebootRequired") is bool) ||
+                !(Json.Get(indicators, "pendingFileRenames") is bool)) return null;
+            var history = observations[1] as Dictionary<string, object>;
+            if (history == null || history.Count != 2 || (Json.Get(history, "source") as string) != "Win32_QuickFixEngineering" ||
+                (Json.Get(history, "status") as string) != "unavailable") return null;
+            return "hotfix history unavailable; local restart indicators are shown.";
+        }
+
         private async void RunOperation(string title, string[] args, bool setting, Action<object> completed = null)
         {
             Cancel(ref detailRequest); detailRequest = new CancellationTokenSource();
@@ -283,7 +325,11 @@ namespace Inta.Desktop
                 AddExport(args[0], result); AddBack();
                 var map = result as Dictionary<string, object>;
                 string coverage = args.Length == 2 && args[0] == "inspect" && args[1] == "security"
-                    ? EndpointProtectionCoverage(map) : null;
+                    ? EndpointProtectionCoverage(map) :
+                    args.Length == 2 && args[0] == "inspect" && args[1] == "applications"
+                        ? ApplicationInventoryCoverage(map) :
+                    args.Length == 2 && args[0] == "inspect" && args[1] == "updates"
+                        ? WindowsServicingCoverage(map) : null;
                 Status(map != null && Json.Text(map, "status") == "stopped" ? title + " stopped. Review the stage observations." :
                     coverage == null ? title + " completed." : title + ": " + coverage);
                 if (completed != null) completed(result);
@@ -309,15 +355,30 @@ namespace Inta.Desktop
                 if (token.IsCancellationRequested) return;
                 ResetDetail(); Title("Saved checkpoints");
                 if (items.Count == 0) Note("Run a scenario to create its first checkpoint.");
+                bool available = listing != null && listing.Count != 0;
+                if (!available) {
+                    Note("Read-only history: reload the scenario library to check saved plans.");
+                    Action(detailActions, "Reload scenarios", RefreshPage);
+                }
+                var states = new[] { "complete", "skipped", "failed" };
                 foreach (var checkpoint in items)
                 {
                     string id = Json.Text(checkpoint, "scenario"), run = Json.Text(checkpoint, "runId");
                     Paragraph(id + "  \u00b7  " + Json.Text(checkpoint, "created"), "Text", 15, true);
                     Field("stages", Json.Get(checkpoint, "stages"));
-                    var scenario = listing == null ? null : listing.FirstOrDefault(s => s.Id == id);
+                    if (!available) continue;
+                    var scenario = listing.FirstOrDefault(s => s.Id == id);
                     var progress = Json.Get(checkpoint, "stages") as Dictionary<string, object>;
-                    if (scenario != null && progress != null && Json.Array(Json.Get(scenario.Data, "stages")).All(
-                        stage => new[] { "complete", "skipped" }.Contains(Json.Text(progress, Convert.ToString(stage))))) continue;
+                    var stages = scenario == null ? null : Json.Array(Json.Get(scenario.Data, "stages")).Select(v => v as string).ToList();
+                    Guid runId;
+                    if (!Object.Equals(Json.Get(checkpoint, "planMatches"), true)
+                        || !Guid.TryParseExact(run, "D", out runId) || runId.ToString("D") != run
+                        || stages == null || stages.Count == 0 || stages.Any(String.IsNullOrWhiteSpace)
+                        || progress == null || progress.Any(p => !stages.Contains(p.Key) || !states.Contains(p.Value as string))) {
+                        Note("Read-only: this checkpoint could not be matched to an available scenario version.");
+                        continue;
+                    }
+                    if (stages.All(stage => progress.ContainsKey(stage) && !Object.Equals(progress[stage], "failed"))) continue;
                     var row = new System.Windows.Controls.WrapPanel(); detail.Children.Add(row);
                     Action(row, "Resume " + id, delegate { RunOperation("Resume " + id, new[] { "scenario", "resume", id, run }, false); });
                 }
