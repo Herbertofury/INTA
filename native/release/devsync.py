@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -136,7 +137,19 @@ def sync():
         if shutil.disk_usage(HOME).free < 512 * 1024**2:
             raise OSError("Less than 512 MiB available on installation volume")
         old = pointer.read_text().strip() if pointer.exists() else ""
-        with tempfile.TemporaryDirectory(dir=root / "target", prefix="sync-") as temp:
+        # The first sync needs a stage before build.py creates its output tree.
+        target = root / "target"
+        try:
+            target.mkdir()
+        except FileExistsError:
+            pass  # Check the existing entry without following it.
+        stack.enter_context(handle(target))
+        info = target.lstat()
+        if not stat.S_ISDIR(info.st_mode) or (
+            os.name == "nt" and info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+        ):
+            raise ValueError("Development builds require a local, unredirected target directory")
+        with tempfile.TemporaryDirectory(dir=target, prefix="sync-") as temp:
             payload = Path(temp) / "payload"
             with (HOME / "last-build.log").open("w", encoding="utf8") as log:
                 subprocess.run(

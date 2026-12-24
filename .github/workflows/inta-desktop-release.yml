@@ -251,6 +251,8 @@ jobs:
             $uninstall = Start-Process msiexec.exe -WindowStyle Hidden -ArgumentList "/x `"$package`" /qn /norestart" -PassThru -Wait
             if ($uninstall.ExitCode) { throw "MSI uninstall failed: $($uninstall.ExitCode)" }
           }
+      - name: Check fresh and existing Desktop development staging
+        run: python -I -B native/release/test_devsync.py --check-portable -v
       - name: Verify diagnostic report formatters without launching Workbench
         shell: powershell
         run: ./tests/verify_desktop_report_formatters.ps1

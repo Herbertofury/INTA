@@ -133,6 +133,16 @@ class DesktopMainVerification(unittest.TestCase):
         self.assertIn("List-only fixture.", block)
         self.assertIn("$result.Count -ne 1", block)
 
+    def test_development_staging_tests_packaged_source_on_pr_and_main(self):
+        for trigger in ("pull_request", "push"):
+            self.assertIn("      - 'native/**'", paths(event(self.source, trigger)))
+        package = self.source.index("      - name: Build a signed fixture and exercise the entire package")
+        start = self.source.index("      - name: Check fresh and existing Desktop development staging")
+        end = self.source.index("      - name:", start + 1)
+        block = self.source[start:end]
+        self.assertLess(package, start)
+        self.assertIn("python -I -B native/release/test_devsync.py --check-portable -v", block)
+
     def test_exact_event_revision_is_checked_before_fixture(self):
         proof = self.source.index("      - name: Verify the exact workflow event checkout")
         package = self.source.index("      - name: Build a signed fixture and exercise the entire package")
