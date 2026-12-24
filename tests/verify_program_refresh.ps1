@@ -46,13 +46,15 @@ public sealed class ProgramRefreshProof {
         public bool Enabled=true;
         public int RowCount;
         public Action<object,Cell> CellValueNeeded=(_,_)=>{},ColumnHeaderMouseClick=(_,_)=>{};
-        public Action<object,EventArgs> TextChanged=(_,_)=>{};
+        public Action<object,EventArgs> TextChanged=(_,_)=>{},Click=(_,_)=>{};
         public DataGridViewColumn[] Columns=Enumerable.Range(0,4).Select(i=>new DataGridViewColumn(i)).ToArray();
         public void Invalidate(){}
     }
     bool Disposing {get;set;}
     bool IsDisposed {get;set;}
     readonly Control _query=new(),_read=new(),_status=new(),_list=new();
+    static readonly string[] SortNames=["Program","Version","Publisher","Registration scope"];
+    readonly Control[] _sortButtons=SortNames.Select(name=>new Control{Text=name,AccessibleName="Sort by "+name}).ToArray();
     $state
     ProgramRefreshProof(){
         $events
@@ -81,8 +83,18 @@ public sealed class ProgramRefreshProof {
         x.CheckStatus("Inventory complete");x.CheckStatus("Scan 1");x.CheckStatus("3 of 3");
         Check(x.Value(0,0)=="Alpha" && x.Value(1,0)=="Alpha" && x.Value(0,3)!=x.Value(1,3)
             && x.Value(-1,0)==null && x.Value(3,0)==null,"Duplicates / virtual-cell bounds");
-        x.Sort(1);Check(x.Value(0,1)=="1" && x.Value(2,1)=="3","Ascending version");
-        x.Sort(1);Check(x.Value(0,1)=="3" && x.Value(2,1)=="1","Descending version");
+        x._sortButtons[1].Click(x,EventArgs.Empty);
+        Check(x.Value(0,1)=="1" && x.Value(2,1)=="3"
+            && x._sortButtons[1].AccessibleName=="Sort by Version (ascending)"
+            && x._list.Columns[1].SortGlyphDirection==SortOrder.Ascending,"Accessible ascending version sort");
+        x.Sort(1);Check(x.Value(0,1)=="3" && x.Value(2,1)=="1"
+            && x._sortButtons[1].AccessibleName=="Sort by Version (descending)"
+            && x._list.Columns[1].SortGlyphDirection==SortOrder.Descending,"Shared header/button sort state");
+        x._sortButtons[2].Click(x,EventArgs.Empty);
+        Check(x.Value(0,2)=="Other" && x._sortButtons[1].AccessibleName=="Sort by Version"
+            && x._list.Columns[1].SortGlyphDirection==SortOrder.None,"Changing columns clears previous indicator");
+        x.Sort(1);x._sortButtons[1].Click(x,EventArgs.Empty);
+        Check(x.Value(0,1)=="3" && x.Value(2,1)=="1","Mouse and accessible button alternate consistently");
         x.Query(" current ");x.CheckStatus("1 of 3");Check(x.Value(0,3)=="Current","Scope");
         x.Query("2");Check(x.Value(0,1)=="2","Version");
         x.Query("sHaReD");x.CheckStatus("2 of 3");Check(x.Value(0,2)=="Shared","Publisher");
