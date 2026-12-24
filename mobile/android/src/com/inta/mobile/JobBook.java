@@ -5,7 +5,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.text.Normalizer;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -48,40 +47,17 @@ final class JobBook {
         return !name.trim().isEmpty() && name.length() <= 80 && name.codePoints().noneMatch(Character::isISOControl);
     }
 
-    // Only compare proposed names. The index, display text and manual selection use
-    // the original labels and IDs, even for older jobs whose names compare equal.
-    private static String comparisonName(String name) {
-        int left = 0, right = name.length();
-        while (left < right && edgeSpace(name.charAt(left))) left++;
-        while (right > left && edgeSpace(name.charAt(right - 1))) right--;
-        return Normalizer.normalize(name.substring(left, right), Normalizer.Form.NFC);
-    }
-
-    private static boolean edgeSpace(char ch) {
-        return Character.isSpaceChar(ch) || ch == '\u200b' || ch == '\ufeff';
-    }
-
     Path directory() {
         return ORIGINAL.equals(current) ? root : root.resolve("repair-jobs").resolve(current);
     }
 
-    static void create(Path root, String name) throws IOException {
-        create(root, name, UUID.randomUUID());
-    }
-
-    // The picker reserves the identity before queuing the write. Its replacement can
-    // then recognize the exact committed job without ever replaying the request.
-    static synchronized void create(Path root, String name, UUID requested) throws IOException {
+    static synchronized void create(Path root, String name) throws IOException {
         name = name.trim();
         if (!validName(name)) throw new IOException("Enter a job name of 1–80 characters.");
-        String key = comparisonName(name);
-        if (key.codePoints().allMatch(cp -> Character.isSpaceChar(cp) || Character.getType(cp) == Character.FORMAT))
-            throw new IOException("Enter a job name with visible text.");
         JobBook book = read(root);
         for (String existing : book.jobs.values())
-            if (comparisonName(existing).equalsIgnoreCase(key))
-                throw new IOException("A job with that name already exists.");
-        String id = requested.toString();
+            if (existing.equalsIgnoreCase(name)) throw new IOException("A job with that name already exists.");
+        String id = UUID.randomUUID().toString();
         Files.createDirectories(root.resolve("repair-jobs"));
         Files.createDirectory(root.resolve("repair-jobs").resolve(id));
         book.jobs.put(id, name);

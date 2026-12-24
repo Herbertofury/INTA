@@ -44,6 +44,29 @@ var deep = MaintenanceCatalog.Get(MaintenanceView.DeepCleanup);
 Require(MaintenanceCatalog.MatchesReference(deep, "disk usage", false), "Real cross-link can match search");
 Require(!MaintenanceCatalog.MatchesReference(deep, "uninstall", false), "Nonmatching cross-link hides");
 Require(!MaintenanceCatalog.MatchesReference(deep, "", true), "Cross-links are not recommendations");
+const string previewName = "Folder usage preview";
+foreach (var reference in new[] { deep, MaintenanceCatalog.Get(MaintenanceView.LargeFileCleanup) })
+{
+    Require(MaintenanceCatalog.MatchesReference(reference, previewName, false)
+        && MaintenanceCatalog.MatchesReference(reference, " PREVIEW  folder ", false),
+        "Search can find the existing read-only reference by its destination tool name");
+    Require(MaintenanceCatalog.Filter(reference.Id, previewName, false).Length == 0
+        && !MaintenanceCatalog.MatchesReference(reference, previewName, true),
+        "The reference remains separate from category tools and recommendations");
+    Require(MaintenanceCatalog.MatchesReference(reference, "allocation", false)
+        && MaintenanceCatalog.MatchesReference(reference, "  ALLOCATION folder  ", false),
+        "Search can find the existing read-only reference by destination tool metadata");
+    Require(MaintenanceCatalog.Filter(reference.Id, "allocation", false).Length == 0
+        && !MaintenanceCatalog.MatchesReference(reference, "allocation", true)
+        && !MaintenanceCatalog.MatchesReference(reference, "active Windows power scheme", false),
+        "Metadata matches don't fabricate category tools or recommended or unrelated references");
+    Require(!MaintenanceCatalog.MatchesReference(reference, "Favorite Tweaks", false),
+        "A reference does not match tools from unrelated categories");
+}
+Require(!MaintenanceCatalog.MatchesReference(MaintenanceCatalog.Get(MaintenanceView.DuplicateCleanup), previewName, false),
+    "Search does not create a reference where the catalog defines none");
+
+await VerifyStorageReceiptFields();
 
 var root = Path.Combine(Path.GetTempPath(), "inta-navigation-proof-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(root);
@@ -78,6 +101,95 @@ finally { Directory.Delete(root, recursive: true); }
 Console.WriteLine("PASS: nine exact routes; five unique native operations; scoped search and recommendations; honest unsupported paths; portable restoration and unsafe-state fallback.");
 
 static void Require(bool value, string message) { if (!value) throw new InvalidOperationException(message); }
+
+static async Task VerifyStorageReceiptFields()
+{
+    var empty = new FolderSnapshot(
+        SchemaVersion: 1, ResultType: "storage-preview", ObservedAt: DateTimeOffset.UnixEpoch,
+        MinimumAgeDays: 7, EntryLimit: 5, EntriesScanned: 0, FilesScanned: 0, LogicalBytes: 0,
+        OlderFiles: 0, OlderLogicalBytes: 0, SpecialEntriesSkipped: 0, ReadErrors: 0,
+        DepthLimitedDirectories: 0, EntryLimitReached: false, Partial: false, Allocation: null);
+    var max = empty with { EntryLimit = 1_000_000 };
+    Require(max.Summary().StartsWith("Preview complete:", StringComparison.Ordinal)
+        && (max with { EntryLimitReached = true }).Summary().Contains(
+            $"Entry limit reached ({max.EntryLimit:N0}). Choose a smaller folder.", StringComparison.Ordinal)
+        && (max with { EntryLimit = max.EntryLimit - 1, EntryLimitReached = true }).Summary().Contains(
+            "Increase Maximum entries or choose a smaller folder.", StringComparison.Ordinal),
+        "Only capped results already at the maximum should omit the option to increase it");
+    Console.WriteLine("PASS: capped Desktop Storage Preview guidance respects the configured maximum.");
+
+    var web = JsonSerializerOptions.Web;
+    var omittedAllocation = JsonSerializer.SerializeToNode(empty, web)!.AsObject();
+    omittedAllocation.Remove("allocation");
+    Require(FolderSnapshot.Parse(omittedAllocation.ToJsonString(), 7, 5, false) == empty
+        && FolderSnapshot.Parse(JsonSerializer.Serialize(empty, web), 7, 5, false) == empty,
+        "A complete empty receipt allows omitted or null allocation");
+    var partial = empty with { ReadErrors = 1, Partial = true };
+    Require(FolderSnapshot.Parse(JsonSerializer.Serialize(partial, web), 7, 5, false) == partial,
+        "Explicit partial coverage round-trips unchanged");
+    var allocation = new AllocationSummary().Finish(false);
+    var measured = empty with { Allocation = allocation };
+    Require(FolderSnapshot.Parse(JsonSerializer.Serialize(measured, web), 7, 5, true) == measured,
+        "Explicit allocation still round-trips when requested");
+
+    Require(FolderSnapshot.Parse(JsonSerializer.Serialize(measured, web), 7, 5, true)
+            .Summary().StartsWith("Preview complete:"),
+        "Measured zero still counts as complete");
+    var partialAllocation = new AllocationSummary();
+    partialAllocation.Unavailable();
+    var partiallyMeasured = empty with { Allocation = partialAllocation.Finish(false) };
+    var parsedPartial = FolderSnapshot.Parse(JsonSerializer.Serialize(partiallyMeasured, web), 7, 5, true);
+    Require(parsedPartial == partiallyMeasured
+        && parsedPartial.Summary().Contains("Disk allocation could not be fully measured."),
+        "A legitimate partial allocation receipt preserves its exact coverage and explanation");
+
+    var measuredNode = JsonSerializer.SerializeToNode(measured, web)!.AsObject();
+    foreach (string field in new[] {
+        "observedAllocationBytes", "identifiedFiles", "repeatedPathnames", "unavailablePathnames",
+        "conflictingIdentities", "filesWithUnseenAliases", "allocationWithUnseenAliases",
+        "partial", "reclaimableSpaceInferred"
+    })
+    {
+        var incomplete = measuredNode.DeepClone().AsObject();
+        Require(incomplete["allocation"]!.AsObject().Remove(field), "Typed allocation receipt did not emit " + field);
+        RefuseIncompleteAllocation(incomplete.ToJsonString(), field);
+    }
+    var bareAllocation = measuredNode.DeepClone().AsObject();
+    bareAllocation["allocation"] = new System.Text.Json.Nodes.JsonObject();
+    RefuseIncompleteAllocation(bareAllocation.ToJsonString(), "all allocation fields");
+
+    void RefuseIncompleteAllocation(string json, string omission)
+    {
+        try
+        {
+            FolderSnapshot.Parse(json, 7, 5, true);
+            throw new InvalidOperationException("Receipt silently defaulted " + omission);
+        }
+        catch (JsonException) { }
+    }
+
+    foreach (string field in new[] {
+        "schemaVersion", "resultType", "observedAt", "minimumAgeDays", "entryLimit", "entriesScanned",
+        "filesScanned", "logicalBytes", "olderFiles", "olderLogicalBytes", "specialEntriesSkipped",
+        "readErrors", "depthLimitedDirectories", "entryLimitReached", "partial"
+    })
+    {
+        var incomplete = omittedAllocation.DeepClone().AsObject();
+        Require(incomplete.Remove(field), "Typed receipt did not emit " + field);
+        try
+        {
+            FolderSnapshot.Parse(incomplete.ToJsonString(), 7, 5, false);
+            throw new InvalidOperationException("Receipt silently defaulted " + field);
+        }
+        catch (Exception error) when (error is JsonException or InvalidDataException) { }
+    }
+    var preview = new StoragePreviewState();
+    const string bare = """{"schemaVersion":1,"resultType":"storage-preview","minimumAgeDays":7,"entryLimit":5}""";
+    await preview.ScanAsync(_ => FolderSnapshot.Parse(bare, 7, 5, false));
+    Require(preview.Result is null && preview.Status == "Could not preview the selected local folder.",
+        "A receipt with missing evidence cannot report a complete zero scan");
+    Console.WriteLine("PASS: synthetic Storage receipts reject omitted required fields and preserve valid empty, partial and allocation receipts.");
+}
 
 static async Task VerifyStorage(string folder)
 {

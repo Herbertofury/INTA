@@ -8,7 +8,6 @@ import java.util.Arrays;
 public final class JobBookTest {
     public static void main(String[] args) throws Exception {
         Path root = Files.createDirectory(Path.of(args[0]));
-        names(root.resolve("name-controls"));
         var legacy = new JobStore(root.resolve("offline-job.v2"));
         legacy.write(JobTimer.empty().check(0, true));
         byte[] previous = Files.readAllBytes(root.resolve("offline-job.v2"));
@@ -53,46 +52,5 @@ public final class JobBookTest {
         try { JobBook.create(root, "new"); throw new AssertionError(); } catch (IOException expected) { }
         check(Arrays.equals(broken, Files.readAllBytes(root.resolve("job-book.v1"))));
     }
-    private static void names(Path root) throws IOException {
-        Files.createDirectory(root);
-        String literal = "Cafe\u0301  👩‍🔧 · صيانة";
-        JobBook.create(root, literal);
-        JobBook stored = JobBook.read(root);
-        check(literal.equals(stored.jobs.get(stored.current)));
-        Path index = root.resolve("job-book.v1");
-        byte[] before = Files.readAllBytes(index);
-        for (String label : new String[]{"\u00a0", "\u200b", "\u200f\u200d\u00a0", "\u3000",
-                "\u202f" + literal, literal + "\u00a0", "Café  👩‍🔧 · صيانة", "CAFÉ  👩‍🔧 · صيانة"}) {
-            try { JobBook.create(root, label); throw new AssertionError("Blank or duplicate label accepted"); }
-            catch (IOException rejected) { check(Arrays.equals(before, Files.readAllBytes(index))); }
-        }
-        try (var jobs = Files.list(root.resolve("repair-jobs"))) { check(jobs.count() == 1); }
-        for (String unique : new String[]{"Cafe", "Café", "A B", "A  B", "A\u00a0B", "Ａ B",
-                "👩🔧", "👩‍🔧", "مهم", "م\u200cهم", "\u00a0東京\u00a0"}) {
-            JobBook.create(root, unique);
-            JobBook reopened = JobBook.read(root);
-            check(unique.equals(reopened.jobs.get(reopened.current)));
-        }
-
-        // Earlier versions accepted both spellings as distinct work orders. A
-        // display comparison can never decide which ID a technician intended.
-        JobBook old = JobBook.read(root);
-        String a = stored.current, b = old.current;
-        old.jobs.put(a, "Réseau PC");
-        old.jobs.put(b, "Re\u0301seau PC");
-        old.jobs.replaceAll((id, label) -> "A  B".equals(label) ? "\u200b" : label);
-        try (var out = new java.io.DataOutputStream(Files.newOutputStream(index))) {
-            out.writeInt(0x494a4201); out.writeUTF(old.current); out.writeInt(old.jobs.size());
-            for (var entry : old.jobs.entrySet()) { out.writeUTF(entry.getKey()); out.writeUTF(entry.getValue()); }
-        }
-        byte[] legacy = Files.readAllBytes(index);
-        for (String id : new String[]{a, b}) {
-            JobBook.choose(root, id);
-            JobBook selected = JobBook.read(root);
-            check(id.equals(selected.current) && old.jobs.equals(selected.jobs));
-        }
-        check(Arrays.equals(legacy, Files.readAllBytes(index)));
-    }
-
     private static void check(boolean result) { if (!result) throw new AssertionError(); }
 }

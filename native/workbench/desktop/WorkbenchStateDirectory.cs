@@ -1,22 +1,33 @@
 using System;
 using System.IO;
 using System.Security;
+#if NET
+using System.Diagnostics.CodeAnalysis;
+#endif
 
 namespace Inta.Desktop
 {
     internal static class WorkbenchStateDirectory
     {
+#if NET
+        [return: MaybeNull]
+#endif
         internal static string Resolve(string payloadDirectory)
         {
             return Resolve(payloadDirectory, Environment.GetEnvironmentVariable("INTA_DATA_DIR"),
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
         }
 
+#if NET
+        [return: MaybeNull]
+        internal static string Resolve(string payloadDirectory, [AllowNull] string configured, string localApplicationData)
+#else
         internal static string Resolve(string payloadDirectory, string configured, string localApplicationData)
+#endif
         {
             try
             {
-                string payload = FullDirectory(payloadDirectory);
+                var payload = FullDirectory(payloadDirectory);
                 if (payload == null) return null;
                 if (String.IsNullOrWhiteSpace(configured))
                 {
@@ -30,7 +41,7 @@ namespace Inta.Desktop
                     else if (!String.IsNullOrWhiteSpace(localApplicationData))
                         configured = Path.Combine(localApplicationData, "INTA", "state");
                 }
-                string state = FullDirectory(configured);
+                var state = FullDirectory(configured);
                 if (state == null || Within(state, payload)) return null;
                 // Check each ancestor, even when the immediate state folder does not yet exist.
                 // This catches redirects and aliases of signed packages, including other revisions.
@@ -51,7 +62,12 @@ namespace Inta.Desktop
             catch (SecurityException) { return null; }
         }
 
+#if NET
+        [return: MaybeNull]
+        private static string FullDirectory([AllowNull] string value)
+#else
         private static string FullDirectory(string value)
+#endif
         {
             if (String.IsNullOrWhiteSpace(value) || !Path.IsPathRooted(value)) return null;
             if (Path.DirectorySeparatorChar == '\\')
@@ -69,7 +85,8 @@ namespace Inta.Desktop
                     return null;
             }
             string absolute = Path.GetFullPath(value);
-            string root = Path.GetPathRoot(absolute);
+            var root = Path.GetPathRoot(absolute);
+            if (root == null) return null;
             return absolute.Length == root.Length ? root : absolute.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         }
 
