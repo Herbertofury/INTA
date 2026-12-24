@@ -12,13 +12,17 @@ FILE_NOTE = ("Local-file storage is not guaranteed. Export your checklist after 
              "and before reloading, closing or moving this file.")
 UNAVAILABLE = ("Progress lasts for this visit because browser storage is unavailable. "
                "Export your checklist to keep it.")
-DENY_CHECKLIST_WRITE = """() => {
+DENY_CHECKLIST_WRITE = """(() => {
   const original = Storage.prototype.setItem;
+  window.__intaChecklistDeniedWrites = 0;
   Storage.prototype.setItem = function (key, value) {
-    if (key === 'inta:job-checklists:v1') throw new DOMException('Synthetic unavailable storage', 'QuotaExceededError');
+    if (key === 'inta:job-checklists:v1') {
+      window.__intaChecklistDeniedWrites += 1;
+      throw new DOMException('Synthetic unavailable storage', 'QuotaExceededError');
+    }
     return original.call(this, key, value);
   };
-}"""
+})()"""
 
 
 def check(browser, base, route, denied):
@@ -46,6 +50,8 @@ def check(browser, base, route, denied):
                     if req.url.startswith(("http:", "https:")) else None)
         page.goto(base + route)
         expect(page.locator("#progress-note")).to_have_text(expected)
+        if denied:
+            assert page.evaluate("window.__intaChecklistDeniedWrites") == 0, "write fault was not installed"
         count = page.locator("#progress-count")
         expect(count).to_have_text(re.compile(r"^0 of \d+ checks$"))
         selector = ".mission-check > input" if route == "#checklist" else "input[data-check-job]"
@@ -54,6 +60,9 @@ def check(browser, base, route, denied):
         page.keyboard.press("Space")
         expect(box).to_be_checked()
         expect(count).to_have_text(re.compile(r"^1 of \d+ checks$"))
+        if denied:
+            assert page.evaluate("window.__intaChecklistDeniedWrites") == 1, "expected one injected write denial"
+            assert page.evaluate("localStorage.getItem('inta:job-checklists:v1')") is None, "failed write unexpectedly persisted"
         expect(page.locator("#progress-note")).to_have_text(UNAVAILABLE if denied else expected)
         with page.expect_download() as receipt:
             page.locator("[data-export-job]").first.click()

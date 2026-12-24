@@ -32,15 +32,15 @@ def local_server(root):
         server.server_close()
 
 
-def isolated_context(browser, uri, width, touch, theme, external):
+def context_options(uri, width, touch, theme):
+    return dict(viewport={"width": width, "height": 844}, has_touch=touch, is_mobile=touch,
+                offline=urlsplit(uri).scheme == "file", service_workers="block",
+                forced_colors="active", color_scheme=theme, reduced_motion="reduce", accept_downloads=False)
+
+
+def restrict_context(ctx, uri, external):
     target = urlsplit(uri)
-    file_origin = target.scheme == "file"
-    ctx = browser.new_context(
-        viewport={"width": width, "height": 844}, has_touch=touch, is_mobile=touch,
-        offline=file_origin, service_workers="block", forced_colors="active",
-        color_scheme=theme, reduced_motion="reduce", accept_downloads=False,
-    )
-    if not file_origin:
+    if target.scheme != "file":
         assert target.scheme == "http" and target.hostname == "127.0.0.1"
         def local_only(route):
             addressed = urlsplit(route.request.url)
@@ -50,6 +50,10 @@ def isolated_context(browser, uri, width, touch, theme, external):
             route.abort()
         ctx.route("**/*", local_only)
     return ctx
+
+
+def isolated_context(browser, uri, width, touch, theme, external):
+    return restrict_context(browser.new_context(**context_options(uri, width, touch, theme)), uri, external)
 
 
 def plain_reload_control(browser, uri, width, touch, theme):
@@ -87,6 +91,49 @@ def plain_reload_control(browser, uri, width, touch, theme):
     print("CHECKLIST_STORAGE_CONTROL " + json.dumps(control, sort_keys=True), flush=True)
 
 
+def plain_persistent_control(browser_type, executable, uri, theme, settle_ms):
+    """Independent file/HTTP storage control: clean close and reopen the same scratch profile."""
+    with tempfile.TemporaryDirectory(prefix="inta-plain-disk-profile-") as profile:
+        external = []
+        def launch():
+            ctx = browser_type.launch_persistent_context(
+                profile, executable_path=executable, **context_options(uri, 1280, False, theme))
+            return restrict_context(ctx, uri, external)
+        ctx = launch()
+        try:
+            page = ctx.new_page()
+            page.goto(uri)
+            before = page.evaluate("""() => {
+              try {
+                localStorage.setItem('inta-ci:plain-reopen', 'fixture');
+                return localStorage.getItem('inta-ci:plain-reopen') === 'fixture' ? 'retained' : 'other';
+              } catch (_) { return 'error'; }
+            }""")
+            # Diagnostic only: compare fast shutdown with allowing Chromium's usual
+            # delayed storage commit interval. Do not delay or relax the real test.
+            if settle_ms:
+                page.wait_for_timeout(settle_ms)
+        finally:
+            ctx.close()
+        ctx = launch()
+        try:
+            page = ctx.new_page()
+            page.goto(uri)
+            after = page.evaluate("""() => {
+              try {
+                const value = localStorage.getItem('inta-ci:plain-reopen');
+                return value === 'fixture' ? 'retained' : value === null ? 'missing' : 'other';
+              } catch (_) { return 'error'; }
+            }""")
+            assert not external, external
+            print("CHECKLIST_PLAIN_REOPEN_CONTROL " + json.dumps({
+                "origin": urlsplit(uri).scheme, "theme": theme, "settle_ms": settle_ms,
+                "before": before, "after": after,
+            }, sort_keys=True), flush=True)
+        finally:
+            ctx.close()
+
+
 def mark_is_painted(tick):
     png = base64.b64encode(tick.screenshot(animations="disabled", scale="css")).decode()
     return tick.page.evaluate(
@@ -117,7 +164,8 @@ def reload_probe(page):
         return page.evaluate(
             """() => {
               const note = document.querySelector('#progress-note')?.textContent || '';
-              const storage = note.startsWith('Progress stays on this browser.')
+              const storage = (note.startsWith('Progress stays on this browser.') ||
+                note.startsWith('Local-file storage is not guaranteed.'))
                 ? 'available'
                 : /^(Browser storage is unavailable|Progress lasts for this visit)/.test(note)
                   ? 'unavailable' : 'unknown';
@@ -162,7 +210,7 @@ def reload_probe(page):
         return {"storage": "unknown", "read": "evaluation-error", "marks": [None] * 3, "inputs": [None] * 3}
 
 
-def check_marks(page, touch, inspect=mark_is_painted, *, theme=None):
+def check_marks(page, touch, inspect=mark_is_painted, *, theme=None, profile_kind='ephemeral'):
     boxes = page.locator(".mission-check > input")
     labels = page.locator(".mission-check")
     ticks = labels.locator(".mission-tick")
@@ -196,6 +244,7 @@ def check_marks(page, touch, inspect=mark_is_painted, *, theme=None):
                     "theme": theme if theme in ("light", "dark") else "unknown",
                     "same_url": page.url == original_url,
                     "origin": urlsplit(original_url).scheme,
+                    "profile": profile_kind,
                     "before": before,
                     "after": reload_probe(page),
                 }, sort_keys=True),
@@ -212,29 +261,86 @@ def check_marks(page, touch, inspect=mark_is_painted, *, theme=None):
             )
 
 
+def open_checklist(ctx, uri, theme, external, errors):
+    ctx.add_init_script(f"localStorage.setItem('inta:theme:v1', '\"{theme}\"')")
+    page = ctx.new_page()
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    if urlsplit(uri).scheme == "file":
+        page.on("request", lambda request: external.append("remote request")
+                if request.url.startswith(("https://", "http://")) else None)
+    page.goto(uri)
+    expect(page.locator("html")).to_have_attribute("data-theme", theme)
+    assert page.evaluate("matchMedia('(forced-colors: active)').matches")
+    return page
+
+
+def seed_sentinels(page):
+    # Seed unrelated fixed test sentinels once; never write a checklist key.
+    page.evaluate("""() => {
+      try { localStorage.setItem('inta-ci:checklist-local','fixture'); } catch (_) {}
+      try { sessionStorage.setItem('inta-ci:checklist-session','fixture'); } catch (_) {}
+    }""")
+
+
 def check(browser, uri, width, touch, theme):
-    external = []
+    external, errors = [], []
     ctx = isolated_context(browser, uri, width, touch, theme, external)
     try:
-        ctx.add_init_script(f"localStorage.setItem('inta:theme:v1', '\"{theme}\"')")
-        page = ctx.new_page()
-        errors = []
-        page.on("pageerror", lambda error: errors.append(str(error)))
-        if urlsplit(uri).scheme == "file":
-            page.on("request", lambda request: external.append("remote request")
-                    if request.url.startswith(("https://", "http://")) else None)
-        page.goto(uri)
-        # Seed unrelated fixed test sentinels once; never write a checklist key.
-        page.evaluate("""() => {
-          try { localStorage.setItem('inta-ci:checklist-local','fixture'); } catch (_) {}
-          try { sessionStorage.setItem('inta-ci:checklist-session','fixture'); } catch (_) {}
-        }""")
-        expect(page.locator("html")).to_have_attribute("data-theme", theme)
-        assert page.evaluate("matchMedia('(forced-colors: active)').matches")
+        page = open_checklist(ctx, uri, theme, external, errors)
+        seed_sentinels(page)
         check_marks(page, touch, theme=theme)
         assert not external and not errors, (external, errors)
     finally:
         ctx.close()
+
+
+def persistent_reopen(browser_type, executable, uri, theme):
+    """Use a brand-new disposable disk-backed profile, never a user profile."""
+    width, touch = 1280, False
+    with tempfile.TemporaryDirectory(prefix="inta-checklist-disk-profile-") as profile:
+        external, errors = [], []
+        def launch():
+            ctx = browser_type.launch_persistent_context(profile, executable_path=executable,
+                                                        **context_options(uri, width, touch, theme))
+            return restrict_context(ctx, uri, external)
+        ctx = launch()
+        try:
+            page = open_checklist(ctx, uri, theme, external, errors)
+            seed_sentinels(page)
+            check_marks(page, touch, theme=theme, profile_kind='persistent')
+            # Begin from the existing real cleared state; mark three real checkboxes,
+            # then close normally while the selected state is current.
+            boxes = page.locator(".mission-check > input")
+            for i in (0, 3, 7):
+                boxes.nth(i).focus()
+                page.keyboard.press("Space")
+                expect(boxes.nth(i)).to_be_checked()
+            expect(page.locator("#progress-count")).to_have_text("3 of 9 checks")
+            before = reload_probe(page)
+            assert before["read"] == "ok" and before["marks"] == [True, True, True], before
+        finally:
+            ctx.close()
+        ctx = launch()
+        try:
+            page = open_checklist(ctx, uri, theme, external, errors)
+            try:
+                expect(page.locator("#progress-count")).to_have_text("3 of 9 checks")
+            except AssertionError:
+                print("CHECKLIST_PERSISTENT_REOPEN_DIAGNOSTIC " + json.dumps({
+                    "origin": urlsplit(uri).scheme, "theme": theme, "before": before,
+                    "after": reload_probe(page),
+                }, sort_keys=True), file=sys.stderr)
+                raise
+            boxes = page.locator(".mission-check > input")
+            ticks = page.locator(".mission-check .mission-tick")
+            for i in range(9):
+                selected = i in (0, 3, 7)
+                assert boxes.nth(i).is_checked() == selected, i
+                assert mark_is_painted(ticks.nth(i)) == selected, i
+            assert not external and not errors, (external, errors)
+            print(f"PASS checklist persistent profile: {urlsplit(uri).scheme}, {theme}, immediate reload and clean reopen preserve exact three marks.", flush=True)
+        finally:
+            ctx.close()
 
 
 def main():
@@ -255,10 +361,19 @@ def main():
                     for uri in (fixture.as_uri(), origin + "/plain.html"):
                         for width, touch, theme in scenarios:
                             plain_reload_control(browser, uri, width, touch, theme)
+                        for theme in ("light", "dark"):
+                            for settle_ms in (0, 6000):
+                                plain_persistent_control(runtime.chromium, args.browser, uri, theme, settle_ms)
             with local_server(html.parent) as origin:
+                hosted = origin + "/" + quote(html.name) + "#checklist"
                 for width, touch, theme in scenarios:
-                    check(browser, origin + "/" + quote(html.name) + "#checklist", width, touch, theme)
-            print("PASS hosted checklist: visible marks and precise saved state after same-origin reload.", flush=True)
+                    check(browser, hosted, width, touch, theme)
+                print("PASS hosted checklist: visible marks and precise saved state after same-origin reload.", flush=True)
+                # Compare a normal disk-backed disposable profile for both origins
+                # before the strict ephemeral file gate, which may independently fail.
+                for uri in (html.as_uri() + "#checklist", hosted):
+                    for theme in ("light", "dark"):
+                        persistent_reopen(runtime.chromium, args.browser, uri, theme)
             for width, touch, theme in scenarios:
                 check(browser, html.as_uri() + "#checklist", width, touch, theme)
         finally:
