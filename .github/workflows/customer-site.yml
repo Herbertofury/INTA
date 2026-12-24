@@ -82,6 +82,7 @@ jobs:
           python3 customer/tests/discovery.browser.py --browser "$browser" --served-root site/customer
           python3 customer/tests/contact-copy.browser.py --browser "$browser" --served-root site/customer
           python3 customer/tests/request-route.browser.py --browser "$browser" --served-root site/customer
+          python3 customer/tests/request-drafts.browser.py --browser "$browser" --served-root site/customer
       - name: Preserve the tested customer web build
         uses: actions/upload-artifact@v4
         with:
