@@ -89,7 +89,10 @@ public final class DiagnosticHandoffActivity extends Activity {
     private TextView instructions;
     private TextView code, status, waiting, results;
     private Button create, open, revoke;
-    private boolean pickerUnavailable;
+    private boolean pickerUnavailable, pickerOpen;
+    // The picker approves a selection for one exact in-memory pairing, not any
+    // replacement pairing. Never save the pairing reference or selected URI.
+    private DiagnosticHandoff pickerPairing;
     private ReadAttempt pending;
     private long expiresElapsed;
     private final Runnable expire = this::refresh;
@@ -110,6 +113,7 @@ public final class DiagnosticHandoffActivity extends Activity {
         TextView title = label(panel, "PC diagnostics handoff", 26);
         if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
         pairingEnded = state != null && state.getBoolean("pairing-ended");
+        pickerOpen = state != null && state.getBoolean("picker-open");
         instructions = label(panel, pairingEnded
                 ? "The previous pairing ended when this screen reopened. Create a new pairing, then export a new report on the PC."
                 : INSTRUCTIONS, 16);
@@ -119,13 +123,18 @@ public final class DiagnosticHandoffActivity extends Activity {
             if (!refresh()) return;
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
             i.putExtra(Intent.EXTRA_LOCAL_ONLY,true);
+            pickerOpen = true;
+            pickerPairing = pairing;
             try {
                 startActivityForResult(i, PICK);
                 if (pickerUnavailable && pairing != null && pending == null) {
                     status.setText("Enter this code in the Windows handoff tool. Expires " + time(pairing.expires()) + ".");
                 }
                 pickerUnavailable = false;
+                refresh();
             } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
+                pickerOpen = false;
+                pickerPairing = null;
                 refresh();
                 if (open.isEnabled()) {
                     pickerUnavailable = true;
@@ -150,6 +159,9 @@ public final class DiagnosticHandoffActivity extends Activity {
         super.onSaveInstanceState(out);
         // Only remember why the controls reset. Never retain the code, report or picker URI.
         if (pairing != null || pairingEnded) out.putBoolean("pairing-ended", true);
+        // An outstanding system picker still owes this Activity a result after
+        // recreation. Remember only that fact, never the pairing or URI.
+        if (pickerOpen) out.putBoolean("picker-open", true);
     }
     private void startPair() {
         new AlertDialog.Builder(this).setTitle("Pair with the attended Windows PC?")
@@ -170,6 +182,7 @@ public final class DiagnosticHandoffActivity extends Activity {
     private static String time(long seconds) { return DateFormat.getDateTimeInstance().format(new Date(seconds * 1000L)); }
     private void clearPair() {
         pickerUnavailable = false;
+        pickerPairing = null;
         ui.removeCallbacks(expire);
         if (pending != null) pending.abandon();
         if (pairing != null) pairing.revoke();
@@ -250,15 +263,20 @@ public final class DiagnosticHandoffActivity extends Activity {
         if (wake != Long.MAX_VALUE) ui.postDelayed(expire, wake);
         if (!valid) code.setText("");
         // The current code was set when this pairing was created. Do not regenerate it while a canceled worker may be finishing.
-        waiting.setVisibility(draining ? View.VISIBLE : View.GONE);
-        boolean ready = valid && pending == null && !occupied;
+        waiting.setVisibility(draining || pickerOpen ? View.VISIBLE : View.GONE);
+        boolean ready = valid && pending == null && !occupied && !pickerOpen;
         open.setEnabled(ready); revoke.setEnabled(valid); create.setEnabled(!reading);
         return ready;
     }
 
     @Override protected void onActivityResult(int req,int result,Intent data) {
         super.onActivityResult(req,result,data);
-        if (req != PICK || !refresh() || result != RESULT_OK || data == null || data.getData() == null) return;
+        if (req != PICK) return;
+        DiagnosticHandoff approved = pickerPairing;
+        boolean requested = pickerOpen;
+        pickerOpen = false;
+        pickerPairing = null;
+        if (!refresh() || !requested || approved != pairing || result != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri=data.getData();
         if (!"content".equals(uri.getScheme())) { status.setText("Choose a document from the local file picker."); return; }
         if (!PROVIDER.tryAcquire()) {
