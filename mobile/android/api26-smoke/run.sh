@@ -19,6 +19,7 @@ root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 git -C "$root" log -1 --format='Checkout %H tree %T'
 timeout --kill-after=5 20 python3 -B "$root/test_verify_optics_abi.py"
 timeout --kill-after=5 20 python3 -B "$root/test_manifest_declarations.py"
+timeout --kill-after=5 20 python3 -B "$root/test_package_readiness.py"
 : "${ANDROID_HOME:?Official Android SDK required}" "${JAVA_HOME_21_X64:?Runner JDK 21 required}" "${RUNNER_TEMP:?}"
 export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH"
 scratch=$(mktemp -d "$RUNNER_TEMP/inta-api26.XXXXXX")
@@ -227,6 +228,9 @@ guest_abi=$(read_once 'guest ABI read' 8 guest shell getprop ro.product.cpu.abi)
 
 # boot_completed is not proof that package Binder replies. Poll read-only
 # on the verified guest, without extending the original boot deadline.
+# Even if the health probe succeeds, the next package-list read can time
+# out while this old software-emulated guest finishes settling. Require
+# both reads in the existing budget before permitting the first install.
 pm_ready=no pm_last='not attempted'
 while (( SECONDS + 5 < deadline )); do
   require_backend
@@ -235,17 +239,24 @@ while (( SECONDS + 5 < deadline )); do
   if (( pm_status != 0 )); then
     pm_last="exit $pm_status"
   elif [[ "${pm_health//$'\r'/}" == $'Service package: found\npackage:/system/framework/framework-res.apk' ]]; then
-    pm_ready=yes
-    break
+    require_backend
+    list_status=0
+    installed=$(budgeted_read 12 guest shell pm list packages com.inta.mobile 2>&1) || list_status=$?
+    if (( list_status == 124 )); then
+      pm_last='fresh package list timed out (exit 124)'
+    elif (( list_status != 0 )); then
+      fail "fresh package list failed (exit $list_status)"
+    else
+      [[ -z "${installed//$'\r'/}" ]] || fail 'INTA package already present on guest'
+      pm_ready=yes
+      break
+    fi
   else
     pm_last='unexpected reply'
   fi
   if (( SECONDS + 5 < deadline )); then sleep 1; fi
 done
 [[ "$pm_ready" == yes ]] || fail "PackageManager readiness exhausted boot budget ($pm_last)"
-require_backend
-installed=$(read_once 'fresh package list' 12 guest shell pm list packages com.inta.mobile)
-[[ -z "$installed" ]] || fail 'INTA package already present on guest'
 printf 'Verified disposable guest: SDK 26, ABI x86_64\n'
 install_ci() {
   local output
