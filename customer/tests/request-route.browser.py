@@ -103,7 +103,19 @@ def check_route(context, url, served_root, width, mode, touch=False):
         forward.tap() if touch else forward.press('Enter')
         name = dialog.get_by_role('textbox', name='Your name', exact=True)
         expect(name).to_be_focused()
-        expect(name).to_be_in_viewport(ratio=1)
+        try:
+            expect(name).to_be_in_viewport(ratio=1)
+        except AssertionError:
+            # Geometry only: no entered values, page storage or private text.
+            print('CONTACT_LANDING_GEOMETRY', name.evaluate("""el => {
+              const d = el.closest('dialog'), v = window.visualViewport;
+              return {landing: window.fixtureContactLanding, field: el.getBoundingClientRect().toJSON(),
+                dialog: d.getBoundingClientRect().toJSON(), clientWidth: d.clientWidth,
+                clientHeight: d.clientHeight, clientTop: d.clientTop, scroll: d.scrollTop,
+                viewport: {width: v?.width ?? innerWidth, height: v?.height ?? innerHeight,
+                  top: v?.offsetTop ?? 0, left: v?.offsetLeft ?? 0}};
+            }"""), flush=True)
+            raise
         assert name.evaluate("""el => {
           const d = el.closest('dialog'), r = el.getBoundingClientRect();
           const y = d.getBoundingClientRect().top + d.clientTop;

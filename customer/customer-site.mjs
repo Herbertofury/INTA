@@ -523,7 +523,8 @@ $('#request-next').addEventListener('click',()=>{
     const bottom = Math.min(dialogTop + requestDialog.clientHeight,
       viewport ? viewport.offsetTop + viewport.height : window.innerHeight);
     if (rect.top < top || rect.bottom > bottom) {
-      entry.scrollIntoView({block:'nearest', inline:'nearest', behavior:'instant'});
+      // Center only a clipped field: nearest can leave a fractional edge clipped.
+      entry.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'});
     }
     return;
   }
