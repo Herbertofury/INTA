@@ -4,9 +4,11 @@ import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -36,13 +38,103 @@ public final class StartupSmoke extends Instrumentation {
             Activity activity = startActivitySync(launch);
             require(LAUNCHER.equals(activity.getClass().getName()), "wrong launched activity");
             awaitStartup(activity);
-            result.putString("stream", "\nINTA_ANDROID_API26_LAUNCH_OK\n");
+            verifyAppearance(activity);
+            result.putString("stream", "\nINTA_ANDROID_API26_LAUNCH_OK\nINTA_ANDROID_API26_APPEARANCE_OK\n");
             code = Activity.RESULT_OK;
         } catch (RuntimeException | AssertionError error) {
             result.putString("stream", "\nINTA_ANDROID_API26_LAUNCH_FAILED "
                     + (error instanceof AssertionError ? error.getMessage() : error.getClass().getSimpleName()) + "\n");
         }
         finish(code, result);
+    }
+
+    private static final String[] PROFILES = {"Full Prism", "Professional", "Deep Focus", "Silent Eco", "Classic"};
+
+    private void verifyAppearance(Activity activity) {
+        int window = awaitAppearanceLauncher(activity, "Full Prism", 0);
+        openAppearance(activity);
+        chooseAppearance("Full Prism", "Classic", window);
+        window = awaitAppearanceLauncher(activity, "Classic", 4);
+        openAppearance(activity);
+        chooseAppearance("Classic", "Full Prism", window);
+        awaitAppearanceLauncher(activity, "Full Prism", 0);
+    }
+
+    private int awaitAppearanceLauncher(Activity activity, String profile, int stored) {
+        long deadline = SystemClock.elapsedRealtime() + 5000;
+        do {
+            AccessibilityNodeInfo root = getUiAutomation().getRootInActiveWindow();
+            if (root != null) {
+                try {
+                    if (APP.contentEquals(root.getPackageName() == null ? "" : root.getPackageName())) {
+                        for (AccessibilityNodeInfo item : root.findAccessibilityNodeInfosByText("Appearance")) {
+                            try {
+                                if (item.isVisibleToUser() && item.isEnabled() && item.isClickable()
+                                        && !item.isCheckable() && Button.class.getName().contentEquals(item.getClassName())
+                                        && "Appearance".contentEquals(item.getText() == null ? "" : item.getText())
+                                        && ("Appearance. Selected profile: " + profile).contentEquals(
+                                            item.getContentDescription() == null ? "" : item.getContentDescription())) {
+                                    int value = getTargetContext().getSharedPreferences("optics-v1", 0).getInt("profile", 0);
+                                    if (value == stored) return root.getWindowId();
+                                }
+                            } finally { item.recycle(); }
+                        }
+                    }
+                } finally { root.recycle(); }
+            }
+            SystemClock.sleep(80);
+        } while (SystemClock.elapsedRealtime() < deadline);
+        throw new AssertionError("API 26 appearance launcher did not expose selected " + profile);
+    }
+
+    private void openAppearance(Activity activity) {
+        runOnMainSync(() -> {
+            Button button = find(activity.getWindow().getDecorView(), "Appearance", Button.class);
+            require(isAction(button) && button.performClick(), "appearance button could not open dialog");
+        });
+    }
+
+    private void chooseAppearance(String selected, String next, int launcherWindow) {
+        long deadline = SystemClock.elapsedRealtime() + 5000;
+        do {
+            AccessibilityNodeInfo root = getUiAutomation().getRootInActiveWindow();
+            if (root != null) {
+                Rect bounds = new Rect();
+                boolean complete = false;
+                try {
+                    if (root.getWindowId() != launcherWindow && APP.contentEquals(
+                            root.getPackageName() == null ? "" : root.getPackageName())) {
+                        complete = true;
+                        for (String profile : PROFILES) {
+                            int matches = 0;
+                            for (AccessibilityNodeInfo row : root.findAccessibilityNodeInfosByText(profile)) {
+                                try {
+                                    if (row.isVisibleToUser() && row.isEnabled() && row.isCheckable()
+                                            && row.getWindowId() == root.getWindowId()
+                                            && profile.contentEquals(row.getText() == null ? "" : row.getText())
+                                            && row.isChecked() == profile.equals(selected)) {
+                                        matches++;
+                                        if (profile.equals(next)) row.getBoundsInScreen(bounds);
+                                    }
+                                } finally { row.recycle(); }
+                            }
+                            if (matches != 1) complete = false;
+                        }
+                    }
+                } finally { root.recycle(); }
+                if (complete && !bounds.isEmpty()) {
+                    long now = SystemClock.uptimeMillis();
+                    for (int action : new int[]{MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
+                        MotionEvent touch = MotionEvent.obtain(now, SystemClock.uptimeMillis(), action,
+                                bounds.centerX(), bounds.centerY(), 0);
+                        try { sendPointerSync(touch); } finally { touch.recycle(); }
+                    }
+                    return;
+                }
+            }
+            SystemClock.sleep(80);
+        } while (SystemClock.elapsedRealtime() < deadline);
+        throw new AssertionError("API 26 fresh appearance picker did not expose all five checked states");
     }
 
     private void awaitStartup(Activity activity) {
