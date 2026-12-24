@@ -4,7 +4,10 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.UiModeManager;
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Matrix;
@@ -46,6 +49,7 @@ final class OpticalField extends FrameLayout {
     private Button appearanceButton;
     private long point, previous, time = -SETTLE_MS, previousTime = -SETTLE_MS;
     private boolean reduced, contrast;
+    private BroadcastReceiver powerChanges;
 
     OpticalField(Activity activity) {
         super(activity);
@@ -60,11 +64,53 @@ final class OpticalField extends FrameLayout {
     }
 
     private void refreshSystemSettings() {
-        PowerManager power = getContext().getSystemService(PowerManager.class);
         UiModeManager mode = getContext().getSystemService(UiModeManager.class);
         contrast = Settings.Secure.getInt(getContext().getContentResolver(), "high_text_contrast_enabled", 0) != 0
                 || (Build.VERSION.SDK_INT >= 34 && mode != null && mode.getContrast() > .5f);
-        reduced = !ValueAnimator.areAnimatorsEnabled() || (power != null && power.isPowerSaveMode());
+        refreshMotion();
+    }
+
+    private void refreshMotion() {
+        boolean limit;
+        try {
+            PowerManager power = getContext().getSystemService(PowerManager.class);
+            limit = !ValueAnimator.areAnimatorsEnabled() || power == null || power.isPowerSaveMode();
+        } catch (SecurityException unavailable) {
+            limit = true;
+        }
+        if (reduced == limit) return;
+        reduced = limit;
+        time = previousTime = -SETTLE_MS;
+        invalidate();
+    }
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (powerChanges != null) return;
+        BroadcastReceiver observer = new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent intent) {
+                if (powerChanges == this && PowerManager.ACTION_POWER_SAVE_MODE_CHANGED.equals(intent.getAction()))
+                    refreshMotion();
+            }
+        };
+        try {
+            // System broadcast only. Read current policy, never Intent extras.
+            getContext().registerReceiver(observer, new IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED));
+            powerChanges = observer;
+        } catch (SecurityException restricted) {
+            // Window focus changes still refresh the current policy.
+        }
+        refreshMotion();
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        BroadcastReceiver observer = powerChanges;
+        powerChanges = null;
+        if (observer != null) {
+            try { getContext().unregisterReceiver(observer); }
+            catch (IllegalArgumentException alreadyRemoved) { /* No receiver remains. */ }
+        }
+        super.onDetachedFromWindow();
     }
 
     void addAppearanceButton(LinearLayout parent) {

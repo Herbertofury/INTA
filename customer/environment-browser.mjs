@@ -9,10 +9,13 @@ export const LOCAL_PAGES = Object.freeze({
   downloads: 'Downloads',
   settings: 'Browser settings',
 });
+export const MAX_LOCAL_ADDRESS = 1000;
 export const LOCAL_BOOKMARKS = Object.freeze(['inta://home', 'inta://help', 'inta://printer']);
 
 export function resolveLocalAddress(input) {
-  const address = String(input ?? '').trim().slice(0, 1000);
+  const address = String(input ?? '').trim();
+  const tooLong = () => ({ kind: 'invalid', address: address.slice(0, MAX_LOCAL_ADDRESS), title: 'Address is too long', reason: 'length' });
+  if (address.length > MAX_LOCAL_ADDRESS) return tooLong();
   const key = address.replace(/^inta:\/\//i, '').replace(/^\/+|\/+$/g, '').toLowerCase();
   if (Object.hasOwn(LOCAL_PAGES, key)) return { kind: 'local', address: `inta://${key}`, page: key, title: LOCAL_PAGES[key] };
   if (!address) return { kind: 'local', address: 'inta://home', page: 'home', title: LOCAL_PAGES.home };
@@ -20,6 +23,7 @@ export function resolveLocalAddress(input) {
     try {
       const url = new URL(/^https?:\/\//i.test(address) ? address : `https://${address}`);
       if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw Error('Invalid address');
+      if (url.href.length > MAX_LOCAL_ADDRESS) return tooLong();
       return { kind: 'external', address: url.href, title: url.hostname, url: url.href };
     } catch { return { kind: 'invalid', address, title: 'Check that address' }; }
   }
@@ -38,9 +42,11 @@ export function navigateBrowser(session, address) {
   if (destination.kind === 'invalid') return { session, destination };
   const tab = activeBrowserTab(session);
   if (!tab) return { session: createBrowserSession(), destination };
+  const visits = [destination.address, ...session.visits.filter(item => item !== destination.address)].slice(0, 40);
+  if (tab.history[tab.index] === destination.address) return { destination, session: { ...session, visits } };
   const history = [...tab.history.slice(0, tab.index + 1), destination.address].slice(-30);
   const next = { ...tab, history, index: history.length - 1 };
-  return { destination, session: { ...session, tabs: session.tabs.map(item => item.id === tab.id ? next : item), visits: [destination.address, ...session.visits.filter(item => item !== destination.address)].slice(0, 40) } };
+  return { destination, session: { ...session, tabs: session.tabs.map(item => item.id === tab.id ? next : item), visits } };
 }
 
 export function browserHistoryStep(session, direction) {
@@ -58,13 +64,13 @@ export function addBrowserTab(session, address = 'inta://home') {
 
 export function closeBrowserTab(session, id) {
   if (!session.tabs.some(tab => tab.id === id)) return session;
-  if (session.tabs.length === 1) return createBrowserSession();
+  if (session.tabs.length === 1) return { ...createBrowserSession(), visits: session.visits };
   const index = session.tabs.findIndex(tab => tab.id === id), tabs = session.tabs.filter(tab => tab.id !== id);
   return { ...session, tabs, active: session.active === id ? tabs[Math.min(index, tabs.length - 1)].id : session.active };
 }
 
 export function normalizeBookmarks(value) {
   if (!Array.isArray(value)) return [...LOCAL_BOOKMARKS];
-  const safe = value.filter(address => typeof address === 'string').map(resolveLocalAddress).filter(page => ['local', 'external'].includes(page.kind));
+  const safe = value.filter(address => typeof address === 'string' && address.trim()).map(resolveLocalAddress).filter(page => ['local', 'external'].includes(page.kind));
   return [...new Set(safe.map(page => page.address))].slice(0, 40);
 }

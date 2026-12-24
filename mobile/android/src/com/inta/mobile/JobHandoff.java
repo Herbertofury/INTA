@@ -43,8 +43,11 @@ final class JobHandoff {
         }
         StringBuilder text = new StringBuilder("INTA service handoff\n\nStatus: Completed locally\n");
         long seconds = job.recordedMs / 1000;
-        text.append(String.format(Locale.ROOT, "Recorded time: %02d:%02d:%02d%n%n",
-                seconds / 3600, (seconds / 60) % 60, seconds % 60));
+        long millis = job.recordedMs % 1000;
+        String fraction = invoice != null && invoice.minutes < 0 && millis != 0
+                ? String.format(Locale.ROOT, ".%03d", millis) : "";
+        text.append(String.format(Locale.ROOT, "Recorded time: %02d:%02d:%02d%s%n%n",
+                seconds / 3600, (seconds / 60) % 60, seconds % 60, fraction));
         if (job.interrupted) text.append("Unverified time from a previous clock was excluded.\n\n");
         text.append("Technician checklist\n");
         for (int i = 0; i < steps.length; i++) {

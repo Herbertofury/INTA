@@ -307,7 +307,14 @@ def build_app():
             else:
                 responses.put(("ISO ready · SHA-256 checksum matched", None))
 
-        threading.Thread(target=worker, daemon=True).start()
+        transfer = None
+        try:
+            transfer = threading.Thread(target=worker, daemon=True)
+            transfer.start()
+        except (RuntimeError, OSError):
+            # A started worker owns its result. Its identifier survives even after it exits.
+            if transfer is None or transfer.ident is None:
+                responses.put(("", "The transfer could not start. Try again or restart this app."))
         root.after(150, collect)
 
     def download():
@@ -414,7 +421,21 @@ def build_app():
 
 
 def main():
-    build_app().mainloop()
+    try:
+        import tkinter as tk
+    except ImportError as error:
+        if error.name not in ("tkinter", "_tkinter"):
+            raise
+        raise SystemExit("Tk is unavailable. Run INTA Media Creator with Python 3.11+ and Tk.") from None
+
+    try:
+        app = build_app()
+    except tk.TclError as error:
+        if (str(error) != "no display name and no $DISPLAY environment variable"
+                and not str(error).startswith("couldn't connect to display ")):
+            raise
+        raise SystemExit("No display available. Run INTA Media Creator from a graphical desktop session.") from None
+    app.mainloop()
 
 
 if __name__ == "__main__":

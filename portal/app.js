@@ -448,6 +448,55 @@
     if (compact) return `<section class="home-knowledge"><h2>Knowledge desk</h2><nav aria-label="Knowledge desk references">${knowledgeResources.map(resource => knowledgeLink(resource, `${icon(resource.icon)}<span>${esc(resource.title)}</span>`)).join('')}</nav></section>`;
     return `<div class="knowledge-list" role="list">${knowledgeResources.map(resource => `<article class="knowledge-row" role="listitem"><span class="reference-icon">${icon(resource.icon)}</span><div><h2>${knowledgeLink(resource, esc(resource.title))}</h2><p>${esc(resource.body)}</p></div>${knowledgeLink(resource, `${esc(resource.label)} ${icon(resource.href ? 'arrow' : 'external')}`, 'row-action')}</article>`).join('')}</div>`;
   }
+  // A desk title and its action share the same URL. Keep only the link kind
+  // for this history entry; fresh visits and unsupported browsers start normally.
+  const knowledgeServiceLinks = new WeakMap();
+  let backFromService = false;
+  window.navigation?.addEventListener?.('navigate', event => {
+    const entry = window.navigation.currentEntry;
+    backFromService = !!entry && event.isTrusted && event.hashChange && location.hash === '#services'
+      && event.navigationType === 'traverse' && event.destination.index === entry.index - 1;
+    if (!entry || location.hash !== '#knowledge' || event.navigationType !== 'push') return;
+    // A different departure (including the sidebar) replaces this forward path.
+    knowledgeServiceLinks.delete(entry);
+    const link = event.sourceElement?.closest('.knowledge-row a[href="#services"]');
+    if (event.isTrusted && event.hashChange && event.userInitiated && link && app.contains(link)) {
+      knowledgeServiceLinks.set(entry, link.matches('.row-action') ? 'a.row-action' : 'h2 a');
+    }
+  });
+  // A Service Map fix returns only to the exact entry it was opened from.
+  // Entry keys/IDs survive wrapper changes; discard records when history is disposed.
+  const serviceFixReturns = new Map();
+  let serviceFixBack = null;
+  window.navigation?.addEventListener?.('navigate', event => {
+    const entry = window.navigation.currentEntry;
+    const destination = event.destination;
+    serviceFixBack = entry && event.isTrusted && event.hashChange
+      && event.navigationType === 'traverse' && destination.index === entry.index - 1
+      ? { key: destination.key, entryId: destination.id, from: location.hash } : null;
+    if (!entry?.key || parseRoute().name !== 'services' || event.navigationType !== 'push') return;
+    serviceFixReturns.delete(entry.key);
+    const link = event.sourceElement?.closest('a[data-service-fix]');
+    if (event.isTrusted && event.hashChange && event.userInitiated && link && app.contains(link)
+        && link.hash === new URL(destination.url).hash) {
+      const origin = { entryId: entry.id, id: link.dataset.serviceFix, hash: link.hash };
+      serviceFixReturns.set(entry.key, origin);
+      entry.addEventListener('dispose', () => {
+        if (serviceFixReturns.get(entry.key) === origin) serviceFixReturns.delete(entry.key);
+      }, { once: true });
+    }
+  });
+  function serviceFixReturnTarget(route) {
+    const back = serviceFixBack;
+    serviceFixBack = null;
+    if (route.name !== 'services' || !back) return null;
+    const entry = window.navigation?.currentEntry;
+    if (!entry?.key || entry.key !== back.key || entry.id !== back.entryId) return null;
+    const origin = serviceFixReturns.get(entry.key);
+    if (!origin || origin.entryId !== entry.id || origin.hash !== back.from) return null;
+    return Array.from(app.querySelectorAll('a[data-service-fix]')).find(link =>
+      link.dataset.serviceFix === origin.id && link.hash === origin.hash) || null;
+  }
   function knowledgePage() {
     return heading('INTA field guide', 'Knowledge desk', 'Decision paths, methods, standards, and templates for repeatable service work.') + knowledgeDesk() + `<section class="document-section"><h2>From service work to shared guidance</h2><ol class="process-list"><li><strong>Choose the path.</strong> Start at the decision desk and name the problem you need to solve.</li><li><strong>Follow the method.</strong> Use the relevant playbook, primary references, and a measured next step.</li><li><strong>Verify the result.</strong> Reproduce the original task and record the outcome in a private service ticket.</li><li><strong>Improve the guide.</strong> Share the reusable lesson with a source and a clear verification.</li></ol></section>`;
   }
@@ -733,7 +782,7 @@
     const savedOnly = container.dataset.savedOnly === 'true';
     const baseCount = savedOnly ? favorites.size : tools.length;
     const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const found = librarySortOrder(sort).filter(tool => (!savedOnly || favorites.has(tool.id)) && (!category || tool.category === category) && (!platform || array(tool.platforms).includes(platform)) && (!tier || tool.tier === tier) && (!mode || libraryModeById.get(tool.id).has(mode)) && (!cli || cliStatus(tool) === cli) && terms.every(term => toolSearchText.get(tool.id).includes(term)));
+    const found = librarySortOrder(sort).filter(tool => (!savedOnly || favorites.has(tool.id)) && (!category || tool.category === category) && (!platform || array(tool.platforms).includes(platform)) && (!tier || tool.tier === tier) && (!mode || libraryModeById.get(tool.id).has(mode)) && (!cli || cliStatus(tool) === cli) && terms.every(term => term === tool.id || toolSearchText.get(tool.id).includes(term)));
     const filterSummary = $('#active-tool-filters');
     const activeFilters = [query ? `Search: ${query}` : '', category ? categoryLabel(category) : '', platform, tier ? tierLabel(tier) : '', mode ? modeLabel(mode) : '', cli ? cliLabels[cli] : ''];
     filterSummary.hidden = !activeFilters.some(Boolean);
@@ -867,7 +916,7 @@
     });
     if (changed) store(checksKey, checklists);
   }
-  function checked(job, type, index, title) { return !!(checklists[job.id] && checklists[job.id][checklistKey(job, type, index, title)]); }
+  function checked(job, type, index, title) { return checklists[job.id]?.[checklistKey(job, type, index, title)] === true; }
   function progress(job) {
     const focus = parseRoute().name === 'checklist';
     const all = focus ? closeoutRows(job).map(({step,index})=>checked(job,'step',index,step.title)) : [...array(job.steps).map((step, i) => checked(job, 'step', i, step.title)), ...array(job.verify).map((item, i) => checked(job, 'verify', i, text(item)))];
@@ -1642,8 +1691,37 @@
     if (mobileLayout.matches) menuButton.focus({ preventScroll: true });
     else (sidebar.contains(active) ? active : currentNavigationLink()).focus();
   }
-  function render() {
+  // Keep only the tool ID for this exact lobby history entry. A matching URL
+  // alone is not a return, and no state needs to survive a document reload.
+  const duelReturns = new WeakMap();
+  function bindDuelCollection(stage) {
+    const entry = window.navigation?.currentEntry;
+    if (!entry) return null;
+    const cards = '.inta-duel-lobby ~ details .inta-duel-collection a[href^="#tool/"]';
+    stage.addEventListener('click', event => {
+      if (!event.isTrusted || event.defaultPrevented || event.button !== 0 ||
+          event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const link = event.target.closest(cards);
+      if (!link || link.target || link.hasAttribute('download')) return;
+      const id = link.hash.slice('#tool/'.length);
+      if (toolMap.has(id)) duelReturns.set(entry, id);
+    });
+    const id = duelReturns.get(entry);
+    if (!id || lastRoute !== 'tool/' + id) return null;
+    const link = Array.from(stage.querySelectorAll(cards)).find(a => a.hash === '#' + lastRoute);
+    if (!link) return null;
+    const rules = link.closest('details');
+    rules.open = true;
+    rules.addEventListener('toggle', () => { if (!rules.open) duelReturns.delete(entry); });
+    return link;
+  }
+  function render(event) {
     const route = parseRoute();
+    // A delayed duplicate hashchange can arrive after Back restored a Service
+    // Map link. Avoid rebuilding that static view (and losing keyboard focus).
+    // Never skip a pending Back restoration or an actual route change.
+    if (event?.type === 'hashchange' && route.name === 'services' && route.raw === lastRoute
+        && !serviceFixBack && app.querySelector('[data-service-job]')) return;
     if (route.raw !== lastRoute) window.INTATrainingAudio?.stop();
     window.INTASurvivors?.unmount();
     const names = { home: 'Technician home', online: 'Online tools', checklist: 'Technician checklist', 'cyber-survivors': 'Cyber Survivors', 'defense-circuit': 'Defense Circuit', 'packet-duel': 'Packet Duel', news: 'Technician News', 'command-center': 'Command Center', updates: 'Updates & Maintenance', services: 'Service map', tools: 'Tool library', playbooks: 'Job playbooks', saved: 'Saved tools', resources: 'Resources & wiki', knowledge: 'Knowledge desk', job: 'Job playbooks', tool: 'Tool library' };
@@ -1679,6 +1757,7 @@
     else if (route.name === 'resources') app.innerHTML = resources();
     else if (route.name === 'knowledge') app.innerHTML = knowledgePage();
     else app.innerHTML = notFound('page');
+    const duelTarget = route.raw === 'packet-duel' && bindDuelCollection(app.firstElementChild);
     const title = route.name === 'job' ? jobMap.get(route.id)?.title : route.name === 'tool' ? toolMap.get(route.id)?.name : names[route.name];
     document.title = `${title || 'Technician workspace'} | INTA Computer Services`;
     filterTools(false); filterJobs(false); filterSources(false); filterOnline(false); filterCommandCenter(); filterUpdatesCenter(); bindNews();
@@ -1699,15 +1778,24 @@
     const selectedAnswer = route.quickId && document.getElementById(`quick-${route.quickId}`);
     const onlineTarget = route.name === 'online' && onlineByTool.has(route.params.get('tool'))
       && document.getElementById(`online-service-${route.params.get('tool')}`);
+    const deskKind = route.raw === 'knowledge' && backFromService && knowledgeServiceLinks.get(window.navigation?.currentEntry);
+    const deskTarget = deskKind && app.querySelector(`.knowledge-row ${deskKind}[href="#services"]`);
+    const serviceFixBackTarget = serviceFixReturnTarget(route);
     const libraryBackTarget = ['tools', 'saved'].includes(route.name) && lastRoute.startsWith('tool/')
       && libraryDetailReturn?.href === '#' + route.raw
       && document.querySelector(`[data-library-detail="${CSS.escape(libraryDetailReturn.id)}"]`);
     if (libraryBackTarget) {
       libraryBackTarget.focus({ preventScroll: true });
       libraryBackTarget.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    } else if (deskTarget) {
+      deskTarget.focus({ preventScroll: true });
+      deskTarget.scrollIntoView({ block: 'center', behavior: 'instant' });
     } else if (onlineTarget) {
       onlineTarget.scrollIntoView({ block: 'start', behavior: 'instant' });
       onlineTarget.querySelector('h3[tabindex]')?.focus({ preventScroll: true });
+    } else if (serviceFixBackTarget) {
+      serviceFixBackTarget.focus({ preventScroll: true });
+      serviceFixBackTarget.scrollIntoView({ block: 'center', behavior: 'instant' });
     } else if (serviceTarget) {
       serviceTarget.scrollIntoView({ block: 'start', behavior: 'instant' });
       serviceTarget.querySelector('h2[tabindex]')?.focus({ preventScroll: true });
@@ -1717,6 +1805,9 @@
     } else if (selectedAnswer) {
       selectedAnswer.scrollIntoView({ block: 'start', behavior: 'instant' });
       selectedAnswer.querySelector('h3')?.focus({ preventScroll: true });
+    } else if (duelTarget) {
+      duelTarget.focus({ preventScroll: true });
+      duelTarget.scrollIntoView({ block: 'center', behavior: 'instant' });
     } else if (lastRoute && !homeAnchor) $('#main').focus({ preventScroll: true });
     lastRoute = route.raw;
   }
@@ -2025,7 +2116,8 @@
     });
     const foundNotes = fieldNotes.filter(note => matches(fieldNoteSearchText.get(note.id), query));
     const foundJobs = jobs.filter(job => matches(jobSearchText.get(job.id), query));
-    const foundTools = tools.filter(tool => matches(toolSearchText.get(tool.id), query));
+    const toolTerms = query.toLowerCase().split(/\s+/);
+    const foundTools = tools.filter(tool => toolTerms.every(term => term === tool.id || toolSearchText.get(tool.id).includes(term)));
     const foundCommands = array(commandCenter.commands).filter(item => matches(commandCenterSearch.get(item.id) || '', query));
     const foundUpdateCommands = array(updatesCenter.commands).filter(item => matches([item.title,item.summary,item.code,item.safety,item.shell,item.sourceTitle,item.category].join(' ').toLowerCase(), query));
     let html = `<div class="search-summary">${foundScenarios.length + foundNotes.length + foundJobs.length + foundTools.length + foundCommands.length + foundUpdateCommands.length} results for “${esc(query)}”</div>`;

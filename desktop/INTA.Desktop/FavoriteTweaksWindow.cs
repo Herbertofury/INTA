@@ -62,7 +62,8 @@ internal sealed class FavoriteTweaksWindow : Form
     private void AddCard(FavoriteTweak card)
     {
         var isEndTask = card == FavoriteTweaks.TaskbarEndTask;
-        var panel = new Panel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(13), Margin = new Padding(0, 0, 0, 8) };
+        // WinForms breaks TabIndex ties by child order, including after pin reordering.
+        var panel = new Panel { AutoSize = true, TabIndex = 0, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(13), Margin = new Padding(0, 0, 0, 8) };
         if (!_highContrast) panel.BackColor = Color.FromArgb(29, 33, 44);
         var body = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, RowCount = 4 };
         body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -83,8 +84,8 @@ internal sealed class FavoriteTweaksWindow : Form
             var route = FavoriteTweaks.SettingsUri(_version);
             if (route.Length != 0)
                 actions.Controls.Add(ActionButton(FavoriteTweaks.SettingsAction, () =>
-                    OpenRoute(route, "Opened Windows Settings. INTA did not change the preference.")));
-            actions.Controls.Add(ActionButton("Microsoft guidance", () => OpenRoute(FavoriteTweaks.EndTaskHelp, "Opened Microsoft guidance.")));
+                    OpenRoute(route, "Requested Windows Settings. INTA did not change the preference.")));
+            actions.Controls.Add(ActionButton("Microsoft guidance", () => OpenRoute(FavoriteTweaks.EndTaskHelp, "Requested Microsoft guidance in your browser.")));
         }
         var pin = new CheckBox
         {

@@ -9,7 +9,20 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 TRANSACTION = ROOT / "native/release/release-transaction.ps1"
-SHELL = shutil.which("pwsh") or shutil.which("powershell.exe")
+REQUIRE_PS51 = os.environ.get("INTA_TRANSACTION_TEST_PS51")
+if REQUIRE_PS51 is None:
+    SHELL = shutil.which("pwsh") or shutil.which("powershell.exe")
+else:
+    if REQUIRE_PS51 != "1" or os.name != "nt":
+        raise RuntimeError("Expected a Windows PowerShell 5.1 test on Windows")
+    # Match the release builder's local system shell, never a PATH fallback.
+    system = Path(os.environ.get("SystemRoot", ""))
+    if not system.is_absolute() or len(system.drive) != 2 or ".." in system.parts:
+        raise RuntimeError("A local SystemRoot is required for the Windows PowerShell test")
+    executable = system / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    if not executable.is_file():
+        raise RuntimeError("Windows PowerShell 5.1 is required for the release transaction test")
+    SHELL = str(executable)
 
 
 def expected_files(label):
@@ -23,6 +36,11 @@ def expected_files(label):
 HARNESS = r"""
 param($Transaction, $TestRoot, $Scenario)
 $ErrorActionPreference = 'Stop'
+if ($env:INTA_TRANSACTION_TEST_PS51 -eq '1' -and
+    ($PSVersionTable.PSEdition -ne 'Desktop' -or
+     $PSVersionTable.PSVersion.Major -ne 5 -or $PSVersionTable.PSVersion.Minor -ne 1)) {
+    throw 'Expected Windows PowerShell 5.1 for the release transaction test.'
+}
 $dest = Join-Path $TestRoot 'Final Release'
 $target = Join-Path $TestRoot 'target'
 function Write-Fixture($path, $label) {
