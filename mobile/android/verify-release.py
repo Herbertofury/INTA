@@ -72,6 +72,34 @@ def parse_badging(text):
                 targetSdk=int(single(r"^targetSdkVersion:'([0-9]+)'$", text, "target SDK")))
 
 
+def verify_manifest_tree(text, metadata):
+    require(not re.search(r"\bversionCodeMajor\b", text), "Unreviewed Android versionCodeMajor is not permitted.")
+    # AAPT2 prints namespace rows, then each element's attributes before its children.
+    # Reach the first child before treating a missing versionCodeMajor as evidence.
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    elements = [i for i, line in enumerate(lines) if line.startswith("E: ")]
+    reason = "APK inspection did not return a complete Android manifest root."
+    require(len(elements) >= 2, reason)
+    root, child = elements[:2]
+    require(all(line.startswith("N: ") for line in lines[:root])
+            and re.fullmatch(r"E: manifest \(line=[0-9]+\)", lines[root])
+            and not any(lines[i].startswith("E: manifest ") for i in elements[1:])
+            and re.fullmatch(r"E: \S+ \(line=[0-9]+\)", lines[child]), reason)
+    attributes = lines[root + 1:child]
+    require(all(re.fullmatch(r"A: [^\s=]+=.+", line) for line in attributes), reason)
+
+    def value(name):
+        prefix = "" if name == "package" else r"(?:android|http://schemas\.android\.com/apk/res/android):"
+        pattern = "^A: " + prefix + name + r"(?:\(0x[0-9a-fA-F]+\))?=(.+)$"
+        return single(pattern, "\n".join(attributes), "manifest " + name).partition(" (Raw: ")[0]
+
+    code = metadata["versionCode"]
+    require(value("package") == '"' + metadata["package"] + '"'
+            and value("versionName") == '"' + metadata["versionName"] + '"'
+            and value("versionCode") in (str(code), f"0x{code:08x}"),
+            "Android manifest root differs from the reviewed APK identity.")
+
+
 def parse_signer(text):
     require(single(r"^Number of signers: ([0-9]+)$", text, "signer count") == "1",
             "Expected exactly one Android signer.")
@@ -113,7 +141,7 @@ def verify(mode, tools, apk, digest, signer, disposable):
     actual = parse_badging(inspect([aapt, "dump", "badging", str(apk)]))
     require(actual == expected, "APK metadata differs from the exact reviewed package, version or SDK.")
     tree = inspect([aapt, "dump", "xmltree", "--file", "AndroidManifest.xml", str(apk)])
-    require(not re.search(r"\bversionCodeMajor\b", tree), "Unreviewed Android versionCodeMajor is not permitted.")
+    verify_manifest_tree(tree, actual)
     if mode != "unsigned":
         observed = parse_signer(inspect(["java", "-jar", str(tools / "lib" / "apksigner.jar"), "verify",
                                         "--verbose", "--print-certs", "--min-sdk-version", str(expected["minSdk"]), str(apk)]))

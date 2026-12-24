@@ -1,9 +1,24 @@
 """Exercise an official signed upgrade on the CI-owned Android emulator."""
 import re
+import secrets
 import subprocess
 import sys
 import time
 from xml.etree import ElementTree
+
+
+def checklist_item(tree):
+    # The label may be below the fold, but an ambiguous or unrelated match is never proof.
+    matches = [n for n in tree.iter("node") if n.get("text") == "Confirm scope and back up"]
+    if tree.tag != "hierarchy" or len(matches) > 1:
+        raise RuntimeError("Invalid or ambiguous INTA checklist snapshot")
+    if not matches:
+        return None
+    node = matches[0]
+    if (node.get("package") != "com.inta.mobile" or node.get("class") != "android.widget.CheckBox"
+            or node.get("checkable") != "true" or node.get("checked") not in {"true", "false"}):
+        raise RuntimeError("Could not verify the INTA checklist checkbox or its state")
+    return node
 
 
 def main(adb, serial, action):
@@ -13,15 +28,30 @@ def main(adb, serial, action):
     def call(*args):
         return subprocess.check_output([adb, "-s", serial, *args], timeout=25)
 
+    def snapshot():
+        # A dump can return without writing. Never read a previous poll or install's UI.
+        folder = "/sdcard/inta-upgrade-" + secrets.token_hex(16)
+        path = folder + "/ui.xml"
+        call("shell", "mkdir", folder)
+        try:
+            call("shell", "uiautomator", "dump", path)
+            return ElementTree.fromstring(call("exec-out", "cat", path))
+        except ElementTree.ParseError as exc:
+            raise RuntimeError("Missing or invalid upgrade UI snapshot") from exc
+        finally:
+            call("shell", "rm", "-f", path)
+            call("shell", "rmdir", folder)
+
     call("shell", "am", "force-stop", "com.inta.mobile")
     call("shell", "am", "start", "-W", "-n", "com.inta.mobile/.JobActivity")
-    target = "Confirm scope and back up"
     tapped = False
     for _ in range(8):
-        call("shell", "uiautomator", "dump", "/sdcard/inta-upgrade-ui.xml")
-        tree = ElementTree.fromstring(call("exec-out", "cat", "/sdcard/inta-upgrade-ui.xml"))
-        node = next((n for n in tree.iter("node") if n.get("text") == target), None)
+        tree = snapshot()
+        node = checklist_item(tree)
         if node is None:
+            if not any(n.get("package") == "com.inta.mobile" for n in tree.iter("node")):
+                time.sleep(0.25)
+                continue
             dims = re.findall(rb"(\d+)x(\d+)", call("shell", "wm", "size"))
             w, h = map(int, dims[-1])
             call("shell", "input", "swipe", str(w // 2), str(h * 3 // 4), str(w // 2), str(h // 3), "400")

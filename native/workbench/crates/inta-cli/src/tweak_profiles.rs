@@ -108,12 +108,31 @@ fn execute(
     let mut changes = Vec::new();
     let mut preview = Vec::new();
     for &key in keys {
-        let state = transact_locked(c, key, "preview")?;
         let spec = key.spec();
+        let owner = owner(c, spec.id)?;
+        let owned = owner.as_deref() == Some(id);
+        // Undo can only restore entries still in this snapshot. A pre-existing
+        // or already restored preference must not prevent recovery of the rest.
+        if verb == "undo" && !owned {
+            continue;
+        }
+        let state = match transact_locked(c, key, "preview") {
+            Ok(state) => state,
+            Err(e)
+                if verb == "preview" && prior.is_some() && !owned && !e.is::<rusqlite::Error>() =>
+            {
+                let mut row = metadata(spec);
+                row["registryValue"] = Value::Null;
+                row["valueUnavailable"] = json!(true);
+                row["disposition"] = json!("unavailable, outside this recovery snapshot");
+                preview.push(row);
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
         let current: Option<u32> = serde_json::from_value(state["registryValue"].clone())?;
         let target = Some(spec.target);
-        let owner = owner(c, spec.id)?;
-        let disposition = if owner.as_deref() == Some(id) {
+        let disposition = if owned {
             "owned by this profile"
         } else if state["phase"].is_string() || owner.is_some() {
             "managed separately"
@@ -244,10 +263,15 @@ mod tests {
             Ok(())
         }
     }
-    #[test]
-    fn failed_batch_rolls_back_and_preserves_preexisting_settings() -> Result<()> {
+    fn journal() -> Result<Connection> {
         let c = Connection::open_in_memory()?;
         c.execute_batch("CREATE TABLE tweaks(id TEXT PRIMARY KEY,before_value TEXT,phase TEXT);CREATE TABLE events(at TEXT,operation TEXT,state TEXT);")?;
+        Ok(c)
+    }
+
+    #[test]
+    fn failed_batch_rolls_back_and_preserves_preexisting_settings() -> Result<()> {
+        let c = journal()?;
         let dir = tempfile::tempdir()?;
         let a = Fake(&SPECS[0], Cell::new(None), Cell::new(false));
         let b = Fake(&SPECS[1], Cell::new(Some(2)), Cell::new(true));
@@ -261,11 +285,161 @@ mod tests {
         assert!(transact(&c, &a, "undo", true, dir.path()).is_err());
         assert_eq!(owner(&c, d.spec().id)?, None);
         b.1.set(None);
+        b.2.set(true); // Detect any attempt to overwrite an external change.
         assert!(run("undo", true).is_err());
+        assert!(b.2.replace(false));
+        assert_eq!((a.read()?, b.read()?), (Some(0), None));
         assert_eq!(phase(&c, PROFILES[0].id)?.as_deref(), Some("restoring"));
         b.1.set(Some(1));
         run("undo", true)?;
         assert_eq!((a.read()?, b.read()?, d.read()?), (None, Some(2), Some(1)));
+        Ok(())
+    }
+
+    #[test]
+    fn unrelated_value_does_not_strand_a_new_or_interrupted_undo() -> Result<()> {
+        for interrupted in [false, true] {
+            let c = journal()?;
+            let dir = tempfile::tempdir()?;
+            let a = Fake(&SPECS[0], Cell::new(None), Cell::new(false));
+            let b = Fake(&SPECS[1], Cell::new(Some(2)), Cell::new(false));
+            let last = Fake(
+                &SPECS[4],
+                Cell::new(Some(if interrupted { 0 } else { 1 })),
+                Cell::new(false),
+            );
+            let profile = &PROFILES[0];
+            let run = |op, yes| execute(&c, profile, &[&a, &b, &last], op, yes, dir.path());
+            let preview = run("preview", false)?;
+            assert_eq!(preview["settings"][0]["disposition"], "change");
+            assert_eq!(
+                preview["settings"][2]["registryValue"],
+                if interrupted { 0 } else { 1 }
+            );
+            assert_eq!(run("apply", true)?["verified"], true);
+            if interrupted {
+                b.2.set(true);
+                assert!(run("undo", true).is_err());
+                assert_eq!(phase(&c, profile.id)?.as_deref(), Some("restoring"));
+                assert_eq!(last.read()?, Some(0));
+            }
+            assert_eq!(owner(&c, last.spec().id)?, None);
+            last.1.set(Some(99));
+            last.2.set(true); // A write attempt would consume this flag.
+            let preview = run("preview", false)?;
+            assert_eq!(preview["undoAvailable"], true);
+            assert_eq!(preview["settings"][2]["valueUnavailable"], true);
+            assert!(preview["settings"][2]["registryValue"].is_null());
+            assert!(run("apply", true).is_err());
+            assert!(run("undo", false).is_err());
+            assert_eq!(owner(&c, a.spec().id)?.as_deref(), Some(profile.id));
+            assert_eq!(owner(&c, b.spec().id)?.as_deref(), Some(profile.id));
+            assert_eq!(run("undo", true)?["verified"], true);
+            assert_eq!(
+                (a.read()?, b.read()?, last.read()?),
+                (None, Some(2), Some(99))
+            );
+            assert!(last.2.get());
+            assert!(phase(&c, profile.id)?.is_none());
+            assert!(run("preview", false).is_err()); // No recovery exception outside a snapshot.
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn inaccessible_non_member_is_not_read_on_undo_but_owned_conflicts_still_stop_it() -> Result<()>
+    {
+        struct Unavailable(Cell<usize>);
+        impl Setting for Unavailable {
+            fn spec(&self) -> &Spec {
+                &SPECS[4]
+            }
+            fn read(&self) -> Result<Option<u32>> {
+                self.0.set(self.0.get() + 1);
+                bail!("fixture preference is unavailable")
+            }
+            fn write(&self, _: Option<u32>) -> Result<()> {
+                panic!("not in snapshot")
+            }
+        }
+        let c = journal()?;
+        let dir = tempfile::tempdir()?;
+        let a = Fake(&SPECS[0], Cell::new(None), Cell::new(false));
+        let b = Fake(&SPECS[1], Cell::new(Some(2)), Cell::new(false));
+        let d = Fake(&SPECS[4], Cell::new(Some(1)), Cell::new(false));
+        let profile = &PROFILES[0];
+        execute(&c, profile, &[&a, &b, &d], "apply", true, dir.path())?;
+        // A broken journal must still surface, not become an unavailable preference.
+        c.execute("INSERT INTO tweaks VALUES(?,NULL,'applied')", [d.spec().id])?;
+        let err = execute(&c, profile, &[&a, &b, &d], "preview", false, dir.path()).unwrap_err();
+        assert!(err.is::<rusqlite::Error>());
+        c.execute("DELETE FROM tweaks WHERE id=?", [d.spec().id])?;
+        let blocked = Unavailable(Cell::new(0));
+        let run = |op, yes| execute(&c, profile, &[&a, &b, &blocked], op, yes, dir.path());
+        assert_eq!(
+            run("preview", false)?["settings"][2]["valueUnavailable"],
+            true
+        );
+        assert!(run("apply", true).is_err());
+        let reads = blocked.0.get();
+        b.1.set(Some(99));
+        b.2.set(true);
+        assert!(run("preview", false).is_err());
+        assert!(run("undo", true).is_err());
+        assert!(b.2.replace(false));
+        assert_eq!((a.read()?, b.read()?), (Some(0), Some(99)));
+        assert_eq!(owner(&c, b.spec().id)?.as_deref(), Some(profile.id));
+        b.1.set(Some(1));
+        assert_eq!(run("undo", true)?["verified"], true);
+        assert_eq!(blocked.0.get(), reads);
+        assert_eq!((a.read()?, b.read()?), (None, Some(2)));
+        Ok(())
+    }
+
+    #[test]
+    fn undo_never_claims_a_member_owned_by_another_profile() -> Result<()> {
+        let c = journal()?;
+        let dir = tempfile::tempdir()?;
+        let a = Fake(&SPECS[0], Cell::new(None), Cell::new(false));
+        let b = Fake(&SPECS[1], Cell::new(Some(2)), Cell::new(false));
+        let status = Fake(&SPECS[2], Cell::new(Some(1)), Cell::new(false));
+        let tips = Fake(&SPECS[3], Cell::new(Some(1)), Cell::new(false));
+        let shared = Fake(&SPECS[4], Cell::new(Some(0)), Cell::new(false));
+        let file = |op, yes| execute(&c, &PROFILES[0], &[&a, &b, &shared], op, yes, dir.path());
+        let folder = |op| {
+            execute(
+                &c,
+                &PROFILES[1],
+                &[&status, &tips, &shared],
+                op,
+                true,
+                dir.path(),
+            )
+        };
+        folder("apply")?;
+        assert_eq!(
+            file("preview", false)?["settings"][2]["disposition"],
+            "managed separately"
+        );
+        file("apply", true)?;
+        shared.1.set(Some(99));
+        assert_eq!(
+            file("preview", false)?["settings"][2]["valueUnavailable"],
+            true
+        );
+        file("undo", true)?;
+        assert_eq!(
+            owner(&c, shared.spec().id)?.as_deref(),
+            Some(PROFILES[1].id)
+        );
+        assert_eq!(
+            (a.read()?, b.read()?, shared.read()?),
+            (None, Some(2), Some(99))
+        );
+        assert!(folder("undo").is_err());
+        shared.1.set(Some(1));
+        folder("undo")?;
+        assert_eq!(shared.read()?, Some(0));
         Ok(())
     }
 }

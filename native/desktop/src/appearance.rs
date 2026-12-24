@@ -78,14 +78,34 @@ impl Appearance {
         self.intensity = i;
         self.strength = s;
     }
-    pub fn accent(&self) -> Color32 {
+    fn selection_colors(&self) -> (Color32, Color32) {
+        // egui uses the same stroke for selected text and the focused input outline.
+        // Shade the accent in linear RGB; scaling alpha instead makes both fade into the surface.
         let [r, g, b] = ACCENTS[self.accent].1;
-        let c = Color32::from_rgb(r, g, b);
-        if self.light {
-            c.gamma_multiply(0.57)
+        let accent = Color32::from_rgb(r, g, b);
+        let c = egui::Rgba::from(accent);
+        let luminance = 0.2126 * c.r() + 0.7152 * c.g() + 0.0722 * c.b();
+        // Keep the fill 3:1 from either panel with room for 4.5:1 selected text
+        // (6:1 in high contrast), independent of the chosen accent.
+        let target = match (self.light, self.high_contrast) {
+            (true, false) => 0.22,
+            (true, true) => 0.275,
+            (false, false) => 0.155,
+            (false, true) => 0.11,
+        };
+        let scale = (target / luminance).min(1.0);
+        let fill = egui::Rgba::from_rgb(c.r() * scale, c.g() * scale, c.b() * scale);
+        let ink = if self.light {
+            Color32::BLACK
         } else {
-            c
-        }
+            Color32::WHITE
+        };
+        let stroke = if self.high_contrast {
+            ink
+        } else {
+            ink.blend(accent.gamma_multiply(0.08))
+        };
+        (fill.into(), stroke)
     }
     pub fn canvas(&self) -> Color32 {
         if self.high_contrast {
@@ -147,10 +167,9 @@ impl Appearance {
         v.extreme_bg_color = self.canvas();
         v.widgets.noninteractive.bg_stroke = Stroke::new(1., self.line());
         v.widgets.inactive.weak_bg_fill = self.surface();
-        v.selection.bg_fill = self
-            .accent()
-            .gamma_multiply(if self.light { 0.65 } else { 0.36 });
-        v.selection.stroke = Stroke::new(1.5, self.accent());
+        let (fill, stroke) = self.selection_colors();
+        v.selection.bg_fill = fill;
+        v.selection.stroke = Stroke::new(1.5, stroke);
         if self.high_contrast {
             v.override_text_color = Some(if self.light {
                 Color32::BLACK
@@ -350,6 +369,56 @@ impl Field {
         }
         if moving && (a != 0 || b != 0) {
             ui.ctx().request_repaint_after(Duration::from_millis(34));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn contrast(a: Color32, b: Color32) -> f32 {
+        fn luminance(color: Color32) -> f32 {
+            let c = egui::Rgba::from(color);
+            0.2126 * c.r() + 0.7152 * c.g() + 0.0722 * c.b()
+        }
+        let (a, b) = (luminance(a), luminance(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
+    #[test]
+    fn selected_text_focus_and_fill_are_legible_on_both_surfaces() {
+        let ctx = egui::Context::default();
+        for light in [false, true] {
+            for high_contrast in [false, true] {
+                let min_text = if high_contrast { 6.0 } else { 4.5 };
+                let mut fills = Vec::new();
+                for (accent, (name, _)) in ACCENTS.iter().enumerate() {
+                    let theme = Appearance {
+                        light,
+                        high_contrast,
+                        accent,
+                        ..Appearance::default()
+                    };
+                    theme.apply(&ctx);
+                    let style = ctx.global_style();
+                    let v = &style.visuals;
+                    let stroke = v.selection.stroke.color;
+                    let fill = v.selection.bg_fill;
+                    assert!(!fills.contains(&fill), "lost the {name} accent");
+                    fills.push(fill);
+                    for base in [v.panel_fill, v.window_fill] {
+                        let selected = base.blend(fill);
+                        let text = contrast(selected.blend(stroke), selected);
+                        let focus = contrast(base.blend(stroke), base);
+                        let state = contrast(selected, base);
+                        assert!(
+                            text >= min_text && focus >= 3.0 && state >= 3.0,
+                            "{name} light={light} high_contrast={high_contrast} base={base:?}: text={text} focus={focus} state={state}"
+                        );
+                    }
+                }
+            }
         }
     }
 }
