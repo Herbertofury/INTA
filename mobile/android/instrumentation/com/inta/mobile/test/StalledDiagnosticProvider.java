@@ -20,6 +20,7 @@ public final class StalledDiagnosticProvider extends ContentProvider {
         final CountDownLatch release = new CountDownLatch(1);
         final CountDownLatch cancelEntered = new CountDownLatch(1);
         final AtomicInteger opens = new AtomicInteger();
+        final AtomicInteger typed = new AtomicInteger();
     }
     private volatile Fixture fixture = new Fixture();
 
@@ -46,6 +47,7 @@ public final class StalledDiagnosticProvider extends ContentProvider {
         }
         Bundle out = new Bundle();
         out.putInt("opens", fixture.opens.get());
+        out.putInt("typed", fixture.typed.get());
         out.putBoolean("cancel-entered", fixture.cancelEntered.getCount() == 0);
         out.putBoolean("released", fixture.release.getCount() == 0);
         return out;
@@ -54,6 +56,17 @@ public final class StalledDiagnosticProvider extends ContentProvider {
     private static void block(Fixture f) {
         try { f.release.await(45, TimeUnit.SECONDS); }
         catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+    }
+
+    // ContentResolver routes read-only content URIs through the typed overload.
+    // The default ContentProvider implementation drops the CancellationSignal.
+    @Override public AssetFileDescriptor openTypedAssetFile(Uri uri, String mimeType, Bundle options,
+            CancellationSignal signal) throws FileNotFoundException {
+        requireCaller();
+        if (!"*/*".equals(mimeType) && !"application/octet-stream".equals(mimeType))
+            throw new FileNotFoundException("fixture only provides an octet-stream type");
+        fixture.typed.incrementAndGet();
+        return openAssetFile(uri, "r", signal);
     }
 
     @Override public AssetFileDescriptor openAssetFile(Uri uri, String mode, CancellationSignal signal)

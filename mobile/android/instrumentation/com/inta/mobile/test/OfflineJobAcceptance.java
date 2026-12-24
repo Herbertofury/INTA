@@ -1556,8 +1556,16 @@ public final class OfflineJobAcceptance extends Instrumentation {
             var monitor = addMonitor(select, new ActivityResult(Activity.RESULT_OK, new Intent().setData(uri)), true);
             try {
                 press(activity, "Choose encrypted report");
-                awaitDiagnostic("provider entered", () -> resolver.call(uri,"state",null,null).getInt("opens") == 1);
-                require(monitor.getHits() == 1, "provider was not selected by picker");
+                try {
+                    awaitDiagnostic("provider entered", () -> resolver.call(uri,"state",null,null).getInt("opens") == 1);
+                } catch (AssertionError e) {
+                    Bundle state = resolver.call(uri,"state",null,null);
+                    throw new AssertionError("provider did not enter; typed=" + state.getInt("typed")
+                        + ", opens=" + state.getInt("opens") + ", picker=" + monitor.getHits(), e);
+                }
+                require(monitor.getHits() == 1 &&
+                        resolver.call(uri,"state",null,null).getInt("typed") == 1,
+                        "provider was not selected by the real typed read route");
             } finally { removeMonitor(monitor); }
             awaitDiagnostic("timeout shown while provider still stalled", () -> {
                 var visible = new AtomicReference<Boolean>(false);
