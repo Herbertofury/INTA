@@ -20,6 +20,8 @@ import android.text.TextWatcher;
 import android.view.View;
 import android.provider.Settings;
 import android.view.WindowInsets;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -50,23 +52,30 @@ public final class JobActivity extends Activity {
     private static final Executor DISK = Executors.newSingleThreadExecutor();
     private static final int CREATE_HANDOFF = 31;
     private static final int SELECT_JOB = 32;
+    private static final String HANDOFF_INCOMPLETE = "Complete the job to export its recorded time and checklist.";
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final CheckBox[] checks = new CheckBox[STEPS.length];
-    private TextView clock, detail, progress, jobTitle;
+    private TextView clock, detail, progress, jobTitle, checklistFeedback;
     private Button selectJob;
     private JobBook book;
     private Button timer, complete;
     private LinearLayout billing;
     private EditText rate, billableMinutes;
+    private InvoiceDraft.FieldError billingError;
+    private String billingErrorInput;
+    private boolean billingErrorOverflow;
     private CheckBox business;
     private TextView billingStatus, billingTimeWarning;
     private Button saveInvoice;
     private boolean billingLoaded, billingPending, billingDamaged, invoiceEdited;
+    private static final int BILLING_FIELD_LIMIT = 10;
+    private Bundle restoredBilling;
+    private boolean rateTooLong, minutesTooLong;
     private Button handoff;
     private TextView handoffStatus;
     private InvoiceDraft savedInvoice;
     private String pendingHandoff;
-    private boolean writingHandoff;
+    private boolean writingHandoff, staleHandoff;
     private TextView timelineSummary, timelineTime;
     private Button timelineRecord, timelineHistory;
     private JobTimeline timeline;
@@ -86,7 +95,10 @@ public final class JobActivity extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        if (saved != null) pendingHandoff = saved.getString("pending-handoff");
+        if (saved != null) {
+            pendingHandoff = saved.getString("pending-handoff");
+            restoredBilling = saved.getBundle("invoice-edit");
+        }
         ScrollView scroll = new ScrollView(this);
         OpticalField optics = new OpticalField(this);
         optics.addView(scroll);
@@ -113,7 +125,7 @@ public final class JobActivity extends Activity {
         brand.addView(mark, markSize);
         label(brand, "INTA MOBILE  /  OFFLINE PREVIEW", 12, ACCENT, true);
         body.addView(brand);
-        jobTitle = label(body, "Repair job", 33, WHITE, true);
+        jobTitle = heading(body, "Repair job", 33);
         label(body, "Track work here while the serviced PC restarts.", 15, MUTED, false);
         optics.addAppearanceButton(body);
         selectJob = button(body, "Switch or create job", this::openJobs);
@@ -121,13 +133,21 @@ public final class JobActivity extends Activity {
         label(timerCard, "RECORDED TIME", 12, MUTED, true);
         clock = label(timerCard, "00:00:00", 38, WHITE, true);
         clock.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        // Preserve one full-height line and allow the full elapsed time to fit
+        // a narrow display; resizing back restores the ordinary text size.
+        var metrics = clock.getPaint().getFontMetricsInt();
+        clock.setMinHeight(metrics.bottom - metrics.top + clock.getPaddingTop() + clock.getPaddingBottom());
+        clock.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
+        clock.setMaxLines(1);
+        clock.setAutoSizeTextTypeUniformWithConfiguration(dp(12), Math.round(clock.getTextSize()), 1,
+                android.util.TypedValue.COMPLEX_UNIT_PX);
         detail = label(timerCard, "Opening local job…", 14, MUTED, false);
         timer = button(timerCard, "Start timer", () -> {
             long now = SystemClock.elapsedRealtime();
             save(state.phase == JobTimer.Phase.RUNNING ? state.pause(now, boot) : state.start(now, boot));
         });
         LinearLayout timelineCard = card(body);
-        label(timelineCard, "PC status", 21, WHITE, true);
+        heading(timelineCard, "PC status", 21);
         label(timelineCard, JobTimeline.CONNECTION, 14, ACCENT, true);
         Object receipt = getLastNonConfigurationInstance();
         if (receipt instanceof TimelineReceipt) timelineReceipt = (TimelineReceipt) receipt;
@@ -137,8 +157,8 @@ public final class JobActivity extends Activity {
         timelineRecord = button(timelineCard, "Record PC status", this::chooseTimelineStatus);
         timelineHistory = button(timelineCard, "View PC status history", this::showTimeline);
         LinearLayout checklist = card(body);
-        label(checklist, "Technician checklist", 21, WHITE, true);
-        progress = label(checklist, "0 of 6 complete", 14, MUTED, false);
+        heading(checklist, "Technician checklist", 21);
+        progress = label(checklist, "Opening local checklist…", 14, MUTED, false);
         for (int index = 0; index < STEPS.length; index++) {
             final int step = index;
             CheckBox box = new CheckBox(this);
@@ -148,11 +168,14 @@ public final class JobActivity extends Activity {
             box.setTextSize(15);
             box.setMinimumHeight(dp(48));
             box.setOnCheckedChangeListener((view, checked) -> {
-                if (!updating && !pending && state != null) save(state.check(step, checked));
+                if (!updating && !pending && state != null) save(state.check(step, checked), true);
             });
             checks[index] = box;
             checklist.addView(box, new LinearLayout.LayoutParams(-1, -2));
         }
+        checklistFeedback = label(checklist, "", 14, ACCENT, false);
+        checklistFeedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        checklistFeedback.setVisibility(View.GONE);
         complete = button(checklist, "Mark job complete", () -> {
             if (state.steps == JobTimer.ALL_STEPS) finishJob();
             else new AlertDialog.Builder(this).setTitle("Finish with unchecked steps?")
@@ -160,7 +183,7 @@ public final class JobActivity extends Activity {
                 .setNegativeButton("Keep working", null).setPositiveButton("Finish job", (dialog, which) -> finishJob()).show();
         });
         billing = card(body);
-        label(billing, "Invoice draft", 22, WHITE, true);
+        heading(billing, "Invoice draft", 22);
         label(billing, "Uses recorded time unless you override it. Nothing is sent or charged.", 14, MUTED, false);
         billingTimeWarning = label(billing, "Unverified time was excluded. Review billable minutes.", 14, ACCENT, true);
         billingTimeWarning.setVisibility(View.GONE);
@@ -182,9 +205,10 @@ public final class JobActivity extends Activity {
         billableMinutes.addTextChangedListener(preview);
         business.setOnCheckedChangeListener((button, enabled) -> refreshBilling());
         LinearLayout handoffCard = card(body);
-        label(handoffCard, "Service handoff", 22, WHITE, true);
+        heading(handoffCard, "Service handoff", 22);
         handoff = button(handoffCard, "Review handoff export", this::reviewHandoff);
-        handoffStatus = label(handoffCard, "Complete the job to export its recorded time and checklist.", 14, MUTED, false);
+        handoffStatus = label(handoffCard, HANDOFF_INCOMPLETE, 14, MUTED, false);
+        handoffStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         button(body, "Draft a repair plan", () -> startActivity(new Intent(this, RepairDraftActivity.class)));
         button(body, "Receive PC diagnostics", () -> startActivity(new Intent(this, DiagnosticHandoffActivity.class)));
         label(body, "Job records stay on this phone. An export goes to the location you choose.", 13, MUTED, false);
@@ -330,16 +354,33 @@ public final class JobActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle saved) {
         super.onSaveInstanceState(saved);
         saved.putString("pending-handoff", pendingHandoff);
+        // Keep incomplete input as text, not as an approved or persisted invoice. A second
+        // recreation can happen before the asynchronous job and invoice reads finish.
+        Bundle edit = restoredBilling;
+        if (invoiceEdited) {
+            edit = new Bundle();
+            edit.putString("job", book.current);
+            edit.putLong("recorded", state.recordedMs);
+            edit.putString("rate", rate.getText().toString());
+            edit.putBoolean("rate-too-long", rateTooLong);
+            edit.putBoolean("minutes-too-long", minutesTooLong);
+            edit.putString("minutes", billableMinutes.getText().toString());
+            edit.putBoolean("business", business.isChecked());
+            edit.putBoolean("saving", billingPending);
+            edit.putLongArray("baseline", invoiceValues(savedInvoice));
+        }
+        if (edit != null) saved.putBundle("invoice-edit", edit);
     }
 
     @SuppressWarnings("deprecation")
     private void reviewHandoff() {
+        if (staleHandoff || billingDamaged) { recreate(); return; }
         if (state == null || !billingLoaded || billingPending || writingHandoff || pendingHandoff != null) return;
-        String prefix = JobBook.ORIGINAL.equals(book.current) ? "" : "Job: " + book.jobs.get(book.current) + "\n\n";
-        String report = prefix + JobHandoff.render(state, savedInvoice, STEPS);
-        new AlertDialog.Builder(this).setTitle("Review service handoff").setMessage(report)
+        String report = JobHandoff.review(book, state, savedInvoice, STEPS);
+        String preview = invoiceEdited ? "Unsaved invoice edits are not included in this export.\n\n" + report : report;
+        new AlertDialog.Builder(this).setTitle("Review service handoff").setMessage(preview)
                 .setNegativeButton("Cancel", null).setPositiveButton("Choose save location", (dialog, which) -> {
-                    pendingHandoff = report;
+                    pendingHandoff = JobHandoff.reviewKey(book.current, report);
                     updateHandoff();
                     Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                             .setType("text/plain").putExtra(Intent.EXTRA_TITLE, "INTA-service-handoff.txt");
@@ -357,14 +398,19 @@ public final class JobActivity extends Activity {
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request == SELECT_JOB) {
-            if (result == RESULT_OK) recreate();
+            if (result == RESULT_OK) {
+                // A confirmed selection discards edits, even if the same job is selected.
+                restoredBilling = null;
+                invoiceEdited = false;
+                recreate();
+            }
             return;
         }
-        if (request != CREATE_HANDOFF) return;
-        String report = pendingHandoff;
+        if (request != CREATE_HANDOFF || writingHandoff) return;
+        String key = pendingHandoff;
         pendingHandoff = null;
         Uri destination = data == null ? null : data.getData();
-        if (result != RESULT_OK || report == null || destination == null || !"content".equals(destination.getScheme())) {
+        if (result != RESULT_OK || key == null || destination == null || !"content".equals(destination.getScheme())) {
             handoffStatus.setText(result == RESULT_CANCELED ? "Export canceled." : "No document destination was confirmed.");
             updateHandoff();
             return;
@@ -373,6 +419,22 @@ public final class JobActivity extends Activity {
         updateHandoff();
         handoffStatus.setText("Saving the reviewed handoff…");
         DISK.execute(() -> {
+            // Even opening the provider in "wt" can destroy the previous contents.
+            // Rebuild from the selected job on disk, never from an old Activity.
+            String report;
+            try { report = JobHandoff.reviewedExport(getNoBackupFilesDir().toPath(), key, STEPS); }
+            catch (IOException | IllegalArgumentException unavailable) { report = null; }
+            if (report == null) {
+                ui.post(() -> {
+                    if (isDestroyed()) return;
+                    writingHandoff = false;
+                    staleHandoff = true;
+                    handoff.setText("Reload current job");
+                    handoffStatus.setText("This job or its saved handoff changed. Review the current job before exporting.");
+                    updateHandoff();
+                });
+                return;
+            }
             boolean saved = false;
             try (OutputStream stream = getContentResolver().openOutputStream(destination, "wt")) {
                 if (stream == null) throw new IOException("Document provider returned no stream");
@@ -394,8 +456,8 @@ public final class JobActivity extends Activity {
 
     private void updateHandoff() {
         selectJob.setEnabled((book != null || failed) && !pending && !billingPending && !writingHandoff && pendingHandoff == null && !timelineSaving);
-        handoff.setEnabled(state != null && state.phase == JobTimer.Phase.COMPLETE && billingLoaded
-                && !billingPending && !writingHandoff && pendingHandoff == null);
+        handoff.setEnabled((staleHandoff || (state != null && state.phase == JobTimer.Phase.COMPLETE && billingLoaded))
+                && !pending && !billingPending && !timelineSaving && !writingHandoff && pendingHandoff == null);
     }
     @Override protected void onStop() {
         visible = false;
@@ -424,8 +486,14 @@ public final class JobActivity extends Activity {
             insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
     }
 
-    private void save(JobTimer next) {
+    private void save(JobTimer next) { save(next, false); }
+
+    private void save(JobTimer next, boolean checklistChange) {
         if (pending || state == null || next == state) return;
+        if (checklistChange && checklistFeedback.getVisibility() == View.VISIBLE) {
+            checklistFeedback.setVisibility(View.GONE);
+            checklistFeedback.setText("");
+        }
         pending = true;
         render();
         DISK.execute(() -> {
@@ -433,7 +501,11 @@ public final class JobActivity extends Activity {
             ui.post(() -> {
                 if (isDestroyed()) return;
                 if (ok) state = next;
-                failed = !ok;
+                if (ok || !checklistChange) failed = !ok;
+                if (!ok && checklistChange) {
+                    checklistFeedback.setVisibility(View.VISIBLE);
+                    checklistFeedback.setText("Could not save this checklist change. Previous selections are unchanged.");
+                }
                 pending = false;
                 render();
             });
@@ -454,7 +526,8 @@ public final class JobActivity extends Activity {
             checks[index].setChecked((steps & (1 << index)) != 0);
         }
         updating = false;
-        progress.setText(Integer.bitCount(steps) + " of " + STEPS.length + " complete");
+        progress.setText(loaded ? Integer.bitCount(steps) + " of " + STEPS.length + " complete"
+                : failed ? "Checklist unavailable. Progress could not be read." : "Opening local checklist…");
         timer.setText(running ? "Pause timer" : finished ? "Job complete" : "Start timer");
         if (state != null) showClock();
         detail.setText(failed ? "Job could not be read or saved. No time update confirmed."
@@ -482,8 +555,30 @@ public final class JobActivity extends Activity {
         value.setContentDescription(field);
         value.setSingleLine();
         value.setTextColor(WHITE);
-        value.setInputType(inputType);
-        value.setFilters(new InputFilter[] { new InputFilter.LengthFilter(10) });
+        // Keep the numeric keyboard, but let InvoiceDraft validate the literal edit.
+        // DigitsKeyListener silently turns e.g. a pasted "95,50" into "9550".
+        value.setRawInputType(inputType);
+        value.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                if (billingError != null && billingInput(billingError.field) == value) {
+                    info.setContentInvalid(true);
+                    info.setError(billingError.getMessage());
+                }
+            }
+        });
+        value.setFilters(new InputFilter[] { (source, start, end, dest, from, to) -> {
+            // An empty IME commit or a delete at the field edge does not correct a refused edit.
+            if (start == end && from == to) return null;
+            boolean tooLong = end - start > BILLING_FIELD_LIMIT - (dest.length() - (to - from));
+            if (value == rate) rateTooLong = tooLong;
+            else minutesTooLong = tooLong;
+            if (!tooLong) return null;
+            // Reject the entire edit, never a potentially billable prefix. A refused
+            // insertion need not fire the text watcher, so flag it immediately.
+            refreshBilling();
+            return dest.subSequence(from, to).toString();
+        } });
         card.addView(value, new LinearLayout.LayoutParams(-1, -2));
         return value;
     }
@@ -514,21 +609,90 @@ public final class JobActivity extends Activity {
                 billingLoaded = true;
                 savedInvoice = draft;
                 billingDamaged = damaged;
-                if (damaged) billingStatus.setText("Previous invoice draft could not be read. It was not replaced.");
+                if (damaged) {
+                    billingStatus.setText("Previous invoice draft could not be read. It was not replaced.");
+                    handoff.setText("Reload current job");
+                }
+                // A picker result can arrive before this read finishes after recreation.
+                if (HANDOFF_INCOMPLETE.contentEquals(handoffStatus.getText())) {
+                    handoffStatus.setText(damaged
+                            ? "The saved invoice could not be read. Reload the job to retry the handoff."
+                            : "Review the job and any saved invoice before exporting. Unsaved edits are not included.");
+                }
                 if (draft != null) {
                     rate.setText(draft.hourlyDollars());
                     if (draft.minutes >= 0) billableMinutes.setText(Long.toString(draft.minutes));
                     business.setChecked(draft.profile == InvoiceDraft.Profile.BUSINESS);
                     showSavedBilling(draft);
                 }
+                boolean editing = !damaged && restoreBillingEdit();
+                restoredBilling = null;
                 billingPending = false;
                 billingEnabled(!damaged);
+                if (editing) refreshBilling();
                 updateHandoff();
             });
         });
     }
 
+    private static long[] invoiceValues(InvoiceDraft invoice) {
+        if (invoice == null) return null;
+        return new long[] { invoice.rateCents, invoice.minutes,
+                invoice.profile == InvoiceDraft.Profile.BUSINESS ? 1 : 0 };
+    }
+
+    private boolean restoreBillingEdit() {
+        Bundle edit = restoredBilling;
+        if (edit == null || !book.current.equals(edit.getString("job"))
+                || state.recordedMs != edit.getLong("recorded", -1)) return false;
+        String hourly = edit.getString("rate"), minutes = edit.getString("minutes");
+        if (hourly == null || minutes == null || hourly.length() > BILLING_FIELD_LIMIT
+                || minutes.length() > BILLING_FIELD_LIMIT) return false;
+        boolean commercial = edit.getBoolean("business");
+        // A Save explicitly requested before recreation may have committed on the disk queue.
+        // Observe it; never replay the write or label a failed save as confirmed.
+        if (edit.getBoolean("saving") && savedInvoice != null) {
+            try {
+                InvoiceDraft submitted = InvoiceDraft.prepare(state, hourly, minutes,
+                        commercial ? InvoiceDraft.Profile.BUSINESS : InvoiceDraft.Profile.RESIDENTIAL);
+                if (java.util.Arrays.equals(invoiceValues(submitted), invoiceValues(savedInvoice))) return false;
+            } catch (IllegalArgumentException invalid) { /* Keep the partial input editable. */ }
+        }
+        if (!java.util.Arrays.equals(edit.getLongArray("baseline"), invoiceValues(savedInvoice))) {
+            billingStatus.append("\nThe saved invoice changed. Earlier edits were not applied.");
+            return false;
+        }
+        rate.setText(hourly);
+        billableMinutes.setText(minutes);
+        rateTooLong = edit.getBoolean("rate-too-long");
+        minutesTooLong = edit.getBoolean("minutes-too-long");
+        business.setChecked(commercial);
+        return true;
+    }
+
+    private EditText billingInput(InvoiceDraft.Field field) {
+        return field == InvoiceDraft.Field.RATE ? rate : billableMinutes;
+    }
+
+    private boolean billingOverflow(EditText input) {
+        return input == rate ? rateTooLong : minutesTooLong;
+    }
+
+    private void setBillingError(InvoiceDraft.FieldError error) {
+        EditText previous = billingError == null ? null : billingInput(billingError.field);
+        EditText next = error == null ? null : billingInput(error.field);
+        billingError = error;
+        billingErrorInput = next == null ? null : next.getText().toString();
+        billingErrorOverflow = next != null && billingOverflow(next);
+        if (previous != null && previous != next)
+            previous.sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
+        if (next != null) next.sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
+    }
+
     private InvoiceDraft billingDraftFromFields() {
+        if (rateTooLong || minutesTooLong)
+            throw new InvoiceDraft.FieldError(rateTooLong ? InvoiceDraft.Field.RATE : InvoiceDraft.Field.MINUTES,
+                    (rateTooLong ? "Rate" : "Minutes") + " too long. Re-enter up to " + BILLING_FIELD_LIMIT + " characters.");
         return InvoiceDraft.prepare(state, rate.getText().toString(), billableMinutes.getText().toString(),
                 business.isChecked() ? InvoiceDraft.Profile.BUSINESS : InvoiceDraft.Profile.RESIDENTIAL);
     }
@@ -536,6 +700,13 @@ public final class JobActivity extends Activity {
     private void refreshBilling() {
         if (billingLoaded && !billingPending && !billingDamaged) invoiceEdited = true;
         if (billingPending || billingDamaged || !billingLoaded || state == null) return;
+        // Keep per-keystroke estimates quiet; only explicit save results are live.
+        billingStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);
+        if (billingError != null) {
+            EditText field = billingInput(billingError.field);
+            if (!billingErrorInput.contentEquals(field.getText()) || billingErrorOverflow != billingOverflow(field))
+                setBillingError(null);
+        }
         try {
             billingStatus.setText("Unsaved preview · Draft subtotal US$" + billingDraftFromFields().subtotalDollars());
         } catch (IllegalArgumentException invalid) {
@@ -550,11 +721,14 @@ public final class JobActivity extends Activity {
             draft = billingDraftFromFields();
         } catch (IllegalArgumentException invalid) {
             billingStatus.setText(invalid.getMessage());
+            setBillingError(invalid instanceof InvoiceDraft.FieldError ? (InvoiceDraft.FieldError) invalid : null);
             return;
         }
+        setBillingError(null);
         billingPending = true;
         billingEnabled(false);
         updateHandoff();
+        billingStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         billingStatus.setText("Saving invoice draft locally…");
         DISK.execute(() -> {
             boolean saved = false;
@@ -603,6 +777,11 @@ public final class JobActivity extends Activity {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.topMargin = dp(14);
         parent.addView(view, params);
+        return view;
+    }
+    private TextView heading(LinearLayout parent, String text, int sp) {
+        TextView view = label(parent, text, sp, WHITE, true);
+        if (Build.VERSION.SDK_INT >= 28) view.setAccessibilityHeading(true);
         return view;
     }
     private TextView label(LinearLayout parent, String text, int sp, int color, boolean bold) {

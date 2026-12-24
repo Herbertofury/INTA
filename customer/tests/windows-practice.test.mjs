@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {WINDOWS_APPS,isModernWindows,matchingWindowsApps,mountWindowsPractice,windowsPracticeContent} from '../windows-practice.mjs';
+import {WINDOWS_APPS,installWindowsShell,isModernWindows,matchingWindowsApps,mountWindowsPractice,windowsPracticeContent} from '../windows-practice.mjs';
 test('Windows practice has search aliases without changing unrelated appearances',()=>{
   assert.equal(isModernWindows('windows'),true);
   assert.equal(isModernWindows('windows-11'),true);
@@ -45,4 +45,30 @@ test('Explorer and Quick Settings describe simulation boundaries and offer relev
   assert.match(windowsPracticeContent('explorer'),/Practice files · your device stays untouched.*data-win-help="data-recovery"/s);
   assert.match(windowsPracticeContent('network'),/not your network.*data-win-help="wifi"/s);
   assert.equal(windowsPracticeContent('calculator'),null);
+});
+test('Windows practice search leaves IME confirmation alone',()=>{
+  const keys={}, launches=[];
+  const query={value:'notes',addEventListener:(name,handler)=>keys[name]=handler};
+  const results=Object.keys(WINDOWS_APPS).map(id=>({dataset:{wsApp:id},click(){launches.push(id);}}));
+  const insert={insertAdjacentHTML(){}};
+  const menu={...insert,querySelector:s=>s==='[data-win-query]'?query:{},querySelectorAll:()=>results};
+  const taskbar={querySelector:()=>insert};
+  const root={querySelector:s=>s==='.ws-start-menu'?menu:s==='.ws-taskbar'?taskbar:insert};
+  installWindowsShell(root);
+  keys.input();
+  const press=(key,options={})=>{
+    let prevented=false;
+    keys.keydown({key,...options,preventDefault(){prevented=true;}});
+    return prevented;
+  };
+  assert.equal(press('Enter',{isComposing:true,keyCode:13}),false);
+  assert.equal(press('Enter',{isComposing:false,keyCode:229}),false);
+  assert.deepEqual(launches,[]);
+  assert.equal(press('Enter',{isComposing:false,keyCode:13}),true);
+  assert.deepEqual(launches,['notes']);
+  query.value='no example match';
+  keys.input();
+  assert.equal(press('Enter'),true);
+  assert.equal(press('Escape'),false);
+  assert.deepEqual(launches,['notes']);
 });

@@ -11,7 +11,9 @@ namespace Inta.Desktop
         {
             Title(FirewallReportPresentation.Warning);
             Note("Run inta-agent --firewall-review separately and paste its JSON here. This signed Workbench cannot run the separate Local Agent. Browser data is not read or cleared in this view.");
-            var input = new TextBox { MaxLength = FirewallReportPresentation.MaxLength, Height = 90, AcceptsReturn = true,
+            // WPF can trim a paste one character early at CRLF or a surrogate pair.
+            // Leave an overflow character for the strict report reader even then.
+            var input = new TextBox { MaxLength = FirewallReportPresentation.MaxLength + 2, Height = 90, AcceptsReturn = true,
                 IsUndoEnabled = false, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             AutomationProperties.SetName(input, "Paste Local Agent firewall report");
             AutomationProperties.SetHelpText(input, "Paste only the JSON output. It does not authorize a repair.");

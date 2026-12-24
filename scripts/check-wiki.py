@@ -24,10 +24,13 @@ def load_module(filename):
 links = load_module("wiki_links.py")
 
 
-def without_code(text):
+def without_code(text, *, strip_indented=True, root_fences_only=False):
     lines, marker, length = [], None, 0
     for line in text.splitlines(keepends=True):
-        fence = re.match(r"^[ >\t]*(`{3,}|~{3,})(.*)$", line.rstrip("\r\n"))
+        prefix = (r"^ {0,3}" if marker else "^") if root_fences_only else r"^[ >\t]*"
+        fence = re.match(prefix + r"(`{3,}|~{3,})(.*)$", line.rstrip("\r\n"))
+        if root_fences_only and not marker and fence and fence[1][0] == "`" and "`" in fence[2]:
+            fence = None
         if marker:
             if fence and fence[1][0] == marker and len(fence[1]) >= length and not fence[2].strip():
                 marker = None
@@ -35,7 +38,7 @@ def without_code(text):
         elif fence:
             marker, length = fence[1][0], len(fence[1])
             lines.append("\n")
-        elif line.startswith(("    ", "\t")):
+        elif strip_indented and line.startswith(("    ", "\t")):
             lines.append("\n")
         else:
             lines.append(line)
@@ -60,9 +63,13 @@ def destinations(text):
 
 
 def anchors(text):
-    result = set(re.findall(r'<a\s+(?:id|name)=["\']([^"\']+)["\']', text))
+    # Keep explicit anchors nested in lists; only mask fences and inline code here.
+    prose = without_code(text, strip_indented=False)
+    result = set(re.findall(r'<a\s+(?:id|name)=["\']([^"\']+)["\']', prose))
     seen = {}
     for title in re.findall(r"^#{1,6}\s+(.+)$", without_code(text), flags=re.M):
+        # GitHub omits a space-separated closing hash run, not an adjacent #.
+        title = re.sub(r"[ \t]+#+[ \t]*\r?$", "", title)
         title = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", title).lower()
         title = re.sub(r"<[^>]+>", "", title)
         slug = "".join(c for c in title if unicodedata.category(c)[0] in "LNM" or c in "_ -")
@@ -83,7 +90,11 @@ def inspect(pages, registry, jobs):
         stripped = without_code(text)
         for url in destinations(stripped):
             count_links += 1
-            parsed = urlparse(url)
+            try:
+                parsed = urlparse(url)
+            except ValueError:
+                errors.append(f"{name}: malformed link destination")
+                continue
             if parsed.scheme and parsed.scheme != "https":
                 errors.append(f"{name}: non-HTTPS destination {url}")
                 continue
@@ -109,8 +120,11 @@ def inspect(pages, registry, jobs):
             if re.search(r"^\s*click\s|%%\{|<\/?(?:br|a)\b", diagram, flags=re.M | re.I):
                 errors.append(f"{name}: unsupported interactive/configuration/HTML diagram syntax")
         for diagram in re.finditer(r"^```mermaid\s*\n.*?^```\s*$", text, flags=re.M | re.S):
-            following = text[diagram.end():].lstrip().split("\n##", 1)[0]
-            if not destinations(following[:1600]):
+            following = text[diagram.end():]
+            limit = len(following) - len(following.lstrip()) + 1600
+            # Leave indented or quoted openers alone: a fence can end with its container.
+            following = without_code(following[:limit], strip_indented=False, root_fences_only=True).split("\n##", 1)[0]
+            if not destinations(following):
                 errors.append(f"{name}: decision diagram needs an immediately following linked legend")
     for job in jobs:
         title = "Job-" + job["id"]

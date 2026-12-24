@@ -2,10 +2,15 @@
 param([Parameter(Mandatory)][string]$OutputDirectory,[Parameter(Mandatory)][string]$Thumbprint,[string]$MsiPythonVersion='3.8')
 $ErrorActionPreference='Stop'
 $root=Split-Path (Split-Path $PSScriptRoot)
+# The MSI generation is the commit count. A shallow clone can turn a new
+# revision into an apparent downgrade; refuse before creating or signing files.
+$history=@(git -C $root rev-parse --is-shallow-repository --verify --quiet HEAD)
+if($LASTEXITCODE -or $history.Count -ne 2){throw 'Desktop release requires a Git checkout with a committed HEAD.'}
+if($history[0] -ne 'false'){throw 'Desktop MSI versions require full Git history. Use a full clone or fetch the missing history before retrying.'}
 $out=[IO.Path]::GetFullPath($OutputDirectory)
 if(Test-Path -LiteralPath $out){throw 'Select a new release output directory.'}
-[void][IO.Directory]::CreateDirectory($out)
-$stage=[IO.Directory]::CreateDirectory((Join-Path $root ("target\release-bundle-"+[Guid]::NewGuid().ToString('N')))).FullName
+& (Join-Path $PSScriptRoot 'release-transaction.ps1') -Destination $out -WorkRoot (Join-Path $root 'target') -Assemble {
+param($out,$stage)
 $payload=Join-Path $stage 'app'
 [void][IO.Directory]::CreateDirectory($payload)
 $python=(Get-Command python.exe -ErrorAction Stop).Source
@@ -27,10 +32,11 @@ $msi=Join-Path $out 'INTA-Desktop-x64.msi'
 if($LASTEXITCODE){throw 'Windows Installer database creation failed'}
 & (Join-Path $PSScriptRoot 'sign-windows.ps1') -Thumbprint $Thumbprint -Files $msi
 [IO.File]::WriteAllText((Join-Path $payload 'inta-portable.marker'),'INTA Desktop portable v1')
-Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip=Join-Path $out 'INTA-Desktop-portable-x64.zip'
-[IO.Compression.ZipFile]::CreateFromDirectory($payload,$zip,[IO.Compression.CompressionLevel]::Optimal,$false)
+& $python -I -B (Join-Path $PSScriptRoot 'portable-zip.py') $payload $zip
+if($LASTEXITCODE){throw 'Portable archive verification failed'}
 $lines=foreach($file in $msi,$zip){"$((Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLower())  $([IO.Path]::GetFileName($file))"}
 [IO.File]::WriteAllLines((Join-Path $out 'SHA256SUMS'),[string[]]$lines,[Text.UTF8Encoding]::new($false))
 $manifest | Select-Object sourceDigest,revision
 
+}
