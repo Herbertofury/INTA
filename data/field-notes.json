@@ -998,27 +998,28 @@
       "steps": [
         "Check the actual cable/Wi-Fi association and compare one working device on the same intended network.",
         "Inspect the DHCP Client service and its Admin/Operational event logs; distinguish one-PC failure from a VLAN, scope or server problem.",
-        "Restore the proven DHCP path, then renew only the affected adapter when a local or alternate access path is available."
+        "Restore the proven DHCP path, then renew only the affected IPv4 DHCP adapter. Use local access or an independent approved connection; never renew the active remote management path."
       ],
       "expected": "The adapter receives the intended lease, gateway and DNS settings and reaches the required service.",
-      "ifUnresolved": "Do not invent a static address or release the adapter carrying the only remote session. Escalate shared lease failures to the network owner.",
+      "ifUnresolved": "Do not invent a static address, release leases, or renew the adapter carrying the remote session. If the selected adapter still has a self-assigned address, escalate shared lease failures to the network owner.",
       "toolIds": [
         "powershell",
         "get-help"
       ],
       "sourceUrls": [
         "https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/troubleshoot-problems-dhcp-client",
-        "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/ipconfig"
+        "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/ipconfig",
+        "https://learn.microsoft.com/en-us/powershell/module/nettcpip/get-netipinterface"
       ],
       "reviewedAt": "2026-11-26",
       "commands": [
         {
           "id": "dhcp-renew",
-          "label": "Renew a DHCP lease after confirming the link and DHCP path",
+          "label": "Renew only the confirmed affected IPv4 DHCP adapter",
           "shell": "PowerShell (Run as Administrator)",
-          "purpose": "Request a new DHCP lease when the adapter is connected and the network's DHCP service is expected to be available.",
-          "safety": "Changes the active network lease and may briefly interrupt connectivity. Do not use on static-IP, VPN, server or managed network interfaces without confirming the configuration and maintenance impact.",
-          "code": "ipconfig /release\nipconfig /renew\nipconfig /all",
+          "purpose": "Request a new IPv4 DHCP lease on the exact affected adapter after restoring the DHCP path, without releasing existing leases first.",
+          "safety": "Changes one selected IPv4 DHCP lease and can interrupt connectivity. Use local access or an independent approved return path, never the active remote-management adapter. Do not select VPN, static-IP, server or managed interfaces without owner-approved maintenance; never use a blank or wildcard adapter name.",
+          "code": "& {\n    ipconfig /all\n    $Adapter = Read-Host 'Exact affected adapter name shown by ipconfig'\n    if ([string]::IsNullOrWhiteSpace($Adapter) -or $Adapter -match '[*?\"/\\\\]' -or $Adapter.StartsWith('-')) {\n        throw 'Enter one exact adapter name without wildcards or switches.'\n    }\n    $Target = @(Get-NetIPInterface -AddressFamily IPv4 -ErrorAction Stop | Where-Object { $_.InterfaceAlias -eq $Adapter })\n    if ($Target.Count -ne 1 -or $Target[0].Dhcp -ne 'Enabled') {\n        throw 'Only one verified IPv4 DHCP adapter may be renewed.'\n    }\n    if ((Read-Host 'Confirm local or independent access, not the active management adapter (type YES)') -cne 'YES') {\n        throw 'Renewal cancelled.'\n    }\n    ipconfig /renew \"$Adapter\"\n    ipconfig /all\n}",
           "sourceUrl": "https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/ipconfig",
           "sourceTitle": "Microsoft ipconfig"
         }
