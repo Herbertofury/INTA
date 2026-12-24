@@ -174,6 +174,7 @@ test_id=com.inta.mobile.test/.InvoiceTaskAcceptance run_stage jobs-invoice-resto
 test_id=com.inta.mobile.test/.DraftPickerAcceptance run_stage jobs-service-picker 150
 test_id=com.inta.mobile.test/.DraftPickerAcceptance run_stage jobs-real-picker 180
 test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage jobs-timeline-save-failure 120
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage jobs-checklist-save-failure 120
 test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage jobs-name-boundary 120
 test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage jobs-name-existing 120
 test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage jobs-name-create-storage 120
