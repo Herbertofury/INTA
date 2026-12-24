@@ -1021,27 +1021,16 @@ public final class OfflineJobAcceptance extends Instrumentation {
             require(root != null && root.getWindowId() >= 0, "draft window unavailable");
             draftWindow[0] = root.getWindowId();
             sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER);
-            var dialogDiagnostic = new AtomicReference<String>("no root");
-            try {
-                awaitDiagnostic("distinct native Appearance dialog", () -> {
-                    var active = getUiAutomation().getRootInActiveWindow();
-                    if (active == null) return false;
-                    boolean differentWindow = active.getWindowId() != draftWindow[0];
-                    var closeNodes = active.findAccessibilityNodeInfosByText("Close");
-                    boolean closeExact = closeNodes.stream().anyMatch(node ->
-                        node.isVisibleToUser() && node.isEnabled() && "Close".contentEquals(node.getText() == null ? "" : node.getText()));
-                    boolean closeFolded = closeNodes.stream().anyMatch(node ->
+            awaitDiagnostic("distinct native Appearance dialog", () -> {
+                var active = getUiAutomation().getRootInActiveWindow();
+                return active != null && active.getWindowId() != draftWindow[0]
+                    && TextUtils.equals(active.getPackageName(), getTargetContext().getPackageName())
+                    && profile >= 0 && profile < APPEARANCE_CHOICES.length
+                    && appearanceRows(active, 0, APPEARANCE_CHOICES[profile], getTargetContext().getPackageName())
+                        == APPEARANCE_CHOICES.length
+                    && active.findAccessibilityNodeInfosByText("Close").stream().anyMatch(node ->
                         node.isVisibleToUser() && node.isEnabled() && "Close".equalsIgnoreCase(String.valueOf(node.getText())));
-                    int rows = profile >= 0 && profile < APPEARANCE_CHOICES.length
-                        ? appearanceRows(active, 0, APPEARANCE_CHOICES[profile], getTargetContext().getPackageName()) : -2;
-                    dialogDiagnostic.set("differentWindow=" + differentWindow + " closeExact=" + closeExact
-                        + " closeFolded=" + closeFolded + " appearanceRows=" + rows
-                        + " expectedApp=" + TextUtils.equals(active.getPackageName(), getTargetContext().getPackageName()));
-                    return differentWindow && closeExact;
-                });
-            } catch (AssertionError failed) {
-                throw new AssertionError(failed.getMessage() + "; " + dialogDiagnostic.get());
-            }
+            });
             sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_TAB);
             awaitDiagnostic("distinct enabled native dialog focus", () -> {
                 var active = getUiAutomation().getRootInActiveWindow();
