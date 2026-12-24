@@ -327,6 +327,13 @@ try {
     $programFilter = Wait-Until { Find-ProgramsControl 'Search desktop programs' } 'Missing accessible program search.'
     $programRows = $programGrid.GetCurrentPattern([Windows.Automation.GridPattern]::Pattern)
     $null = Wait-Until { $programRows.Current.RowCount -eq $expectedPrograms } 'Desktop program list did not match the independent registry count.'
+    $versionSort = Wait-Until { Find-ProgramsControl 'Sort by Version' } 'Missing keyboard-reachable version sort.'
+    if (!$versionSort.Current.IsKeyboardFocusable -or !$versionSort.Current.IsEnabled) { throw 'Version sort cannot receive keyboard focus.' }
+    $versionSort.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    $versionDescending = Wait-Until { Find-ProgramsControl 'Sort by Version (ascending)' } 'Ascending sort state not announced.'
+    $versionDescending.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    $null = Wait-Until { Find-ProgramsControl 'Sort by Version (descending)' } 'Descending sort state not announced.'
+    $null = Wait-Until { $programRows.Current.RowCount -eq $expectedPrograms } 'Sorting changed the registration count.'
     $searchPrograms = $programFilter.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
     $searchPrograms.SetValue('inta-test-no-program-'+[Guid]::NewGuid().ToString('N'))
     $null = Wait-Until { $programRows.Current.RowCount -eq 0 } 'Installed programs did not filter.'
