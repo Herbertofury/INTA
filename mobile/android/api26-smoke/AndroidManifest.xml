@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.inta.mobile.api26smoke">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="26" />
+    <application android:label="INTA API 26 Startup Smoke" android:allowBackup="false" />
+    <instrumentation android:name=".StartupSmoke" android:targetPackage="com.inta.mobile" />
+</manifest>

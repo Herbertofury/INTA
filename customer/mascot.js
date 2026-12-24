@@ -1055,7 +1055,37 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
       root.removeAttribute('data-yield-actor');root.removeAttribute('data-yield-bubble');
       offset=popup&&!drag?protectPopupControls(intended,viewport,size):{...intended};
       actor.style.translate=`${offset.x}px ${offset.y}px`;
-      return layoutClassicOverlays();
+      const direction=layoutClassicOverlays();
+      if(!popup&&!drag&&!bubbleExpanded&&hintTarget?.matches('.hero-actions [data-action=schedule]')){
+        const target=hintTarget.getBoundingClientRect(),next=companionDestination(target,viewport,size);
+        const x=viewport.right-size.width-8,y=target.top-size.height-1,activeSlot=x===offset.x&&y===offset.y;
+        if(((next.x===offset.x&&next.y===offset.y)||activeSlot)&&next.x<target.right&&next.x+size.width>target.left&&next.y<target.bottom&&next.y+size.height>target.top){
+          const heading=header.getBoundingClientRect(),left=x+(size.width-heading.width)/2,top=y+size.height+3;
+          const controls=visibleControlRects(viewport),boxes=[
+            {left:x,top:y,right:x+size.width,bottom:y+size.height},
+            {left,top,right:left+heading.width,bottom:top+heading.height}
+          ];
+          const width=speechBubble.offsetWidth,cardLeft=viewport.right-width-12,cardBottom=y-2;
+          const height=speechBubble.scrollHeight+2;
+          const cardTop=Math.max(cardBottom-height,...controls.filter(r=>r.left<cardLeft+width&&r.right>cardLeft&&r.top<cardBottom).map(r=>r.bottom+2));
+          if(!speechBubble.hidden)boxes.push({left:cardLeft,top:cardTop,right:cardLeft+width,bottom:cardBottom});
+          if((speechBubble.hidden||cardBottom-cardTop>=height-parseFloat(getComputedStyle(speechBubble).paddingBottom))&&
+             safeOverlayOffset(boxes,controls,viewport,{fixed:true,gap:1})){
+            intended=offset={x,y};actor.style.translate=`${x}px ${y}px`;
+            header.style.left=`${left}px`;header.style.top=`${top}px`;
+            if(!speechBubble.hidden){
+              speechBubble.style.left=`${cardLeft}px`;speechBubble.style.top=`${cardTop}px`;
+              speechBubble.style.maxHeight=`${cardBottom-cardTop}px`;
+              bubblePointer.style.left=`${x+size.width/2}px`;bubblePointer.style.top=`${cardBottom}px`;
+              return speechBubble.dataset.direction='Up';
+            }
+          }else if(activeSlot){
+            intended=offset=next;actor.style.translate=`${next.x}px ${next.y}px`;
+            return layoutClassicOverlays();
+          }
+        }
+      }
+      return direction;
     }
     const measured=visibleControlRects(viewport,!manualPlacement);
     const controls=manualPlacement?measured:measured.items;

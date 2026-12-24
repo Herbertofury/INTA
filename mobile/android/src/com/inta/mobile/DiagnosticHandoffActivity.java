@@ -55,7 +55,8 @@ public final class DiagnosticHandoffActivity extends Activity {
         ScrollView scroll = new ScrollView(this); scroll.setFitsSystemWindows(true);
         OpticalField field = new OpticalField(this); field.addView(scroll);
         LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); panel.setPadding(dp(18),dp(26),dp(18),dp(22)); scroll.addView(panel);
-        label(panel, "PC diagnostics handoff", 26);
+        TextView title = label(panel, "PC diagnostics handoff", 26);
+        if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
         pairingEnded = state != null && state.getBoolean("pairing-ended");
         instructions = label(panel, pairingEnded
                 ? "The previous pairing ended when this screen reopened. Create a new pairing, then export a new report on the PC."

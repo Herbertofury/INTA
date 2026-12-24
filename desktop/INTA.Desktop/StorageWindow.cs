@@ -13,7 +13,7 @@ internal sealed class StorageWindow : Form
     private readonly Button _cancel = new() { Text = "Cancel scan", AutoSize = true, Enabled = false };
     private readonly StoragePreviewState _preview = new();
     private readonly NumericUpDown _days = new() { Minimum = 1, Maximum = 3650, Value = 7, Width = 84, AccessibleName = "Minimum age in days" };
-    private readonly NumericUpDown _limit = new() { Minimum = 1, Maximum = 1000000, Value = 100000, Width = 112, AccessibleName = "Entry scan limit", ThousandsSeparator = true };
+    private readonly NumericUpDown _limit = new() { Minimum = 1, Maximum = FolderSnapshot.MaximumEntryLimit, Value = 100000, Width = 112, AccessibleName = "Entry scan limit", ThousandsSeparator = true };
     private readonly Label _status = new() { AutoSize = true, LiveSetting = AutomationLiveSetting.Polite };
     private readonly DataGridView _summary = new()
     {
@@ -115,7 +115,9 @@ internal sealed class StorageWindow : Form
         if (!_scan.Enabled) return;
         string folder = _folder.Text.Trim();
         if (folder.Length == 0) { InputsChanged(this, EventArgs.Empty); return; }
-        int days = (int)_days.Value, limit = (int)_limit.Value;
+        // NumericUpDown displays decimal values with zero places; match its midpoint rounding.
+        int days = (int)decimal.Round(_days.Value, 0, MidpointRounding.AwayFromZero);
+        int limit = (int)decimal.Round(_limit.Value, 0, MidpointRounding.AwayFromZero);
         bool includeAllocation = _allocation.Checked;
         SetControls(false);
         _cancel.Enabled = true;
@@ -160,7 +162,7 @@ internal sealed class StorageWindow : Form
 
     private void SetStatus(string value)
     {
-        _status.Text = value;
         _status.AccessibleName = value;
+        _status.Text = value;
     }
 }
