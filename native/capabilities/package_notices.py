@@ -44,12 +44,12 @@ def build(binary, output, project):
             checksum = lock[p["name"], p["version"]]
             if not checksum or not p["source"].startswith("registry+"):
                 raise ValueError(f"Dependency has no pinned registry digest: {p['name']}")
-            source = Path(p["manifest_path"]).parent
+            source = Path(p["manifest_path"]).parent.resolve()
             files = sorted(f for f in source.iterdir() if f.is_file() and re.match(
                 r"^(?:LICENSE|LICENCE|COPYING|NOTICE)(?:$|[._-])", f.name, re.I))
             if p["license_file"]:
                 candidate = (source / p["license_file"]).resolve()
-                if not candidate.is_relative_to(source.resolve()) or not candidate.is_file():
+                if not candidate.is_relative_to(source) or not candidate.is_file():
                     raise ValueError(f"Invalid declared license file: {p['name']}")
                 if candidate not in files:
                     files.append(candidate)
@@ -58,8 +58,14 @@ def build(binary, output, project):
             folder = dest / "licenses" / f"{p['name']}-{p['version']}"
             folder.mkdir(parents=True)
             evidence = []
-            for f in files:
-                target = folder / f.name
+            # Keep the original crate-relative path. Flattening a declared
+            # nested license can overwrite a different top-level notice with
+            # the same basename, leaving conflicting inventory hashes.
+            for f in sorted(files, key=lambda path: path.relative_to(source).as_posix()):
+                if not f.resolve().is_relative_to(source):
+                    raise ValueError(f"License material outside dependency root: {p['name']}")
+                target = folder / f.relative_to(source)
+                target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(f, target)
                 evidence.append({"path": target.relative_to(dest).as_posix(), "sha256": digest(target)})
             notices.append({"name": p["name"], "version": p["version"], "manifestLicense": p["license"], "files": evidence})
