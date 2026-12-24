@@ -326,8 +326,27 @@ async function openGuide(context){
   if(infoDialog.open)hideDialog(infoDialog);
   if(requestDialog.open)hideDialog(requestDialog);
   showDialog(helpDialog);
-  if(!helpGuide&&!helpPending){$('#help-root').innerHTML='<p role="status">Getting your helpful guide ready…</p>';helpPending=import('./help.js').then(({mountHelp})=>{helpGuide=mountHelp($('#help-root'),{onRequest:requestFromContext,onSpeak:text=>companion?.speak(text,'Explain'),onResolved:()=>activity.show('fix-reported'),onShare:shareGuideActivity,onClose:()=>hideDialog(helpDialog),settings:{hints:settings.hints}});}).catch(()=>{$('#help-root').innerHTML='<h2>Let’s get you a hand.</h2><p>The guide couldn’t load. You can still reach INTA.</p><button class="button primary" data-action="schedule">Request help</button><a href="mailto:herb@intacomputerservices.com">Message INTA</a><button data-close-help>Close</button>';$('#help-root [data-close-help]').onclick=()=>hideDialog(helpDialog);}).finally(()=>helpPending=null);}
-  if(helpPending)await helpPending;if(!helpDialog.open)return;helpGuide?.setSettings({hints:settings.hints});helpGuide?.open(context);helpGuide?.setCompanion?.({name:settings.character});
+  const root=$('#help-root');
+  let restore;
+  if(!helpGuide){
+    if(root.contains(document.activeElement))helpDialog.focus({preventScroll:true});
+    root.innerHTML='<div class="inta-help"><div class="help-contact"><div role="status">Getting your helpful guide ready…</div><button type="button" class="help-message" data-action="schedule">Request help</button><button type="button" class="help-schedule" data-close-help>Close</button></div></div>';
+    const close=root.querySelector('[data-close-help]');
+    close.onclick=()=>hideDialog(helpDialog);
+    // Reopens share the import, but only the latest still-open panel owns its result.
+    const loaded=await (helpPending??=import('./help.js').catch(()=>null).finally(()=>helpPending=null));
+    if(!helpDialog.open||!close.isConnected)return;
+    const focus=helpDialog.querySelector(':focus');
+    try{helpGuide=loaded?.mountHelp(root,{onRequest:requestFromContext,onSpeak:text=>companion?.speak(text,'Explain'),onResolved:()=>activity.show('fix-reported'),onShare:shareGuideActivity,onClose:()=>hideDialog(helpDialog),settings:{hints:settings.hints}});}
+    catch{/* A failed mount uses the same fallback as an unavailable module. */}
+    if(!helpGuide){
+      root.innerHTML='<h2>Let’s get you a hand.</h2><p>The guide couldn’t load. You can still reach INTA.</p><button class="button primary" data-action="schedule">Request help</button><a href="mailto:herb@intacomputerservices.com">Message INTA</a><button data-close-help>Close</button>';
+      root.querySelector('[data-close-help]').onclick=()=>hideDialog(helpDialog);
+    }
+    if(focus)restore=focus.isConnected?focus:root.querySelector(focus===close?'[data-close-help],[data-help-action="close"]':'[data-action="schedule"],[data-help-action="schedule"]');
+  }
+  helpGuide?.setSettings({hints:settings.hints});helpGuide?.open(context);helpGuide?.setCompanion?.({name:settings.character});
+  if(restore&&restore!==document.activeElement)restore.focus({preventScroll:true});
 }
 function requestFromContext(context={}){
   if(helpDialog.open)hideDialog(helpDialog);
