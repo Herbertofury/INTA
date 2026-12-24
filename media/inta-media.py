@@ -6,6 +6,7 @@ import os
 import queue
 import re
 import shutil
+import stat
 import subprocess
 import tempfile
 import threading
@@ -184,10 +185,107 @@ def validated_channel(channel):
     return channel
 
 
+def _recovery_sums(path, expected):
+    """Only reuse a bounded regular list that matches the pinned Recovery image."""
+    try:
+        before = path.lstat()
+    except FileNotFoundError:
+        return None
+    message = "Keep the existing SHA256SUMS intact. Choose a separate folder for Recovery."
+    if (not stat.S_ISREG(before.st_mode) or before.st_size > 65_536
+            or getattr(before, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+        raise ValueError(message)
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    with os.fdopen(os.open(path, flags), "rb") as stream:
+        if not os.path.samestat(before, os.fstat(stream.fileno())):
+            raise ValueError(message)
+        data = stream.read(65_537)
+    try:
+        # A mixed-case duplicate must not disappear from the exact reader's match set.
+        text = data.decode("ascii")
+        digest = expected_digest(text, RECOVERY_ISO)
+        expected_digest(text.lower(), RECOVERY_ISO.lower())
+    except ValueError:
+        raise ValueError(message) from None
+    if len(data) != before.st_size or digest != expected or not os.path.samestat(before, path.lstat()):
+        raise ValueError(message)
+    return data
+
+
+_RECOVERY_FOLDER_ERROR = ("Cannot safely save here. Choose a different empty local folder "
+                          "or verify a direct Recovery download instead.")
+
+
+def _publish_new_recovery(staged, target):
+    """Publish a new file without overwriting one that appeared during download."""
+    try:
+        if os.name == "nt":
+            staged.rename(target)
+        else:
+            os.link(staged, target)
+    except OSError as error:
+        raise ValueError(_RECOVERY_FOLDER_ERROR) from error
+
+
+def _recovery_destination(folder, expected, *, probe=False):
+    sums = _recovery_sums(folder / SUMS, expected)
+    try:
+        image = (folder / RECOVERY_ISO).lstat()
+    except FileNotFoundError:
+        image = None
+    if image is not None and (sums is None or not stat.S_ISREG(image.st_mode)
+                              or getattr(image, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+        raise ValueError("Keep the existing image intact. Choose an empty folder for Recovery.")
+    if probe:
+        # Only touch private, empty files when checking the destination before download.
+        try:
+            with tempfile.TemporaryDirectory(dir=folder, prefix=".inta-recovery-") as temporary:
+                empty = Path(temporary) / "empty"
+                empty.touch(exist_ok=False)
+                if image is None:
+                    _publish_new_recovery(empty, empty.with_name("probe"))
+        except OSError as error:
+            raise ValueError(_RECOVERY_FOLDER_ERROR) from error
+    return sums, image
+
+
+def _save_recovery(reply, folder, expected, size, previous):
+    target = folder / RECOVERY_ISO
+    sums, image = previous
+    with tempfile.TemporaryDirectory(dir=folder, prefix=".inta-recovery-") as temporary:
+        staged = Path(temporary) / RECOVERY_ISO
+        stream_verified(reply, staged, expected, size)
+        verified = staged.lstat()
+        if _recovery_destination(folder, expected) != previous:
+            raise ValueError("The image or SHA256SUMS changed during download. Choose an empty folder.")
+        if image is not None:
+            staged.replace(target)
+        else:
+            _publish_new_recovery(staged, target)
+        # The two names cannot be committed atomically. Never roll back by deleting a shared path.
+        try:
+            if sums is None:
+                sums = f"{expected}  {RECOVERY_ISO}\n".encode("ascii")
+                with (folder / SUMS).open("xb") as output:
+                    output.write(sums)
+                    output.flush()
+                    os.fsync(output.fileno())
+            if _recovery_sums(folder / SUMS, expected) != sums:
+                raise ValueError
+            saved = target.lstat()
+            if not os.path.samestat(verified, saved) or saved.st_size != size or saved.st_mtime_ns != verified.st_mtime_ns:
+                raise ValueError
+        except (OSError, ValueError) as error:
+            raise ValueError("Could not confirm the image and SHA256SUMS after saving. "
+                             "Do not use this pair. Retry in an empty folder.") from error
+
+
 def download_release(folder, channel=None):
     channel = download_channel() if channel is None else validated_channel(channel)
     tag = channel["tag"]
     filename = RECOVERY_ISO if channel == STABLE_RECOVERY else ISO
+    if filename == RECOVERY_ISO:
+        previous = _recovery_destination(folder, channel["sha256"], probe=True)
     with urllib.request.urlopen(RELEASE_API + tag, timeout=30) as reply:
         release = json.load(reply)
     if release.get("tag_name") != tag or release.get("draft") is not False or release.get("prerelease") is not False:
@@ -222,6 +320,8 @@ def download_release(folder, channel=None):
         raise ValueError("The destination has insufficient free space for a safe replacement.")
     if parts is None:
         with urllib.request.urlopen(image_url, timeout=45) as reply:
+            if filename == RECOVERY_ISO:
+                return _save_recovery(reply, folder, expected, image_size, previous)
             stream_verified(reply, folder / filename, expected, image_size)
     else:
         with closing(_VerifiedPartsReader(parts)) as reply:
