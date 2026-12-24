@@ -10,7 +10,9 @@ namespace Inta.Desktop
         {
             Title(ImageStructureReportPresentation.Warning);
             Note("Paste the JSON output from CLI Anything forensics-image-structure. This view does not open the image, run ExifTool, or save the report.");
-            var input = new TextBox { MaxLength = ImageStructureReportPresentation.MaxLength + 1, Height = 90,
+            // WPF can trim a paste one character early at CRLF or a surrogate pair.
+            // Leave an overflow character for the strict report reader even then.
+            var input = new TextBox { MaxLength = ImageStructureReportPresentation.MaxLength + 2, Height = 90,
                 AcceptsReturn = true, IsUndoEnabled = false, TextWrapping = TextWrapping.Wrap,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             AutomationProperties.SetName(input, "Paste CLI Anything image structure report");
@@ -24,6 +26,7 @@ namespace Inta.Desktop
             Action(buttons, "Review image structure", delegate {
                 string source = input.Text;
                 input.Clear();
+                result.Children.Clear();
                 var report = ImageStructureReportPresentation.TryRead(source);
                 if (report == null)
                 {
