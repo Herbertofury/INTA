@@ -98,6 +98,38 @@ class RecoveryCardTests(unittest.TestCase):
 
 
 class ReleaseMetadataTests(unittest.TestCase):
+    def test_schema_version_must_be_exact_integer_before_any_local_check(self):
+        main = runpy.run_path(str(ROOT / CHECK))["main"]
+        catalog = json.loads((ROOT / CATALOG).read_text(encoding="utf-8"))
+        android = (ROOT / ANDROID).read_text(encoding="utf-8")
+        for version, valid in ((1, True), (True, False), (1.0, False),
+                               ("1", False), (None, False), (2, False)):
+            catalog["schemaVersion"] = version
+            records = {ROOT / CATALOG: json.dumps(catalog), ROOT / ANDROID: android}
+            for arg in ("--list", MSI, ZIP, APK):
+                check = mock.Mock(return_value="unreadable-file")
+                with (
+                    self.subTest(version=repr(version), arg=arg),
+                    mock.patch.object(Path, "read_text", lambda path, **_: records[path]),
+                    mock.patch.dict(main.__globals__, check=check),
+                    mock.patch("builtins.print") as output,
+                ):
+                    self.assertEqual(main([arg]), 0 if valid and arg == "--list" else 2)
+                    output.assert_called_once()
+                    result = json.loads(output.call_args.args[0])
+                    if valid and arg == "--list":
+                        self.assertEqual(result["status"], "listed")
+                        self.assertEqual([row["file"] for row in result["downloads"]], [MSI, ZIP, APK])
+                        check.assert_not_called()
+                    elif valid:
+                        self.assertEqual(result, {"status": "refused", "reason": "unreadable-file"})
+                        check.assert_called_once()
+                        self.assertEqual(check.call_args.args[1]["file"], arg)
+                    else:
+                        self.assertEqual(result, {"status": "refused",
+                                                  "reason": "release-pins-inconsistent"})
+                        check.assert_not_called()
+
     def test_duplicate_json_fields_refuse_before_listing_or_checking(self):
         main = runpy.run_path(str(ROOT / CHECK))["main"]
         clean = {path: (ROOT / path).read_text(encoding="utf-8") for path in (CATALOG, ANDROID)}

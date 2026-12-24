@@ -116,7 +116,8 @@ def approved_downloads():
             "INTA-Mobile-Android.apk": (115_265, android["apkSha256"]),
         }),
     }
-    if (catalog["schemaVersion"] != 1 or android["tag"] != pins["mobile"][0]
+    if (type(catalog["schemaVersion"]) is not int or catalog["schemaVersion"] != 1
+            or android["tag"] != pins["mobile"][0]
             or android["package"] != "com.inta.mobile" or android["tag"] != "mobile-" + android["versionName"]):
         raise ValueError("Release baseline changed")
     result = {}
