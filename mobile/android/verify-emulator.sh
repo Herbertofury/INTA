@@ -96,7 +96,7 @@ fi
 bash "$root/build-preview.sh" "$jar" "$tools" "$scratch/app" > "$out/build.log"
 mkdir "$scratch"/{classes,dex}
 javac --release 11 -Xlint:all -Werror -cp "$jar" -d "$scratch/classes" \
-  "$root"/instrumentation/com/inta/mobile/test/{OfflineJobAcceptance,DraftPickerAcceptance}.java
+  "$root"/instrumentation/com/inta/mobile/test/{OfflineJobAcceptance,DraftPickerAcceptance,InvoiceTaskAcceptance}.java
 mapfile -d '' -t classes < <(find "$scratch/classes" -name '*.class' -print0 | sort -z)
 "$tools/d8" --release --min-api 26 --lib "$jar" --output "$scratch/dex" "${classes[@]}"
 "$tools/aapt2" link --manifest "$root/instrumentation/AndroidManifest.xml" -I "$jar" -o "$scratch/test-unsigned.apk"
@@ -162,20 +162,25 @@ for stage in upgrade-check-b upgrade-select-a upgrade-check-a upgrade-return; do
   run_stage "$stage"
 done
 printf '%s\n' "Disposable-signing in-place proof: exact preview.3 source $prior_revision -> $revision. Two named jobs, timers, checklists, invoice drafts and independent repair-draft ordering survived." > "$out/disposable-upgrade-proof.txt"
-for stage in optics timeline-record timeline-reopen start resume verify-completed draft draft-verify invoice invoice-verify handoff diagnostic-import jobs-create jobs-switch jobs-return interrupted-billing interrupted-billing-reopen interrupted-billing-normal; do
+for stage in optics timeline-record timeline-reopen start resume verify-completed draft draft-verify invoice invoice-verify invoice-input handoff diagnostic-import jobs-create jobs-switch jobs-return interrupted-billing interrupted-billing-reopen interrupted-billing-normal; do
   run_stage "$stage"
 done
 "$adb" -s "$serial" shell am start -W -n com.inta.mobile/.JobActivity
 sleep 1
 "$adb" -s "$serial" exec-out screencap -p > "$out/inta-job-completed.png"
+# The test APK owns this runner so it survives the background app's process death.
+test_id=com.inta.mobile.test/.InvoiceTaskAcceptance run_stage jobs-invoice-restore 150
 # Real DocumentsUI, not the existing interception test. Only on the disposable test identity.
+test_id=com.inta.mobile.test/.DraftPickerAcceptance run_stage jobs-service-picker 150
 test_id=com.inta.mobile.test/.DraftPickerAcceptance run_stage jobs-real-picker 180
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage jobs-timeline-save-failure 120
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage jobs-name-boundary 120
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage jobs-name-existing 120
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage jobs-name-create-storage 120
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage jobs-name-switch-storage 120
 printf 'commit=%s tree=%s unsigned=%s disposable_signed=%s\n' "$revision" \
   "$(git -C "$root" rev-parse 'HEAD^{tree}')" "${expected%% *}" \
   "$(sha256sum < "$scratch/signed/INTA-Mobile-Android.apk" | cut -d' ' -f1)" >> "$out/jobs-real-picker.log"
-# Both probes use the isolated test profile. run_stage force-stops the app between them.
-test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage jobs-name-create
-test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage jobs-name-reopen
 cp "$scratch/app/inta-mobile-unsigned.apk" "$out/"
 cp "$scratch/signed/verification.txt" "$out/disposable-signing-proof.txt"
 (cd "$out"; sha256sum inta-mobile-unsigned.apk > SHA256SUMS)

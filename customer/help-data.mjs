@@ -310,7 +310,8 @@ export function updateHelpState(state,patch={}){
   const context=normalizeHelpContext({...state.context,...patch});
   // A category change starts a clean case, retaining only the issue and device context.
   if(context.category!==state.context.category){context.model='';context.part='';context.popup='unknown';context.connection='unknown';context.app='';}
-  const guide=buildHelpGuide(context),changed=guide.key!==state.guide.key;
+  // Checks for one application are not evidence about a different one.
+  const guide=buildHelpGuide(context),changed=guide.key!==state.guide.key||context.app.toLowerCase()!==state.context.app.toLowerCase();
   return {context,guide,index:changed?0:Math.min(state.index,guide.steps.length-1),outcomes:changed?{}:{...state.outcomes},resolved:changed?false:state.resolved};
 }
 export function recordHelpOutcome(state,outcome){

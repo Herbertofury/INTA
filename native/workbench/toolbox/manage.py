@@ -579,7 +579,7 @@ def render(root):
     )
     write(
         within(root, START + "/Quick Start.md"),
-        "# INTA Toolbox\n\nOpen INTA Toolbox Index.html to browse acquired packages. Use the desktop Toolbox view to verify integrity and run version probes. Keep case evidence elsewhere. After moving a category or package folder, run the reindex command described in the development repository's toolbox/README.md.\n",
+        "# INTA Toolbox\n\nOpen INTA Toolbox Index.html to browse acquired packages. Use the desktop Toolbox view to verify integrity and run version probes. Keep case evidence elsewhere. After moving a category or package folder, run the reindex command described in the source checkout's native/workbench/toolbox/README.md.\n",
     )
     return summary
 

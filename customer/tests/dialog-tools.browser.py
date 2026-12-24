@@ -11,6 +11,102 @@ class Handler(SimpleHTTPRequestHandler):
     def log_message(self,*args):
         pass
 
+
+def check_album_retry(page,url,malformed):
+    """Use only synthetic manifest entries; never open an original photo."""
+    pending=[];blocked=[];errors=[]
+    page.on('pageerror',lambda error:errors.append(str(error)))
+    page.add_init_script("""localStorage.setItem('inta.customer.preferences.v1',JSON.stringify({
+        companion:false,voice:false,sound:false,motion:'off',hints:false,screensavers:false,activityBubbles:false
+    }));""")
+
+    def local_only(route):
+        request=route.request
+        if request.method!='GET' or not request.url.startswith(url):
+            blocked.append(request.method);route.abort();return
+        path=urlsplit(request.url).path
+        if path=='/assets/original/manifest.json':
+            pending.append(path)
+            route.fulfill(status=200,json=malformed if len(pending)==1 else {
+                'images':[{'file':'fixture-a.jpg','displayFile':'fixture-a.jpg','role':'Synthetic first exhibit'}]
+            })
+        elif path=='/assets/original/testimonials.json':
+            route.fulfill(status=200,json={'testimonials':[]})
+        elif path in ('/api/config','/api/activity'):
+            route.fulfill(status=404,json={})
+        elif request.resource_type in ('image','font','media') or path.startswith('/assets/original/'):
+            route.fulfill(status=204)
+        else:
+            route.continue_()
+
+    page.route('**/*',local_only)
+    page.goto(url+'#about')
+    expect(page.locator('#testimonial-grid').get_by_text(
+        'No customer stories are listed here right now.', exact=True)).to_be_visible()
+    page.get_by_role('button',name='The INTA photo album',exact=True).press('Enter')
+    album=page.locator('#info-dialog')
+    error=album.get_by_text('The photo album couldn’t load. Please try again.',exact=True)
+    expect(error).to_be_visible()
+    assert len(pending)==1
+    album.get_by_role('button',name='Open the album',exact=True).press('Enter')
+    expect(album.get_by_text('Synthetic first exhibit.',exact=True)).to_be_visible()
+    expect(error).to_have_count(0)
+    assert len(pending)==2 and not blocked and not errors,(pending,blocked,errors)
+    print(f'PASS About album: invalid images {type(malformed["images"]).__name__}, explicit Retry fetches once',flush=True)
+
+
+def check_petz_retry(page,url):
+    """Exercise the real launcher, but never start a session or load game assets."""
+    pending=[];blocked=[];errors=[]
+    page.on('pageerror',lambda error:errors.append(str(error)))
+    manifest=url+'petz-release.json'
+
+    def offline_petz(route):
+        request=route.request
+        target=urlsplit(request.url)
+        if request.method!='GET' or not request.url.startswith(url) or (
+            '/petz-media/' in target.path or '/petz5-media/' in target.path
+            or target.path.endswith(('petz-session.mjs','petz5-session.mjs'))
+        ):
+            blocked.append(request.url);route.abort()
+        elif request.url==manifest:
+            pending.append(route)
+        else:
+            route.continue_()
+    page.route('**/*',offline_petz)
+
+    for move_focus in (False,True):
+        pending.clear()
+        page.goto(url);page.wait_for_load_state('networkidle')
+        launch=page.locator('#petz-launch')
+        launch.scroll_into_view_if_needed();launch.focus()
+        before_scroll=page.evaluate('scrollY')
+        with page.expect_request(manifest):
+            page.keyboard.press('Enter')
+        expect(launch).to_be_disabled()
+        page.keyboard.press('Enter')
+        if move_focus:
+            elsewhere=page.locator('.site-header .brand')
+            elsewhere.evaluate('node=>node.focus({preventScroll:true})')
+            expect(elsewhere).to_be_focused()
+            elsewhere.evaluate('node=>node.blur()')
+        pending[0].fulfill(status=404,content_type='application/json',body='{}')
+        expect(page.locator('#petz-status')).to_contain_text('temporarily unavailable')
+        expect(launch).to_be_enabled()
+        assert len(pending)==1 and page.evaluate('scrollY')==before_scroll
+        if move_focus:
+            expect(launch).not_to_be_focused()
+        else:
+            expect(launch).to_be_focused()
+            with page.expect_request(manifest):
+                page.keyboard.press('Enter')
+            expect(launch).to_be_disabled()
+            assert len(pending)==2
+            pending[1].fulfill(status=404,content_type='application/json',body='{}')
+            expect(launch).to_be_focused()
+    assert not blocked and not errors,(blocked,errors)
+    print('PASS Petz unavailable: keyboard retry, no duplicate or automatic launch, no focus steal or media',flush=True)
+
 def check(page,url,width,touch):
     errors=[]; io=[]
     page.on('pageerror',lambda e: errors.append(str(e)))
@@ -40,17 +136,22 @@ def check(page,url,width,touch):
     expect(guide.get_by_role('option',name='Microsoft Excel')).to_be_visible()
     app.press('ArrowDown');app.press('Enter')
     expect(guide.locator('[name=helpApp]')).to_have_value('Microsoft Excel')
+    outcome=guide.locator('[data-help-outcome=still]')
+    outcome.tap() if touch else outcome.click()
+    expect(guide.locator('.help-steps')).to_contain_text('Tried; still a problem')
     app=guide.get_by_role('combobox',name='App name')
     app.fill('INTA custom editor')
     choice=guide.get_by_role('option',name='Use “INTA custom editor”')
     expect(choice).to_be_visible()
     choice.tap() if touch else choice.click()
     expect(guide.locator('[name=helpApp]')).to_have_value('INTA custom editor')
+    expect(guide.locator('.help-steps')).not_to_contain_text('Tried; still a problem')
     guide.locator('#help-root').get_by_role('button',name='Message INTA',exact=True).click()
     request=page.locator('#request-dialog')
     expect(request).to_be_visible();expect(guide).to_be_hidden()
     requestText=request.locator('[name=message]')
     expect(requestText).to_have_value(__import__('re').compile('App: INTA custom editor'))
+    assert 'Checks:' not in requestText.input_value() and 'Microsoft Excel' not in requestText.input_value()
     requestTip=request.locator('#request-issue-tip')
     requestText.fill('');expect(requestTip).to_be_hidden()
     io.clear()
@@ -178,6 +279,12 @@ def main():
     try:
         with sync_playwright() as pw:
             browser=pw.chromium.launch(executable_path=args.browser,headless=True)
+            for malformed in ({'images':[]},{'images':{'length':1}}):
+                with browser.new_context(viewport={'width':1280,'height':900},reduced_motion='reduce',service_workers='block') as album_context:
+                    check_album_retry(album_context.new_page(),f'http://127.0.0.1:{service.server_port}/',malformed)
+            ctxt=browser.new_context(viewport={'width':390,'height':844},reduced_motion='reduce',service_workers='block')
+            check_petz_retry(ctxt.new_page(),f'http://127.0.0.1:{service.server_port}/')
+            ctxt.close()
             for width,height,touch in [(1440,960,False),(390,844,True)]:
                 ctxt=browser.new_context(viewport={'width':width,'height':height},has_touch=touch,reduced_motion='reduce')
                 page=ctxt.new_page()
