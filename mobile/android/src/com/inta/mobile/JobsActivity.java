@@ -42,6 +42,7 @@ public final class JobsActivity extends Activity {
         title.setText("Repair jobs");
         title.setTextSize(30);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
         LinearLayout banner = new LinearLayout(this);
         banner.setGravity(android.view.Gravity.CENTER_VERTICAL);
         ImageView mark = new ImageView(this);

@@ -1,4 +1,6 @@
 using INTA.Desktop;
+using INTA.LocalAgent;
+using System.Text.Json;
 
 var expected = new[]
 {
@@ -42,11 +44,35 @@ var deep = MaintenanceCatalog.Get(MaintenanceView.DeepCleanup);
 Require(MaintenanceCatalog.MatchesReference(deep, "disk usage", false), "Real cross-link can match search");
 Require(!MaintenanceCatalog.MatchesReference(deep, "uninstall", false), "Nonmatching cross-link hides");
 Require(!MaintenanceCatalog.MatchesReference(deep, "", true), "Cross-links are not recommendations");
+const string previewName = "Folder usage preview";
+foreach (var reference in new[] { deep, MaintenanceCatalog.Get(MaintenanceView.LargeFileCleanup) })
+{
+    Require(MaintenanceCatalog.MatchesReference(reference, previewName, false)
+        && MaintenanceCatalog.MatchesReference(reference, " PREVIEW  folder ", false),
+        "Search can find the existing read-only reference by its destination tool name");
+    Require(MaintenanceCatalog.Filter(reference.Id, previewName, false).Length == 0
+        && !MaintenanceCatalog.MatchesReference(reference, previewName, true),
+        "The reference remains separate from category tools and recommendations");
+    Require(MaintenanceCatalog.MatchesReference(reference, "allocation", false)
+        && MaintenanceCatalog.MatchesReference(reference, "  ALLOCATION folder  ", false),
+        "Search can find the existing read-only reference by destination tool metadata");
+    Require(MaintenanceCatalog.Filter(reference.Id, "allocation", false).Length == 0
+        && !MaintenanceCatalog.MatchesReference(reference, "allocation", true)
+        && !MaintenanceCatalog.MatchesReference(reference, "active Windows power scheme", false),
+        "Metadata matches don't fabricate category tools or recommended or unrelated references");
+    Require(!MaintenanceCatalog.MatchesReference(reference, "Favorite Tweaks", false),
+        "A reference does not match tools from unrelated categories");
+}
+Require(!MaintenanceCatalog.MatchesReference(MaintenanceCatalog.Get(MaintenanceView.DuplicateCleanup), previewName, false),
+    "Search does not create a reference where the catalog defines none");
+
+await VerifyStorageReceiptFields();
 
 var root = Path.Combine(Path.GetTempPath(), "inta-navigation-proof-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(root);
 try
 {
+    await VerifyStorage(Directory.CreateDirectory(Path.Combine(root, "storage")).FullName);
     var state = Path.Combine(root, "state");
     var preference = Path.Combine(state, "maintenance-view.v1");
     Require(NavigationPreference.Read(root) == MaintenanceCatalog.Default, "Fresh app starts on Startup Items");
@@ -75,3 +101,167 @@ finally { Directory.Delete(root, recursive: true); }
 Console.WriteLine("PASS: nine exact routes; five unique native operations; scoped search and recommendations; honest unsupported paths; portable restoration and unsafe-state fallback.");
 
 static void Require(bool value, string message) { if (!value) throw new InvalidOperationException(message); }
+
+static async Task VerifyStorageReceiptFields()
+{
+    var empty = new FolderSnapshot(
+        SchemaVersion: 1, ResultType: "storage-preview", ObservedAt: DateTimeOffset.UnixEpoch,
+        MinimumAgeDays: 7, EntryLimit: 5, EntriesScanned: 0, FilesScanned: 0, LogicalBytes: 0,
+        OlderFiles: 0, OlderLogicalBytes: 0, SpecialEntriesSkipped: 0, ReadErrors: 0,
+        DepthLimitedDirectories: 0, EntryLimitReached: false, Partial: false, Allocation: null);
+    var max = empty with { EntryLimit = 1_000_000 };
+    Require(max.Summary().StartsWith("Preview complete:", StringComparison.Ordinal)
+        && (max with { EntryLimitReached = true }).Summary().Contains(
+            $"Entry limit reached ({max.EntryLimit:N0}). Choose a smaller folder.", StringComparison.Ordinal)
+        && (max with { EntryLimit = max.EntryLimit - 1, EntryLimitReached = true }).Summary().Contains(
+            "Increase Maximum entries or choose a smaller folder.", StringComparison.Ordinal),
+        "Only capped results already at the maximum should omit the option to increase it");
+    Console.WriteLine("PASS: capped Desktop Storage Preview guidance respects the configured maximum.");
+
+    var web = JsonSerializerOptions.Web;
+    var omittedAllocation = JsonSerializer.SerializeToNode(empty, web)!.AsObject();
+    omittedAllocation.Remove("allocation");
+    Require(FolderSnapshot.Parse(omittedAllocation.ToJsonString(), 7, 5, false) == empty
+        && FolderSnapshot.Parse(JsonSerializer.Serialize(empty, web), 7, 5, false) == empty,
+        "A complete empty receipt allows omitted or null allocation");
+    var partial = empty with { ReadErrors = 1, Partial = true };
+    Require(FolderSnapshot.Parse(JsonSerializer.Serialize(partial, web), 7, 5, false) == partial,
+        "Explicit partial coverage round-trips unchanged");
+    var allocation = new AllocationSummary().Finish(false);
+    var measured = empty with { Allocation = allocation };
+    Require(FolderSnapshot.Parse(JsonSerializer.Serialize(measured, web), 7, 5, true) == measured,
+        "Explicit allocation still round-trips when requested");
+
+    Require(FolderSnapshot.Parse(JsonSerializer.Serialize(measured, web), 7, 5, true)
+            .Summary().StartsWith("Preview complete:"),
+        "Measured zero still counts as complete");
+    var partialAllocation = new AllocationSummary();
+    partialAllocation.Unavailable();
+    var partiallyMeasured = empty with { Allocation = partialAllocation.Finish(false) };
+    var parsedPartial = FolderSnapshot.Parse(JsonSerializer.Serialize(partiallyMeasured, web), 7, 5, true);
+    Require(parsedPartial == partiallyMeasured
+        && parsedPartial.Summary().Contains("Disk allocation could not be fully measured."),
+        "A legitimate partial allocation receipt preserves its exact coverage and explanation");
+
+    var measuredNode = JsonSerializer.SerializeToNode(measured, web)!.AsObject();
+    foreach (string field in new[] {
+        "observedAllocationBytes", "identifiedFiles", "repeatedPathnames", "unavailablePathnames",
+        "conflictingIdentities", "filesWithUnseenAliases", "allocationWithUnseenAliases",
+        "partial", "reclaimableSpaceInferred"
+    })
+    {
+        var incomplete = measuredNode.DeepClone().AsObject();
+        Require(incomplete["allocation"]!.AsObject().Remove(field), "Typed allocation receipt did not emit " + field);
+        RefuseIncompleteAllocation(incomplete.ToJsonString(), field);
+    }
+    var bareAllocation = measuredNode.DeepClone().AsObject();
+    bareAllocation["allocation"] = new System.Text.Json.Nodes.JsonObject();
+    RefuseIncompleteAllocation(bareAllocation.ToJsonString(), "all allocation fields");
+
+    void RefuseIncompleteAllocation(string json, string omission)
+    {
+        try
+        {
+            FolderSnapshot.Parse(json, 7, 5, true);
+            throw new InvalidOperationException("Receipt silently defaulted " + omission);
+        }
+        catch (JsonException) { }
+    }
+
+    foreach (string field in new[] {
+        "schemaVersion", "resultType", "observedAt", "minimumAgeDays", "entryLimit", "entriesScanned",
+        "filesScanned", "logicalBytes", "olderFiles", "olderLogicalBytes", "specialEntriesSkipped",
+        "readErrors", "depthLimitedDirectories", "entryLimitReached", "partial"
+    })
+    {
+        var incomplete = omittedAllocation.DeepClone().AsObject();
+        Require(incomplete.Remove(field), "Typed receipt did not emit " + field);
+        try
+        {
+            FolderSnapshot.Parse(incomplete.ToJsonString(), 7, 5, false);
+            throw new InvalidOperationException("Receipt silently defaulted " + field);
+        }
+        catch (Exception error) when (error is JsonException or InvalidDataException) { }
+    }
+    var preview = new StoragePreviewState();
+    const string bare = """{"schemaVersion":1,"resultType":"storage-preview","minimumAgeDays":7,"entryLimit":5}""";
+    await preview.ScanAsync(_ => FolderSnapshot.Parse(bare, 7, 5, false));
+    Require(preview.Result is null && preview.Status == "Could not preview the selected local folder.",
+        "A receipt with missing evidence cannot report a complete zero scan");
+    Console.WriteLine("PASS: synthetic Storage receipts reject omitted required fields and preserve valid empty, partial and allocation receipts.");
+}
+
+static async Task VerifyStorage(string folder)
+{
+    var old = Path.Combine(folder, "old");
+    var recent = Path.Combine(folder, "recent");
+    File.WriteAllBytes(old, [1, 2, 3, 4]);
+    File.WriteAllBytes(recent, [5, 6, 7, 8, 9, 10, 11, 12, 13]);
+    File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-8));
+    var originalTime = File.GetLastWriteTimeUtc(old);
+    FolderSnapshot Read(int days, int limit, CancellationToken token)
+    {
+        if (OperatingSystem.IsWindows()) return FolderSnapshot.Read(folder, days, limit, false, token);
+        // Exercise the same local reader and receipt parser without weakening the
+        // Desktop drive check or claiming Windows allocation or UI coverage here.
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        Require(StoragePreview.Run([folder, days.ToString(), limit.ToString()], output, error, false, token) == 0,
+            "Local read-only metadata fixture");
+        return FolderSnapshot.Parse(output.ToString(), days, limit, false);
+    }
+
+    var preview = new StoragePreviewState();
+    await preview.ScanAsync(token => Read(7, 2, token));
+    var original = preview.Result ?? throw new InvalidOperationException("Missing fixture totals");
+    Require(original is { FilesScanned: 2, LogicalBytes: 13, OlderFiles: 1, OlderLogicalBytes: 4 }
+        && preview.Status.StartsWith("Preview complete:"), "Exactly reaching the cap is complete if no entries remain");
+    var receipt = JsonSerializer.Serialize(original, JsonSerializerOptions.Web);
+    foreach (var (age, cap, allocation) in new[] { (8, 2, false), (7, 1, false), (7, 2, true) })
+    {
+        await preview.ScanAsync(_ => FolderSnapshot.Parse(receipt, age, cap, allocation));
+        Require(preview.Result is null && preview.Status.StartsWith("Could not preview"),
+            "A mismatched age, limit or allocation receipt must not appear as current");
+    }
+    var missing = new AllocationSummary();
+    missing.Unavailable();
+    Require((original with { Allocation = missing.Finish(false) }).Summary().StartsWith("Partial preview:") &&
+        (original with { SpecialEntriesSkipped = 1 }).Summary().StartsWith("Partial preview:"),
+        "Allocation gaps and excluded entries are not complete coverage");
+    await preview.ScanAsync(_ => original);
+    preview.InputsChanged(true);
+    Require(preview.Result is null && preview.Status.StartsWith("Select Preview"), "An edit clears a successful receipt");
+    await preview.ScanAsync(token => Read(7, 1, token));
+    Require(preview.Result is { EntryLimitReached: true, EntriesScanned: 1 } &&
+        preview.Status.StartsWith("Partial preview:") && preview.Status.Contains("Entry limit reached (1)"),
+        "An actual cap explains the missing entries");
+    preview.InputsChanged(false);
+    Require(preview.Result is null && preview.Status.StartsWith("Choose a local folder"), "An empty path clears partial totals");
+
+    foreach (var mode in new[] { "edit", "edit-error", "cancel" })
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var resume = new ManualResetEventSlim();
+        var pending = preview.ScanAsync(token =>
+        {
+            started.SetResult();
+            if (!resume.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException("Reader was not released");
+            Require(token.IsCancellationRequested, "Cancel obsolete reads");
+            if (mode == "edit-error") throw new IOException("Old read failed");
+            return original; // A worker can finish even after cancellation was requested.
+        });
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        if (mode == "cancel") preview.Cancel();
+        else { preview.InputsChanged(false); preview.InputsChanged(true); }
+        resume.Set();
+        await pending;
+        Require(preview.Result is null && preview.Status.StartsWith(mode == "cancel" ? "Preview canceled" : "Select Preview"),
+            "A late completion must not override the current input or cancellation state");
+    }
+    await preview.ScanAsync(token => Read(10, 2, token));
+    Require(preview.Result is { OlderFiles: 0, FilesScanned: 2 }, "A fresh scan uses the new threshold after cancellation");
+    Require(File.GetLastWriteTimeUtc(old) == originalTime && File.ReadAllBytes(old).SequenceEqual(new byte[] { 1, 2, 3, 4 })
+        && File.ReadAllBytes(recent).SequenceEqual(new byte[] { 5, 6, 7, 8, 9, 10, 11, 12, 13 }),
+        "Changing preview inputs never mutates the fixture");
+    Console.WriteLine("PASS: scoped Desktop storage totals, exact and exceeded caps, edits, late success/error, cancellation and fresh rescan.");
+}

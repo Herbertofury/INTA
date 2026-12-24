@@ -28,6 +28,26 @@ class NativeHarness(unittest.TestCase):
             self.assertEqual(harness.inventory(self.binary, self.pin)["plans"][0]["name"], "Balanced")
         run.assert_called_once_with([str(self.binary), "--power-plans"], capture_output=True, check=True, shell=False, timeout=12)
 
+    def test_windows_style_digest_case_preserves_exact_pin(self):
+        scheme = "12345678-1234-4321-9876-123456789abc"
+        report = dict(status="ready", activeId=scheme, plans=[dict(id=scheme, name="Balanced")], errorCode=None)
+        payload = json.dumps(report).encode()
+        mixed = "".join(ch.upper() if i % 2 == 0 else ch for i, ch in enumerate(self.pin))
+        for accepted in (self.pin.upper(), mixed, self.pin):
+            with self.subTest(pin=accepted):
+                with patch.object(harness.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, payload, b"")) as run:
+                    self.assertEqual(harness.inventory(self.binary, accepted), report)
+                run.assert_called_once_with([str(self.binary), "--power-plans"], capture_output=True,
+                                            check=True, shell=False, timeout=12)
+
+        mismatched = ("A" if self.pin[0] != "a" else "B") + self.pin[1:].upper()
+        refused = ("G" + self.pin[1:], "\uff26" + self.pin[1:], self.pin[:-1], self.pin + "\n", mismatched)
+        for rejected in refused:
+            with self.subTest(pin=rejected):
+                with patch.object(harness.subprocess, "run") as run, self.assertRaises(ValueError):
+                    harness.inventory(self.binary, rejected)
+                run.assert_not_called()
+
     def test_sleep_state_snapshot_is_a_fixed_one_shot_with_strict_boolean_flags(self):
         report = dict(schema=1, status="ready", readOnly=True, source="system-power-capabilities-prefix",
                       states=dict(standbyS1=False, standbyS2=False, standbyS3=True, hibernateS4=True,
@@ -137,6 +157,29 @@ class NativeHarness(unittest.TestCase):
             self.assertEqual(harness.storage_preview(self.binary, self.pin, target, 7, 5)["status"], "ready")
         call.assert_called_once_with([str(self.binary), "--storage-preview", str(target), "7", "5"],
                                     capture_output=True, check=True, shell=False, timeout=30)
+        for name, files, total, older, older_bytes, read_errors, expected in (
+            ("all old", 2, 9, 2, 9, 0, "ready"),
+            ("all old zero-byte", 2, 0, 2, 0, 0, "ready"),
+            ("empty", 0, 0, 0, 0, 0, "ready"),
+            ("old subset", 2, 9, 1, 5, 0, "ready"),
+            ("recent zero-byte", 2, 9, 1, 9, 0, "ready"),
+            ("partial all old", 2, 9, 2, 9, 1, "incomplete"),
+            ("partial empty", 0, 0, 0, 0, 1, "incomplete"),
+            ("all old bytes missing", 2, 9, 2, 0, 0, None),
+            ("all old bytes differ", 2, 9, 2, 5, 0, None),
+            ("partial all old bytes differ", 2, 9, 2, 5, 1, None),
+        ):
+            candidate = dict(report, entriesScanned=files, filesScanned=files, logicalBytes=total,
+                             olderFiles=older, olderLogicalBytes=older_bytes,
+                             readErrors=read_errors, partial=bool(read_errors))
+            reply = subprocess.CompletedProcess([], 0, json.dumps(candidate).encode(), b"")
+            with self.subTest(name=name), patch.object(harness.subprocess, "run", return_value=reply):
+                if expected is None:
+                    with self.assertRaisesRegex(ValueError, "inconsistent native storage totals"):
+                        harness.storage_preview(self.binary, self.pin, target, 7, 5)
+                else:
+                    self.assertEqual(harness.storage_preview(self.binary, self.pin, target, 7, 5),
+                                     {"status": expected, **candidate})
         report.update(entriesScanned=5, entryLimitReached=True, partial=True)
         with patch.object(harness.subprocess, "run", return_value=output()):
             self.assertEqual(harness.storage_preview(self.binary, self.pin, target, 7, 5)["status"], "incomplete")

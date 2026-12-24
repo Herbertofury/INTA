@@ -106,6 +106,24 @@ export function mountDiscovery(container,{onAction=()=>{},onSpeak=()=>{},setting
     if(focus){const target=root.querySelector(focus);target?.focus({preventScroll:true});}
   }
   function selectActivity(next,{focus=false}={}){if(disposed || !CHAPTERS.some(chapter=>chapter.id===next))return;active=next;renderPanel(focus?`[role="tab"][data-value="${next}"]`:null);}
+  function revealQuizQuestion(partId,question){
+    renderPanel();
+    const target=root.querySelector(`[data-disc-action="part"][data-value="${partId}"]`);
+    const heading=root.querySelector('.disc-challenge h4'),hint=root.querySelector('.disc-small-note');
+    if(target&&heading&&hint){
+      const {top,bottom}=target.getBoundingClientRect();
+      if(top<0||bottom>doc.defaultView.innerHeight){
+        const jump=doc.createElement('button');
+        jump.type='button';jump.className='disc-text-button disc-cutaway-jump';jump.dataset.value=partId;
+        jump.textContent='Select your answer in the cutaway';
+        jump.addEventListener('click',()=>target.focus());
+        hint.replaceWith(jump);
+        heading.tabIndex=-1;heading.focus({preventScroll:true});
+        heading.scrollIntoView({block:'nearest'});
+      }else target.focus({preventScroll:true});
+    }
+    announce(question);
+  }
   function onClick(event){
     const button=event.target.closest?.('[data-disc-action]');if(disposed||!button||!root.contains(button)||button.disabled)return;
     const action=button.dataset.discAction,value=button.dataset.value;
@@ -122,10 +140,10 @@ export function mountDiscovery(container,{onAction=()=>{},onSpeak=()=>{},setting
       const part=COMPUTER_PARTS.find(item=>item.id===value);if(!part)return;selectedPart=value;
       notice=`${part.label}. ${part.description}`;
       if(quiz&&!quiz.finished&&!quiz.correct){const challenge=COMPUTER_CHALLENGES[quiz.index];quiz.correct=value===challenge.answer;quiz.feedback=quiz.correct?challenge.explanation:`${part.label} ${part.role.toLowerCase()}. Try another part for this question.`;notice=quiz.feedback;}
-    }else if(action==='quiz-start'){quiz={index:0,correct:false,feedback:'',finished:false};focus='[data-disc-action="part"][data-value="cpu"]';notice=COMPUTER_CHALLENGES[0].question;
+    }else if(action==='quiz-start'){quiz={index:0,correct:false,feedback:'',finished:false};revealQuizQuestion('cpu',COMPUTER_CHALLENGES[0].question);return;
     }else if(action==='quiz-next'&&quiz?.correct){
       if(quiz.index===COMPUTER_CHALLENGES.length-1){quiz.finished=true;stamp('computer');notice='Computer explorer complete. You earned a learning stamp.';focus='.disc-challenge [data-disc-action="tab"][data-value="network"]';}
-      else{quiz={index:quiz.index+1,correct:false,feedback:'',finished:false};notice=COMPUTER_CHALLENGES[quiz.index].question;focus=`[data-disc-action="part"][data-value="${selectedPart}"]`;}
+      else{quiz={index:quiz.index+1,correct:false,feedback:'',finished:false};revealQuizQuestion(selectedPart,COMPUTER_CHALLENGES[quiz.index].question);return;}
     }else if(action==='network-case'){
       if(!networkStates.has(value))return;networkId=value;notice=NETWORK_CASES.find(item=>item.id===value).intro;
     }else if(action==='network-node'){

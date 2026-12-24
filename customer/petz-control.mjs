@@ -111,12 +111,28 @@ document.addEventListener('fullscreenchange', () => {
   fullscreen.textContent = document.fullscreenElement === playpen ? 'Exit fullscreen' : 'Fullscreen';
 });
 
-launch.addEventListener('click', async () => {
+launch.addEventListener('click', async event => {
   if (loading) return;
   if (session) {
     launch.disabled = true;
     session.stop();
     return;
+  }
+  if (['2', '3', '4', 'oddballz'].includes(edition?.toLowerCase())) {
+    tell('That Petz edition is not available on this page.');
+    return;
+  }
+  let returnFocus = edition !== '5' && event.detail === 0 && document.activeElement === launch;
+  const focusScope = returnFocus ? new AbortController() : null;
+  if (focusScope) {
+    const cancelReturn = () => { returnFocus = false; };
+    const scope = {signal: focusScope.signal};
+    document.addEventListener('focusin', event => {
+      if (event.target !== launch) cancelReturn();
+    }, scope);
+    window.addEventListener('blur', cancelReturn, scope);
+    window.addEventListener('hashchange', cancelReturn, scope);
+    document.addEventListener('visibilitychange', cancelReturn, scope);
   }
   loading = true;
   launch.disabled = true;
@@ -173,6 +189,10 @@ launch.addEventListener('click', async () => {
     });
   } catch (error) {
     reset(error instanceof Error ? error.message : 'Catz could not open.');
+    if (returnFocus && document.activeElement === document.body && document.hasFocus()
+      && launch.isConnected && launch.getClientRects().length) launch.focus({preventScroll: true});
+  } finally {
+    focusScope?.abort();
   }
 });
 

@@ -6,6 +6,42 @@ on:
       - 'native/**'
       - 'assets/inta-brand/**'
       - 'desktop/**'
+      - 'tests/test_desktop_release_transaction.py'
+      - 'tests/verify_desktop_report_formatters.ps1'
+      - 'tests/verify_desktop_startup_dialog.ps1'
+      - 'tests/test_desktop_main_verification.py'
+      - 'tests/verify_mobile_draft_review.ps1'
+      - 'tests/verify_search_selection.ps1'
+      - 'tests/verify_cleanup_selection.ps1'
+      - 'tests/verify_development_updates.ps1'
+      - 'tests/verify_integrated_state.ps1'
+      - 'tests/verify_optimization_selection.ps1'
+      - 'tests/verify_console_address.ps1'
+      - 'tests/verify_checkpoint_selection.ps1'
+      - 'tests/test_rescue_devices.py'
+      - 'tests/INTA.WorkbenchMaintenance.Proof/**'
+      - 'tests/INTA.WorkbenchFirewallReview.Proof/**'
+      - 'agent/**'
+      - 'data/tools.json'
+      - '.github/workflows/inta-desktop-release.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'native/**'
+      - 'assets/inta-brand/**'
+      - 'desktop/**'
+      - 'tests/test_desktop_release_transaction.py'
+      - 'tests/verify_desktop_report_formatters.ps1'
+      - 'tests/verify_desktop_startup_dialog.ps1'
+      - 'tests/test_desktop_main_verification.py'
+      - 'tests/verify_mobile_draft_review.ps1'
+      - 'tests/verify_search_selection.ps1'
+      - 'tests/verify_cleanup_selection.ps1'
+      - 'tests/verify_development_updates.ps1'
+      - 'tests/verify_integrated_state.ps1'
+      - 'tests/verify_optimization_selection.ps1'
+      - 'tests/verify_console_address.ps1'
+      - 'tests/verify_checkpoint_selection.ps1'
       - 'tests/test_rescue_devices.py'
       - 'tests/INTA.WorkbenchMaintenance.Proof/**'
       - 'tests/INTA.WorkbenchFirewallReview.Proof/**'
@@ -23,12 +59,142 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Verify the exact workflow event checkout
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $commit = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -or $env:GITHUB_SHA -notmatch '^[0-9a-f]{40}$' -or $commit -cne $env:GITHUB_SHA) {
+            throw 'The Windows fixture must exercise exactly the workflow event revision.'
+          }
+          $tree = (git rev-parse 'HEAD^{tree}').Trim()
+          if ($LASTEXITCODE -or $tree -notmatch '^[0-9a-f]{40}$') {
+            throw 'Could not identify the tested Windows tree.'
+          }
+          Write-Output "Checkout $commit tree $tree"
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
         with:
           dotnet-version: '10.0.x'
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
+      - name: Verify Mobile draft review callback ownership
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($PSVersionTable.PSEdition -ne 'Core' -or $PSVersionTable.PSVersion.Major -lt 7) {
+            throw 'The inert draft review proof requires PowerShell 7 or newer.'
+          }
+          $result = @( & ./tests/verify_mobile_draft_review.ps1 )
+          $expected = 'PASS: superseded and cancelled pickers, view changes, errors, close, active retry and display order. Inert labels only.'
+          if ($result.Count -ne 1 -or -not [string]::Equals([string]$result[0], $expected, [StringComparison]::Ordinal)) {
+            throw 'The inert draft review proof did not emit its expected result.'
+          }
+          Write-Output $result[0]
+      - name: Verify Workbench search invalidation with inert records
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($PSVersionTable.PSEdition -ne 'Core' -or $PSVersionTable.PSVersion.Major -lt 7) {
+            throw 'The inert Workbench search proof requires PowerShell 7 or newer.'
+          }
+          $result = @( & ./tests/verify_search_selection.ps1 )
+          $expected = 'PASS: immediate invalidation, one read per burst, reverse success/failure, late detail, clear / Escape, empty, retry, navigation, explicit record'
+          if ($result.Count -ne 1 -or -not [string]::Equals([string]$result[0], $expected, [StringComparison]::Ordinal)) {
+            throw 'The inert Workbench search proof did not emit its expected result.'
+          }
+          Write-Output $result[0]
+      - name: Verify cleanup review selection with inert records
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($PSVersionTable.PSEdition -ne 'Core' -or $PSVersionTable.PSVersion.Major -lt 7) {
+            throw 'The inert cleanup review proof requires PowerShell 7 or newer.'
+          }
+          $result = @( & ./tests/verify_cleanup_selection.ps1 )
+          $expected = 'PASS: deferred lookups, three eligibility states, selector arrows, empty result, six failure/retry paths and A-B-A. No cleanup actions.'
+          if ($result.Count -ne 1 -or -not [string]::Equals([string]$result[0], $expected, [StringComparison]::Ordinal)) {
+            throw 'The inert cleanup review proof did not emit its expected result.'
+          }
+          Write-Output $result[0]
+      - name: Verify obsolete development update offers with inert callbacks
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($PSVersionTable.PSEdition -ne 'Core' -or $PSVersionTable.PSVersion.Major -lt 7) {
+            throw 'The inert development update proof requires PowerShell 7 or newer.'
+          }
+          $result = @( & ./tests/verify_development_updates.ps1 )
+          $expected = 'PASS: matched, removed, invalid, superseded and disposed update offers; no process or live watcher.'
+          if ($result.Count -ne 1 -or -not [string]::Equals([string]$result[0], $expected, [StringComparison]::Ordinal)) {
+            throw 'The inert development update proof did not emit its expected result.'
+          }
+          Write-Output $result[0]
+      - name: Verify isolated native integration test state
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($PSVersionTable.PSEdition -ne 'Core' -or $PSVersionTable.PSVersion.Major -lt 7) {
+            throw 'The inert integrated state proof requires PowerShell 7 or newer.'
+          }
+          $result = @( & ./tests/verify_integrated_state.ps1 )
+          $expected = 'PASS: 24 isolated preflight and launch-boundary cases; caller state, diagnostics and start arguments preserved.'
+          if ($result.Count -ne 1 -or -not [string]::Equals([string]$result[0], $expected, [StringComparison]::Ordinal)) {
+            throw 'The inert integrated state proof did not emit its expected result.'
+          }
+          Write-Output $result[0]
+      - name: Verify Optimization detail ownership with inert records
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($PSVersionTable.PSEdition -ne 'Core' -or $PSVersionTable.PSVersion.Major -lt 7) {
+            throw 'The inert Optimization selection proof requires PowerShell 7 or newer.'
+          }
+          $result = @( & ./tests/verify_optimization_selection.ps1 )
+          $expected = 'PASS: existing detail owners, filters, subviews, overlapping profile lists, cancellation, and partial list failure. No diagnostics or changes.'
+          if ($result.Count -ne 1 -or -not [string]::Equals([string]$result[0], $expected, [StringComparison]::Ordinal)) {
+            throw 'The inert Optimization selection proof did not emit its expected result.'
+          }
+          Write-Output $result[0]
+      - name: Verify console address review with inert paste events
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($PSVersionTable.PSEdition -ne 'Core' -or $PSVersionTable.PSVersion.Major -lt 7) {
+            throw 'The inert console review proof requires PowerShell 7 or newer.'
+          }
+          $result = @( & ./tests/verify_console_address.ps1 )
+          $expected = 'PASS: exact console review, raw host and port, UTF-8 budget, paste replacement/refusal and final recheck. No clipboard or network.'
+          if ($result.Count -ne 1 -or -not [string]::Equals([string]$result[0], $expected, [StringComparison]::Ordinal)) {
+            throw 'The inert console review proof did not emit its expected result.'
+          }
+          Write-Output $result[0]
+      - name: Verify checkpoint selection and history with inert records
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($PSVersionTable.PSEdition -ne 'Core' -or $PSVersionTable.PSVersion.Major -lt 7) {
+            throw 'The inert checkpoint selection proof requires PowerShell 7 or newer.'
+          }
+          $result = @( & ./tests/verify_checkpoint_selection.ps1 )
+          $expected = 'PASS: pending, failed, empty and cancelled library; mapped and read-only history; reverse results and errors. Labels only, no operations.'
+          if ($result.Count -ne 1 -or -not [string]::Equals([string]$result[0], $expected, [StringComparison]::Ordinal)) {
+            throw 'The inert checkpoint selection proof did not emit its expected result.'
+          }
+          Write-Output $result[0]
+      - name: Verify staged Desktop checksums, retry and collisions on Windows PowerShell 5.1
+        shell: powershell
+        env:
+          INTA_TRANSACTION_TEST_PS51: '1'
+        run: |
+          @'
+          import unittest
+          suite = unittest.defaultTestLoader.discover("tests", pattern="test_desktop_release_transaction.py")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if not result.wasSuccessful() or result.skipped or result.testsRun < 3:
+              raise SystemExit(1)
+          '@ | python -B -
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Verify read-only Rescue device discovery
         run: python -B -m unittest discover -s tests -p test_rescue_devices.py -v
       - name: Verify the shared Workbench maintenance model
@@ -47,10 +213,16 @@ jobs:
           $manifest = Get-Content (Join-Path $copy 'base/manifest.json') -Raw | ConvertFrom-Json
           & (Join-Path $copy 'INTA Verify.exe') (Join-Path $copy 'base') $manifest.sourceDigest
           if ($LASTEXITCODE) { throw 'Extracted payload failed verification' }
+          tests/verify_desktop_startup_dialog.ps1 -DisposablePortableZip (Join-Path $out 'INTA-Desktop-portable-x64.zip')
           $env:INTA_DATA_DIR = Join-Path $env:RUNNER_TEMP 'inta-case-fixture'
           native/release/verify-workspace.ps1 -Executable (Join-Path $copy 'base/inta-desktop.exe')
           native/workbench/desktop/verify-maintenance-ui.ps1 -Executable (Join-Path $copy 'base/inta-desktop.exe')
           $package = Join-Path $out 'INTA-Desktop-x64.msi'
+          $programs = [Environment]::GetFolderPath([Environment+SpecialFolder]::Programs, [Environment+SpecialFolderOption]::DoNotVerify)
+          if ([string]::IsNullOrWhiteSpace($programs)) { throw 'The runner has no current-user Programs folder.' }
+          if (Test-Path -LiteralPath (Join-Path $programs 'INTA Desktop.lnk')) {
+            throw 'The installed fixture requires a fresh Start menu shortcut.'
+          }
           $install = Start-Process msiexec.exe -WindowStyle Hidden -ArgumentList "/i `"$package`" /qn /norestart" -PassThru -Wait
           if ($install.ExitCode) { throw "MSI install failed: $($install.ExitCode)" }
           try {
@@ -58,9 +230,12 @@ jobs:
             $env:INTA_DATA_DIR = Join-Path $env:RUNNER_TEMP 'inta-installed-case-fixture'
             $result = & (Join-Path $app 'inta.exe') capabilities | ConvertFrom-Json
             if (!$result.ok) { throw 'Installed capability discovery failed' }
-            native/release/verify-installed-workspace.ps1 -InstallRoot $app -VerifiedPortableRoot $copy
+            native/release/verify-installed-workspace.ps1 -InstallRoot $app -VerifiedPortableRoot $copy -VerifyStartMenuShortcut
             native/workbench/desktop/verify-maintenance-ui.ps1 -Executable (Join-Path $app 'INTA Desktop.exe')
           } finally {
             $uninstall = Start-Process msiexec.exe -WindowStyle Hidden -ArgumentList "/x `"$package`" /qn /norestart" -PassThru -Wait
             if ($uninstall.ExitCode) { throw "MSI uninstall failed: $($uninstall.ExitCode)" }
           }
+      - name: Verify diagnostic report formatters without launching Workbench
+        shell: powershell
+        run: ./tests/verify_desktop_report_formatters.ps1
