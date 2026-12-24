@@ -183,7 +183,70 @@ static async Task VerifyStorageReceiptFields()
         }
         catch (Exception error) when (error is JsonException or InvalidDataException) { }
     }
+    var mixed = empty with
+    {
+        EntriesScanned = 5, FilesScanned = 2, LogicalBytes = 13, OlderFiles = 1, OlderLogicalBytes = 4,
+        EntryLimitReached = true, ReadErrors = 1, DepthLimitedDirectories = 1,
+        SpecialEntriesSkipped = 1, Partial = true
+    };
+    Require(FolderSnapshot.Parse(JsonSerializer.Serialize(mixed, web), 7, 5, false) == mixed,
+        "Mixed partial observations still preserve complete aggregate evidence");
+    string summary = mixed.Summary();
+    Require(summary.StartsWith("Partial preview:") &&
+        summary.Contains("Entry limit reached (5)") &&
+        summary.Contains("Some entries could not be read.") &&
+        summary.Contains("Depth limit reached.") &&
+        summary.Contains("Special entries were skipped."),
+        "Each applicable coverage warning remains visible");
+    var mixedAllocation = mixed with { Allocation = partialAllocation.Finish(true) };
+    Require(FolderSnapshot.Parse(JsonSerializer.Serialize(mixedAllocation, web), 7, 5, true) == mixedAllocation
+        && mixedAllocation.Summary().Contains("Disk allocation could not be fully measured.")
+        && mixedAllocation.Summary().Contains("Some entries could not be read."),
+        "Allocation limits are disclosed alongside traversal limits");
+    var specialOnly = empty with { EntriesScanned = 1, SpecialEntriesSkipped = 1 };
+    Require(FolderSnapshot.Parse(JsonSerializer.Serialize(specialOnly, web), 7, 5, false) == specialOnly
+        && specialOnly.Summary().Contains("Special entries were skipped."),
+        "The provider excludes special entries from traversal Partial; Desktop still discloses them");
+
+    FolderSnapshot[] inconsistent = [
+        empty with { EntriesScanned = -1 },
+        empty with { EntriesScanned = 6 },
+        empty with { FilesScanned = -1 },
+        empty with { LogicalBytes = -1 },
+        empty with { OlderFiles = -1 },
+        empty with { OlderLogicalBytes = -1 },
+        empty with { SpecialEntriesSkipped = -1 },
+        empty with { ReadErrors = -1 },
+        empty with { DepthLimitedDirectories = -1 },
+        empty with { FilesScanned = 1 },
+        empty with { EntriesScanned = 1, FilesScanned = 1, SpecialEntriesSkipped = 1 },
+        empty with { EntriesScanned = 1, SpecialEntriesSkipped = Int32.MaxValue, DepthLimitedDirectories = Int32.MaxValue, Partial = true },
+        mixed with { OlderFiles = 3 },
+        mixed with { OlderLogicalBytes = 14 },
+        mixed with { OlderFiles = 2 },
+        empty with { LogicalBytes = 1 },
+        mixed with { OlderFiles = 0 },
+        empty with { ReadErrors = 2, Partial = true },
+        empty with { EntryLimitReached = true, Partial = true },
+        mixed with { Partial = false },
+        empty with { Partial = true },
+        empty with { ObservedAt = DateTimeOffset.UnixEpoch.ToOffset(TimeSpan.FromHours(1)) }
+    ];
+    foreach (var invalid in inconsistent)
+    {
+        try
+        {
+            FolderSnapshot.Parse(JsonSerializer.Serialize(invalid, web), 7, 5, false);
+            throw new InvalidOperationException("Inconsistent native storage totals passed.");
+        }
+        catch (InvalidDataException) { }
+    }
     var preview = new StoragePreviewState();
+    await preview.ScanAsync(_ => FolderSnapshot.Parse(JsonSerializer.Serialize(mixed with { Partial = false }, web), 7, 5, false));
+    Require(preview.Result is null && preview.Status == "Could not preview the selected local folder.",
+        "Contradictory totals cannot appear as a successful preview");
+    Console.WriteLine("PASS: Storage receipt aggregate relationships and combined coverage warnings.");
+
     const string bare = """{"schemaVersion":1,"resultType":"storage-preview","minimumAgeDays":7,"entryLimit":5}""";
     await preview.ScanAsync(_ => FolderSnapshot.Parse(bare, 7, 5, false));
     Require(preview.Result is null && preview.Status == "Could not preview the selected local folder.",
