@@ -1391,6 +1391,43 @@ public final class OfflineJobAcceptance extends Instrumentation {
                     && node.getLiveRegion() == View.ACCESSIBILITY_LIVE_REGION_POLITE,
                     "service handoff result is not a polite native live region");
         });
+        verifyServiceHandoffRecreation(activity, recorded);
+    }
+
+    // Block the accepted output immediately before a provider would return
+    // its stream, recreate the real Activity, and then refuse the synthetic
+    // output. No actual document, client report or user account is touched.
+    private void verifyServiceHandoffRecreation(Activity activity, long recorded) throws Exception {
+        Uri uri = Uri.parse("content://com.inta.mobile.test.stalled/handoff-write");
+        var resolver = getTargetContext().getContentResolver();
+        require(resolver.call(uri, "prepare", null, null).getInt("opens") == 0,
+                "service handoff output fixture not fresh");
+        IntentFilter create = new IntentFilter(Intent.ACTION_CREATE_DOCUMENT, "text/plain");
+        create.addCategory(Intent.CATEGORY_OPENABLE);
+        var monitor = addMonitor(create, new ActivityResult(Activity.RESULT_OK, new Intent().setData(uri)), true);
+        try {
+            press(activity, "Review handoff export");
+            clickDialog("Choose save location", "android:id/button1");
+            awaitDiagnostic("service export output entered", () -> resolver.call(uri, "state", null, null).getInt("opens") == 1);
+            require(monitor.getHits() == 1 && !enabled(activity, "Review handoff export"),
+                    "service export was not pending at recreation");
+            Activity replacement = recreateLiteralDraft(activity);
+            require(!enabled(replacement, "Review handoff export"),
+                    "replacement offered another export while provider still pending");
+            resolver.call(uri, "release", null, null);
+            find(replacement, "Completed. Review recorded time before billing.", false);
+            String refused = "Export failed. Check the chosen destination before retrying.";
+            TextView warning = find(replacement, refused, false);
+            runOnMainSync(() -> require(warning.isShown()
+                    && warning.getAccessibilityLiveRegion() == View.ACCESSIBILITY_LIVE_REGION_POLITE,
+                    "replacement lost the confirmed service handoff failure"));
+            require(enabled(replacement, "Review handoff export") && seconds(replacement) == recorded
+                    && resolver.call(uri, "state", null, null).getInt("opens") == 1
+                    && monitor.getHits() == 1, "recreated service export replayed or altered recorded time");
+        } finally {
+            resolver.call(uri, "release", null, null);
+            removeMonitor(monitor);
+        }
     }
 
     private void verifyTextExport(Activity activity, String button, String completed,
