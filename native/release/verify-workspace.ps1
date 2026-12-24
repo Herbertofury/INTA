@@ -7,16 +7,40 @@ if (Test-Path -LiteralPath (Join-Path $folder 'state/maintenance-view.v1')) {
     throw 'First-launch proof requires a freshly extracted fixture without a saved navigation preference.'
 }
 $window = $null
+$workspaceHandle = [IntPtr]::Zero
 $p = Start-Process -FilePath $app -WorkingDirectory $folder -PassThru
 $condition = [Windows.Automation.PropertyCondition]
 $scope = [Windows.Automation.TreeScope]::Descendants
+# Probe only the exact child process and its original main window. A transient
+# stale UI Automation peer is not evidence that a control exists.
+function Read-OwnedWorkspace {
+    $handle = $p.MainWindowHandle
+    if ($handle -eq [IntPtr]::Zero) { return }
+    if ($script:workspaceHandle -ne [IntPtr]::Zero -and $handle -ne $script:workspaceHandle) {
+        throw "Workspace main handle changed: PID=$($p.Id), original=$script:workspaceHandle, current=$handle"
+    }
+    try {
+        $root = [Windows.Automation.AutomationElement]::FromHandle($handle)
+        if ($null -eq $root) { return }
+        $identity = $root.Current
+        if ($identity.ProcessId -ne $p.Id -or [IntPtr]$identity.NativeWindowHandle -ne $handle) {
+            throw "Workspace UI Automation root did not belong to PID=$($p.Id), HWND=$handle"
+        }
+        if ($identity.Name -cne 'INTA Desktop') { throw "Unexpected process-owned window: $($identity.Name)" }
+        $root
+    } catch [Windows.Automation.ElementNotAvailableException] { return }
+}
 function Identified([string]$Id) {
-    if ($null -ne $window) {
-        $window.FindFirst($scope,$condition::new([Windows.Automation.AutomationElement]::AutomationIdProperty,$Id))
+    if ($null -ne $script:window) {
+        $script:window.FindFirst($scope,$condition::new([Windows.Automation.AutomationElement]::AutomationIdProperty,$Id))
     }
 }
 function Describe-Workspace {
-    if ($null -eq $window) { return ('main window not captured, HWND=' + $p.MainWindowHandle) }
+    $p.Refresh()
+    $identity = "PID=$($p.Id), original HWND=$script:workspaceHandle, current HWND=$($p.MainWindowHandle)"
+    try { $script:window = Read-OwnedWorkspace } catch { return "$identity; root error=$($_.Exception.Message)" }
+    if ($null -eq $script:window) { return "$identity; main window not captured" }
+    $identity += "; root title='$($script:window.Current.Name)', offscreen=$($script:window.Current.IsOffscreen)"
     $observations = foreach ($id in @('WorkspaceHeading', 'WorkspaceStatus')) {
         try {
             $entry = Identified $id
@@ -34,14 +58,24 @@ function Describe-Workspace {
             $observations += "Selection='$($names -join ', ')'"
         }
     } catch { $observations += "Selection=(UI Automation unavailable: $($_.Exception.GetType().Name))" }
-    $observations -join '; '
+    $identity + '; ' + ($observations -join '; ')
 }
 function Wait-For([scriptblock]$Read, [string]$Description, [switch]$FixedTimeoutMessage) {
     $until = [DateTime]::UtcNow.AddSeconds(30)
     do {
         $p.Refresh()
         if ($p.HasExited) { throw "Desktop exited before $Description with $($p.ExitCode)" }
-        $value = & $Read
+        $value = $null
+        try {
+            if ($script:workspaceHandle -eq [IntPtr]::Zero) { $value = & $Read }
+            else {
+                $script:window = Read-OwnedWorkspace
+                if ($null -ne $script:window) { $value = & $Read }
+            }
+        } catch [Windows.Automation.ElementNotAvailableException] {
+            # Retry only the read under the original deadline, never a UI action.
+            $value = $null
+        }
         if ($FixedTimeoutMessage -and [DateTime]::UtcNow -ge $until) { break }
         if ($value) { return $value }
         Start-Sleep -Milliseconds 150
@@ -50,14 +84,13 @@ function Wait-For([scriptblock]$Read, [string]$Description, [switch]$FixedTimeou
     throw "Timed out waiting for $Description. $(Describe-Workspace)"
 }
 try {
-    $window = Wait-For {
-        if ($p.MainWindowHandle -ne [IntPtr]::Zero) {
-            [Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
-        }
-    } 'the original workspace'
-    if ($window.Current.Name -ne 'INTA Desktop') { throw "Unexpected window: $($window.Current.Name)" }
+    $window = Wait-For { Read-OwnedWorkspace } 'the original workspace'
+    $workspaceHandle = [IntPtr]$window.Current.NativeWindowHandle
+    Write-Host "Captured original Workspace PID=$($p.Id), HWND=$workspaceHandle"
     function Named([string]$Name) {
-        $window.FindFirst($scope,$condition::new([Windows.Automation.AutomationElement]::NameProperty,$Name))
+        if ($null -ne $script:window) {
+            $script:window.FindFirst($scope,$condition::new([Windows.Automation.AutomationElement]::NameProperty,$Name))
+        }
     }
     $null = Wait-For {
         $currentHeading = Identified 'WorkspaceHeading'
@@ -90,9 +123,24 @@ try {
     foreach ($name in @('Appearance Studio','Open offline hub','Scenarios','Local AI','Managed toolbox','Rescue media')) {
         if (!(Named $name)) { throw "Missing workspace feature: $name" }
     }
-    $diag = Named 'Diagnostics'
+    $diag = Wait-For {
+        $railCondition = [Windows.Automation.AndCondition]::new(
+            $condition::new([Windows.Automation.AutomationElement]::NameProperty,'Workspace navigation'),
+            $condition::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::List))
+        $rail = $script:window.FindFirst($scope,$railCondition)
+        if ($null -ne $rail) {
+            $rowCondition = [Windows.Automation.AndCondition]::new(
+                $condition::new([Windows.Automation.AutomationElement]::NameProperty,'Diagnostics'),
+                $condition::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::ListItem))
+            $row = $rail.FindFirst($scope,$rowCondition)
+            if ($null -ne $row -and $row.Current.IsEnabled) { $row }
+        }
+    } 'the Diagnostics navigation row'
     $diag.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
-    $null = Wait-For { Named 'Capability diagnostics' } 'native diagnostics entry point'
+    $null = Wait-For {
+        $page = Identified 'WorkspaceHeading'
+        if ($null -ne $page -and $page.Current.Name -ceq 'Diagnostics') { Named 'Capability diagnostics' }
+    } 'native diagnostics entry point'
     $null = Wait-For { Named 'Review phone repair draft...' } 'the native Mobile draft review entry point'
     # Windows PowerShell wraps method arguments inside PSObject when invoking
     # reflection directly. Use a typed C# boundary with ordinary string/row values.
