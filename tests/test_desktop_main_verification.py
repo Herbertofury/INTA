@@ -111,6 +111,17 @@ class DesktopMainVerification(unittest.TestCase):
         self.assertIn("Named 'Review phone repair draft...'", script)
         self.assertIn("Verified 7-Zip catalog row HelpText", script)
 
+    def test_checkpoint_selection_fixture_runs_on_pr_and_main(self):
+        for trigger in ("pull_request", "push"):
+            self.assertIn("      - 'tests/verify_checkpoint_selection.ps1'", paths(event(self.source, trigger)))
+        start = self.source.index("      - name: Verify checkpoint selection and history with inert records")
+        end = self.source.index("      - name:", start + 1)
+        block = self.source[start:end]
+        self.assertIn("shell: pwsh", block)
+        self.assertIn("./tests/verify_checkpoint_selection.ps1", block)
+        self.assertIn("Labels only, no operations.", block)
+        self.assertIn("$result.Count -ne 1", block)
+
     def test_exact_event_revision_is_checked_before_fixture(self):
         proof = self.source.index("      - name: Verify the exact workflow event checkout")
         package = self.source.index("      - name: Build a signed fixture and exercise the entire package")

@@ -17,6 +17,7 @@ on:
       - 'tests/verify_integrated_state.ps1'
       - 'tests/verify_optimization_selection.ps1'
       - 'tests/verify_console_address.ps1'
+      - 'tests/verify_checkpoint_selection.ps1'
       - 'tests/test_rescue_devices.py'
       - 'tests/INTA.WorkbenchMaintenance.Proof/**'
       - 'tests/INTA.WorkbenchFirewallReview.Proof/**'
@@ -40,6 +41,7 @@ on:
       - 'tests/verify_integrated_state.ps1'
       - 'tests/verify_optimization_selection.ps1'
       - 'tests/verify_console_address.ps1'
+      - 'tests/verify_checkpoint_selection.ps1'
       - 'tests/test_rescue_devices.py'
       - 'tests/INTA.WorkbenchMaintenance.Proof/**'
       - 'tests/INTA.WorkbenchFirewallReview.Proof/**'
@@ -165,6 +167,19 @@ jobs:
           $expected = 'PASS: exact console review, raw host and port, UTF-8 budget, paste replacement/refusal and final recheck. No clipboard or network.'
           if ($result.Count -ne 1 -or -not [string]::Equals([string]$result[0], $expected, [StringComparison]::Ordinal)) {
             throw 'The inert console review proof did not emit its expected result.'
+          }
+          Write-Output $result[0]
+      - name: Verify checkpoint selection and history with inert records
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($PSVersionTable.PSEdition -ne 'Core' -or $PSVersionTable.PSVersion.Major -lt 7) {
+            throw 'The inert checkpoint selection proof requires PowerShell 7 or newer.'
+          }
+          $result = @( & ./tests/verify_checkpoint_selection.ps1 )
+          $expected = 'PASS: pending, failed, empty and cancelled library; mapped and read-only history; reverse results and errors. Labels only, no operations.'
+          if ($result.Count -ne 1 -or -not [string]::Equals([string]$result[0], $expected, [StringComparison]::Ordinal)) {
+            throw 'The inert checkpoint selection proof did not emit its expected result.'
           }
           Write-Output $result[0]
       - name: Verify staged Desktop checksums, retry and collisions on Windows PowerShell 5.1
