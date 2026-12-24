@@ -75,9 +75,13 @@ def _require_steps(jobs, job_name, run_id, source, required):
         if (job.get("name") != job_name or job.get("head_sha") != source
                 or job.get("run_id") != run_id or job.get("status") != "completed"):
             continue
-        passed = {step.get("name") for step in job.get("steps", [])
-                  if step.get("status") == "completed" and step.get("conclusion") == "success"}
-        if set(required) <= passed:
+        # A required name must identify exactly one step. A set of successful
+        # names alone silently accepts contradictory duplicate step records.
+        steps = job.get("steps", [])
+        matches = [[step for step in steps if step.get("name") == name]
+                   for name in required]
+        if all(len(match) == 1 and match[0].get("status") == "completed"
+               and match[0].get("conclusion") == "success" for match in matches):
             return
     raise ValueError("The selected run did not pass every required verification step")
 
