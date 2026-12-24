@@ -2,10 +2,12 @@
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import struct
 import subprocess
 import sys
+import stat
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -85,3 +87,106 @@ class RecoveryReleaseTests(unittest.TestCase):
                     else:
                         with self.assertRaisesRegex(ValueError, "Unexpected Recovery"):
                             release.verify_recovery(self.iso)
+
+    def test_checksum_regular_replacement_after_selection_is_refused(self):
+        self.write_pair(fixture())
+        original = self.sums.read_bytes()
+        replacement = self.root / "replacement"
+        replacement.write_bytes(original)
+        real_open = os.open
+
+        def replace_before_open(name, flags):
+            self.assertEqual(Path(name), self.sums)
+            os.replace(replacement, self.sums)
+            return real_open(name, flags)
+
+        # Same valid bytes, different selected identity must be refused.
+        with patch.object(release.os, "open", side_effect=replace_before_open):
+            with self.assertRaisesRegex(ValueError, "SHA256SUMS changed before"):
+                release.read_checksum_manifest(self.sums)
+        self.assertEqual(self.sums.read_bytes(), original)
+        self.assertEqual(self.iso.read_bytes(), fixture())
+
+    @unittest.skipUnless(hasattr(os, "mkfifo") and hasattr(os, "O_NONBLOCK"),
+                         "POSIX FIFO replacement fixture")
+    def test_checksum_fifo_replacement_uses_nonblocking_open_and_refuses(self):
+        self.write_pair(fixture())
+        real_open = os.open
+
+        def replace_before_open(name, flags):
+            self.assertEqual(Path(name), self.sums)
+            self.assertTrue(flags & os.O_NONBLOCK, "unsafe blocking FIFO open")
+            self.sums.unlink()
+            os.mkfifo(self.sums)
+            return real_open(name, flags)
+
+        with patch.object(release.os, "open", side_effect=replace_before_open):
+            with self.assertRaisesRegex(ValueError, "regular SHA256SUMS"):
+                release.read_checksum_manifest(self.sums)
+        self.assertTrue(stat.S_ISFIFO(self.sums.lstat().st_mode))
+        self.assertEqual(self.iso.read_bytes(), fixture())
+
+    @unittest.skipUnless(hasattr(os, "O_NOFOLLOW") and os.name == "posix",
+                         "POSIX no-follow fixture")
+    def test_checksum_symlink_replacement_does_not_read_target(self):
+        self.write_pair(fixture())
+        target = self.root / "other"
+        target.write_bytes(self.sums.read_bytes())
+        original = target.read_bytes()
+        real_open = os.open
+
+        def replace_before_open(name, flags):
+            self.assertEqual(Path(name), self.sums)
+            self.assertTrue(flags & os.O_NOFOLLOW)
+            self.sums.unlink()
+            self.sums.symlink_to(target)
+            return real_open(name, flags)
+
+        with patch.object(release.os, "open", side_effect=replace_before_open):
+            with self.assertRaises(OSError):
+                release.read_checksum_manifest(self.sums)
+        self.assertTrue(self.sums.is_symlink())
+        self.assertEqual(target.read_bytes(), original)
+
+    def test_checksum_changed_during_read_is_refused(self):
+        self.write_pair(fixture())
+        before = self.sums.stat()
+        original = self.sums.read_bytes()
+        real_fstat = os.fstat
+        calls = 0
+
+        def modify_after_read(fd):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                self.sums.write_bytes((b"1" if original[:1] == b"0" else b"0") + original[1:])
+                os.utime(self.sums, ns=(before.st_atime_ns, before.st_mtime_ns + 2_000_000_000))
+            return real_fstat(fd)
+
+        with patch.object(release.os, "fstat", side_effect=modify_after_read):
+            with self.assertRaisesRegex(ValueError, "SHA256SUMS changed during"):
+                release.read_checksum_manifest(self.sums)
+        self.assertEqual(calls, 2)
+        self.assertEqual(self.iso.read_bytes(), fixture())
+
+    def test_checksum_path_replaced_after_read_is_refused(self):
+        self.write_pair(fixture())
+        original = self.sums.read_bytes()
+        replacement = self.root / "replacement"
+        replacement.write_bytes(original)
+        real_lstat = Path.lstat
+        calls = 0
+
+        def replace_before_final_stat(path, *args, **kwargs):
+            nonlocal calls
+            if path == self.sums:
+                calls += 1
+                if calls == 2:
+                    os.replace(replacement, self.sums)
+            return real_lstat(path, *args, **kwargs)
+
+        with patch.object(Path, "lstat", replace_before_final_stat):
+            with self.assertRaisesRegex(ValueError, "SHA256SUMS changed during"):
+                release.read_checksum_manifest(self.sums)
+        self.assertEqual(calls, 2)
+        self.assertEqual(self.sums.read_bytes(), original)

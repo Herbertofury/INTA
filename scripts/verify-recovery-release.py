@@ -6,14 +6,17 @@ download directory. This checks bytes and catalog entries, not a live boot.
 """
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import runpy
+import stat
 import sys
 
 
 ROOT = Path(__file__).resolve().parents[1]
 ISO = "inta-rescue-recovery-amd64.iso"
+MANIFEST_LIMIT = 65_536
 
 
 def recovery_pin(creator):
@@ -34,6 +37,41 @@ def recovery_pin(creator):
     return pin
 
 
+def _manifest_identity(info):
+    if (not stat.S_ISREG(info.st_mode)
+            or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+        raise ValueError("Choose a regular SHA256SUMS file, not a link or special file.")
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+
+
+def read_checksum_manifest(path):
+    # Bind the selected regular file to the read descriptor. Nonblocking and
+    # no-follow flags protect the POSIX check/open window from a substituted
+    # FIFO or final-component symlink. General filesystem I/O is not timed.
+    before = path.lstat()
+    identity = _manifest_identity(before)
+    if before.st_size > MANIFEST_LIMIT:
+        raise ValueError("Checksum manifest exceeds 64 KiB.")
+    flags = getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
+    with open(path, "rb", opener=lambda name, mode: os.open(name, mode | flags)) as stream:
+        opened = os.fstat(stream.fileno())
+        if _manifest_identity(opened) != identity:
+            raise ValueError("SHA256SUMS changed before verification.")
+        data = stream.read(MANIFEST_LIMIT + 1)
+        if len(data) > MANIFEST_LIMIT:
+            raise ValueError("Checksum manifest exceeds 64 KiB.")
+        observed = os.fstat(stream.fileno())
+        # ctime can differ between path and descriptor APIs on Windows;
+        # compare it only between like observations.
+        if (len(data) != opened.st_size or _manifest_identity(observed) != identity
+                or opened.st_ctime_ns != observed.st_ctime_ns):
+            raise ValueError("SHA256SUMS changed during verification.")
+    after = path.lstat()
+    if _manifest_identity(after) != identity or before.st_ctime_ns != after.st_ctime_ns:
+        raise ValueError("SHA256SUMS changed during verification.")
+    return data
+
+
 def verify_recovery(path):
     if path.name != ISO:
         raise ValueError(f"Choose the original {ISO}, not a full Rescue or Windows PE ISO.")
@@ -43,10 +81,7 @@ def verify_recovery(path):
 
     creator = runpy.run_path(str(ROOT / "media/inta-media.py"))
     pin = recovery_pin(creator)
-    with sums.open("rb") as stream:
-        data = stream.read(65_537)
-    if len(data) > 65_536:
-        raise ValueError("Checksum manifest exceeds 64 KiB.")
+    data = read_checksum_manifest(sums)
     expected = creator["expected_digest"](data.decode("ascii"), ISO)
     if expected != pin["sha256"]:
         raise ValueError("SHA256SUMS differs from the approved Recovery release.")
