@@ -149,7 +149,7 @@ export function enhanceChoice(native,items,{label,placeholder='Type to search',a
     if(event.key==='Enter'&&open){
       event.preventDefault();event.stopPropagation();
       const service=originalId==='request-service';
-      if(service&&(event.isComposing||event.keyCode===229))return;
+      if(event.isComposing||event.keyCode===229)return;
       if(current[index])choose(current[index].value);
       else if(allowCustom&&tidy(field.value))choose(tidy(field.value));
       else if(service&&current.length===1){
