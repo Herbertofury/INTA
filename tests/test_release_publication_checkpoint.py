@@ -37,14 +37,17 @@ class ReleasePublicationCheckpointTests(unittest.TestCase):
     def invoke_checkpoint(self, phase, release, tag_source, payloads=None, *, expected_error=None,
                           remote_payloads=None, reads=None, require_stream=True, local_sizes=None,
                           final_release=mock.sentinel.same, final_tag_source=mock.sentinel.same,
-                          expected_paths=None):
+                          expected_paths=None, fill_size=True):
         main = runpy.run_path(str(SCRIPT))["main"]
 
         def with_fixture_ids(value):
             if phase != "after" or not isinstance(value, dict) or "assets" not in value:
                 return value
             return {"id": 100, **value, "assets": [
-                {"id": 200 + (FILES.index(row["name"]) if row["name"] in FILES else 10), **row}
+                {"id": 200 + (FILES.index(row["name"]) if row["name"] in FILES else 10),
+                 **({"size": len(payloads[row["name"]])}
+                    if fill_size and payloads is not None and row["name"] in payloads else {}),
+                 **row}
                 for row in value["assets"]
             ]}
 
@@ -280,6 +283,54 @@ class ReleasePublicationCheckpointTests(unittest.TestCase):
                                            remote_payloads={**payloads, first: bad}, reads=reads, require_stream=False)
                 self.assertEqual(set(reads["remote"]), {first})
                 self.assertTrue(reads["remote"][first].closed)
+
+    def test_after_refuses_contradictory_asset_metadata_before_remote_read(self):
+        payloads = {name: b"fixture-" + name.encode() for name in FILES}
+        prefix = f"https://github.com/{REPO}/releases/download/{TAG}/"
+        rows = [{"name": name, "browser_download_url": prefix + name,
+                 "size": len(payloads[name]),
+                 "digest": "sha256:" + hashlib.sha256(payloads[name]).hexdigest()}
+                for name in FILES]
+        calls = ["git/ref/heads/main", "releases/tags/" + TAG, "git/ref/tags/" + TAG]
+        for label, change, remove, error in (
+            ("missing size", {}, "size", "size"),
+            ("null size", {"size": None}, None, "size"),
+            ("boolean size", {"size": True}, None, "size"),
+            ("float size", {"size": float(len(payloads[FILES[0]]))}, None, "size"),
+            ("string size", {"size": str(len(payloads[FILES[0]]))}, None, "size"),
+            ("negative size", {"size": -1}, None, "size"),
+            ("wrong size", {"size": len(payloads[FILES[0]]) + 1}, None, "size"),
+            ("wrong digest", {"digest": "sha256:" + "0" * 64}, None, "digest"),
+            ("malformed digest", {"digest": "sha256:xyz"}, None, "digest"),
+            ("empty digest", {"digest": ""}, None, "digest"),
+            ("boolean digest", {"digest": False}, None, "digest"),
+        ):
+            with self.subTest(label=label):
+                first = {**rows[0], **change}
+                if remove:
+                    del first[remove]
+                release = {"draft": False, "html_url": URL, "assets": [first, *rows[1:]]}
+                reads = {"local": {}, "remote": {}}
+                self.invoke_checkpoint("after", release, SOURCE, payloads,
+                    expected_error=rf"Release asset {error} metadata differs",
+                    expected_paths=calls, reads=reads, fill_size=False)
+                self.assertEqual(reads["remote"], {})
+
+    def test_after_accepts_exact_size_empty_files_and_unavailable_digest(self):
+        payloads = {name: b"fixture-" + name.encode() for name in FILES}
+        payloads[FILES[0]] = b""
+        prefix = f"https://github.com/{REPO}/releases/download/{TAG}/"
+        rows = [{"name": name, "browser_download_url": prefix + name,
+                 "size": len(payloads[name]),
+                 "digest": "sha256:" + hashlib.sha256(payloads[name]).hexdigest()}
+                for name in FILES]
+        del rows[1]["digest"]
+        rows[2]["digest"] = None
+        rows[3]["digest"] = "sha256:" + hashlib.sha256(payloads[FILES[3]]).hexdigest().upper()
+        release = {"draft": False, "html_url": URL, "assets": rows}
+        report, _ = self.invoke_checkpoint("after", release, SOURCE, payloads, fill_size=False)
+        self.assertEqual([(row["bytes"], row["sha256"]) for row in report["assets"]],
+                         [(len(payloads[name]), hashlib.sha256(payloads[name]).hexdigest()) for name in FILES])
 
     def test_after_preserves_final_local_size_check(self):
         payloads = {name: b"fixture-" + name.encode() for name in FILES}
