@@ -32,6 +32,8 @@ import android.widget.TextView;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Locale;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
@@ -78,6 +80,7 @@ public final class JobActivity extends Activity {
     private Button timelineRecord, timelineHistory;
     private JobTimeline timeline;
     private boolean timelineSaving, timelineFailed;
+    private TimelineReceipt timelineReceipt;
     private JobStore store;
     private JobTimer state;
     private int boot;
@@ -146,7 +149,10 @@ public final class JobActivity extends Activity {
         LinearLayout timelineCard = card(body);
         heading(timelineCard, "PC status", 21);
         label(timelineCard, JobTimeline.CONNECTION, 14, ACCENT, true);
+        Object receipt = getLastNonConfigurationInstance();
+        if (receipt instanceof TimelineReceipt) timelineReceipt = (TimelineReceipt) receipt;
         timelineSummary = label(timelineCard, "Opening local timeline…", 15, WHITE, false);
+        timelineSummary.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         timelineTime = label(timelineCard, "", 13, MUTED, false);
         timelineRecord = button(timelineCard, "Record PC status", this::chooseTimelineStatus);
         timelineHistory = button(timelineCard, "View PC status history", this::showTimeline);
@@ -247,11 +253,39 @@ public final class JobActivity extends Activity {
         });
     }
 
+    // Retain only an outcome and the identity of the previously displayed
+    // history. No observation, retry request or Activity survives recreation.
+    private static final class TimelineReceipt {
+        final byte[] previous;
+        volatile boolean failed;
+        TimelineReceipt(String job, JobTimeline history) { previous = revision(job, history); }
+        static byte[] revision(String job, JobTimeline history) {
+            try {
+                MessageDigest hash = MessageDigest.getInstance("SHA-256");
+                hash.update(job.getBytes(StandardCharsets.UTF_8));
+                hash.update((byte) 0);
+                for (JobTimeline.Entry entry : history.newestFirst) {
+                    hash.update((byte) entry.status.code);
+                    for (int shift = 56; shift >= 0; shift -= 8) hash.update((byte) (entry.recordedAt >>> shift));
+                }
+                return hash.digest();
+            } catch (NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
+        }
+    }
+
+    @Override public Object onRetainNonConfigurationInstance() { return timelineReceipt; }
+
     private void renderTimeline() {
+        if (book != null && !timelineSaving && timelineReceipt != null
+                && (!timelineReceipt.failed || timeline == null || !MessageDigest.isEqual(timelineReceipt.previous,
+                    TimelineReceipt.revision(book.current, timeline)))) {
+            timelineReceipt = null;
+        }
+        String warning = timelineReceipt == null ? "" : "Could not save a new status. ";
         timelineRecord.setEnabled(timeline != null && !timelineSaving && !timelineFailed);
         timelineHistory.setEnabled(timeline != null && !timeline.newestFirst.isEmpty());
         timelineSummary.setText(timelineFailed ? "This job’s saved timeline could not be read. It was not changed."
-                : timelineSaving ? "Saving status on this phone…" : timeline != null ? timeline.summary()
+                : timelineSaving ? "Saving status on this phone…" : timeline != null ? warning + timeline.summary()
                 : failed ? "Local timeline unavailable." : "Opening local timeline…");
         timelineTime.setText(timeline == null || timeline.newestFirst.isEmpty() ? ""
                 : "Phone time: " + timeline.newestFirst.get(0).time());
@@ -272,6 +306,8 @@ public final class JobActivity extends Activity {
         if (timeline == null || timelineSaving || timelineFailed) return;
         final var path = book.directory().resolve(JobTimeline.FILE);
         final long recordedAt = System.currentTimeMillis();
+        TimelineReceipt receipt = new TimelineReceipt(book.current, timeline);
+        timelineReceipt = receipt;
         timelineSaving = true;
         renderTimeline();
         updateHandoff();
@@ -279,6 +315,9 @@ public final class JobActivity extends Activity {
             JobTimeline updated = null;
             try { updated = JobTimeline.append(path, status, recordedAt); }
             catch (IOException ignored) { /* Leave the last confirmed record intact. */ }
+            // The replacement screen loads on this same serial queue. Publish
+            // the result before any replacement can read the job, not in the old UI callback.
+            receipt.failed = updated == null;
             final JobTimeline committed = updated;
             ui.post(() -> {
                 if (isDestroyed()) return;
@@ -286,7 +325,6 @@ public final class JobActivity extends Activity {
                 if (committed != null) timeline = committed;
                 renderTimeline();
                 updateHandoff();
-                if (committed == null) timelineSummary.setText("Could not save a new status. " + timeline.summary());
             });
         });
     }

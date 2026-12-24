@@ -47,6 +47,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
         String evidence = "";
         try {
             if ("interrupted-billing".equals(stage)) seedInterruptedBilling();
+            java.nio.file.Path timelineFixture = "jobs-timeline-save-failure".equals(stage) ? seedTimelineFailureJob() : null;
             Activity activity = startActivitySync(new Intent()
                 .setClassName(getTargetContext(), "diagnostic-import".equals(stage)
                     ? "com.inta.mobile.DiagnosticHandoffActivity" : stage.startsWith("draft")
@@ -103,6 +104,9 @@ public final class OfflineJobAcceptance extends Instrumentation {
                     require(repairJobsHeadingVerified, "Repair jobs heading assertion did not run");
                     evidence = "Native Repair jobs title verified as a plain accessibility heading.\n";
                 }
+            } else if ("jobs-timeline-save-failure".equals(stage)) {
+                verifyTimelineSaveFailure(activity, timelineFixture);
+                evidence = "Native timeline save failure: denied write, unchanged prior bytes, recreated warning, explicit retry confirmed.\n";
             } else if (stage.startsWith("jobs-")) {
                 verifyJobSwitch(activity);
             } else if ("optics".equals(stage)) {
@@ -268,6 +272,92 @@ public final class OfflineJobAcceptance extends Instrumentation {
             result.putString("stream", "\nINTA_ANDROID_ACCEPTANCE_FAILED " + stage + " " + failure + "\n");
             finish(Activity.RESULT_CANCELED, result);
         }
+    }
+
+    // End-of-suite fixture: the new job and every file are owned by this disposable
+    // emulator's target app. Never change the app root or an existing job directory.
+    private java.nio.file.Path seedTimelineFailureJob() throws Exception {
+        java.nio.file.Path root = getTargetContext().getNoBackupFilesDir().toPath().toRealPath();
+        Class<?> type = getTargetContext().getClassLoader().loadClass("com.inta.mobile.JobBook");
+        var read = type.getDeclaredMethod("read", java.nio.file.Path.class);
+        var create = type.getDeclaredMethod("create", java.nio.file.Path.class, String.class);
+        var directory = type.getDeclaredMethod("directory");
+        read.setAccessible(true); create.setAccessible(true); directory.setAccessible(true);
+        FixtureSelection before = fixtureSelection(read.invoke(null, root));
+        String title = "Synthetic timeline save failure";
+        require(before.uniqueId(title) == null, "timeline fixture job already exists");
+        create.invoke(null, root, title);
+        Object book = read.invoke(null, root);
+        FixtureSelection after = fixtureSelection(book);
+        require(after.confirms(before, title, true, after), "timeline fixture identity not new");
+        java.nio.file.Path dir = ((java.nio.file.Path) directory.invoke(book)).toRealPath();
+        require(dir.equals(root.resolve("repair-jobs").resolve(after.id)) && Files.isDirectory(dir)
+                && !Files.exists(dir.resolve("offline-timeline.v1"))
+                && android.system.Os.stat(dir.toString()).st_uid == android.system.Os.getuid()
+                && android.system.Os.getuid() == getTargetContext().getApplicationInfo().uid
+                && android.system.Os.getuid() != 0, "not a fresh target-owned timeline fixture");
+        return dir;
+    }
+
+    private void verifyTimelineSaveFailure(Activity activity, java.nio.file.Path dir) throws Exception {
+        require(dir != null, "missing synthetic fixture directory");
+        find(activity, "Synthetic timeline save failure", false);
+        find(activity, "No PC status recorded for this job.", false);
+        press(activity, "Record PC status");
+        tapOption("Waiting for the PC");
+        String confirmed = "Last recorded on this phone: Waiting for the PC";
+        find(activity, confirmed, false);
+        java.nio.file.Path file = dir.resolve("offline-timeline.v1");
+        byte[] old = Files.readAllBytes(file);
+        require(old.length >= 5 && old[4] == 1, "expected exactly one synthetic observation");
+        int mode = android.system.Os.stat(dir.toString()).st_mode & 07777;
+        String warning = "Could not save a new status. " + confirmed;
+        try {
+            android.system.Os.chmod(dir.toString(), mode & ~0222);
+            boolean denied;
+            try { denied = !android.system.Os.access(dir.toString(), android.system.OsConstants.W_OK); }
+            catch (android.system.ErrnoException e) {
+                if (e.errno != android.system.OsConstants.EACCES) throw e;
+                denied = true;
+            }
+            require(denied && Files.isReadable(file), "fixture did not isolate write denial");
+            press(activity, "Record PC status");
+            tapOption("Reboot expected · not confirmed");
+            find(activity, warning, false);
+            require(Arrays.equals(old, Files.readAllBytes(file)), "failed save replaced confirmed history");
+        } finally {
+            android.system.Os.chmod(dir.toString(), mode);
+        }
+        require(android.system.Os.access(dir.toString(), android.system.OsConstants.W_OK),
+                "fixture write permission was not restored");
+        AtomicReference<Activity> replacement = new AtomicReference<>();
+        var watch = new Application.ActivityLifecycleCallbacks() {
+            @Override public void onActivityResumed(Activity a) {
+                if (a != activity && a.getClass() == activity.getClass()) replacement.set(a);
+            }
+            @Override public void onActivityCreated(Activity a, Bundle state) { }
+            @Override public void onActivityStarted(Activity a) { }
+            @Override public void onActivityPaused(Activity a) { }
+            @Override public void onActivityStopped(Activity a) { }
+            @Override public void onActivitySaveInstanceState(Activity a, Bundle state) { }
+            @Override public void onActivityDestroyed(Activity a) { }
+        };
+        activity.getApplication().registerActivityLifecycleCallbacks(watch);
+        try {
+            runOnMainSync(activity::recreate);
+            awaitDiagnostic("recreated timeline activity", () -> replacement.get() != null && activity.isDestroyed());
+            Activity fresh = replacement.get();
+            TextView summary = find(fresh, warning, false);
+            runOnMainSync(() -> require(summary.getAccessibilityLiveRegion() == View.ACCESSIBILITY_LIVE_REGION_POLITE,
+                    "save failure warning is not a polite live region"));
+            require(Arrays.equals(old, Files.readAllBytes(file)), "recreation replayed failed save");
+            press(fresh, "Record PC status");
+            tapOption("Reboot expected · not confirmed");
+            find(fresh, "Last recorded on this phone: Reboot expected · not confirmed", false);
+            byte[] committed = Files.readAllBytes(file);
+            require(committed.length >= 5 && committed[4] == 2 && !Arrays.equals(old, committed),
+                    "explicit retry did not commit exactly one observation");
+        } finally { activity.getApplication().unregisterActivityLifecycleCallbacks(watch); }
     }
 
     // Synthetic plaintext only. Exercise Android's editing paths instead of setText,
