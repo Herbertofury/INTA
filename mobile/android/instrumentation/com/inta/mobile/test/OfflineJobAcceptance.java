@@ -56,7 +56,10 @@ public final class OfflineJobAcceptance extends Instrumentation {
             java.nio.file.Path saveDraft = stage.startsWith("draft-save-") ? seedDraftSaveFixture(stage) : null;
             java.nio.file.Path reflowDraft = stage.startsWith("draft-action-reflow") ? seedReflowDraft(stage) : null;
             java.nio.file.Path blockedDraft = "draft-picker-denied".equals(stage) ? seedDraftSaveFixture(stage) : null;
-            if ("handoff-picker-denied".equals(stage)) selectOriginalPickerFixture();
+            // The preceding draft-reflow stage creates and selects a fresh paused job.
+            // Use the already completed original synthetic job for both clock scales.
+            if ("handoff-picker-denied".equals(stage) || stage.startsWith("elapsed-clock-scale-"))
+                selectOriginalPickerFixture();
             if (stage.startsWith("jobs-name-")) jobNameProgress("starting name screen");
             Activity activity = startActivitySync(new Intent()
                 .setClassName(getTargetContext(), stage.startsWith("diagnostic-")
@@ -2329,10 +2332,14 @@ public final class OfflineJobAcceptance extends Instrumentation {
 
     // No timer starts and no job data is changed: only temporarily set strings on
     // the actual attached elapsed-clock TextView in the disposable emulator.
-    private void verifyElapsedClockScale(Activity activity, boolean large) {
+    private void verifyElapsedClockScale(Activity activity, boolean large) throws Exception {
         require(Math.abs(activity.getResources().getConfiguration().fontScale - (large ? 2f : 1f)) < .02f,
                 "unexpected native clock font scale");
         find(activity, "Completed. Review recorded time before billing.", false);
+        require("original".equals(readJobNameFixture().id), "clock proof is not using the completed synthetic job");
+        var record = getTargetContext().getNoBackupFilesDir().toPath().resolve("offline-job.v2");
+        byte[] saved = Files.readAllBytes(record);
+        long elapsed = seconds(activity);
         runOnMainSync(() -> {
             TextView clock = search(activity.getWindow().getDecorView(), "", true);
             require(clock != null && clock.isAttachedToWindow(), "missing native elapsed clock");
@@ -2374,6 +2381,8 @@ public final class OfflineJobAcceptance extends Instrumentation {
             }
         });
         waitForIdleSync();
+        require(seconds(activity) == elapsed && Arrays.equals(saved, Files.readAllBytes(record)),
+                "clock layout proof changed recorded time or the synthetic job bytes");
     }
 
     private static void layoutClock(TextView clock, int width) {
