@@ -917,9 +917,29 @@ public final class OfflineJobAcceptance extends Instrumentation {
         // different enabled ancestor. Use only real Tab input to reach the
         // existing Appearance action; do not requestFocus on it in the fixture.
         AtomicReference<View> after = new AtomicReference<>();
+        StringBuilder trace = new StringBuilder();
         for (int step = 0; step < 8; step++) {
             sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_TAB);
-            runOnMainSync(() -> after.set(activity.getCurrentFocus()));
+            runOnMainSync(() -> {
+                View current = activity.getCurrentFocus(), target = appearance.get();
+                after.set(current);
+                Rect bounds = new Rect();
+                long generation;
+                try { generation = inputField.getLong(activity); }
+                catch (IllegalAccessException error) { throw new AssertionError(error); }
+                trace.append(" [initial=").append(current == initial.get())
+                    .append(" target=").append(current == target)
+                    .append(" null=").append(current == null)
+                    .append(" scroll=").append(current instanceof android.widget.ScrollView)
+                    .append(" button=").append(current instanceof Button)
+                    .append(" enabled=").append(current != null && current.isEnabled())
+                    .append(" attached=").append(current != null && current.isAttachedToWindow())
+                    .append(" focused=").append(current != null && current.isFocused())
+                    .append(" targetAttached=").append(target.isAttachedToWindow())
+                    .append(" targetShown=").append(target.isShown())
+                    .append(" targetRect=").append(target.getGlobalVisibleRect(bounds) && !bounds.isEmpty())
+                    .append(" inputDelta=").append(generation - beforeInput[0]).append("]");
+            });
             if (after.get() == appearance.get()) break;
         }
         runOnMainSync(() -> {
@@ -929,7 +949,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
             Rect visible = new Rect();
             require(after.get() == target && activity.getCurrentFocus() == target && target.isFocused()
                 && target.isEnabled() && target.getGlobalVisibleRect(visible) && !visible.isEmpty(),
-                "native Tab did not reach the visible Appearance action");
+                "native Tab did not reach the visible Appearance action; " + trace);
             if (initial.get() != target)
                 require(activity.getCurrentFocus() != initial.get(), "native Tab did not move from distinct automatic focus");
         });
