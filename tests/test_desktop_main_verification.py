@@ -92,6 +92,25 @@ class DesktopMainVerification(unittest.TestCase):
         self.assertIn("No clipboard or network.", block)
         self.assertIn("$result.Count -ne 1", block)
 
+    def test_workspace_probe_requires_original_process_and_live_diagnostics(self):
+        script = (WORKFLOW.parents[2] / "native/release/verify-workspace.ps1").read_text(encoding="utf8")
+        root = script[script.index("function Read-OwnedWorkspace"):script.index("function Identified")]
+        self.assertIn("$identity.ProcessId -ne $p.Id", root)
+        self.assertIn("[IntPtr]$identity.NativeWindowHandle -ne $handle", root)
+        self.assertIn("$handle -ne $script:workspaceHandle", root)
+        self.assertIn("$identity.Name -cne 'INTA Desktop'", root)
+        wait = script[script.index("function Wait-For"):script.index("try {\n    $window = Wait-For")]
+        self.assertIn("$script:window = Read-OwnedWorkspace", wait)
+        self.assertIn("AddSeconds(30)", wait)
+        self.assertIn("if ($p.HasExited) { throw", wait)
+        self.assertIn("throw \"Timed out waiting for $Description.", wait)
+        self.assertEqual(script.count("::Pattern).Select()"), 1)
+        self.assertIn("'Workspace navigation'", script)
+        self.assertIn("$page.Current.Name -ceq 'Diagnostics'", script)
+        self.assertIn("Named 'Capability diagnostics'", script)
+        self.assertIn("Named 'Review phone repair draft...'", script)
+        self.assertIn("Verified 7-Zip catalog row HelpText", script)
+
     def test_exact_event_revision_is_checked_before_fixture(self):
         proof = self.source.index("      - name: Verify the exact workflow event checkout")
         package = self.source.index("      - name: Build a signed fixture and exercise the entire package")
