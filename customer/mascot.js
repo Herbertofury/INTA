@@ -981,6 +981,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     }
     return includeText?{items,text}:items;
   }
+  const siteHeader=roaming?document.querySelector('.site-header'):null;
   const supportPopup=()=>popup?.matches('#help-dialog,#request-dialog');
   function scheduleLayout(options={}){
     const {classicPopup=false,force=false}=options;
@@ -1016,6 +1017,33 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
       if(value<bestScore){best=pos;bestScore=value;}
     }
     return best;
+  }
+  // Classic keeps its chosen home unless it covers a site-header target. Keep
+  // intended unchanged so scrolling away can restore the character's position.
+  function protectPageHeader(viewport,size){
+    if(!siteHeader||popup||drag||manualPlacement||siteHeader.getBoundingClientRect().bottom<=intended.y)return intended;
+    const targets=[...siteHeader.querySelectorAll('a[href],button')].filter(node=>node.getClientRects().length&&getComputedStyle(node).visibility==='visible')
+      .map(node=>node.getBoundingClientRect()).filter(r=>r.width&&r.height&&r.bottom>viewport.top&&r.top<viewport.bottom);
+    if(!targets.length)return intended;
+    const width=header.offsetWidth||90,height=header.offsetHeight||32;
+    const boxesAt=({x,y})=>{
+      const left=Math.max(viewport.left+8,Math.min(viewport.right-width-8,x+size.width/2-width/2));
+      const top=Math.max(viewport.top+8,Math.min(viewport.bottom-height-8,y+size.height+3));
+      return [{left:x,top:y,right:x+size.width,bottom:y+size.height},{left,top,right:left+width,bottom:top+height}];
+    };
+    const boxes=boxesAt(intended);
+    if(safeOverlayOffset(boxes,targets,viewport,{gap:0,inset:0,fixed:true}))return intended;
+    // Choose a slot on the right first, but preserve page controls and text
+    // when possible rather than simply moving the obstruction elsewhere.
+    const preferred={x:viewport.right-size.width-8,y:intended.y};
+    const {items,text}=visibleControlRects(viewport,true);
+    const find=avoid=>{
+      const shift=safeOverlayOffset(boxesAt(preferred),avoid,viewport,{gap:3,inset:8});
+      if(!shift)return null;
+      const next={x:preferred.x+shift.x,y:preferred.y+shift.y};
+      return safeOverlayOffset(boxesAt(next),avoid,viewport,{gap:3,inset:8,fixed:true})?next:null;
+    };
+    return find([...items,...text])||find(items)||find(targets)||intended;
   }
   function layoutClassicOverlays(){
     if(!roaming)return;
@@ -1053,7 +1081,7 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
     if(classic&&(!supportPopup()||bubbleExpanded||drag)){
       if(actor.style.scale)actor.style.removeProperty('scale');
       root.removeAttribute('data-yield-actor');root.removeAttribute('data-yield-bubble');
-      offset=popup&&!drag?protectPopupControls(intended,viewport,size):{...intended};
+      offset=popup&&!drag?protectPopupControls(intended,viewport,size):protectPageHeader(viewport,size);
       actor.style.translate=`${offset.x}px ${offset.y}px`;
       const direction=layoutClassicOverlays();
       if(!popup&&!drag&&!bubbleExpanded&&hintTarget?.matches('.hero-actions [data-action=schedule]')){
@@ -1271,7 +1299,13 @@ export function mountMascot({ container, onAction, onQuestion, roaming = false, 
   if(roaming)on(document,'pointerleave',()=>{pointerSample=null;if(travel){travel=null;scheduleLayout();}},{passive:true});
   on(document,'focusin',event=>{if(settings.followStyle==='classic')scheduleLayout({classicPopup:true});else if(!root.contains(event.target))scheduleLayout();});
   on(document,'input',event=>{if(!root.contains(event.target))scheduleLayout();});
-  on(document,'scroll',event=>{if(settings.followStyle==='classic'){if(popup?.contains(event.target))scheduleLayout({classicPopup:true});}else if(!root.contains(event.target))scheduleLayout();},{capture:true,passive:true});
+  on(document,'scroll',event=>{
+    if(settings.followStyle==='classic'){
+      if(popup?.contains(event.target))scheduleLayout({classicPopup:true});
+      else if(!popup&&!drag&&!manualPlacement&&event.target===document&&siteHeader&&
+        (siteHeader.getBoundingClientRect().bottom>intended.y||offset.x!==intended.x||offset.y!==intended.y))scheduleLayout({force:true});
+    }else if(!root.contains(event.target))scheduleLayout();
+  },{capture:true,passive:true});
   const layoutObserver=roaming&&typeof MutationObserver==='function'?new MutationObserver(records=>{
     if(records.some(record=>!root.contains(record.target)))scheduleLayout();
   }):null;
