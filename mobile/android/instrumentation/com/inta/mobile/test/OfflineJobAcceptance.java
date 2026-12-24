@@ -948,22 +948,23 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 "explicit retry persisted wrong ordering");
         }
 
-        // Hold only the isolated test Activity's disk executor briefly so a
-        // focus change during the save is deterministic, not a timing race.
+        // Hold only the isolated synthetic draft's disk executor so native
+        // input during the pending save is deterministic, never a timing race.
         var diskField = activity.getClass().getDeclaredField("DISK");
         diskField.setAccessible(true);
         var disk = (java.util.concurrent.Executor) diskField.get(null);
+        var inputField = activity.getClass().getDeclaredField("focusInputGeneration");
+        inputField.setAccessible(true);
         var entered = new java.util.concurrent.CountDownLatch(1);
         var release = new java.util.concurrent.CountDownLatch(1);
+        byte[] retryBytes = Files.readAllBytes(file);
         disk.execute(() -> {
             entered.countDown();
-            try { release.await(10, java.util.concurrent.TimeUnit.SECONDS); }
+            try { release.await(15, java.util.concurrent.TimeUnit.SECONDS); }
             catch (InterruptedException error) { Thread.currentThread().interrupt(); }
         });
         AtomicReference<View> elsewhere = new AtomicReference<>();
-        AtomicReference<String> navDiagnostic = new AtomicReference<>("not entered");
-        var reorderDiagnostic = activity.getClass().getDeclaredField("reorderFocusDiagnostic");
-        reorderDiagnostic.setAccessible(true);
+        long[] beforeInput = new long[1];
         try {
             require(entered.await(5, java.util.concurrent.TimeUnit.SECONDS), "test save gate not entered");
             focusDraftAction(activity, "Move step 2 down");
@@ -971,26 +972,93 @@ public final class OfflineJobAcceptance extends Instrumentation {
             find(activity, "Saving draft…", false);
             runOnMainSync(() -> {
                 View appearance = search(activity.getWindow().getDecorView(), "Appearance", false);
-                View beforeNav = activity.getCurrentFocus();
-                navDiagnostic.set("beforeNull=" + (beforeNav == null) + " beforeAppearance=" + (beforeNav == appearance)
-                    + " beforeEnabled=" + (beforeNav != null && beforeNav.isEnabled()));
                 require(appearance != null && appearance.isAttachedToWindow() && appearance.isShown()
-                    && appearance.isEnabled() && appearance.requestFocusFromTouch() && appearance.isFocused(),
-                    "test could not deliberately move focus during pending save");
+                    && appearance.isEnabled() && appearance.isFocused(),
+                    "Appearance is not the native enabled fallback while saving");
                 elsewhere.set(appearance);
-                navDiagnostic.set(navDiagnostic.get() + " afterDistinct=" + (beforeNav != activity.getCurrentFocus()));
+                try { beforeInput[0] = inputField.getLong(activity); }
+                catch (IllegalAccessException error) { throw new AssertionError(error); }
             });
+            // There is only one enabled draft-window action during a write.
+            // Explicit Tab is real user input even when it stays on Appearance.
+            sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_TAB);
+            runOnMainSync(() -> {
+                try { require(inputField.getLong(activity) > beforeInput[0], "Tab was not delivered to the Activity"); }
+                catch (IllegalAccessException error) { throw new AssertionError(error); }
+                require(activity.getCurrentFocus() == elsewhere.get() && elsewhere.get().isFocused(),
+                    "native Tab did not retain the only enabled draft action");
+            });
+            require(Arrays.equals(retryBytes, Files.readAllBytes(file)), "test save was not held through Tab");
         } finally { release.countDown(); }
         find(activity, "3. Apply a repair · First step", false);
         find(activity, "Saved on this phone.", false);
-        runOnMainSync(() -> {
-            String trace;
-            try { trace = String.valueOf(reorderDiagnostic.get(activity)); }
-            catch (IllegalAccessException error) { throw new AssertionError(error); }
-            require(activity.getCurrentFocus() == elsewhere.get() && elsewhere.get().isFocused(),
-                "reorder stole focus from another control; " + navDiagnostic.get() + "; " + trace);
+        runOnMainSync(() -> require(activity.getCurrentFocus() == elsewhere.get()
+            && elsewhere.get().isFocused(), "reorder stole focus from another control after native Tab"));
+
+        // To prove actual movement to a distinct enabled native target, use
+        // the existing Appearance dialog. No test-only controls or enabled
+        // edit actions are injected, and no preference option is selected.
+        var dialogEntered = new java.util.concurrent.CountDownLatch(1);
+        var dialogRelease = new java.util.concurrent.CountDownLatch(1);
+        byte[] beforeDialog = Files.readAllBytes(file);
+        var prefs = getTargetContext().getSharedPreferences("optics-v1", 0);
+        int profile = prefs.getInt("profile", 0);
+        disk.execute(() -> {
+            dialogEntered.countDown();
+            try { dialogRelease.await(20, java.util.concurrent.TimeUnit.SECONDS); }
+            catch (InterruptedException error) { Thread.currentThread().interrupt(); }
         });
+        AtomicReference<AccessibilityNodeInfo> dialogFocus = new AtomicReference<>();
+        int[] draftWindow = new int[1];
+        try {
+            require(dialogEntered.await(5, java.util.concurrent.TimeUnit.SECONDS), "dialog save gate not entered");
+            focusDraftAction(activity, "Move step 3 up");
+            sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER);
+            find(activity, "Saving draft…", false);
+            runOnMainSync(() -> require(activity.getCurrentFocus() == elsewhere.get()
+                && elsewhere.get().isFocused(), "native pending save did not focus Appearance"));
+            AccessibilityNodeInfo root = getUiAutomation().getRootInActiveWindow();
+            require(root != null && root.getWindowId() >= 0, "draft window unavailable");
+            draftWindow[0] = root.getWindowId();
+            sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER);
+            awaitDiagnostic("distinct native Appearance dialog", () -> {
+                var active = getUiAutomation().getRootInActiveWindow();
+                return active != null && active.getWindowId() != draftWindow[0]
+                    && active.findAccessibilityNodeInfosByText("Close").stream().anyMatch(node ->
+                        node.isVisibleToUser() && node.isEnabled() && "Close".contentEquals(node.getText() == null ? "" : node.getText()));
+            });
+            sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_TAB);
+            awaitDiagnostic("distinct enabled native dialog focus", () -> {
+                var active = getUiAutomation().getRootInActiveWindow();
+                var focused = active == null ? null : active.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+                if (focused == null || !focused.isFocused() || !focused.isEnabled() || !focused.isVisibleToUser()
+                        || focused.getWindowId() == draftWindow[0]) return false;
+                dialogFocus.set(focused);
+                return true;
+            });
+            require(Arrays.equals(beforeDialog, Files.readAllBytes(file)), "test save was not held through native dialog navigation");
+        } finally { dialogRelease.countDown(); }
+        find(activity, "2. Apply a repair · First step", false);
+        find(activity, "Saved on this phone.", false);
+        var active = getUiAutomation().getRootInActiveWindow();
+        var focused = active == null ? null : active.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+        require(focused != null && focused.equals(dialogFocus.get()) && focused.isFocused()
+            && focused.isEnabled() && focused.isVisibleToUser(), "reorder stole focus from distinct native dialog control");
+        sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+        awaitDiagnostic("return to saved draft without selecting Appearance", () -> {
+            var root = getUiAutomation().getRootInActiveWindow();
+            return root != null && root.getWindowId() == draftWindow[0];
+        });
+        require(prefs.getInt("profile", 0) == profile, "test changed Appearance");
+        try (var in = new java.io.DataInputStream(Files.newInputStream(file))) {
+            require(in.readInt() == 0x44520100 && in.readUnsignedByte() == 3
+                && "SCAN".equals(in.readUTF()) && "Second step".equals(in.readUTF())
+                && "FIX".equals(in.readUTF()) && "First step".equals(in.readUTF())
+                && "OPTIMIZE".equals(in.readUTF()) && "Third step".equals(in.readUTF()) && in.read() == -1,
+                "reorder under dialog persisted wrong ordering");
+        }
     }
+
 
     private void setCorrection(Activity activity, String text) throws Exception {
         var field = activity.getClass().getDeclaredField("correctionField");

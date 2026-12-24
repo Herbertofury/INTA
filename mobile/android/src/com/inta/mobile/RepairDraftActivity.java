@@ -364,7 +364,6 @@ public final class RepairDraftActivity extends Activity {
     // Disabling a focused row button may automatically transfer native focus
     // before a save commits. Remember that automatic fallback, but yield to
     // further keyboard/touch input or a different independently focused view.
-    private String reorderFocusDiagnostic = "not entered";
     private final class ReorderFocus {
         final Button source;
         final int slot, direction;
@@ -377,21 +376,12 @@ public final class RepairDraftActivity extends Activity {
             this.direction = direction;
         }
 
-        void afterDisable() {
-            disabledFallback = getCurrentFocus();
-            reorderFocusDiagnostic = "fallbackNull=" + (disabledFallback == null)
-                + " fallbackSource=" + (disabledFallback == source)
-                + " fallbackEnabled=" + (disabledFallback != null && disabledFallback.isEnabled());
-        }
+        void afterDisable() { disabledFallback = getCurrentFocus(); }
 
         boolean stillOwnsFocus() {
             View current = getCurrentFocus();
-            boolean owns = input == focusInputGeneration && hasWindowFocus() && !rows.isInTouchMode()
+            return input == focusInputGeneration && hasWindowFocus() && !rows.isInTouchMode()
                 && (current == null || current == source || current == disabledFallback);
-            reorderFocusDiagnostic += "; currentNull=" + (current == null) + " currentSource=" + (current == source)
-                + " currentFallback=" + (current == disabledFallback) + " sameInput=" + (input == focusInputGeneration)
-                + " owns=" + owns;
-            return owns;
         }
 
         void restore(boolean ok) {
