@@ -19,6 +19,7 @@ $late = Part 'if (!IsDisposed' '};'
 $open = Part 'private void Open(MaintenanceView id, bool user)' 'private void ShowTools('
 $display = Part 'var choices = MaintenanceCatalog.Filter(' '_actions.SuspendLayout();'
 $count = Part 'private void ShowCount(' 'private void HideWorkspace('
+$choiceControls = Part 'bool hasSelected = _lastTools.TryGetValue(' 'if (!_contrast)'
 $storageSource = [IO.File]::ReadAllText((Join-Path $root 'desktop/INTA.Desktop/StorageWindow.cs'))
 $scan = $storageSource.IndexOf('private async Task Scan()', [StringComparison]::Ordinal)
 if ($scan -lt 0) { throw 'Missing Storage Scan method' }
@@ -79,6 +80,23 @@ public sealed class FilterProof {
         public void Focus() => Focused = true;
         public void ScrollControlIntoView(Box _) {}
     }
+    enum Appearance { Button }
+    readonly record struct Size(int Width, int Height);
+    sealed class RadioButton {
+        bool check;
+        // WinForms starts unchecked and out of the tab order; a changed
+        // Checked property updates the tab stop before object initialization continues.
+        public bool Checked { get => check; set { if (check != value) { check = value; TabStop = value; } } }
+        public bool TabStop { get; set; }
+        public string Text { get; init; } = "";
+        public string AccessibleName { get; init; } = "";
+        public string AccessibleDescription { get; init; } = "";
+        public Appearance Appearance { get; init; }
+        public bool AutoSize { get; init; }
+        public Size MinimumSize { get; init; }
+    }
+    readonly List<RadioButton> options = [];
+    readonly Dictionary<MaintenanceView, MaintenanceTool> _lastTools = [];
     readonly Box _rail = new(), _title = new(), _scope = new(), _search = new(), _clear = new(), _recommended = new(), _toolCount = new();
     readonly Dictionary<MaintenanceView, Box> _destinations = [];
     readonly Dictionary<MaintenanceView, (string Query, bool Recommended)> _filters = [];
@@ -95,7 +113,11 @@ public sealed class FilterProof {
     void ShowTools(MaintenanceDestination view) {
         $display
         visible = string.Join(",", choices.Select(c => c.Id)) + (reference ? "Reference" : "");
-        ShowCount(choices.Length, reference, hasHidden: false);
+        options.Clear();
+        $choiceControls
+            options.Add(option);
+        }
+        ShowCount(choices.Length, reference, shown is null && choices.Length > 0);
         renders++;
     }
     $count
@@ -138,6 +160,35 @@ public sealed class FilterProof {
         delayed._search.Text = "Power";
         delayed.Open(opt, true);
         Check(delayed.renders == 2 && !delayed._changed && delayed.visible == "PowerPlans", "same route");
+        var keyboard = new FilterProof();
+        keyboard.Restore(opt);
+        Check(keyboard.options.Count == 2 &&
+            keyboard.options[0].Checked && keyboard.options[0].TabStop &&
+            !keyboard.options[1].Checked && !keyboard.options[1].TabStop, "one tab stop for the chosen tool");
+        keyboard._search.Text = "favorite";
+        Check(keyboard.options.Count == 1 && keyboard.options[0].AccessibleName == "Favorite Tweaks" &&
+            keyboard.options[0].TabStop && !keyboard.options[0].Checked &&
+            keyboard._toolCount.Text == "1 matching tool · select to open" &&
+            keyboard._lastTools[opt] == MaintenanceTool.PowerPlans, "keyboard can reach an unselected filtered tool");
+        keyboard._recommended.Checked = true;
+        Check(keyboard.options.Count == 0 && keyboard._lastTools[opt] == MaintenanceTool.PowerPlans, "no tab stop for no tools");
+        keyboard._clear.Press();
+        Check(keyboard._search.Focused && keyboard.options.Count == 2 &&
+            keyboard.options[0].Checked && keyboard.options[0].TabStop &&
+            !keyboard.options[1].Checked && !keyboard.options[1].TabStop, "clear restores the remembered selection");
+        keyboard._search.Text = "power";
+        Check(keyboard.options.Count == 0 && keyboard._toolCount.Text == "1 matching tool", "already open sole tool stays unduplicated");
+        var reverse = new FilterProof();
+        reverse._search.Text = "favorite";
+        reverse.Restore(opt);
+        reverse._clear.Press();
+        Check(reverse.options.Count == 2 &&
+            !reverse.options[0].Checked && !reverse.options[0].TabStop &&
+            reverse.options[1].Checked && reverse.options[1].TabStop, "a chosen second tool is still the sole tab stop");
+        reverse._recommended.Checked = true;
+        Check(reverse.options.Count == 1 && reverse.options[0].AccessibleName == "Power plans" &&
+            reverse.options[0].TabStop && !reverse.options[0].Checked &&
+            reverse._lastTools[opt] == MaintenanceTool.FavoriteTweaks, "keyboard can reach one recommended tool without replacing the choice");
         var first = new FilterProof();
         first._filters[opt] = ("taskbar", false);
         first._search.Text = "Power"; first.Restore(opt);
@@ -171,7 +222,7 @@ public sealed class FilterProof {
             Check(closed.renders == 0 && !closed._changed, "closed");
         }
         if (failed.Count != 0) throw new Exception(failed.Count + "/" + total + " failed: " + string.Join("; ", failed));
-        return total + "/" + total + " passed: delayed and manual first route, scoped return, Clear, focus, disposal, and empty-category status.";
+        return total + "/" + total + " passed: delayed and manual first route, scoped return, Clear, focus, filtered tool tab stops, disposal, and empty-category status.";
     }
 }
 }
