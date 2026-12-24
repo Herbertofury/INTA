@@ -13,6 +13,7 @@ function Get-Part([string]$file,[string]$begin,[string]$end) {
 $list = Get-Part 'MaintenanceWorkspace.cs' 'case MaintenanceView.SystemOptimization:' 'case MaintenanceView.SystemMaintenance:'
 $rows = Get-Part 'MaintenanceWorkspace.cs' 'private List<Entry> BuildOptimizationRows()' 'private void RememberMaintenanceSelection'
 $profiles = Get-Part 'SettingProfiles.cs' 'private async void ShowProfiles()' 'private async Task ShowProfile('
+$profileDetail = Get-Part 'SettingProfiles.cs' 'private async Task ShowProfile(' 'private void ConfirmProfile('
 $cancel = Get-Part 'Workspace.cs' 'private static void Cancel(ref CancellationTokenSource' 'private void ResetDetail()'
 $selection = Get-Part 'Workspace.cs' 'private async void ShowSelection(string operation)' 'ResetDetail(); Status("Loading " + item.Title'
 $selection=$selection.Replace('async void ShowSelection(string operation)','void ShowSelection()')
@@ -191,7 +192,61 @@ public sealed class OptimizationFixture {
         Check(bad.optimizationRows.Count==2 && bad.listing.Last().Id=="z","Retry lost settings");
     }
 }
+public sealed class ProfileDetailFixture {
+    sealed class Entry { public string Id; }
+    sealed class Button { public bool IsEnabled=true; }
+    sealed class PreviewOnly {
+        public object Result;
+        public Task<object> Read(string[] args,CancellationToken token){
+            if(!args.SequenceEqual(new[]{"tweak","profile","preview","fixture"}))throw new InvalidOperationException("Preview only");
+            return Task.FromResult(Result);
+        }
+    }
+    readonly PreviewOnly core=new PreviewOnly();
+    readonly List<Button> detailActions=new List<Button>();
+    readonly List<string> notes=new List<string>();
+    string status="";
+    void Note(string message){notes.Add(message);}
+    void Status(string message){status=message;}
+    Button Action(List<Button> panel,string text,System.Action click){
+        var b=new Button();panel.Add(b);return b;
+    }
+    void ConfirmProfile(Entry item,bool undo){throw new InvalidOperationException("No setting action");}
+    $profileDetail
+    static void Check(bool ok,string why){if(!ok)throw new InvalidOperationException(why);}
+    static Dictionary<string,object> Row(string disposition,bool unavailable){
+        return new Dictionary<string,object>{{"setting","Fixture preference"},{"disposition",disposition},
+            {"registryPath","Fixture"},{"valueName","Example"},{"registryValue",null},{"targetRegistryValue",1},
+            {"valueUnavailable",unavailable}};
+    }
+    static ProfileDetailFixture Make(bool unavailable,bool canUndo,string phase){
+        var x=new ProfileDetailFixture();
+        x.core.Result=new Dictionary<string,object>{{"settings",new[]{Row("change",unavailable)}},
+            {"phase",phase},{"undoAvailable",canUndo}};
+        return x;
+    }
+    public static void Run(){
+        var item=new Entry{Id="fixture"};
+        var incomplete=Make(true,true,"prepared");
+        incomplete.ShowProfile(item,CancellationToken.None).GetAwaiter().GetResult();
+        Check(incomplete.detailActions.Count==2 && !incomplete.detailActions[0].IsEnabled && incomplete.detailActions[1].IsEnabled,"Incomplete recovery controls");
+        Check(incomplete.notes.Any(n=>n.Contains("Current value unavailable")) && !incomplete.notes.Any(n=>n.Contains("default")) && incomplete.status.Contains("snapshot"),"Unavailable row looked like default");
+        var available=Make(false,false,null);
+        available.ShowProfile(item,CancellationToken.None).GetAwaiter().GetResult();
+        Check(available.detailActions.Count==2 && available.detailActions[0].IsEnabled && !available.detailActions[1].IsEnabled && available.notes.Any(n=>n.Contains("default")),"Normal review changed");
+        var restoring=Make(false,true,"restoring");
+        restoring.ShowProfile(item,CancellationToken.None).GetAwaiter().GetResult();
+        Check(!restoring.detailActions[0].IsEnabled && restoring.detailActions[1].IsEnabled,"Restoring apply enabled");
+        var cancelled=Make(true,true,"prepared");
+        using(var c=new CancellationTokenSource()){
+            c.Cancel();
+            cancelled.ShowProfile(item,c.Token).GetAwaiter().GetResult();
+        }
+        Check(cancelled.notes.Count==0 && cancelled.detailActions.Count==0 && cancelled.status=="","Cancelled preview published");
+    }
+}
 "@
 Add-Type -TypeDefinition $source -CompilerOptions @('/langversion:5','/warnaserror+')
 [OptimizationFixture]::Run()
+[ProfileDetailFixture]::Run()
 Write-Output 'PASS: existing detail owners, filters, subviews, overlapping profile lists, cancellation, and partial list failure. No diagnostics or changes.'
