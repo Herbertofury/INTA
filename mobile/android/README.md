@@ -7,10 +7,19 @@ phone boot retains the running interval. If the phone itself restarts, the
 app pauses and retains only the last saved duration rather than guessing time.
 A restart of the serviced PC does not modify this independent phone timer.
 
-Install the [signed Android APK](https://github.com/Herbertofury/INTA/releases/tag/mobile-0.2-preview.3)
-on Android 8.0 or later. **Switch or create job** opens named local work orders. Each
+Use the [signed Android APK](https://github.com/Herbertofury/INTA/releases/tag/mobile-0.2-preview.3)
+on Android 8.0 or later.
+
+- **First install:** Expect **Install** for INTA Mobile.
+- **Already installed:** Expect **Update**, not **Install**.
+
+**Stop** if you see a warning, a request to change update sources, or any
+unexpected prompt. If INTA is already installed, [keep it installed](#update-without-removing-the-existing-app)
+and don’t clear its storage.
+
+**Switch or create job** opens named local work orders. Each
 keeps its own stopwatch, checklist, invoice and repair draft. An existing
-installation's original record stays accessible under **Repair job**. Use **Review
+installation's original record stays accessible under **Repair job**. **Review
 handoff export** saves a report of completed work; it is not a backup or restore tool. **Receive PC
 diagnostics** opens an encrypted Desktop handoff through the system file picker.
 Create the one-time pairing code on the phone, enter it on Desktop, then open the
@@ -110,6 +119,18 @@ the optional workflow inputs are its exact release tag and APK SHA-256. That
 lane validates the public preview.3 baseline and candidate signatures/metadata,
 then uses a separate fresh test emulator for the in-place checklist check. A
 digest, signature or test failure stops that lane.
+
+## Match the checksum to the download
+
+The preview workflow and the public release each provide a file named
+`SHA256SUMS`. Keep the two copies separate.
+
+- **Preview workflow (CI):** The checksum covers only `inta-mobile-unsigned.apk`,
+  the unsigned input to signing.
+- **Public release:** The checksums cover the signed app, `INTA-Mobile-Android.apk`,
+  and its verification receipt, `verification.txt`.
+
+The unsigned APK’s checksum cannot verify the signed app.
 
 ## Package an accepted Android build
 
