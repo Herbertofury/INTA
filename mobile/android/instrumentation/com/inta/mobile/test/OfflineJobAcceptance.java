@@ -961,6 +961,9 @@ public final class OfflineJobAcceptance extends Instrumentation {
             catch (InterruptedException error) { Thread.currentThread().interrupt(); }
         });
         AtomicReference<View> elsewhere = new AtomicReference<>();
+        AtomicReference<String> navDiagnostic = new AtomicReference<>("not entered");
+        var reorderDiagnostic = activity.getClass().getDeclaredField("reorderFocusDiagnostic");
+        reorderDiagnostic.setAccessible(true);
         try {
             require(entered.await(5, java.util.concurrent.TimeUnit.SECONDS), "test save gate not entered");
             focusDraftAction(activity, "Move step 2 down");
@@ -968,16 +971,25 @@ public final class OfflineJobAcceptance extends Instrumentation {
             find(activity, "Saving draft…", false);
             runOnMainSync(() -> {
                 View appearance = search(activity.getWindow().getDecorView(), "Appearance", false);
+                View beforeNav = activity.getCurrentFocus();
+                navDiagnostic.set("beforeNull=" + (beforeNav == null) + " beforeAppearance=" + (beforeNav == appearance)
+                    + " beforeEnabled=" + (beforeNav != null && beforeNav.isEnabled()));
                 require(appearance != null && appearance.isAttachedToWindow() && appearance.isShown()
                     && appearance.isEnabled() && appearance.requestFocusFromTouch() && appearance.isFocused(),
                     "test could not deliberately move focus during pending save");
                 elsewhere.set(appearance);
+                navDiagnostic.set(navDiagnostic.get() + " afterDistinct=" + (beforeNav != activity.getCurrentFocus()));
             });
         } finally { release.countDown(); }
         find(activity, "3. Apply a repair · First step", false);
         find(activity, "Saved on this phone.", false);
-        runOnMainSync(() -> require(activity.getCurrentFocus() == elsewhere.get()
-            && elsewhere.get().isFocused(), "reorder stole focus from another control"));
+        runOnMainSync(() -> {
+            String trace;
+            try { trace = String.valueOf(reorderDiagnostic.get(activity)); }
+            catch (IllegalAccessException error) { throw new AssertionError(error); }
+            require(activity.getCurrentFocus() == elsewhere.get() && elsewhere.get().isFocused(),
+                "reorder stole focus from another control; " + navDiagnostic.get() + "; " + trace);
+        });
     }
 
     private void setCorrection(Activity activity, String text) throws Exception {
