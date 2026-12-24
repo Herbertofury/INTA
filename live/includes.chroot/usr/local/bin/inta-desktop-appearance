@@ -5,8 +5,11 @@ state=${XDG_CONFIG_HOME:-"$HOME/.config"}/INTA
 test ! -e "$state/xfce-backdrop-v1" || exit 0
 image=/usr/share/backgrounds/inta/obsidian-field.svg
 test -r "$image" || exit 0
+# Match the launcher's high-contrast preferences without consuming first use.
+test "${INTA_HIGH_CONTRAST:-}" != 1 || exit 0
 theme=$(xfconf-query -c xsettings -p /Net/ThemeName 2>/dev/null || true)
-case "$theme" in *[Hh]igh[Cc]ontrast*) exit 0;; esac
+themes=$(printf '%s\n' "${GTK_THEME:-}" "$theme" | LC_ALL=C awk '{gsub(/-/, ""); print tolower($0)}')
+case "$themes" in *highcontrast*) exit 0;; esac
 applied=0
 for monitor in $(xrandr --query | awk '$2 == "connected" {print $1}'); do
     case "$monitor" in *[!A-Za-z0-9_.:-]*) continue;; esac
