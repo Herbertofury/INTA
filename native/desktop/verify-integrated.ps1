@@ -30,8 +30,6 @@ public static class IntaNativePicker {
 $dir = (Resolve-Path -LiteralPath $Payload).Path
 $state = [IO.Path]::GetFullPath($StateRoot)
 if ([IO.Directory]::Exists($state) -or [IO.File]::Exists($state)) { throw 'Choose a new disposable state directory.' }
-$null = [IO.Directory]::CreateDirectory($state)
-$env:INTA_DATA_DIR = $state
 $source = (Resolve-Path -LiteralPath $ExampleManifest).Path
 if($EvidenceDirectory){
     $null=[IO.Directory]::CreateDirectory($EvidenceDirectory)
@@ -97,8 +95,17 @@ function Read-Appearance([string]$path){
 }
 function Result($root,[string]$text){$null=Until {Text-Matches $root $text} "Missing observed result $text";Invoke-ItemControl $root 'Close result';$null=Until {!(Named $root 'Close result')} 'Result did not close.'}
 
-foreach($argsCase in @(@('--view','overview'),@('--view','forge','--run'))){$bad=Start-Process $helper -ArgumentList $argsCase -PassThru -WindowStyle Hidden;if(!$bad.WaitForExit(5000) -or $bad.ExitCode -ne 2){throw 'An invalid view invocation opened a window.'}}
-$hostProcess=Start-Process -FilePath $app -WorkingDirectory $dir -PassThru
+# Reserve the disposable profile only after preflight. Child processes
+# inherit it at launch; the caller must never keep the test override.
+$null = [IO.Directory]::CreateDirectory($state)
+$previousDataDirectory = $env:INTA_DATA_DIR
+try {
+    $env:INTA_DATA_DIR = $state
+    foreach($argsCase in @(@('--view','overview'),@('--view','forge','--run'))){$bad=Start-Process $helper -ArgumentList $argsCase -PassThru -WindowStyle Hidden;if(!$bad.WaitForExit(5000) -or $bad.ExitCode -ne 2){throw 'An invalid view invocation opened a window.'}}
+    $hostProcess=Start-Process -FilePath $app -WorkingDirectory $dir -PassThru
+} finally {
+    $env:INTA_DATA_DIR = $previousDataDirectory
+}
 try {
     $root=Until {$hostProcess.Refresh();if($hostProcess.MainWindowHandle -ne 0){$service::FromHandle($hostProcess.MainWindowHandle)}} 'Primary workspace did not open'
     $null=Until {$hostProcess.Refresh(); @($hostProcess.Modules|Where-Object ModuleName -eq 'inta_optics.dll').Count -eq 1} 'The primary did not load the shared Rust optical engine'

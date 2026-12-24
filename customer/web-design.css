@@ -11,7 +11,7 @@
 .design-demo legend{font-weight:650;padding:0 .42rem}
 .design-demo label{display:inline-flex;align-items:center;min-height:44px;border:1px solid var(--line);border-radius:.5rem;padding:.45rem .88rem;cursor:pointer;font-size:.92rem;margin:0 .25rem .7rem 0}
 .design-demo input:checked+label{background:var(--text);color:var(--panel);border-color:var(--text)}
-.design-demo input:focus-visible+label{outline:2px solid currentColor;outline-offset:3px}
+.design-demo input:focus-visible+label{outline:2px solid var(--accent);outline-offset:3px}
 .design-stage{display:grid;place-items:center;background:var(--line);border-radius:.75rem;min-height:18rem;padding:clamp(.6rem,2vw,1.1rem)}
 .design-window{width:100%;overflow:hidden;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:.55rem;box-shadow:0 9px 20px color-mix(in srgb,var(--text) 15%,transparent)}
 .design-window-bar{border-bottom:1px solid var(--line);padding:.65rem;display:flex;align-items:center;gap:.26rem}
@@ -39,3 +39,4 @@
 #view-web-design .button{max-width:100%;white-space:normal}
 @media (max-width:780px){.design-hero,.design-proof{grid-template-columns:minmax(0,1fr)}.design-proof article+article{border-top:1px solid var(--line);padding-top:1rem}}
 @media (max-width:680px){.main-nav{flex-wrap:wrap;justify-content:flex-start;column-gap:1rem}}
+@media print{#view-web-design .design-demo{display:none}}

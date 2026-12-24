@@ -78,8 +78,29 @@ test('back, forward and new navigation preserve each tab independently and drop 
   assert.equal(activeBrowserTab(session).history.at(-1), 'inta://notifications');
   session = closeBrowserTab(session, 1);
   assert.equal(session.active, second); assert.equal(session.tabs.length, 1);
+  const visits = session.visits;
+  assert.equal(closeBrowserTab(session, 1), session);
   session = closeBrowserTab(session, second);
   assert.equal(session.tabs.length, 1); assert.deepEqual(activeBrowserTab(session).history, ['inta://home']);
+  assert.deepEqual(session.visits, visits);
+});
+
+test('revisiting the current virtual address keeps Back and Forward intact', () => {
+  const home = createBrowserSession();
+  const repeatedHome = navigateBrowser(home, '  HOME  ').session;
+  assert.deepEqual(activeBrowserTab(repeatedHome), activeBrowserTab(home));
+  assert.deepEqual(repeatedHome.visits, ['inta://home']);
+
+  let session = navigateBrowser(home, 'inta://help').session;
+  session = navigateBrowser(session, 'inta://printer').session;
+  const backed = browserHistoryStep(session, -1);
+  const repeated = navigateBrowser(backed, ' INTA://HELP ').session;
+  assert.deepEqual(activeBrowserTab(repeated), activeBrowserTab(backed));
+  assert.deepEqual(repeated.visits, ['inta://help', 'inta://printer']);
+  assert.equal(activeBrowserTab(browserHistoryStep(repeated, 1)).index, 2);
+
+  const branch = navigateBrowser(repeated, 'inta://settings').session;
+  assert.deepEqual(activeBrowserTab(branch).history, ['inta://home', 'inta://help', 'inta://settings']);
 });
 
 test('tabs, navigation, history and stored bookmarks remain bounded and reject unsafe input', () => {
@@ -94,6 +115,17 @@ test('tabs, navigation, history and stored bookmarks remain bounded and reject u
   const bookmarks = normalizeBookmarks(['inta://printer', 'inta://printer', 'javascript:alert(1)', 'file:///secret', { bad: true }, 'https://example.com']);
   assert.deepEqual(bookmarks, ['inta://printer', 'https://example.com/']);
   assert.equal(normalizeBookmarks(Array.from({ length: 100 }, (_, i) => `https://example.com/${i}`)).length, 40);
+});
+
+test('blank stored bookmarks do not create an implicit Home bookmark', () => {
+  assert.deepEqual(normalizeBookmarks(['', ' \t\n ']), []);
+  assert.deepEqual(normalizeBookmarks(['', 'inta://printer', ' \t ', 'example.invalid', 'inta://printer', 'inta://home']),
+    ['inta://printer', 'https://example.invalid/', 'inta://home']);
+  assert.deepEqual(normalizeBookmarks(['inta://home']), ['inta://home']);
+  const session = navigateBrowser(createBrowserSession(), 'inta://printer').session;
+  const cleared = navigateBrowser(session, ' \t ');
+  assert.equal(cleared.destination.address, 'inta://home');
+  assert.equal(activeBrowserTab(cleared.session).history.at(-1), 'inta://home');
 });
 
 test('virtual browser help uses the real guide classifier instead of forcing the generic guide', () => {
