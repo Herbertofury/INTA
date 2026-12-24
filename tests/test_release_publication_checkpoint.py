@@ -35,20 +35,44 @@ class TrackedResponse(io.BytesIO):
 
 class ReleasePublicationCheckpointTests(unittest.TestCase):
     def invoke_checkpoint(self, phase, release, tag_source, payloads=None, *, expected_error=None,
-                          remote_payloads=None, reads=None, require_stream=True, local_sizes=None):
+                          remote_payloads=None, reads=None, require_stream=True, local_sizes=None,
+                          final_release=mock.sentinel.same, final_tag_source=mock.sentinel.same,
+                          expected_paths=None):
         main = runpy.run_path(str(SCRIPT))["main"]
+
+        def with_fixture_ids(value):
+            if phase != "after" or not isinstance(value, dict) or "assets" not in value:
+                return value
+            return {"id": 100, **value, "assets": [
+                {"id": 200 + (FILES.index(row["name"]) if row["name"] in FILES else 10), **row}
+                for row in value["assets"]
+            ]}
+
+        release = with_fixture_ids(release)
+        final_release = release if final_release is mock.sentinel.same else with_fixture_ids(final_release)
+        final_tag_source = tag_source if final_tag_source is mock.sentinel.same else final_tag_source
         api = {
             "git/ref/heads/main": {"object": {"type": "commit", "sha": SOURCE}},
             "releases/tags/" + TAG: release,
             "git/ref/tags/" + TAG: {"object": {"type": "commit", "sha": tag_source}} if tag_source else None,
         }
 
+        seen = set()
+        report_paths = []
+
         def fake_gh(command, **kwargs):
             prefix = f"repos/{REPO}/"
             self.assertEqual(command[:2], ["gh", "api"])
             self.assertEqual(len(command), 3)
             self.assertTrue(command[2].startswith(prefix))
-            data = api[command[2][len(prefix):]]
+            request = command[2][len(prefix):]
+            data = api[request]
+            if request in seen:
+                if request == "releases/tags/" + TAG:
+                    data = final_release
+                elif request == "git/ref/tags/" + TAG:
+                    data = {"object": {"type": "commit", "sha": final_tag_source}} if final_tag_source else None
+            seen.add(request)
             if data is None:
                 return subprocess.CompletedProcess(command, 1, "", "(HTTP 404)")
             if data is mock.sentinel.json_null:
@@ -64,6 +88,7 @@ class ReleasePublicationCheckpointTests(unittest.TestCase):
             if payloads is None:
                 raise AssertionError("local asset access during metadata refusal")
             if name == "reports" or name == "reports/release-publish.json":
+                report_paths.append(name)
                 return mock.Mock()
             self.assertEqual(name, "dist/release")
             root = mock.MagicMock()
@@ -106,9 +131,13 @@ class ReleasePublicationCheckpointTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, expected_error):
                     main()
         paths = list(api)
+        if phase == "after" and expected_error is None:
+            paths += paths[1:]
+            self.assertEqual(report_paths, ["reports", "reports/release-publish.json"])
         if expected_error is not None:
-            paths = paths[:2]
+            paths = expected_paths if expected_paths is not None else paths[:2]
             self.assertEqual(stdout.getvalue(), "")
+            self.assertEqual(report_paths, [])
             output.assert_not_called()
         self.assertEqual([c.args[0][2] for c in gh.call_args_list],
                          [f"repos/{REPO}/{name}" for name in paths])
@@ -260,3 +289,47 @@ class ReleasePublicationCheckpointTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Downloaded release bytes differ"):
             self.invoke_checkpoint("after", release, SOURCE, payloads,
                                    local_sizes={FILES[0]: len(payloads[FILES[0]]) + 1})
+
+    def test_after_refuses_changed_tag_or_release_before_success_report(self):
+        payloads = {name: b"fixture-" + name.encode() for name in FILES}
+        release = {"draft": False, "html_url": URL, "id": 100, "assets": [
+            {"name": name, "id": 200 + i, "browser_download_url":
+             f"https://github.com/{REPO}/releases/download/{TAG}/{name}"}
+            for i, name in enumerate(FILES)
+        ]}
+        calls = ["git/ref/heads/main", "releases/tags/" + TAG, "git/ref/tags/" + TAG,
+                 "releases/tags/" + TAG, "git/ref/tags/" + TAG]
+        for label, replacement, final_tag, error in (
+            ("retagged", release, HISTORICAL, "release/tag identity changed"),
+            ("removed tag", release, None, "release/tag identity changed"),
+            ("unpublished", {**release, "draft": True}, SOURCE, "release/tag identity changed"),
+            ("deleted release", None, SOURCE, "release/tag identity changed"),
+            ("replacement release", {**release, "id": 101}, SOURCE, "asset identity changed"),
+            ("replacement asset", {**release, "assets": [
+                {**release["assets"][0], "id": 999}, *release["assets"][1:]
+            ]}, SOURCE, "asset identity changed"),
+            ("updated asset", {**release, "assets": [
+                {**release["assets"][0], "updated_at": "changed"}, *release["assets"][1:]
+            ]}, SOURCE, "asset identity changed"),
+        ):
+            with self.subTest(label=label):
+                self.invoke_checkpoint("after", release, SOURCE, payloads,
+                    final_release=replacement, final_tag_source=final_tag,
+                    expected_error=error, expected_paths=calls)
+
+    def test_after_rejects_missing_or_duplicate_numeric_identities(self):
+        release = {"draft": False, "html_url": URL, "id": 100, "assets": [
+            {"name": name, "id": 200 + i, "browser_download_url":
+             f"https://github.com/{REPO}/releases/download/{TAG}/{name}"}
+            for i, name in enumerate(FILES)
+        ]}
+        for value, error in (
+            ({**release, "id": None}, "exact release identity"),
+            ({**release, "id": True}, "exact release identity"),
+            ({**release, "assets": [{**release["assets"][0], "id": None}, *release["assets"][1:]]},
+             "exact asset identity"),
+            ({**release, "assets": [{**release["assets"][0], "id": 201}, *release["assets"][1:]]},
+             "duplicate identity"),
+        ):
+            with self.subTest(value=value), self.assertRaisesRegex(RuntimeError, error):
+                self.invoke_checkpoint("after", value, SOURCE)

@@ -56,7 +56,10 @@ public final class OfflineJobAcceptance extends Instrumentation {
             java.nio.file.Path saveDraft = stage.startsWith("draft-save-") ? seedDraftSaveFixture(stage) : null;
             java.nio.file.Path reflowDraft = stage.startsWith("draft-action-reflow") ? seedReflowDraft(stage) : null;
             java.nio.file.Path blockedDraft = "draft-picker-denied".equals(stage) ? seedDraftSaveFixture(stage) : null;
-            if ("handoff-picker-denied".equals(stage)) selectOriginalPickerFixture();
+            // The preceding draft-reflow stage creates and selects a fresh paused job.
+            // Use the already completed original synthetic job for both clock scales.
+            if ("handoff-picker-denied".equals(stage) || stage.startsWith("elapsed-clock-scale-"))
+                selectOriginalPickerFixture();
             if (stage.startsWith("jobs-name-")) jobNameProgress("starting name screen");
             Activity activity = startActivitySync(new Intent()
                 .setClassName(getTargetContext(), stage.startsWith("diagnostic-")
@@ -91,6 +94,11 @@ public final class OfflineJobAcceptance extends Instrumentation {
             } else if ("handoff-picker-denied".equals(stage) || "draft-picker-denied".equals(stage)) {
                 verifyExportPickerDenial(activity, blockedDraft);
                 evidence = "Native reviewed export picker: injected access denial and missing handler cleared consent; stale result untouched and explicit new review saved.\n";
+            } else if (stage.startsWith("elapsed-clock-scale-")) {
+                boolean large = stage.endsWith("-large");
+                verifyElapsedClockScale(activity, large);
+                evidence = "Native elapsed clock at " + (large ? "200%" : "100%")
+                    + ": fixed short and long values, narrow and wide widths, no clipped text or ellipsis, normal size restored.\n";
             } else if ("timeline-record".equals(stage)) {
                 find(activity, "Offline · No live connection to the PC", false);
                 find(activity, "No PC status recorded for this job.", false);
@@ -1492,6 +1500,40 @@ public final class OfflineJobAcceptance extends Instrumentation {
         });
     }
 
+    // Model a delayed duplicate Activity result after the real expired picker
+    // has returned and the user explicitly created a replacement pairing.
+    // Only the disposable CI provider is used; no external file is opened.
+    private void requireStaleDiagnosticResultRejected(Activity activity) {
+        Uri uri = Uri.parse("content://com.inta.mobile.test.stalled/stall");
+        var resolver = getTargetContext().getContentResolver();
+        require(resolver.call(uri, "prepare", null, null).getInt("opens") == 0,
+                "stale-result provider fixture not fresh");
+        var ready = new AtomicReference<Boolean>();
+        var code = new AtomicReference<String>();
+        try {
+            runOnMainSync(() -> {
+                try {
+                    var request = activity.getClass().getDeclaredField("PICK");
+                    request.setAccessible(true);
+                    var result = activity.getClass().getDeclaredMethod("onActivityResult", int.class, int.class, Intent.class);
+                    result.setAccessible(true);
+                    TextView label = activity.getWindow().getDecorView().findViewWithTag("pairing-code");
+                    code.set(label.getText().toString());
+                    result.invoke(activity, request.getInt(null), Activity.RESULT_OK, new Intent().setData(uri));
+                    ready.set(search(activity.getWindow().getDecorView(), "Choose encrypted report", false).isEnabled());
+                    require(code.get().contentEquals(label.getText()), "stale result changed the replacement pairing code");
+                } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
+            });
+            // Give an incorrectly scheduled provider read time to arrive.
+            SystemClock.sleep(650);
+            int opens = resolver.call(uri, "state", null, null).getInt("opens");
+            require(Boolean.TRUE.equals(ready.get()) && opens == 0,
+                    "stale unrequested picker result entered current pairing: opens=" + opens + ", choose-ready=" + ready.get());
+            require(enabled(activity, "Choose encrypted report") && enabled(activity, "Revoke pairing"),
+                    "fresh pairing requires an explicit new choice");
+        } finally { resolver.call(uri, "release", null, null); }
+    }
+
     private Activity verifyDiagnosticRecovery(Activity initial) {
         require(android.os.Build.VERSION.SDK_INT == 36 && "ranchu".equals(android.os.Build.HARDWARE),
                 "Requires the disposable API 36 emulator");
@@ -1499,6 +1541,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
         clickDialog("Create pairing", "android:id/button1");
         press(initial, "Choose encrypted report");
         awaitDiagnostic("system picker", this::inDocumentsUi);
+        require(!enabled(initial, "Choose encrypted report"), "second picker could launch before first result");
         cancelDiagnosticPicker(initial);
         require(enabled(initial, "Choose encrypted report") && enabled(initial, "Revoke pairing"),
                 "Ordinary cancel ended the pairing");
@@ -1528,8 +1571,9 @@ public final class OfflineJobAcceptance extends Instrumentation {
         clickDialog("Create pairing", "android:id/button1");
         require(enabled(initial, "Choose encrypted report") && enabled(initial, "Revoke pairing"),
                 "Fresh pairing did not recover after expiry");
+        requireStaleDiagnosticResultRejected(initial);
         Bundle expiryProof = new Bundle();
-        expiryProof.putString("stream", "\nAPI 36 diagnostic expired picker: simulated elapsed deadline, real cancel return, cleared code, fresh pairing ready.\n");
+        expiryProof.putString("stream", "\nAPI 36 diagnostic expired picker: simulated elapsed deadline, real cancel return, cleared code, fresh pairing ready, stale callback zero provider opens.\n");
         sendStatus(1, expiryProof);
 
         // Observe the original screen stopping under real DocumentsUI. Store no code, file or URI.
@@ -1537,7 +1581,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
             volatile boolean stopped, saved, destroyed;
             volatile Activity replacement;
             @Override public void onActivityPostSaveInstanceState(Activity a, Bundle state) {
-                if (a == initial) saved = state.getBoolean("pairing-ended");
+                if (a == initial) saved = state.getBoolean("pairing-ended") && state.getBoolean("picker-open");
             }
             @Override public void onActivityPostCreated(Activity a, Bundle state) {
                 if (a != initial && a.getClass() == initial.getClass()) replacement = a;
@@ -2320,6 +2364,61 @@ public final class OfflineJobAcceptance extends Instrumentation {
             }
         });
         waitForIdleSync();
+    }
+
+    // No timer starts and no job data is changed: only temporarily set strings on
+    // the actual attached elapsed-clock TextView in the disposable emulator.
+    private void verifyElapsedClockScale(Activity activity, boolean large) throws Exception {
+        require(Math.abs(activity.getResources().getConfiguration().fontScale - (large ? 2f : 1f)) < .02f,
+                "unexpected native clock font scale");
+        find(activity, "Completed. Review recorded time before billing.", false);
+        require("original".equals(readJobNameFixture().id), "clock proof is not using the completed synthetic job");
+        var record = getTargetContext().getNoBackupFilesDir().toPath().resolve("offline-job.v2");
+        byte[] saved = Files.readAllBytes(record);
+        long elapsed = seconds(activity);
+        runOnMainSync(() -> {
+            TextView clock = search(activity.getWindow().getDecorView(), "", true);
+            require(clock != null && clock.isAttachedToWindow(), "missing native elapsed clock");
+            CharSequence original = clock.getText();
+            int left = clock.getLeft(), top = clock.getTop();
+            int right = clock.getRight(), bottom = clock.getBottom();
+            int originalWidth = clock.getMeasuredWidth(), originalHeight = clock.getMeasuredHeight();
+            float density = clock.getResources().getDisplayMetrics().density;
+            int max = clock.getAutoSizeMaxTextSize();
+            float requested = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
+                    38f, clock.getResources().getDisplayMetrics());
+            require(clock.getAutoSizeTextType() == TextView.AUTO_SIZE_TEXT_TYPE_UNIFORM
+                    && Math.abs(max - requested) <= 1f, "clock did not preserve scaled normal text size");
+            try {
+                for (String value : new String[]{"00:00:00", "1234567890123:59:59"}) {
+                    clock.setText(value);
+                    layoutClock(clock, Math.round(160 * density));
+                    requireClockFits(clock, value);
+                    float narrowSize = clock.getTextSize();
+                    require(narrowSize < max, "expected narrow clock shrink: " + value);
+                    layoutClock(clock, Math.round(500 * density));
+                    requireClockFits(clock, value);
+                    require(clock.getTextSize() >= narrowSize, "widening reduced clock size: " + value);
+                    layoutClock(clock, Math.round(900 * density));
+                    requireClockFits(clock, value);
+                    require(Math.abs(clock.getTextSize() - max) <= 1f && clock.getTextSize() > narrowSize,
+                            "clock did not restore the scaled normal size: " + value);
+                    // Shrink again after expansion to catch cached layout state.
+                    layoutClock(clock, Math.round(160 * density));
+                    requireClockFits(clock, value);
+                    require(Math.abs(clock.getTextSize() - narrowSize) <= 1f, "clock narrow reflow was inconsistent");
+                }
+            } finally {
+                clock.setText(original);
+                clock.measure(View.MeasureSpec.makeMeasureSpec(originalWidth, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(originalHeight, View.MeasureSpec.EXACTLY));
+                clock.layout(left, top, right, bottom);
+                clock.requestLayout();
+            }
+        });
+        waitForIdleSync();
+        require(seconds(activity) == elapsed && Arrays.equals(saved, Files.readAllBytes(record)),
+                "clock layout proof changed recorded time or the synthetic job bytes");
     }
 
     private static void layoutClock(TextView clock, int width) {
