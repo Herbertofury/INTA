@@ -2,9 +2,12 @@ package com.inta.mobile;
 
 import java.io.DataInputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -20,12 +23,14 @@ final class RepairDraft {
     }
 
     static final int LIMIT = 24;
+    static final int LABEL_LIMIT = 120;
+    static final String FILE = "repair-plan-draft.v1";
     static final class Step {
         final Kind kind;
         final String label;
         Step(Kind kind, String label) {
             String value = label.trim();
-            if (kind == null || value.isEmpty() || value.length() > 120
+            if (kind == null || value.isEmpty() || value.length() > LABEL_LIMIT
                 || value.codePoints().anyMatch(cp -> Character.isISOControl(cp) || Character.getType(cp) == Character.FORMAT))
                 throw new IllegalArgumentException("Use a clear one-line step label.");
             this.kind = kind;
@@ -66,6 +71,24 @@ final class RepairDraft {
             report.append(i + 1).append(". ").append(step.kind.label).append(" — ").append(step.label).append('\n');
         }
         return report.toString();
+    }
+
+    // Bind the exact reviewed bytes to one local job without putting the report in saved UI state.
+    static byte[] reviewKey(String job, String report) {
+        try {
+            MessageDigest hash = MessageDigest.getInstance("SHA-256");
+            hash.update(job.getBytes(StandardCharsets.UTF_8));
+            hash.update((byte) 0);
+            return hash.digest(report.getBytes(StandardCharsets.UTF_8));
+        } catch (NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
+    }
+
+    static String reviewedExport(Path root, byte[] key) throws IOException {
+        JobBook book = JobBook.read(root);
+        RepairDraft current = read(book.directory().resolve(FILE));
+        if (current.steps.isEmpty()) return null;
+        String report = current.exportText();
+        return MessageDigest.isEqual(key, reviewKey(book.current, report)) ? report : null;
     }
 
     static RepairDraft read(Path path) throws IOException {

@@ -84,14 +84,24 @@ pub(crate) fn select(c: &Connection, explicit: Option<&str>) -> Result<PathBuf> 
     );
     Ok(PathBuf::from(p))
 }
+// Parse discovery before resolving a saved toolbox or enumerating drive roots.
+// Invalid explicit requests must never fall back to machine-wide discovery.
+fn discover(args: &[&str], defaults: impl FnOnce() -> Result<Vec<PathBuf>>) -> Result<Value> {
+    match args {
+        [] => checked(inta_toolbox::discover(&defaults()?)),
+        ["--root", path] => checked(inta_toolbox::discover_in(Path::new(path))),
+        _ => bail!("Expected toolbox discover [--root DIRECTORY]"),
+    }
+}
+
 pub fn command(c: &Connection, args: &[&str]) -> Result<Value> {
+    if let ["discover", options @ ..] = args {
+        return discover(options, anchors);
+    }
     let (args, root) = match args {
         [args @ .., "--root", p] => (args, Some(*p)),
         _ => (args, None),
     };
-    if let ["discover"] = args {
-        return checked(inta_toolbox::discover(&anchors()?));
-    }
     if let ["use", p] = args {
         let p = Path::new(p);
         ensure!(p.is_absolute(), "Toolbox path must be absolute");
@@ -129,5 +139,89 @@ pub fn command(c: &Connection, args: &[&str]) -> Result<Value> {
             crate::audited(c, "toolbox/probe", || checked(inta_toolbox::probe(&p, id)))
         }
         _ => bail!("Expected toolbox list, discover, use, verify or probe"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    fn no_defaults() -> Result<Vec<PathBuf>> {
+        panic!("explicit discovery consulted default locations")
+    }
+
+    fn marked(dir: &Path, name: &str) {
+        fs::create_dir_all(dir).unwrap();
+        let marker = json!({
+            "schemaVersion": 1, "displayName": name,
+            "toolboxId": "b9bba59c-0252-4444-bcee-53cdf069b58c"
+        });
+        fs::write(dir.join(".inta-toolbox.json"), marker.to_string()).unwrap();
+    }
+
+    #[test]
+    fn explicit_discovery_visits_only_the_chosen_folder_and_direct_children() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let root = temp.path().join("Chosen Ω");
+        let outside = temp.path().join("Sibling");
+        marked(&root, "selected");
+        marked(&root.join("child"), "direct");
+        marked(&root.join("child/deeper"), "deep");
+        marked(&outside, "outside");
+        fs::create_dir(root.join("bad-marker"))?;
+        fs::write(root.join("bad-marker/.inta-toolbox.json"), b"not JSON")?;
+        fs::create_dir_all(root.join("directory-marker/.inta-toolbox.json"))?;
+        #[cfg(unix)]
+        {
+            let folder = root.join("linked-marker");
+            fs::create_dir(&folder)?;
+            std::os::unix::fs::symlink(outside.join(".inta-toolbox.json"), folder.join(".inta-toolbox.json"))?;
+        }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside, root.join("linked"))?;
+        let scoped = discover(&["--root", root.to_str().unwrap()], no_defaults)?;
+        let found = scoped["roots"].as_array().unwrap();
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0]["displayName"], "selected");
+        assert_eq!(found[1]["displayName"], "direct");
+        // A default search uses the supplied anchors, not a previous search.
+        let blank = temp.path().join("empty");
+        fs::create_dir(&blank)?;
+        let mut bounded = vec![blank; 64];
+        bounded.push(outside.clone());
+        assert_eq!(discover(&[], || Ok(bounded))?["roots"], json!([]));
+        let plain = discover(&[], || Ok(vec![outside]))?;
+        assert_eq!(plain["roots"].as_array().unwrap().len(), 1);
+        assert_eq!(plain["roots"][0]["displayName"], "outside");
+        Ok(())
+    }
+
+    #[test]
+    fn invalid_discovery_scope_never_falls_back() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let root = temp.path().to_str().unwrap();
+        let missing = temp.path().join("absent");
+        let file = temp.path().join("plain");
+        fs::write(&file, b"fixture")?;
+        for args in [
+            vec!["--root"],
+            vec!["--root", ""],
+            vec!["--root", "relative"],
+            vec!["--root", missing.to_str().unwrap()],
+            vec!["--root", file.to_str().unwrap()],
+            vec!["--root", root, "--root", root],
+        ] {
+            assert!(discover(&args, no_defaults).is_err());
+        }
+        #[cfg(unix)]
+        {
+            let link = temp.path().join("link");
+            std::os::unix::fs::symlink(temp.path(), &link)?;
+            assert!(discover(&["--root", link.to_str().unwrap()], no_defaults).is_err());
+        }
+        let empty = discover(&["--root", root], no_defaults)?;
+        assert_eq!(empty["roots"], json!([]));
+        Ok(())
     }
 }

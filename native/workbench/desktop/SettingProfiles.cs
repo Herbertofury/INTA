@@ -10,7 +10,10 @@ namespace Inta.Desktop
     {
         private async void ShowProfiles()
         {
-            var token = pageRequest.Token;
+            if (pageRequest == null || pageRequest.IsCancellationRequested) return;
+            Cancel(ref detailRequest);
+            detailRequest = CancellationTokenSource.CreateLinkedTokenSource(pageRequest.Token);
+            var token = detailRequest.Token;
             try {
                 var profiles = await core.Read(new[] { "tweak", "profiles" }, token);
                 if (token.IsCancellationRequested) return;

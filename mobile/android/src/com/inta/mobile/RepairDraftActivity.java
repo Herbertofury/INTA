@@ -5,7 +5,6 @@ import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
@@ -22,6 +21,9 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
@@ -29,12 +31,15 @@ public final class RepairDraftActivity extends Activity {
     private static final Executor DISK = Executors.newSingleThreadExecutor();
     private static final int WHITE = 0xfff5f7fa, DIM = 0xffa8b1c1, ACCENT = 0xff9af4d8;
     private LinearLayout rows;
+    private final List<Button> stepActions = new ArrayList<>();
     private TextView status;
     private EditText label;
     private Button add, export;
     private static final int CREATE_DRAFT = 8;
-    private String pendingExport;
-    private boolean writingExport;
+    private byte[] pendingExport, adding;
+    private boolean writingExport, receivedExport, staleDraft;
+    private Bundle restoredEditor;
+    private String jobId;
     private Spinner kind;
     private Path destination;
     private RepairDraft draft;
@@ -42,6 +47,12 @@ public final class RepairDraftActivity extends Activity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        boolean interruptedExport = savedInstanceState != null && savedInstanceState.getBoolean("draft-writing");
+        if (savedInstanceState != null) {
+            restoredEditor = savedInstanceState.getBundle("draft-editor");
+            byte[] review = savedInstanceState.getByteArray("draft-review");
+            if (review != null && review.length == 32) pendingExport = review;
+        }
         ScrollView scroll = new ScrollView(this);
         OpticalField optics = new OpticalField(this);
         optics.addView(scroll);
@@ -71,7 +82,7 @@ public final class RepairDraftActivity extends Activity {
         label = new EditText(this);
         label.setHint("Step label, not a command");
         label.setSingleLine(true);
-        label.setFilters(new InputFilter[]{new InputFilter.LengthFilter(120)});
+        label.setFilters(new InputFilter[]{new InputFilter.LengthFilter(RepairDraft.LABEL_LIMIT)});
         body.addView(label, new LinearLayout.LayoutParams(-1,-2));
         add = button(body, "Add to draft", () -> {
             try { save(draft.append(new RepairDraft.Step((RepairDraft.Kind)kind.getSelectedItem(), label.getText().toString())), true); }
@@ -84,15 +95,24 @@ public final class RepairDraftActivity extends Activity {
         export.setEnabled(false);
         setContentView(optics);
         add.setEnabled(false);
+        label.setEnabled(false);
+        kind.setEnabled(false);
         DISK.execute(() -> {
             try {
-                Path local = JobBook.read(getNoBackupFilesDir().toPath()).directory().resolve("repair-plan-draft.v1");
+                JobBook book = JobBook.read(getNoBackupFilesDir().toPath());
+                Path local = book.directory().resolve(RepairDraft.FILE);
                 RepairDraft loaded = RepairDraft.read(local);
                 runOnUiThread(() -> {
                     if (!isDestroyed()) {
+                        jobId = book.current;
                         destination = local;
                         draft = loaded;
-                        render("Saved on this phone.");
+                        restoreEditor();
+                        // A picker result can arrive before this asynchronous load finishes.
+                        renderSteps();
+                        updateControls(receivedExport ? status.getText().toString()
+                            : interruptedExport ? "An export was in progress. Check the chosen location before saving again."
+                            : "Saved on this phone.");
                     }
                 });
             } catch (IOException | IllegalArgumentException failure) {
@@ -101,10 +121,43 @@ public final class RepairDraftActivity extends Activity {
         });
     }
 
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putByteArray("draft-review", pendingExport);
+        out.putBoolean("draft-writing", writingExport);
+        Bundle editor = restoredEditor;
+        if (draft != null) {
+            editor = new Bundle();
+            editor.putString("job", jobId);
+            editor.putString("kind", ((RepairDraft.Kind)kind.getSelectedItem()).name());
+            editor.putString("label", label.getText().toString());
+            editor.putByteArray("adding", adding);
+        }
+        if (editor != null) out.putBundle("draft-editor", editor);
+    }
+
+    private void restoreEditor() {
+        Bundle editor = restoredEditor;
+        restoredEditor = null;
+        if (editor == null || !jobId.equals(editor.getString("job"))) return;
+        for (RepairDraft.Kind step : RepairDraft.Kind.values())
+            if (step.name().equals(editor.getString("kind"))) kind.setSelection(step.ordinal());
+        // If the queued add committed during recreation, don't offer the same step a second time.
+        byte[] submitted = editor.getByteArray("adding");
+        if (submitted != null && !draft.steps.isEmpty()
+                && Arrays.equals(submitted, RepairDraft.reviewKey(jobId, draft.exportText()))) return;
+        String value = editor.getString("label", "");
+        if (value.length() <= RepairDraft.LABEL_LIMIT) {
+            label.setText(value);
+            label.setSelection(value.length());
+        }
+    }
+
     private void save(RepairDraft next, boolean clearInput) {
-        if (pending) return;
+        if (busy()) return;
         pending = true;
-        render("Saving draft…");
+        if (clearInput) adding = RepairDraft.reviewKey(jobId, next.exportText());
+        updateControls("Saving draft…");
         DISK.execute(() -> {
             boolean saved;
             try { next.save(destination); saved = true; }
@@ -115,15 +168,18 @@ public final class RepairDraftActivity extends Activity {
                 if (ok) {
                     draft = next;
                     if (clearInput) label.setText("");
+                    renderSteps();
                 }
+                adding = null;
                 pending = false;
-                render(ok ? "Saved on this phone." : "Draft could not be saved. Previous steps are unchanged.");
+                updateControls(ok ? "Saved on this phone." : "Draft could not be saved. Previous steps are unchanged.");
             });
         });
     }
 
     private void reviewExport() {
-        if (draft == null || draft.steps.isEmpty() || pending || pendingExport != null || writingExport) return;
+        if (staleDraft) { recreate(); return; }
+        if (draft == null || draft.steps.isEmpty() || busy()) return;
         String report = draft.exportText();
         new AlertDialog.Builder(this)
             .setTitle("Review this draft before saving")
@@ -135,34 +191,45 @@ public final class RepairDraftActivity extends Activity {
 
     @SuppressWarnings("deprecation")
     private void chooseDestination(String report) {
-        pendingExport = report;
-        updateExport();
+        pendingExport = RepairDraft.reviewKey(jobId, report);
+        updateControls("Choose a location for this reviewed draft.");
         Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .setType("text/plain").putExtra(Intent.EXTRA_TITLE, "INTA-repair-draft.txt");
         try { startActivityForResult(create, CREATE_DRAFT); }
         catch (ActivityNotFoundException unavailable) {
             pendingExport = null;
-            status.setText("This device has no document picker.");
-            updateExport();
+            updateControls("This device has no document picker.");
         }
     }
 
     @Override @SuppressWarnings("deprecation")
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request != CREATE_DRAFT) return;
-        String report = pendingExport;
+        if (request != CREATE_DRAFT || writingExport) return;
+        receivedExport = true;
+        byte[] review = pendingExport;
         pendingExport = null;
         Uri chosen = data == null ? null : data.getData();
-        if (result != RESULT_OK || chosen == null || !"content".equals(chosen.getScheme()) || report == null) {
-            status.setText(result == RESULT_CANCELED ? "Draft export canceled." : "No reviewed export was confirmed.");
-            updateExport();
+        if (result != RESULT_OK || chosen == null || !"content".equals(chosen.getScheme()) || review == null) {
+            updateControls(result == RESULT_CANCELED ? "Draft export canceled." : "No reviewed export was confirmed.");
             return;
         }
         writingExport = true;
-        updateExport();
         status.setText("Saving the reviewed draft…");
         DISK.execute(() -> {
+            // Opening a document in "wt" mode can truncate it. Recheck first, even after recreation.
+            String report;
+            try { report = RepairDraft.reviewedExport(getNoBackupFilesDir().toPath(), review); }
+            catch (IOException | IllegalArgumentException unreadable) { report = null; }
+            if (report == null) {
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    writingExport = false;
+                    staleDraft = true;
+                    updateControls("Could not verify this job and draft. Reload the plan and review it again.");
+                });
+                return;
+            }
             boolean saved;
             try (OutputStream out = getContentResolver().openOutputStream(chosen, "wt")) {
                 if (out == null) throw new IOException("No output stream");
@@ -173,21 +240,32 @@ public final class RepairDraftActivity extends Activity {
             runOnUiThread(() -> {
                 if (isDestroyed()) return;
                 writingExport = false;
-                status.setText(confirmed ? "Reviewed draft saved." : "Draft export failed. Check the chosen destination.");
-                updateExport();
+                updateControls(confirmed ? "Reviewed draft saved." : "Draft export failed. Check the chosen destination.");
             });
         });
     }
 
-    private void updateExport() {
-        export.setEnabled(draft != null && !draft.steps.isEmpty() && !pending && pendingExport == null && !writingExport);
+    private boolean busy() { return pending || pendingExport != null || writingExport || staleDraft; }
+
+    private void updateControls(String message) {
+        status.setText(message);
+        if (staleDraft) {
+            export.setText("Reload repair plan");
+            export.setEnabled(true);
+        }
+        if (draft == null) return;
+        boolean editable = !busy();
+        label.setEnabled(editable);
+        kind.setEnabled(editable);
+        if (!staleDraft) export.setEnabled(editable && !draft.steps.isEmpty());
+        add.setEnabled(editable && draft.steps.size() < RepairDraft.LIMIT);
+        for (Button action : stepActions) action.setEnabled(editable);
     }
 
-    private void render(String message) {
-        status.setText(message);
-        updateExport();
+    // Keep the same row views (and accessibility focus) while a save or picker is in flight.
+    private void renderSteps() {
         rows.removeAllViews();
-        add.setEnabled(!pending && draft.steps.size() < RepairDraft.LIMIT);
+        stepActions.clear();
         for (int i = 0; i < draft.steps.size(); ++i) {
             int slot = i;
             RepairDraft.Step step = draft.steps.get(i);
@@ -197,16 +275,16 @@ public final class RepairDraftActivity extends Activity {
             rows.addView(controls);
             Button up = button(controls, "Up", () -> save(draft.move(slot, -1), false));
             up.setContentDescription("Move step " + (i + 1) + " up");
-            up.setEnabled(!pending && i > 0);
+            if (i > 0) stepActions.add(up); else up.setEnabled(false);
             Button down = button(controls, "Down", () -> save(draft.move(slot, 1), false));
             down.setContentDescription("Move step " + (i + 1) + " down");
-            down.setEnabled(!pending && i + 1 < draft.steps.size());
+            if (i + 1 < draft.steps.size()) stepActions.add(down); else down.setEnabled(false);
             Button remove = button(controls, "Remove", () -> new AlertDialog.Builder(this)
                 .setTitle("Remove this step?")
                 .setNegativeButton("Keep", null)
                 .setPositiveButton("Remove", (dialog, which) -> save(draft.remove(slot), false)).show());
             remove.setContentDescription("Remove step " + (i + 1));
-            remove.setEnabled(!pending);
+            stepActions.add(remove);
         }
     }
 

@@ -45,7 +45,7 @@ export function installWindowsShell(root){
   }
   query.addEventListener('input',update);
   query.addEventListener('keydown',event=>{
-    if(event.key!=='Enter')return;
+    if(event.key!=='Enter'||event.isComposing||event.keyCode===229)return;
     event.preventDefault();
     results.find(result=>!result.hidden)?.click();
   });
