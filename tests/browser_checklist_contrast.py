@@ -91,6 +91,49 @@ def plain_reload_control(browser, uri, width, touch, theme):
     print("CHECKLIST_STORAGE_CONTROL " + json.dumps(control, sort_keys=True), flush=True)
 
 
+def plain_persistent_control(browser_type, executable, uri, theme, settle_ms):
+    """Independent file/HTTP storage control: clean close and reopen the same scratch profile."""
+    with tempfile.TemporaryDirectory(prefix="inta-plain-disk-profile-") as profile:
+        external = []
+        def launch():
+            ctx = browser_type.launch_persistent_context(
+                profile, executable_path=executable, **context_options(uri, 1280, False, theme))
+            return restrict_context(ctx, uri, external)
+        ctx = launch()
+        try:
+            page = ctx.new_page()
+            page.goto(uri)
+            before = page.evaluate("""() => {
+              try {
+                localStorage.setItem('inta-ci:plain-reopen', 'fixture');
+                return localStorage.getItem('inta-ci:plain-reopen') === 'fixture' ? 'retained' : 'other';
+              } catch (_) { return 'error'; }
+            }""")
+            # Diagnostic only: compare fast shutdown with allowing Chromium's usual
+            # delayed storage commit interval. Do not delay or relax the real test.
+            if settle_ms:
+                page.wait_for_timeout(settle_ms)
+        finally:
+            ctx.close()
+        ctx = launch()
+        try:
+            page = ctx.new_page()
+            page.goto(uri)
+            after = page.evaluate("""() => {
+              try {
+                const value = localStorage.getItem('inta-ci:plain-reopen');
+                return value === 'fixture' ? 'retained' : value === null ? 'missing' : 'other';
+              } catch (_) { return 'error'; }
+            }""")
+            assert not external, external
+            print("CHECKLIST_PLAIN_REOPEN_CONTROL " + json.dumps({
+                "origin": urlsplit(uri).scheme, "theme": theme, "settle_ms": settle_ms,
+                "before": before, "after": after,
+            }, sort_keys=True), flush=True)
+        finally:
+            ctx.close()
+
+
 def mark_is_painted(tick):
     png = base64.b64encode(tick.screenshot(animations="disabled", scale="css")).decode()
     return tick.page.evaluate(
@@ -317,6 +360,9 @@ def main():
                     for uri in (fixture.as_uri(), origin + "/plain.html"):
                         for width, touch, theme in scenarios:
                             plain_reload_control(browser, uri, width, touch, theme)
+                        for theme in ("light", "dark"):
+                            for settle_ms in (0, 6000):
+                                plain_persistent_control(runtime.chromium, args.browser, uri, theme, settle_ms)
             with local_server(html.parent) as origin:
                 hosted = origin + "/" + quote(html.name) + "#checklist"
                 for width, touch, theme in scenarios:
