@@ -182,8 +182,10 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 evidence = "Appearance selection verified: Classic checked; launcher Classic then Full Prism.\n";
             } else if (reflowDraft != null) {
                 verifyDraftActionReflow(activity, reflowDraft, stage.endsWith("-large"));
+                verifyDraftKeyboardReorder(activity, reflowDraft);
                 evidence = "Native repair draft actions: narrow/wide LTR and isolated RTL geometry, complete labels, retained focus, touch cancel and reorder at "
-                    + (stage.endsWith("-large") ? "200%" : "100%") + " font scale.\n";
+                    + (stage.endsWith("-large") ? "200%" : "100%") + " font scale.\n"
+                    + "Native keyboard reorder retains moved-row action focus on success and failed save retry.\n";
             } else if (saveDraft != null) {
                 boolean correcting = stage.endsWith("-correction");
                 boolean stale = stage.contains("-stale-");
@@ -870,6 +872,80 @@ public final class OfflineJobAcceptance extends Instrumentation {
                 && "FIX".equals(in.readUTF()) && "First step".equals(in.readUTF())
                 && "OPTIMIZE".equals(in.readUTF()) && "Third step".equals(in.readUTF()) && in.read() == -1,
                 "reflowed action persisted wrong ordering");
+        }
+    }
+
+
+    private View focusDraftAction(Activity activity, String description) throws Exception {
+        AtomicReference<View> selected = new AtomicReference<>();
+        runOnMainSync(() -> {
+            View action = byDescription(activity.getWindow().getDecorView(), description);
+            require(action != null && action.isEnabled() && action.requestFocusFromTouch()
+                && action.isFocused(), "could not focus native draft action: " + description);
+            selected.set(action);
+        });
+        return selected.get();
+    }
+
+    private void requireDraftActionFocus(Activity activity, String description) throws Exception {
+        runOnMainSync(() -> {
+            View target = byDescription(activity.getWindow().getDecorView(), description);
+            View focused = activity.getCurrentFocus();
+            require(target != null && target.isAttachedToWindow() && target.isShown() && target.isEnabled()
+                && focused == target && target.isFocused(),
+                "draft action focus not restored: " + description + "; actual="
+                    + (focused == null ? "none" : focused.getContentDescription()));
+        });
+    }
+
+    private void verifyDraftKeyboardReorder(Activity activity, java.nio.file.Path file) throws Exception {
+        // The existing geometry test just moved the synthetic Second step to slot 1.
+        // Move the current middle step down using native input; at the boundary,
+        // its Down action is disabled, so its Up action must retain focus.
+        focusDraftAction(activity, "Move step 2 down");
+        sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER);
+        find(activity, "3. Apply a repair · First step", false);
+        find(activity, "Saved on this phone.", false);
+        requireDraftActionFocus(activity, "Move step 3 up");
+        byte[] before = Files.readAllBytes(file);
+        try (var in = new java.io.DataInputStream(Files.newInputStream(file))) {
+            require(in.readInt() == 0x44520100 && in.readUnsignedByte() == 3
+                && "SCAN".equals(in.readUTF()) && "Second step".equals(in.readUTF())
+                && "OPTIMIZE".equals(in.readUTF()) && "Third step".equals(in.readUTF())
+                && "FIX".equals(in.readUTF()) && "First step".equals(in.readUTF()) && in.read() == -1,
+                "keyboard move persisted wrong ordering");
+        }
+        // Isolate the same synthetic fixture directory, never an owner file.
+        var dir = file.getParent();
+        int mode = android.system.Os.stat(dir.toString()).st_mode & 07777;
+        try {
+            android.system.Os.chmod(dir.toString(), mode & ~0222);
+            boolean denied;
+            try { denied = !android.system.Os.access(dir.toString(), android.system.OsConstants.W_OK); }
+            catch (android.system.ErrnoException e) {
+                if (e.errno != android.system.OsConstants.EACCES) throw e;
+                denied = true;
+            }
+            require(denied && Files.isReadable(file), "keyboard reorder failure not isolated");
+            sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER);
+            find(activity, "Draft could not be saved. Previous steps are unchanged.", false);
+            require(Arrays.equals(before, Files.readAllBytes(file)), "refused keyboard move changed bytes");
+            find(activity, "3. Apply a repair · First step", false);
+            requireDraftActionFocus(activity, "Move step 3 up");
+        } finally { android.system.Os.chmod(dir.toString(), mode); }
+        require(android.system.Os.access(dir.toString(), android.system.OsConstants.W_OK),
+            "keyboard fixture permission not restored");
+        require(Arrays.equals(before, Files.readAllBytes(file)), "refused keyboard move retried itself");
+        sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER);
+        find(activity, "2. Apply a repair · First step", false);
+        find(activity, "Saved on this phone.", false);
+        requireDraftActionFocus(activity, "Move step 2 up");
+        try (var in = new java.io.DataInputStream(Files.newInputStream(file))) {
+            require(in.readInt() == 0x44520100 && in.readUnsignedByte() == 3
+                && "SCAN".equals(in.readUTF()) && "Second step".equals(in.readUTF())
+                && "FIX".equals(in.readUTF()) && "First step".equals(in.readUTF())
+                && "OPTIMIZE".equals(in.readUTF()) && "Third step".equals(in.readUTF()) && in.read() == -1,
+                "explicit retry persisted wrong ordering");
         }
     }
 
