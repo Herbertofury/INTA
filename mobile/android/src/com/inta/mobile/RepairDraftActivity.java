@@ -346,18 +346,28 @@ public final class RepairDraftActivity extends Activity {
 
     // Keep keyboard focus with the same step after its committed reorder. Touch
     // actions, explicit focus moves, and unrelated saves keep their normal behavior.
+    private String reorderFocusDiagnostic = "not entered";
     private void moveStep(int slot, int direction) {
         Button source = (direction < 0 ? moveUpActions : moveDownActions).get(slot);
         boolean followFocus = source.isFocused() && !rows.isInTouchMode();
+        reorderFocusDiagnostic = "start focused=" + source.isFocused() + " touch=" + rows.isInTouchMode();
         save(draft.move(slot, direction), false, ok -> {
-            if (!followFocus || !hasWindowFocus() || rows.isInTouchMode()) return;
             View current = getCurrentFocus();
+            reorderFocusDiagnostic += "; callback ok=" + ok + " follow=" + followFocus + " window=" + hasWindowFocus()
+                + " touch=" + rows.isInTouchMode() + " currentNull=" + (current == null) + " currentSource=" + (current == source);
+            if (!followFocus || !hasWindowFocus() || rows.isInTouchMode()) return;
             if (current != null && current != source) return;
             int newSlot = ok ? slot + direction : slot;
             Button preferred = (direction < 0 ? moveUpActions : moveDownActions).get(newSlot);
             Button alternate = (direction < 0 ? moveDownActions : moveUpActions).get(newSlot);
             Button target = preferred.isEnabled() ? preferred : alternate;
-            if (target.isEnabled()) target.requestFocus();
+            reorderFocusDiagnostic += "; target enabled=" + target.isEnabled() + " focusable=" + target.isFocusable()
+                + " attached=" + target.isAttachedToWindow() + " laidOut=" + target.isLaidOut()
+                + " shown=" + target.isShown() + " touch=" + target.isInTouchMode();
+            if (target.isEnabled()) {
+                boolean requested = target.requestFocus();
+                reorderFocusDiagnostic += "; requested=" + requested + " targetFocused=" + target.isFocused();
+            }
         });
     }
 
