@@ -93,7 +93,7 @@ public final class RepairDraftActivity extends Activity {
         body.addView(label, new LinearLayout.LayoutParams(-1,-2));
         add = button(body, "Add to draft", () -> {
             try { save(draft.append(new RepairDraft.Step((RepairDraft.Kind)kind.getSelectedItem(), label.checkedText())), true); }
-            catch (IllegalArgumentException invalid) { status.setText(invalid.getMessage()); }
+            catch (IllegalArgumentException invalid) { statusText(invalid.getMessage(), true); }
         });
         status = text(body, "Opening saved draft…", 14, DIM, false);
         rows = column();
@@ -117,13 +117,17 @@ public final class RepairDraftActivity extends Activity {
                         String notice = restoreEditor();
                         // A picker result can arrive before this asynchronous load finishes.
                         renderSteps();
+                        // Keep a result delivered before loading without announcing it a second time.
+                        boolean announce = receivedExport
+                            ? status.getAccessibilityLiveRegion() == View.ACCESSIBILITY_LIVE_REGION_POLITE
+                            : interruptedExport || notice != null;
                         updateControls(receivedExport ? status.getText().toString()
                             : interruptedExport ? "An export was in progress. Check the chosen location before saving again."
-                            : notice != null ? notice : "Saved on this phone.");
+                            : notice != null ? notice : "Saved on this phone.", announce);
                     }
                 });
             } catch (IOException | IllegalArgumentException failure) {
-                runOnUiThread(() -> { if (!isDestroyed()) status.setText("Could not open the draft. Its saved data was left unchanged."); });
+                runOnUiThread(() -> { if (!isDestroyed()) statusText("Could not open the draft. Its saved data was left unchanged.", true); });
             }
         });
     }
@@ -205,7 +209,7 @@ public final class RepairDraftActivity extends Activity {
                 }
                 adding = null;
                 pending = false;
-                updateControls(ok ? "Saved on this phone." : SAVE_FAILED);
+                updateControls(ok ? "Saved on this phone." : SAVE_FAILED, true);
             });
         });
     }
@@ -233,7 +237,7 @@ public final class RepairDraftActivity extends Activity {
             pendingExport = null;
             updateControls(unavailable instanceof SecurityException
                     ? "This device blocked the document picker. Try again when access is available."
-                    : "This device has no document picker.");
+                    : "This device has no document picker.", true);
         }
     }
 
@@ -246,11 +250,11 @@ public final class RepairDraftActivity extends Activity {
         pendingExport = null;
         Uri chosen = data == null ? null : data.getData();
         if (result != RESULT_OK || chosen == null || !"content".equals(chosen.getScheme()) || review == null) {
-            updateControls(result == RESULT_CANCELED ? "Draft export canceled." : "No reviewed export was confirmed.");
+            updateControls(result == RESULT_CANCELED ? "Draft export canceled." : "No reviewed export was confirmed.", true);
             return;
         }
         writingExport = true;
-        status.setText("Saving the reviewed draft…");
+        statusText("Saving the reviewed draft…", false);
         DISK.execute(() -> {
             // Opening a document in "wt" mode can truncate it. Recheck first, even after recreation.
             String report;
@@ -261,7 +265,7 @@ public final class RepairDraftActivity extends Activity {
                     if (isDestroyed()) return;
                     writingExport = false;
                     staleDraft = true;
-                    updateControls("Could not verify this job and draft. Reload the plan and review it again.");
+                    updateControls("Could not verify this job and draft. Reload the plan and review it again.", true);
                 });
                 return;
             }
@@ -275,16 +279,27 @@ public final class RepairDraftActivity extends Activity {
             runOnUiThread(() -> {
                 if (isDestroyed()) return;
                 writingExport = false;
-                updateControls(confirmed ? "Reviewed draft saved." : "Draft export failed. Check the chosen destination.");
+                updateControls(confirmed ? "Reviewed draft saved." : "Draft export failed. Check the chosen destination.", true);
             });
         });
     }
 
     private boolean busy() { return pending || pendingExport != null || writingExport || staleDraft; }
 
-    private void updateControls(String message) {
+    // Progress and typing stay quiet; only an explicit operation's outcome
+    // is polite. Avoid replacing the same message after asynchronous reload.
+    private void statusText(String message, boolean polite) {
+        if (message == null) message = "";
+        int region = polite ? View.ACCESSIBILITY_LIVE_REGION_POLITE : View.ACCESSIBILITY_LIVE_REGION_NONE;
+        if (status.getAccessibilityLiveRegion() != region) status.setAccessibilityLiveRegion(region);
+        if (!message.contentEquals(status.getText())) status.setText(message);
+    }
+
+    private void updateControls(String message) { updateControls(message, false); }
+
+    private void updateControls(String message, boolean polite) {
         String issue = draft == null || busy() ? null : label.problem();
-        status.setText(issue == null ? message : issue);
+        statusText(issue == null ? message : issue, polite);
         if (staleDraft) {
             export.setText("Reload repair plan");
             export.setEnabled(true);
@@ -394,11 +409,16 @@ public final class RepairDraftActivity extends Activity {
         private void refresh() {
             String issue = problem();
             if (issue != null || getError() != null) setError(issue);
+            // A valid edit may not change the status string; it must still
+            // turn off the previous Save result's live-region setting.
+            if (this == label && status != null && draft != null && !busy()
+                    && status.getAccessibilityLiveRegion() != View.ACCESSIBILITY_LIVE_REGION_NONE)
+                status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_NONE);
             if (java.util.Objects.equals(issue, shownIssue)) return;
             shownIssue = issue;
             if (this != label || draft == null || busy()) return;
             export.setEnabled(issue == null && draft.canExport());
-            status.setText(issue == null ? "Add the step when ready." : issue);
+            statusText(issue == null ? "Add the step when ready." : issue, false);
         }
 
         void remember(Bundle editor, String key) {
