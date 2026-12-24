@@ -68,3 +68,24 @@ class ProductReleases(unittest.TestCase):
             source["products"][0][key] = value
             with self.subTest(key=key, value=value), self.assertRaisesRegex(ValueError, error):
                 build.product_release_links(source)
+
+    def test_optional_release_requirements_remain_text(self):
+        for value in ({"required": "Python"}, ["Python"], True, 123, {}, [], False, 0, None):
+            with self.subTest(value=value), self.assertRaisesRegex(
+                ValueError, "rescue: release requirements must be text"
+            ):
+                source = copy.deepcopy(self.source)
+                source["products"][2]["requirements"] = value
+                build.product_release_links(source)
+
+        source = copy.deepcopy(self.source)
+        record = source["products"][2]
+        record.pop("requirements")
+        self.assertNotIn("requirements", build.product_release_links(source)[2])
+        for value in ("", "Synthetic prerequisite"):
+            with self.subTest(value=value):
+                record["requirements"] = value
+                products = build.product_release_links(source)
+                self.assertEqual(products[2]["requirements"], value)
+                guidance = build.product_releases_markdown(products, rescue_only=True)
+                self.assertEqual("Synthetic prerequisite" in guidance, bool(value))

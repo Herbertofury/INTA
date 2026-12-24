@@ -3,7 +3,58 @@
 from pathlib import Path
 
 
+def check_saved_booleans(page, html: Path):
+    """Malformed saved values must never look like verified service work."""
+    uri = html.resolve().as_uri()
+    key = "inta:job-checklists:v1"
+    page.goto(uri + "#checklist")
+    previous = page.evaluate("(k) => localStorage.getItem(k)", key)
+    fixture = {
+        "step:anchor:step-closeout-protect": True,
+        "step:anchor:step-closeout-threats": False,
+        "step:anchor:step-closeout-updates": "false",
+        "step:anchor:step-closeout-drivers": 1,
+        "step:anchor:step-closeout-tune": [],
+        "step:anchor:step-closeout-verify": {},
+        "step:anchor:step-closeout-clean": "true",
+        "step:anchor:step-closeout-billing": 0,
+        "step:anchor:step-closeout-handoff": None,
+        "verify:title:The user accepts the tested result or an explicit remaining-work plan.": True,
+        "verify:title:Temporary access is closed and the normal configuration is restored.": "false",
+        "verify:title:The service record contains changes, proof, rollback, and next actions.": [],
+    }
+    try:
+        page.evaluate("([k,v])=>localStorage.setItem(k,JSON.stringify({'client-handoff':v}))", [key, fixture])
+        page.reload()
+        checks = page.locator("[data-mission-board]").get_by_role("checkbox")
+        assert checks.count() == 9
+        assert [checks.nth(i).is_checked() for i in range(9)] == [True] + [False] * 8
+        assert page.locator("#progress-count").inner_text() == "1 of 9 checks"
+        assert page.locator("[data-mission-finish]").is_hidden()
+        with page.expect_download() as downloaded:
+            page.get_by_role("button", name="Export checklist", exact=True).click()
+        report = downloaded.value.path().read_text(encoding="utf-8")
+        assert "Checklist: 1/9 checks" in report and report.count("- [x]") == 1
+        # Editing an ignored saved value still writes the ordinary boolean.
+        checks.nth(2).press("Space")
+        assert page.locator("#progress-count").inner_text() == "2 of 9 checks"
+        checks.nth(2).press("Space")
+        assert page.locator("#progress-count").inner_text() == "1 of 9 checks"
+        assert page.evaluate("k => JSON.parse(localStorage.getItem(k))['client-handoff']['step:anchor:step-closeout-updates'] === false", key)
+        page.goto(uri + "#job/client-handoff")
+        inputs = page.locator("input[data-check-job='client-handoff']")
+        assert inputs.count() == 18
+        assert [inputs.nth(i).is_checked() for i in range(18)] == [True] + [False] * 14 + [True, False, False]
+        assert page.locator("#progress-count").inner_text() == "2 of 18 checks"
+        print("PASS checklist completion requires explicit true: focused/full views, counts, export and edits.", flush=True)
+    finally:
+        page.evaluate("([k,v])=>v===null?localStorage.removeItem(k):localStorage.setItem(k,v)", [key, previous])
+        page.goto(uri + "#checklist")
+        page.reload()
+
+
 def check_mission_board(page, html: Path, output: Path):
+    check_saved_booleans(page, html)
     location = html.resolve().as_uri() + "#checklist"
     page.goto(location)
     page.evaluate('''() => {

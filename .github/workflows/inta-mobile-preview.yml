@@ -7,6 +7,15 @@ on:
       - assets/inta-brand/**
       - native/optics/**
       - .github/workflows/inta-mobile-preview.yml
+      - data/field-notes.json
+  push:
+    branches: [main]
+    paths:
+      - mobile/android/**
+      - assets/inta-brand/**
+      - native/optics/**
+      - .github/workflows/inta-mobile-preview.yml
+      - data/field-notes.json
   workflow_dispatch:
     inputs:
       owner_apk_tag:
@@ -75,7 +84,7 @@ jobs:
           git fetch --no-tags --depth=1 origin "$prior"
           [[ $(git rev-parse "$prior^{commit}") == "$prior" ]]
       - name: Fetch the optional signed candidate and exact public baseline
-        if: inputs.owner_apk_tag != '' || inputs.owner_apk_sha256 != ''
+        if: github.event_name == 'workflow_dispatch' && (inputs.owner_apk_tag != '' || inputs.owner_apk_sha256 != '')
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.owner_apk_tag }}
@@ -104,7 +113,7 @@ jobs:
           bash mobile/android/verify-emulator.sh "$ANDROID_HOME/platforms/android-36/android.jar" \
             "$ANDROID_HOME/build-tools/36.0.0" "$ANDROID_HOME/platform-tools/adb" inta-test-ci mobile-proof
       - name: Optional in-place upgrade with the existing owner-signed identity
-        if: inputs.owner_apk_tag != '' && inputs.owner_apk_sha256 != ''
+        if: github.event_name == 'workflow_dispatch' && inputs.owner_apk_tag != '' && inputs.owner_apk_sha256 != ''
         shell: bash
         run: |
           set -euo pipefail
@@ -133,6 +142,7 @@ jobs:
             mobile-proof/draft-verify.log
             mobile-proof/invoice.log
             mobile-proof/invoice-verify.log
+            mobile-proof/invoice-input.log
             mobile-proof/handoff.log
             mobile-proof/diagnostic-import.log
             mobile-proof/jobs-*.log

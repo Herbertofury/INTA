@@ -5,6 +5,8 @@ import io
 import json
 from pathlib import Path
 import re
+import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -83,6 +85,7 @@ def main():
     parser.add_argument("vendor_zip", type=Path)
     parser.add_argument("output_dir", type=Path)
     args = parser.parse_args()
+    need(sys.platform == "win32" and struct.calcsize("P") == 8, "An x64 Windows runner is required")
     revision = command("git", "rev-parse", "HEAD")
     need(not command("git", "status", "--porcelain", "--untracked-files=no"), "Tracked source differs from checkout")
     data, files = bundle(args.exe.read_bytes(), (ROOT / "README.md").read_bytes(), notices(), revision)
@@ -102,13 +105,23 @@ def main():
     need(result.get("native_windows_x64_adapter_exercised") is True
          and result.get("exact_native_image_projection") is True
          and result.get("native_windows_png_projection") is True, "Extracted CLI was not exercised")
-    args.output_dir.mkdir(parents=False, exist_ok=False)
-    archive = args.output_dir / "INTA-Forensics-Windows-x64.zip"
-    archive.write_bytes(data)
-    (args.output_dir / "SHA256SUMS").write_text(f"{sha(data)}  {archive.name}\n", encoding="ascii")
     result.update(source_revision=revision, archive_sha256=sha(data), archive_entries=len(files),
                   unsigned=True, vendor_exiftool_bundled=False)
-    (args.output_dir / "evidence.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    stage_parent = Path(tempfile.mkdtemp(prefix=".inta-forensics-", dir=args.output_dir.parent))
+    try:
+        stage = stage_parent / "complete"
+        stage.mkdir()
+        archive = stage / "INTA-Forensics-Windows-x64.zip"
+        archive.write_bytes(data)
+        (stage / "SHA256SUMS").write_text(f"{sha(data)}  {archive.name}\n", encoding="ascii")
+        (stage / "evidence.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+        # On Windows rename fails if the requested destination already exists.
+        stage.rename(args.output_dir)
+    finally:
+        try:
+            shutil.rmtree(stage_parent)
+        except OSError:
+            print("Could not clean up the temporary preview staging directory.", file=sys.stderr)
     print(json.dumps(result, sort_keys=True))
 
 

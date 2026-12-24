@@ -1,15 +1,30 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using INTA.LocalAgent;
 
 namespace INTA.Desktop;
 
 internal sealed record FolderSnapshot(
-    int SchemaVersion, string ResultType, DateTimeOffset ObservedAt, int MinimumAgeDays,
-    int EntryLimit, int EntriesScanned, int FilesScanned, long LogicalBytes, int OlderFiles,
-    long OlderLogicalBytes, int SpecialEntriesSkipped, int ReadErrors, int DepthLimitedDirectories,
-    bool EntryLimitReached, bool Partial, AllocationReceipt? Allocation)
+    [property: JsonRequired] int SchemaVersion,
+    [property: JsonRequired] string ResultType,
+    [property: JsonRequired] DateTimeOffset ObservedAt,
+    [property: JsonRequired] int MinimumAgeDays,
+    [property: JsonRequired] int EntryLimit,
+    [property: JsonRequired] int EntriesScanned,
+    [property: JsonRequired] int FilesScanned,
+    [property: JsonRequired] long LogicalBytes,
+    [property: JsonRequired] int OlderFiles,
+    [property: JsonRequired] long OlderLogicalBytes,
+    [property: JsonRequired] int SpecialEntriesSkipped,
+    [property: JsonRequired] int ReadErrors,
+    [property: JsonRequired] int DepthLimitedDirectories,
+    [property: JsonRequired] bool EntryLimitReached,
+    [property: JsonRequired] bool Partial,
+    AllocationReceipt? Allocation)
 {
+    internal const int MaximumEntryLimit = 1_000_000;
+
     internal static FolderSnapshot Read(string folder, int days, int limit, bool allocation, CancellationToken token)
     {
         if (!Path.IsPathFullyQualified(folder))
@@ -39,6 +54,7 @@ internal sealed record FolderSnapshot(
     {
         var note = this switch
         {
+            { EntryLimitReached: true, EntryLimit: >= MaximumEntryLimit } => $"Entry limit reached ({EntryLimit:N0}). Choose a smaller folder.",
             { EntryLimitReached: true } => $"Entry limit reached ({EntryLimit:N0}). Increase Maximum entries or choose a smaller folder.",
             { ReadErrors: > 0 } => "Some entries could not be read.",
             { DepthLimitedDirectories: > 0 } => "Depth limit reached. Preview a deeper folder separately.",
