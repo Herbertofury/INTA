@@ -28,6 +28,17 @@ def main(adb, serial, action):
     def call(*args):
         return subprocess.check_output([adb, "-s", serial, *args], timeout=25)
 
+    # The serial is only a reusable emulator port. Check the actual disposable
+    # owner AVD and reviewed guest type before any app or screen operation.
+    guest = {
+        "ro.boot.qemu.avd_name": b"inta-test-owner",
+        "ro.hardware": b"ranchu",
+        "ro.build.version.sdk": b"36",
+    }
+    for prop, expected in guest.items():
+        if call("shell", "getprop", prop).strip() != expected:
+            raise ValueError("Expected the dedicated API 36 owner acceptance emulator")
+
     def snapshot():
         # A dump can return without writing. Never read a previous poll or install's UI.
         folder = "/sdcard/inta-upgrade-" + secrets.token_hex(16)

@@ -142,6 +142,8 @@ class UpgradeSnapshotTest(unittest.TestCase):
         self.dumps = []
         self.taps = []
         self.swipes = []
+        self.guest = {"ro.boot.qemu.avd_name": b"inta-test-owner\r\n",
+                      "ro.hardware": b"ranchu\r\n", "ro.build.version.sdk": b"36\r\n"}
         self.adb = self.enterContext(patch.object(upgrade.subprocess, "check_output", side_effect=self.respond))
         self.enterContext(patch.object(upgrade.time, "sleep"))
 
@@ -149,6 +151,8 @@ class UpgradeSnapshotTest(unittest.TestCase):
         self.assertEqual(cmd[:3], ["fixture", "-s", "emulator-5584"])
         self.assertEqual(timeout, 25)
         match cmd[3:]:
+            case ["shell", "getprop", prop]:
+                return self.guest.get(prop, b"")
             case ["shell", "am", "force-stop" | "start", *_]:
                 pass
             case ["shell", "input", "tap", x, y]:
@@ -236,6 +240,29 @@ class UpgradeSnapshotTest(unittest.TestCase):
             self.exercise("check", *(["false"] * 8))
         self.assertEqual(len(set(self.dumps)), 8)
         self.assertFalse(self.taps or self.files or self.directories)
+
+    def test_reused_serial_wrong_guest_cannot_touch_apps_or_ui(self):
+        clean = dict(self.guest)
+        for prop, value in (("ro.boot.qemu.avd_name", b"inta-test-ci"),
+                            ("ro.boot.qemu.avd_name", b"personal-device"),
+                            ("ro.boot.qemu.avd_name", b""),
+                            ("ro.hardware", b"other"),
+                            ("ro.hardware", b""),
+                            ("ro.build.version.sdk", b"26"),
+                            ("ro.build.version.sdk", b""),
+                            ("ro.build.version.sdk", b"36\n36")):
+            for action in ("record", "check"):
+                with self.subTest(prop=prop, value=value, action=action):
+                    self.guest = {**clean, prop: value}
+                    self.adb.reset_mock()
+                    self.frames = iter(["false", "true"] if action == "record" else ["true"])
+                    with self.assertRaisesRegex(ValueError, "dedicated API 36 owner acceptance emulator"):
+                        upgrade.main("fixture", "emulator-5584", action)
+                    calls = [c.args[0][3:] for c in self.adb.call_args_list]
+                    self.assertTrue(calls)
+                    self.assertTrue(all(command[:2] == ["shell", "getprop"] for command in calls), calls)
+                    self.assertFalse(self.taps or self.swipes or self.dumps or self.files or self.directories)
+        self.guest = clean
 
     def test_refuse_unclean_record_and_unowned_paths(self):
         for serial, action in (("other", "record"), ("emulator-5584", "other")):
