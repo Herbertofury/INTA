@@ -54,7 +54,7 @@ public final class OfflineJobAcceptance extends Instrumentation {
             java.nio.file.Path reflowDraft = stage.startsWith("draft-action-reflow") ? seedReflowDraft(stage) : null;
             if (stage.startsWith("jobs-name-")) jobNameProgress("starting name screen");
             Activity activity = startActivitySync(new Intent()
-                .setClassName(getTargetContext(), "diagnostic-import".equals(stage)
+                .setClassName(getTargetContext(), stage.startsWith("diagnostic-")
                     ? "com.inta.mobile.DiagnosticHandoffActivity" : stage.startsWith("jobs-name-")
                     ? "com.inta.mobile.JobsActivity" : stage.startsWith("draft")
                     ? "com.inta.mobile.RepairDraftActivity" : "com.inta.mobile.JobActivity")
@@ -77,6 +77,9 @@ public final class OfflineJobAcceptance extends Instrumentation {
                     });
                 }
                 verifyDiagnosticImport(activity);
+            } else if ("diagnostic-stalled-read".equals(stage)) {
+                verifyStalledDiagnosticProvider(activity);
+                evidence = "Native stalled diagnostic provider: remote open and cancellation held, UI timeout/revoke/reopen responsive, no queued read, explicit authenticated retry.\n";
             } else if ("timeline-record".equals(stage)) {
                 find(activity, "Offline · No live connection to the PC", false);
                 find(activity, "No PC status recorded for this job.", false);
@@ -1492,6 +1495,14 @@ public final class OfflineJobAcceptance extends Instrumentation {
         find(activity,"Choose encrypted report",true);
         runOnMainSync(() -> require(search(activity.getWindow().getDecorView(), PAIRING_ENDED, false) == null,
                 "New pairing still shows an interruption"));
+        verifyFreshDiagnosticReport(activity);
+        Bundle proof = new Bundle();
+        proof.putString("stream", "\nAPI 36 diagnostic DocumentsUI: ordinary cancel kept pairing; stopped recreation "
+                + "cleared code and showed recovery; fresh synthetic import consumed the new pairing, revoke passed.\n");
+        sendStatus(1, proof);
+    }
+
+    private void verifyFreshDiagnosticReport(Activity activity) throws Exception {
         var code=new AtomicReference<String>();
         runOnMainSync(() -> code.set(((TextView)activity.getWindow().getDecorView().findViewWithTag("pairing-code")).getText().toString()));
         String[] parts=code.get().split("\\.");
@@ -1521,14 +1532,69 @@ public final class OfflineJobAcceptance extends Instrumentation {
             try {
                 press(activity,"Choose encrypted report");find(activity,"Report authenticated. The pairing has been consumed.",false);
                 require(monitor.getHits()==1 && !enabled(activity,"Choose encrypted report"),"SAF or one-use invariant failed");
+                var slot = activity.getClass().getDeclaredField("PROVIDER");
+                slot.setAccessible(true);
+                require(((java.util.concurrent.Semaphore)slot.get(null)).availablePermits() == 1,
+                        "Authenticated import did not release its provider slot");
             } finally {removeMonitor(monitor);}
             press(activity,"Create one-time pairing");clickDialog("Create pairing","android:id/button1");
             press(activity,"Revoke pairing");require(!enabled(activity,"Choose encrypted report"),"Revoked pairing still active");
         } finally {require(resolver.delete(uri,null,null)==1,"Could not release fixture");}
-        Bundle proof = new Bundle();
-        proof.putString("stream", "\nAPI 36 diagnostic DocumentsUI: ordinary cancel kept pairing; stopped recreation "
-                + "cleared code and showed recovery; fresh synthetic import consumed the new pairing, revoke passed.\n");
-        sendStatus(1, proof);
+    }
+
+    private void verifyStalledDiagnosticProvider(Activity activity) throws Exception {
+        require(android.os.Build.VERSION.SDK_INT == 36 && "ranchu".equals(android.os.Build.HARDWARE),
+                "Only the disposable API36 guest can use this provider fixture");
+        Uri uri = Uri.parse("content://com.inta.mobile.test.stalled/stall");
+        var resolver = getTargetContext().getContentResolver();
+        require(resolver.call(uri, "prepare", null, null).getInt("opens") == 0, "provider fixture not fresh");
+        try {
+            press(activity, "Create one-time pairing");
+            clickDialog("Create pairing", "android:id/button1");
+            IntentFilter select = new IntentFilter(Intent.ACTION_OPEN_DOCUMENT, "*/*");
+            select.addCategory(Intent.CATEGORY_OPENABLE);
+            var monitor = addMonitor(select, new ActivityResult(Activity.RESULT_OK, new Intent().setData(uri)), true);
+            try {
+                press(activity, "Choose encrypted report");
+                try {
+                    awaitDiagnostic("provider entered", () -> resolver.call(uri,"state",null,null).getInt("opens") == 1);
+                } catch (AssertionError e) {
+                    Bundle state = resolver.call(uri,"state",null,null);
+                    throw new AssertionError("provider did not enter; typed=" + state.getInt("typed")
+                        + ", opens=" + state.getInt("opens") + ", picker=" + monitor.getHits(), e);
+                }
+                require(monitor.getHits() == 1 &&
+                        resolver.call(uri,"state",null,null).getInt("typed") == 1,
+                        "provider was not selected by the real typed read route");
+            } finally { removeMonitor(monitor); }
+            awaitDiagnostic("timeout shown while provider still stalled", () -> {
+                var visible = new AtomicReference<Boolean>(false);
+                runOnMainSync(() -> visible.set(search(activity.getWindow().getDecorView(),
+                    "The report took too long to open. Choose the file again when ready or create a new pairing.", false) != null));
+                return visible.get();
+            });
+            awaitDiagnostic("remote cancellation entered", () -> resolver.call(uri,"state",null,null).getBoolean("cancel-entered"));
+            require(!resolver.call(uri,"state",null,null).getBoolean("released"), "provider was released before timeout");
+            find(activity, "Create one-time pairing", true);
+            require(!enabled(activity, "Choose encrypted report"), "second file allowed during stalled read");
+            press(activity, "Revoke pairing");
+            find(activity, "Pairing revoked. Previously exported files for this pairing cannot be opened here.", false);
+            press(activity, "Create one-time pairing");
+            clickDialog("Create pairing", "android:id/button1");
+            require(!enabled(activity, "Choose encrypted report"), "fresh pairing queued another provider read");
+            Activity fresh = recreateLiteralDraft(activity);
+            find(fresh, PAIRING_ENDED, false);
+            press(fresh, "Create one-time pairing");
+            clickDialog("Create pairing", "android:id/button1");
+            require(!enabled(fresh, "Choose encrypted report") &&
+                    resolver.call(uri,"state",null,null).getInt("opens") == 1,
+                    "reopened screen opened a second stalled file");
+            resolver.call(uri, "release", null, null);
+            find(fresh, "Choose encrypted report", true);
+            require(resolver.call(uri,"state",null,null).getInt("opens") == 1,
+                    "provider release retried a file implicitly");
+            verifyFreshDiagnosticReport(fresh);
+        } finally { resolver.call(uri, "release", null, null); }
     }
 
     private void clickDialog(String name, String buttonId) {

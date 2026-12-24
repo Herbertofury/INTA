@@ -96,7 +96,7 @@ fi
 bash "$root/build-preview.sh" "$jar" "$tools" "$scratch/app" > "$out/build.log"
 mkdir "$scratch"/{classes,dex}
 javac --release 11 -Xlint:all -Werror -cp "$jar" -d "$scratch/classes" \
-  "$root"/instrumentation/com/inta/mobile/test/{OfflineJobAcceptance,DraftPickerAcceptance,InvoiceTaskAcceptance}.java
+  "$root"/instrumentation/com/inta/mobile/test/{OfflineJobAcceptance,DraftPickerAcceptance,InvoiceTaskAcceptance,StalledDiagnosticProvider}.java
 mapfile -d '' -t classes < <(find "$scratch/classes" -name '*.class' -print0 | sort -z)
 "$tools/d8" --release --min-api 26 --lib "$jar" --output "$scratch/dex" "${classes[@]}"
 "$tools/aapt2" link --manifest "$root/instrumentation/AndroidManifest.xml" -I "$jar" -o "$scratch/test-unsigned.apk"
@@ -184,6 +184,7 @@ test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage draft-save-correcti
 test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage draft-save-add 120
 test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage draft-save-stale-correction 120
 test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage draft-save-stale-add 120
+test_id=com.inta.mobile.test/.OfflineJobAcceptance run_stage diagnostic-stalled-read 150
 # Only this script's newly booted, disposable test guest changes font scale.
 old_font=$("$adb" -s "$serial" shell settings get system font_scale | tr -d '\r')
 "$adb" -s "$serial" shell settings put system font_scale 1.0
