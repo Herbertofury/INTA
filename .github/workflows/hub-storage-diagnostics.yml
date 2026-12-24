@@ -1,0 +1,26 @@
+name: Diagnose offline checklist storage
+on:
+  pull_request:
+    paths:
+      - 'tests/browser_checklist_storage_matrix.py'
+      - 'tests/browser_checklist_contrast.py'
+      - '.github/workflows/hub-storage-diagnostics.yml'
+permissions:
+  contents: read
+concurrency:
+  group: inta-storage-diagnosis-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  matrix:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install the same Chromium engines used by Hub CI
+        run: |
+          python3 -m pip install --disable-pip-version-check playwright==1.62.0
+          bash scripts/install-hub-chromium.sh
+      - name: Compare fresh scratch file and HTTP profiles; no publish
+        run: python3 tests/browser_checklist_storage_matrix.py --html site/index.html
