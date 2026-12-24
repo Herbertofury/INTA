@@ -888,22 +888,14 @@ public final class OfflineJobAcceptance extends Instrumentation {
     }
 
     private void requireDraftActionFocus(Activity activity, String description) throws Exception {
-        var diagnostic = activity.getClass().getDeclaredField("reorderFocusDiagnostic");
-        diagnostic.setAccessible(true);
         runOnMainSync(() -> {
             View target = byDescription(activity.getWindow().getDecorView(), description);
             View focused = activity.getCurrentFocus();
             require(target != null && target.isAttachedToWindow() && target.isShown() && target.isEnabled()
                 && focused == target && target.isFocused(),
                 "draft action focus not restored: " + description + "; actual="
-                    + (focused == null ? "none" : focused.getContentDescription()) + "; trace="
-                    + readReorderDiagnostic(diagnostic, activity));
+                    + (focused == null ? "none" : focused.getContentDescription()));
         });
-    }
-
-    private static String readReorderDiagnostic(java.lang.reflect.Field field, Activity activity) {
-        try { return String.valueOf(field.get(activity)); }
-        catch (IllegalAccessException error) { throw new AssertionError(error); }
     }
 
     private void verifyDraftKeyboardReorder(Activity activity, java.nio.file.Path file) throws Exception {

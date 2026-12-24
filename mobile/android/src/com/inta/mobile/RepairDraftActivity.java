@@ -10,6 +10,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.text.InputFilter;
 import android.view.View;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.WindowInsets;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
@@ -56,6 +58,17 @@ public final class RepairDraftActivity extends Activity {
     private AlertDialog correction;
     private LabelField correctionField;
     private int correctionSlot;
+    private long focusInputGeneration;
+
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getAction() == KeyEvent.ACTION_DOWN) focusInputGeneration++;
+        return super.dispatchKeyEvent(event);
+    }
+
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) focusInputGeneration++;
+        return super.dispatchTouchEvent(event);
+    }
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -184,7 +197,7 @@ public final class RepairDraftActivity extends Activity {
         save(next, clearInput, null);
     }
 
-    private void save(RepairDraft next, boolean clearInput, java.util.function.Consumer<Boolean> onSaved) {
+    private void save(RepairDraft next, boolean clearInput, ReorderFocus focus) {
         if (busy()) return;
         pending = true;
         // Keep the editor available to saved state until the write actually commits.
@@ -192,6 +205,7 @@ public final class RepairDraftActivity extends Activity {
         if (correcting) enableCorrection(false);
         if (clearInput) adding = next.editorKey(jobId);
         updateControls("Saving draft…");
+        if (focus != null) focus.afterDisable();
         DISK.execute(() -> {
             boolean saved;
             try { next.save(destination); saved = true; }
@@ -208,6 +222,9 @@ public final class RepairDraftActivity extends Activity {
                         correctionField.setError(RETRY_LABEL);
                     }
                 }
+                // Decide ownership before renderSteps removes the old hierarchy and
+                // Android automatically clears or redistributes its focus.
+                boolean followFocus = focus != null && focus.stillOwnsFocus();
                 if (ok) {
                     draft = next;
                     if (clearInput) label.setText("");
@@ -216,7 +233,7 @@ public final class RepairDraftActivity extends Activity {
                 adding = null;
                 pending = false;
                 updateControls(ok ? "Saved on this phone." : SAVE_FAILED, true);
-                if (onSaved != null) onSaved.accept(ok);
+                if (followFocus) focus.restore(ok);
             });
         });
     }
@@ -344,31 +361,43 @@ public final class RepairDraftActivity extends Activity {
         }
     }
 
-    // Keep keyboard focus with the same step after its committed reorder. Touch
-    // actions, explicit focus moves, and unrelated saves keep their normal behavior.
-    private String reorderFocusDiagnostic = "not entered";
-    private void moveStep(int slot, int direction) {
-        Button source = (direction < 0 ? moveUpActions : moveDownActions).get(slot);
-        boolean followFocus = source.isFocused() && !rows.isInTouchMode();
-        reorderFocusDiagnostic = "start focused=" + source.isFocused() + " touch=" + rows.isInTouchMode();
-        save(draft.move(slot, direction), false, ok -> {
+    // Disabling a focused row button may automatically transfer native focus
+    // before a save commits. Remember that automatic fallback, but yield to
+    // further keyboard/touch input or a different independently focused view.
+    private final class ReorderFocus {
+        final Button source;
+        final int slot, direction;
+        final long input = focusInputGeneration;
+        View disabledFallback;
+
+        ReorderFocus(Button source, int slot, int direction) {
+            this.source = source;
+            this.slot = slot;
+            this.direction = direction;
+        }
+
+        void afterDisable() { disabledFallback = getCurrentFocus(); }
+
+        boolean stillOwnsFocus() {
             View current = getCurrentFocus();
-            reorderFocusDiagnostic += "; callback ok=" + ok + " follow=" + followFocus + " window=" + hasWindowFocus()
-                + " touch=" + rows.isInTouchMode() + " currentNull=" + (current == null) + " currentSource=" + (current == source);
-            if (!followFocus || !hasWindowFocus() || rows.isInTouchMode()) return;
-            if (current != null && current != source) return;
+            return input == focusInputGeneration && hasWindowFocus() && !rows.isInTouchMode()
+                && (current == null || current == source || current == disabledFallback);
+        }
+
+        void restore(boolean ok) {
             int newSlot = ok ? slot + direction : slot;
             Button preferred = (direction < 0 ? moveUpActions : moveDownActions).get(newSlot);
             Button alternate = (direction < 0 ? moveDownActions : moveUpActions).get(newSlot);
             Button target = preferred.isEnabled() ? preferred : alternate;
-            reorderFocusDiagnostic += "; target enabled=" + target.isEnabled() + " focusable=" + target.isFocusable()
-                + " attached=" + target.isAttachedToWindow() + " laidOut=" + target.isLaidOut()
-                + " shown=" + target.isShown() + " touch=" + target.isInTouchMode();
-            if (target.isEnabled()) {
-                boolean requested = target.requestFocus();
-                reorderFocusDiagnostic += "; requested=" + requested + " targetFocused=" + target.isFocused();
-            }
-        });
+            if (target.isEnabled()) target.requestFocus();
+        }
+    }
+
+    private void moveStep(int slot, int direction) {
+        Button source = (direction < 0 ? moveUpActions : moveDownActions).get(slot);
+        var focus = source.isFocused() && !rows.isInTouchMode()
+                ? new ReorderFocus(source, slot, direction) : null;
+        save(draft.move(slot, direction), false, focus);
     }
 
     // Keep the same row views (and accessibility focus) while a save or picker is in flight.
