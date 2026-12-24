@@ -75,7 +75,15 @@ def build_app():
         ):
             return
         workspace = WORKSPACE / client
-        workspace.mkdir(parents=True, exist_ok=True, mode=0o700)
+        try:
+            workspace.mkdir(parents=True, exist_ok=True, mode=0o700)
+        except OSError:
+            messagebox.showerror(
+                "Could not prepare the workspace",
+                "No session started. Check that your home folder is writable and has free space. "
+                "If the workspace already exists, it must be a folder. Then try again.",
+            )
+            return
         launch(str(BIN / client), *args, terminal=True, cwd=workspace)
 
     def scan():
